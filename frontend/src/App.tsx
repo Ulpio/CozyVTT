@@ -237,7 +237,7 @@ function WelcomePage() {
             QuestForge VTT
           </h1>
           <p className="mt-2 text-warm-gray">
-            A self-hosted Virtual Tabletop for cozy, narrative-driven campaigns
+            A self-hosted virtual tabletop for your RPG campaigns
           </p>
         </div>
         <div className="flex flex-col gap-3">

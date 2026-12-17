@@ -436,8 +436,8 @@ function Step1Welcome() {
           Welcome to QuestForge VTT!
         </h2>
         <p className="text-stone-gray max-w-xl mx-auto">
-          This wizard will guide you through setting up your self-hosted Virtual
-          Tabletop for cozy, narrative-driven campaigns.
+          This wizard will guide you through setting up your self-hosted virtual
+          tabletop for your RPG campaigns.
         </p>
       </div>
 
