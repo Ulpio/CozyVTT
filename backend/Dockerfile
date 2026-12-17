@@ -1,10 +1,11 @@
 # Development Dockerfile
 # For production, use Dockerfile.prod (multi-stage, non-root, compiled output)
-FROM node:26-alpine
+FROM node:26-alpine3.24
 
 # bash: required by start.sh (#!/bin/bash shebang); not included in alpine by default
 # postgresql16-client: pg_dump (backup) and psql (restore). Pinned to the major
-# nearest the postgres:15 image, for the reason given in Dockerfile.prod.
+# nearest the postgres:15 image, for the reason given in Dockerfile.prod,
+# which also says why the Alpine release is pinned.
 RUN apk add --no-cache bash postgresql16-client openssl
 
 # Create non-root user
