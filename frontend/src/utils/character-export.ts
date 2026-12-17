@@ -126,7 +126,7 @@ export function validateImportedCharacter(data: unknown): {
   const retired = named === RETIRED_GAME_SYSTEM;
   const gameSystem = retired ? null : normaliseGameSystem(named) ?? named;
   if (gameSystem !== null && !isGameSystem(gameSystem)) {
-    return { valid: false, error: 'This character is for a game system this CozyVTT does not have.' };
+    return { valid: false, error: 'This character is for a game system this QuestForge VTT does not have.' };
   }
 
   // Return validated character data

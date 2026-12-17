@@ -2555,13 +2555,13 @@ const ptBR: Messages = {
   },
 
   about: {
-    title: 'Sobre o CozyVTT',
-    licence: 'O CozyVTT é software livre: você pode redistribuí-lo e modificá-lo nos termos da <licence>GNU Affero General Public License v3.0</licence>, publicada pela Free Software Foundation.',
-    warranty: 'O CozyVTT é distribuído na esperança de que seja útil, mas SEM QUALQUER GARANTIA; sem sequer a garantia implícita de COMERCIALIZAÇÃO ou ADEQUAÇÃO A UMA FINALIDADE ESPECÍFICA. Veja a GNU Affero General Public License para mais detalhes.',
+    title: 'Sobre o QuestForge VTT',
+    licence: 'O QuestForge VTT é software livre: você pode redistribuí-lo e modificá-lo nos termos da <licence>GNU Affero General Public License v3.0</licence>, publicada pela Free Software Foundation.',
+    warranty: 'O QuestForge VTT é distribuído na esperança de que seja útil, mas SEM QUALQUER GARANTIA; sem sequer a garantia implícita de COMERCIALIZAÇÃO ou ADEQUAÇÃO A UMA FINALIDADE ESPECÍFICA. Veja a GNU Affero General Public License para mais detalhes.',
     unofficialNote: 'Esta é uma tradução não oficial. Prevalece o original em inglês.',
     originalText: 'Original em inglês',
     sourceCode: 'Código-fonte',
-    gameRules: 'As regras de jogo abertas em que as fichas do CozyVTT se baseiam não estão sob a licença dele. Cada uma é creditada aqui como a própria licença pede.',
+    gameRules: 'As regras de jogo abertas em que as fichas do QuestForge VTT se baseiam não estão sob a licença dele. Cada uma é creditada aqui como a própria licença pede.',
     ownMaterial: 'Material próprio do CozyVTT',
     fullNotices: 'Os avisos completos estão em <file>GAME_CONTENT_NOTICES.md</file>, no código-fonte.',
   },

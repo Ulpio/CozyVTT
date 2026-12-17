@@ -137,8 +137,8 @@ it("Campaign Info, a player's and the GM's, and the About window it opens", asyn
     expect(screen.getByText('Sua função:')).toBeInTheDocument();
     expect(screen.getByText('Sua função:').nextElementSibling?.textContent).toBe('Jogador');
     expect(screen.getByRole('button', { name: 'Sair da campanha' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Sobre o CozyVTT' }));
-    expect(screen.getByRole('dialog', { name: 'Sobre o CozyVTT' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Sobre o QuestForge VTT' }));
+    expect(screen.getByRole('dialog', { name: 'Sobre o QuestForge VTT' })).toBeInTheDocument();
     cleanup();
 
     state.role = 'GM';

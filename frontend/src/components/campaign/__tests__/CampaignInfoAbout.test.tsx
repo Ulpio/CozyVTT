@@ -1,5 +1,5 @@
 /**
- * About CozyVTT opens from inside a campaign, where the sheets and creatures
+ * About QuestForge VTT opens from inside a campaign, where the sheets and creatures
  * whose credits it shows are used. It opened only from the dashboard, the
  * profile page and the sign-in page.
  */
@@ -21,11 +21,11 @@ vi.mock('../InvitePlayerModal', () => ({ default: () => null }));
 
 import CampaignInfo from '../CampaignInfo';
 
-it('opens About CozyVTT from Campaign Info, with the same quiet button as the other pages', async () => {
+it('opens About QuestForge VTT from Campaign Info, with the same quiet button as the other pages', async () => {
   render(<CampaignInfo onLeft={vi.fn()} />);
-  const opener = screen.getByRole('button', { name: 'About CozyVTT' });
+  const opener = screen.getByRole('button', { name: 'About QuestForge VTT' });
   expect(opener).toHaveClass('touch-target');
 
   await userEvent.click(opener);
-  await waitForDialogFocus(screen.getByRole('dialog', { name: 'About CozyVTT' }));
+  await waitForDialogFocus(screen.getByRole('dialog', { name: 'About QuestForge VTT' }));
 });

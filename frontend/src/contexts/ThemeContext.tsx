@@ -70,7 +70,7 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue>({
   appearance: null,
   refreshAppearance: async () => {},
-  instanceName: 'CozyVTT',
+  instanceName: 'QuestForge VTT',
   mascotUrl: '/default-mascot.png',
   logoUrl: '/default-logo.png',
   faviconUrl: '/default-mascot.png',
@@ -278,7 +278,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [appearance]
   );
 
-  const instanceName = appearance?.instanceName?.trim() || 'CozyVTT';
+  // A stored CozyVTT is the default from before the rename.
+  const storedName = appearance?.instanceName?.trim();
+  const instanceName = storedName && storedName !== 'CozyVTT' ? storedName : 'QuestForge VTT';
 
   // The browser tab shows the instance's name.
   useEffect(() => {

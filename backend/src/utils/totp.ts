@@ -41,7 +41,7 @@ export function newTotpSecret(): string {
 
 /** The otpauth:// address the setup QR code holds, which names the account as CozyVTT:<email>. */
 export function totpSetupUri(secret: string, email: string): string {
-  return generateURI({ issuer: 'CozyVTT', label: email, secret });
+  return generateURI({ issuer: 'QuestForge VTT', label: email, secret });
 }
 
 /**

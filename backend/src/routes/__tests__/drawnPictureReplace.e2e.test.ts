@@ -230,7 +230,7 @@ describe('a picture that was not drawn in CozyVTT', () => {
     const before = await onDisk(id);
     const res = await replace('gm', id, await picture('#336699'));
     expect(res.status).toBe(400);
-    expect(res.body.message).toBe('Only a picture drawn in CozyVTT can be saved over. Upload a new picture instead.');
+    expect(res.body.message).toBe('Only a picture drawn in QuestForge VTT can be saved over. Upload a new picture instead.');
     expect(await onDisk(id)).toEqual(before);
   });
 });

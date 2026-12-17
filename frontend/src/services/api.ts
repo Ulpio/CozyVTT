@@ -1442,7 +1442,7 @@ class ApiClient {
       try {
         target = await pick({
           suggestedName: fileName,
-          types: [{ description: 'CozyVTT campaign archive', accept: { 'application/zip': ['.cozyvtt'] } }],
+          types: [{ description: 'QuestForge VTT campaign archive', accept: { 'application/zip': ['.cozyvtt'] } }],
         });
       } catch (err) {
         if (err instanceof DOMException && err.name === 'AbortError') {

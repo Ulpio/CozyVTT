@@ -60,6 +60,15 @@ describe('the instance name in emails', () => {
     }
   });
 
+  it('names a stored CozyVTT, the old default, as QuestForge VTT', async () => {
+    getSystemSettings.mockResolvedValue({ instanceName: 'CozyVTT' });
+    delete process.env.INSTANCE_NAME;
+
+    await sendWelcomeEmail('p@x.test', 'Pat', 'TEMP-PASS-WORD-0000');
+
+    expect(sent().subject).toContain('Welcome to QuestForge VTT');
+  });
+
   it('falls back to INSTANCE_NAME while the stored name is still CozyVTT', async () => {
     getSystemSettings.mockResolvedValue({ instanceName: 'CozyVTT' });
     process.env.INSTANCE_NAME = 'Env Tavern';
@@ -69,12 +78,12 @@ describe('the instance name in emails', () => {
     expect(sent().subject).toContain('Welcome to Env Tavern');
   });
 
-  it('still sends, as CozyVTT, when the settings cannot be read', async () => {
+  it('still sends, as QuestForge VTT, when the settings cannot be read', async () => {
     getSystemSettings.mockRejectedValue(new Error('database down'));
 
     await sendWelcomeEmail('p@x.test', 'Pat', 'TEMP-PASS-WORD-0000');
 
-    expect(sent().subject).toContain('Welcome to CozyVTT');
+    expect(sent().subject).toContain('Welcome to QuestForge VTT');
   });
 });
 

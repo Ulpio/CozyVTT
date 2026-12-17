@@ -198,13 +198,13 @@ describe('data nested deeper than an export ever writes', () => {
     );
 
     expect(result.mapCount).toBe(1);
-    expect(result.skipped).toEqual([{ kind: 'map', name: 'Map 1', reason: 'Its data nests more than 32 levels deep, far deeper than CozyVTT ever writes.' }]);
+    expect(result.skipped).toEqual([{ kind: 'map', name: 'Map 1', reason: 'Its data nests more than 32 levels deep, far deeper than QuestForge VTT ever writes.' }]);
   });
 
   it('refuses the archive when it is in the campaign settings', async () => {
     await expect(
       importCampaign(await archive({ campaign: { vibeSettings: { periods: [], extra: nested(40) } } }), userId)
-    ).rejects.toThrow('campaign.json in the archive nests more than 32 levels deep, far deeper than CozyVTT ever writes. It may be damaged, or not a CozyVTT export.');
+    ).rejects.toThrow('campaign.json in the archive nests more than 32 levels deep, far deeper than QuestForge VTT ever writes. It may be damaged, or not a QuestForge VTT export.');
   });
 });
 
@@ -221,7 +221,7 @@ describe('a map holding more values than an export ever writes', () => {
     );
 
     expect(result.mapCount).toBe(1);
-    expect(result.skipped).toEqual([{ kind: 'map', name: 'Map 1', reason: 'It holds more than 1,000,000 values, far more than CozyVTT ever writes for one map.' }]);
+    expect(result.skipped).toEqual([{ kind: 'map', name: 'Map 1', reason: 'It holds more than 1,000,000 values, far more than QuestForge VTT ever writes for one map.' }]);
   });
 });
 

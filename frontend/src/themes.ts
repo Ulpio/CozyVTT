@@ -61,7 +61,7 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   {
     id: 'cozy-default',
     name: 'Cozy Default',
-    description: 'The original warm, earthy CozyVTT palette',
+    description: 'The original warm, earthy palette',
     category: 'warm',
     colors: {
       brand: '74 93 78',

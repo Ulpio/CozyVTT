@@ -311,7 +311,7 @@ function ContrastReport({ colors }: { colors: ThemePickerColors }) {
       {failing.length > 0 && (
         <p className="text-[11px] text-warning-ink mt-2">
           {failing.length === 1 ? 'One combination falls' : `${failing.length} combinations fall`} below the
-          4.5:1 minimum for readable text. CozyVTT adjusts these automatically where it can, but picking a
+          4.5:1 minimum for readable text. QuestForge VTT adjusts these automatically where it can, but picking a
           darker text color or a lighter background gives a better result.
         </p>
       )}

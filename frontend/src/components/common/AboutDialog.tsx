@@ -23,7 +23,7 @@ import { cn } from '@/utils/cn';
 const LICENCE_URL = 'https://www.gnu.org/licenses/agpl-3.0.html';
 
 /** The project's repository, the one the README clones (a backend test compares them). */
-export const SOURCE_CODE_URL = 'https://github.com/CheekyChinchilla/CozyVTT';
+export const SOURCE_CODE_URL = 'https://github.com/Ulpio/CozyVTT';
 
 const LINK_CLASS =
   'underline underline-offset-2 text-brand-ink hover:text-brand-ink/80 focus:outline-hidden focus:ring-2 focus:ring-brand rounded-xs';

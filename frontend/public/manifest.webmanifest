@@ -1,6 +1,6 @@
 {
-  "name": "CozyVTT",
-  "short_name": "CozyVTT",
+  "name": "QuestForge VTT",
+  "short_name": "QuestForge",
   "description": "A self-hosted virtual tabletop",
   "start_url": "/dashboard",
   "scope": "/",

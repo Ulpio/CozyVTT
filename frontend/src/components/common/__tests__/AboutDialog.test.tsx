@@ -1,5 +1,5 @@
 /**
- * The About CozyVTT window: the version and licence, where the source code
+ * The About QuestForge VTT window: the version and licence, where the source code
  * is, and the credits the game rules' licences ask for wherever the rules are
  * used.
  */
@@ -50,9 +50,9 @@ const addressesIn = (line: string) =>
 /** Opens the window from its button; returns both. */
 async function openAbout() {
   render(<AboutButton />);
-  const opener = screen.getByRole('button', { name: 'About CozyVTT' });
+  const opener = screen.getByRole('button', { name: 'About QuestForge VTT' });
   await userEvent.click(opener);
-  const dialog = await waitForDialogFocus(screen.getByRole('dialog', { name: 'About CozyVTT' }));
+  const dialog = await waitForDialogFocus(screen.getByRole('dialog', { name: 'About QuestForge VTT' }));
   return { opener, dialog };
 }
 
@@ -60,7 +60,7 @@ async function openAbout() {
 const paragraph = (text: string) => (_: string, element: Element | null) =>
   element?.tagName === 'P' && element.textContent === text;
 
-describe('the About CozyVTT window', () => {
+describe('the About QuestForge VTT window', () => {
   it("lists each game system's credit lines under the system's name", async () => {
     const { dialog } = await openAbout();
 
@@ -99,11 +99,18 @@ describe('the About CozyVTT window', () => {
     const { dialog } = await openAbout();
 
     expect(within(dialog).getByText(paragraph(
-      'CozyVTT is free software: you can redistribute it and modify it under the terms of the GNU Affero General Public License v3.0, as published by the Free Software Foundation.'
+      'QuestForge VTT is free software: you can redistribute it and modify it under the terms of the GNU Affero General Public License v3.0, as published by the Free Software Foundation.'
     ))).toBeInTheDocument();
     expect(within(dialog).getByText(paragraph(
-      'CozyVTT is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.'
+      'QuestForge VTT is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more details.'
     ))).toBeInTheDocument();
+  });
+
+  // The source link is this fork's, as the AGPL asks of a changed program served over a network.
+  it('links to its own source code', async () => {
+    const { dialog } = await openAbout();
+
+    expect(within(dialog).getByRole('link', { name: 'Source code' })).toHaveAttribute('href', 'https://github.com/Ulpio/CozyVTT');
   });
 
   // The open rules' material is under the rules' own licences.
@@ -111,13 +118,13 @@ describe('the About CozyVTT window', () => {
     const { dialog } = await openAbout();
 
     expect(within(dialog).getByText(paragraph(
-      "The open game rules CozyVTT's sheets draw on are not under its licence. Each is credited here as its own licence asks."
+      "The open game rules QuestForge VTT's sheets draw on are not under its licence. Each is credited here as its own licence asks."
     ))).toBeInTheDocument();
   });
 
   // The sign-in page is public, and an exact version tells a stranger which
   // instances have not taken a fix.
-  it("does not show CozyVTT's version", async () => {
+  it("does not show QuestForge VTT's version", async () => {
     const { dialog } = await openAbout();
 
     expect(dialog.textContent).not.toContain(version);
@@ -197,7 +204,7 @@ describe('the About CozyVTT window', () => {
 
   it('is a button a finger can hit', () => {
     render(<AboutButton />);
-    expect(screen.getByRole('button', { name: 'About CozyVTT' })).toHaveClass('touch-target');
+    expect(screen.getByRole('button', { name: 'About QuestForge VTT' })).toHaveClass('touch-target');
   });
 });
 
@@ -207,8 +214,8 @@ describe('AboutDialog in Portuguese', () => {
     await inPortuguese(() => {
       render(<AboutDialog open onClose={() => undefined} />);
       expect(screen.getByText('Esta é uma tradução não oficial. Prevalece o original em inglês.')).toBeInTheDocument();
-      expect(screen.getByText(/CozyVTT is distributed in the hope that it will be useful/)).toBeInTheDocument();
-      expect(screen.getByText(/CozyVTT is free software/)).toBeInTheDocument();
+      expect(screen.getByText(/QuestForge VTT is distributed in the hope that it will be useful/)).toBeInTheDocument();
+      expect(screen.getByText(/QuestForge VTT is free software/)).toBeInTheDocument();
     });
   });
 
