@@ -15,6 +15,8 @@ import { prisma } from '../config/database';
 import { CampaignItemInputSchema, ITEM_INPUT_INVALID } from '../validators/campaignItems';
 import { searchKey } from '../compendium/searchKey';
 import logger from '../utils/logger';
+import { libraryRulesChanged, unequipLibraryCopies } from '../services/inventory';
+import { emitCharacterUpdated } from '../websocket/utils';
 
 const router = Router();
 
@@ -23,6 +25,19 @@ const NOT_FOUND = { error: 'Not Found', message: 'Item não encontrado.' };
 function failure(res: Response, what: string, error: unknown) {
   logger.error(`Error ${what} campaign item`, { err: error });
   return res.status(500).json({ error: 'Internal Server Error', message: 'Não foi possível processar o item.' });
+}
+
+/** Send the table the sheets an item edit changed. The change stands whatever happens here. */
+async function tellTable(campaignId: string, characterIds: string[], userId: string | undefined): Promise<void> {
+  if (characterIds.length === 0) return;
+  try {
+    const characters = await prisma.character.findMany({ where: { id: { in: characterIds } } });
+    for (const character of characters) {
+      await emitCharacterUpdated(campaignId, character, { characterId: character.id, userId, tokensChanged: false });
+    }
+  } catch (error) {
+    logger.warn('Sheets changed by an item edit not broadcast; the change stands', { err: error, campaignId });
+  }
 }
 
 /** The item, only if it belongs to this campaign. */
@@ -119,6 +134,11 @@ router.put('/:campaignId/items/:itemId', campaignGM, async (req: AuthenticatedRe
     if (!existing) return res.status(404).json(NOT_FOUND);
 
     const item = await prisma.campaignItem.update({ where: { id: existing.id }, data: toData(parsed.data) });
+    // A copy worn as what the item was comes off, its armour class judged by what it was.
+    if (libraryRulesChanged(existing, item)) {
+      const changed = await unequipLibraryCopies(existing.campaignId, existing);
+      await tellTable(existing.campaignId, changed, req.session.userId);
+    }
     return res.status(200).json({ item });
   } catch (error) {
     return failure(res, 'updating', error);

@@ -228,6 +228,10 @@ describe('worn items', () => {
     expect(planEquip([mk('ringA')], 'ringA', 'main', wf)).toEqual({ ok: false, error: 'Esse item não vai nesse espaço.' });
   });
 
+  it('with both ring slots taken, a third ring asking for neck is WRONG_SLOT', () => {
+    expect(planEquip([mk('ringA', 'ring1'), mk('ringB', 'ring2'), mk('ringC')], 'ringC', 'neck', wf)).toEqual({ ok: false, error: 'Esse item não vai nesse espaço.' });
+  });
+
   it('a helmet goes to head', () => {
     expect(slotOf(plan([mk('helmet')], 'helmet', 'head').inventory, 'helmet')).toBe('head');
   });

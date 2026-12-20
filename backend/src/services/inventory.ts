@@ -84,15 +84,32 @@ const hasProperty = (entry: Entry | undefined, property: string): boolean =>
 
 const isLibraryKind = (kind: string): kind is LibraryItemKind => (ITEM_KINDS as readonly string[]).includes(kind);
 
-/** The library items the inventory names, and the compendium weapon or armour each is built on. */
-async function lookUpLibrary(items: Item[], db: Db): Promise<Map<string, LibraryItem>> {
-  const library = new Map<string, LibraryItem>();
+/** What decides how a library item behaves on a body. */
+export interface LibraryItemRules {
+  id: string;
+  kind: string;
+  baseWeaponRef: unknown;
+  baseArmorRef: unknown;
+}
+
+/**
+ * The library items of `campaignId` the inventory names, and the compendium
+ * weapon or armour each is built on. Another campaign's item, or any item for
+ * a character with no campaign, is not read: such an entry is a plain one.
+ */
+async function lookUpLibrary(items: Item[], campaignId: string | null, db: Db): Promise<Map<string, LibraryItem>> {
   const ids = [...new Set(items.map((i) => i?.campaignItemId).filter((id): id is string => typeof id === 'string' && id.length > 0))];
-  if (ids.length === 0) return library;
+  if (ids.length === 0 || !campaignId) return new Map();
   const rows = await db.campaignItem.findMany({
-    where: { id: { in: ids } },
+    where: { id: { in: ids }, campaignId },
     select: { id: true, kind: true, baseWeaponRef: true, baseArmorRef: true },
   });
+  return libraryFrom(rows, db);
+}
+
+/** Library items as they behave, from their rows. */
+async function libraryFrom(rows: LibraryItemRules[], db: Db): Promise<Map<string, LibraryItem>> {
+  const library = new Map<string, LibraryItem>();
   const bases: { type: 'weapon' | 'armor'; bookId: string; slug: string }[] = [];
   for (const row of rows) {
     const weapon = row.baseWeaponRef as Ref;
@@ -119,10 +136,10 @@ async function lookUpLibrary(items: Item[], db: Db): Promise<Map<string, Library
 }
 
 /** The entries the items point at, and which gear is ammunition, from any book (turning a book off removes nothing on a sheet). */
-async function lookUp(items: Item[], db: Db = prisma): Promise<Known> {
+async function lookUp(items: Item[], campaignId: string | null, db: Db = prisma): Promise<Known> {
   const entries = new Map<string, Entry>();
   const ammo = new Set<string>();
-  const library = await lookUpLibrary(items, db);
+  const library = await lookUpLibrary(items, campaignId, db);
   const refs = items.map((i) => i?.compendiumRef).filter((r): r is { bookId: string; slug: string } => keyOf(r) !== null);
   if (refs.length === 0) return { entries, ammo, library };
   const rows = await db.compendiumEntry.findMany({
@@ -234,8 +251,8 @@ function factsFrom(known: Known): (item: Item) => ItemFacts {
  * `campaignId` is not used to narrow the books: an item keeps what it is when
  * its book is turned off, and a character with no campaign is read the same.
  */
-export async function inventoryHintsFor(_campaignId: string | null, sheet: SheetLike): Promise<InventoryHints> {
-  return hintsFrom(await lookUp(Array.isArray(sheet?.inventory) ? sheet.inventory : []));
+export async function inventoryHintsFor(campaignId: string | null, sheet: SheetLike): Promise<InventoryHints> {
+  return hintsFrom(await lookUp(Array.isArray(sheet?.inventory) ? sheet.inventory : [], campaignId));
 }
 
 /** The sheet as it is stored: every item with an id and a slot, ammunition in units, attacks linked. */
@@ -350,7 +367,7 @@ export async function equipItem(
       const held = await holdSheets(tx, [characterId]);
       const h = held.get(characterId);
       if (!h) return refuse(NOT_FOUND_CHARACTER);
-      const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], tx);
+      const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
       const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
       const before = (sheet.inventory ?? []) as Item[];
       const target = before.find((i) => i.id === itemId);
@@ -389,6 +406,63 @@ export async function equipItem(
   }
 }
 
+const sameRef = (a: unknown, b: unknown): boolean => keyOf(a as Ref) === keyOf(b as Ref);
+
+/** Whether an edit changed what decides where the item goes and what it gives the armour class. */
+export function libraryRulesChanged(before: Omit<LibraryItemRules, 'id'>, after: Omit<LibraryItemRules, 'id'>): boolean {
+  return before.kind !== after.kind || !sameRef(before.baseWeaponRef, after.baseWeaponRef) || !sameRef(before.baseArmorRef, after.baseArmorRef);
+}
+
+/**
+ * The library item `before.id` of the campaign no longer is what it was (its
+ * kind or base changed): every copy of it in a body slot goes back to the
+ * backpack, the armour class following by difference with what the item was
+ * (`before`), which the copy's stored contribution was made of. Each sheet is
+ * held like any other inventory change. Returns the characters changed.
+ */
+export async function unequipLibraryCopies(campaignId: string, before: LibraryItemRules): Promise<string[]> {
+  const candidates = await prisma.character.findMany({
+    where: { campaignId, gameSystem: 'FIFTH_EDITION' },
+    select: { id: true, data: true },
+  });
+  const worn = (data: unknown) =>
+    Array.isArray((data as SheetLike | null)?.inventory) &&
+    ((data as SheetLike).inventory as Item[]).some((i) => i?.campaignItemId === before.id && i.slot !== undefined);
+  const ids = candidates.filter((c) => worn(c.data)).map((c) => c.id);
+  if (ids.length === 0) return [];
+
+  const changed = await prisma.$transaction(async (tx) => {
+    const held = await holdSheets(tx, ids);
+    const old = await libraryFrom([before], tx);
+    for (const h of held.values()) {
+      if (!worn(h.data)) continue;
+      const known = await lookUp(h.data.inventory as Item[], campaignId, tx);
+      const was = old.get(before.id);
+      if (was) known.library.set(before.id, was);
+      const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+      const inventory = (sheet.inventory ?? []) as Item[];
+      const after = inventory.map((i) => {
+        if (i.campaignItemId !== before.id || i.slot === undefined) return i;
+        const stowed: Item = { ...i, equipped: false };
+        delete stowed.slot;
+        return stowed;
+      });
+      const ac = acAfter(sheet, inventory, after, factsFrom(known));
+      h.data = { ...sheet, inventory: after, armorClass: ac.ac } as Sheet;
+      h.changed = true;
+    }
+    return (await writeSheets(tx, held)).map((c) => c.id);
+  });
+  for (const id of changed) {
+    try {
+      await syncItemLight(id);
+    } catch (error) {
+      logger.warn('Item light not updated after a library item changed; the change stands', { err: error, characterId: id });
+    }
+  }
+  return changed;
+}
+
 type PackItem = { ref: { type: string; slug: string }; quantity: number } | { name: string; quantity: number };
 type StoredItem = Item & { weight?: number };
 
@@ -413,7 +487,7 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
     const held = await holdSheets(tx, [characterId]);
     const h = held.get(characterId);
     if (!h) return refuse(NOT_FOUND_CHARACTER);
-    const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], tx);
+    const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
     const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
     const items = ((sheet.inventory ?? []) as StoredItem[]).map((i) => ({ ...i }));
     const pack = items.find((i) => i.id === itemId);
@@ -424,7 +498,7 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
     const book = entry.bookId;
 
     const refs = contents.flatMap((c) => ('ref' in c ? [{ bookId: book, slug: c.ref.slug }] : []));
-    const inside = await lookUp(refs.map((r) => ({ name: r.slug, compendiumRef: r })), tx);
+    const inside = await lookUp(refs.map((r) => ({ name: r.slug, compendiumRef: r })), null, tx);
 
     if ((pack.quantity ?? 1) > 1) pack.quantity = (pack.quantity ?? 1) - 1;
     else items.splice(items.indexOf(pack), 1);
@@ -536,7 +610,7 @@ export async function giveItem(
     const held = await holdSheets(tx, [characterId]);
     const h = held.get(characterId);
     if (!h) return refuse(NO_CHARACTER);
-    const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], tx);
+    const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
     const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
     const items = ((sheet.inventory ?? []) as StoredItem[]).map((i) => ({ ...i }));
     const taken = new Set(items.map((i) => i.id).filter((id): id is string => !!id));
@@ -544,7 +618,7 @@ export async function giveItem(
     let given: { id: string; name: string; quantity: number; ref?: { bookId: string; slug: string } };
     if (entry) {
       const key = `${entry.bookId}/${entry.slug}`;
-      const isAmmo = (await lookUp([{ name: entry.name, compendiumRef: { bookId: entry.bookId, slug: entry.slug } }], tx)).ammo.has(key);
+      const isAmmo = (await lookUp([{ name: entry.name, compendiumRef: { bookId: entry.bookId, slug: entry.slug } }], null, tx)).ammo.has(key);
       const bundle = isAmmo ? ammoBundleSize(entry.name) : null;
       const name = bundle ? entry.name.replace(/\s*\(\d+\)\s*$/, '') : entry.name;
       const units = bundle ? quantity * bundle : quantity;

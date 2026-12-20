@@ -8,8 +8,10 @@
  */
 
 import { randomUUID } from 'crypto';
-import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
-import { equipItem, normalizedSheet } from '../inventory';
+import request from 'supertest';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { equipItem, normalizedSheet, unequipLibraryCopies } from '../inventory';
 import type { Viewer } from '../../rules/actions/actionCard';
 
 const BOOK = `lib-inv-${randomUUID().slice(0, 8)}`;
@@ -29,6 +31,21 @@ let campaignId: string;
 let characterId: string;
 let player: Viewer;
 let gm: Viewer;
+let gmEmail: string;
+let otherCampaignId: string;
+const app = createTestApp();
+
+/** The GM signed in, for the library routes. */
+async function gmAgent() {
+  const agent = request.agent(app);
+  expect((await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD })).status).toBe(200);
+  return agent;
+}
+
+/** What the library editor sends for an item, `over` changing any field. */
+const itemBody = (over: Record<string, unknown> = {}) => ({
+  name: 'Item', description: '', kind: 'other', rarity: 'uncommon', requiresAttunement: false, effects: [], ...over,
+});
 
 /** A library item of the campaign; `over` sets any other column. */
 async function libraryItem(kind: string, over: Record<string, unknown> = {}): Promise<string> {
@@ -62,6 +79,7 @@ function ok<T extends { ok: boolean }>(out: T): Extract<T, { ok: true }> {
 beforeAll(async () => {
   const users = await Promise.all(['GM', 'P1'].map((n) => createTestUser({ displayName: `Library inventory ${n}` })));
   [gmId, playerId] = users.map((u) => u.id);
+  gmEmail = users[0].email;
   gm = { role: 'GM', userId: gmId };
   player = { role: 'PLAYER', userId: playerId };
   campaignId = (await createTestCampaign(gmId, { name: 'Library inventory', gameSystem: 'FIFTH_EDITION' })).id;
@@ -71,6 +89,7 @@ beforeAll(async () => {
       { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
     ],
   });
+  otherCampaignId = (await createTestCampaign(gmId, { name: 'Library inventory, another', gameSystem: 'FIFTH_EDITION' })).id;
   await prisma.compendiumBook.create({ data: { id: BOOK, name: 'Library inventory test book', gameSystem: 'FIFTH_EDITION' } });
   await prisma.compendiumEntry.createMany({
     data: ENTRIES.map((e) => ({ bookId: BOOK, type: e.type, slug: e.slug, name: e.name, search: e.name.toLowerCase(), text: 'Texto inventado.', data: e.data as object })),
@@ -84,7 +103,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
-  await cleanupCampaigns([campaignId]);
+  await cleanupCampaigns([campaignId, otherCampaignId]);
   await prisma.compendiumBook.delete({ where: { id: BOOK } });
   await cleanupUsers([gmId, playerId]);
   await prisma.$disconnect();
@@ -145,5 +164,52 @@ describe('library items in the body slots', () => {
     const sheet = await data();
     expect(item(sheet, 'shield').slot).toBe('off');
     expect(item(sheet, 'sword').slot).toBeUndefined();
+  });
+
+  it("an entry naming another campaign's item is a plain other item", async () => {
+    const foreign = (await prisma.campaignItem.create({ data: { campaignId: otherCampaignId, name: 'Amuleto alheio', kind: 'amulet', rarity: 'rare' } })).id;
+    await setInventory([{ id: 'amu', name: 'Amuleto', quantity: 1, campaignItemId: foreign }]);
+    expect(await equipItem(campaignId, player, characterId, 'amu', 'neck')).toEqual({ ok: false, error: WRONG_SLOT });
+  });
+});
+
+describe('the GM changes what a worn library item is', () => {
+  it('library armour turned into a ring comes off, and the AC is the unarmoured one again', async () => {
+    const armour = await libraryItem('armor', { baseArmorRef: { bookId: BOOK, slug: 'couro' } });
+    await setInventory([{ id: 'armour', name: 'Couro élfico', quantity: 1, campaignItemId: armour }]);
+    expect(ok(await equipItem(campaignId, player, characterId, 'armour', 'armor')).ac).toBe(13);
+    const agent = await gmAgent();
+    const put = await agent.put(`/api/campaigns/${campaignId}/items/${armour}`).send(itemBody({ name: 'Couro élfico', kind: 'ring' }));
+    expect(put.status).toBe(200);
+    const sheet = await data();
+    expect(item(sheet, 'armour').slot).toBeUndefined();
+    expect(item(sheet, 'armour').equipped).toBe(false);
+    expect(sheet.armorClass).toBe(12);
+  });
+
+  it('a shield turned into an amulet comes off and takes its +2 with it', async () => {
+    const shield = await libraryItem('shield');
+    await setInventory([{ id: 'shield', name: 'Escudo +1', quantity: 1, campaignItemId: shield }]);
+    expect(ok(await equipItem(campaignId, player, characterId, 'shield', 'off')).ac).toBe(14);
+    const before = await prisma.campaignItem.findUniqueOrThrow({ where: { id: shield } });
+    await prisma.campaignItem.update({ where: { id: shield }, data: { kind: 'amulet' } });
+    expect(await unequipLibraryCopies(campaignId, before)).toEqual([characterId]);
+    const sheet = await data();
+    expect(item(sheet, 'shield').slot).toBeUndefined();
+    expect(sheet.armorClass).toBe(12);
+  });
+
+  it('an edit that keeps the kind and base leaves the worn copy on', async () => {
+    const armour = await libraryItem('armor', { baseArmorRef: { bookId: BOOK, slug: 'couro' } });
+    await setInventory([{ id: 'armour', name: 'Couro élfico', quantity: 1, campaignItemId: armour }]);
+    ok(await equipItem(campaignId, player, characterId, 'armour', 'armor'));
+    const agent = await gmAgent();
+    const put = await agent
+      .put(`/api/campaigns/${campaignId}/items/${armour}`)
+      .send(itemBody({ name: 'Couro élfico renomeado', kind: 'armor', baseArmorRef: { bookId: BOOK, slug: 'couro' } }));
+    expect(put.status).toBe(200);
+    const sheet = await data();
+    expect(item(sheet, 'armour').slot).toBe('armor');
+    expect(sheet.armorClass).toBe(13);
   });
 });
