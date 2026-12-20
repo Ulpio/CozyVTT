@@ -28,6 +28,7 @@ import { REFUSAL_MESSAGES, applySpend, canSpend } from '../utils/turnEconomy';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { SHEET_LIST_MAX } from '../validators/game-systems/sheetLimits';
 import { enabledBookIds } from '../compendium/campaignBooks';
+import { attackRowFor, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
 import { ITEM_KINDS, slotsForKind, type LibraryItemKind } from '../utils/itemEffects';
 import { GM_ONLY, NO_CHARACTER, noticeRecipient, sendNotice } from './gmNotice';
 import { addToStack } from './actionResolver/ammunition';
@@ -549,11 +550,15 @@ export const GIVE_NAME = 'O nome do item precisa ter de 1 a 120 caracteres.';
 export const GIVE_NOTES = 'A anotação do item pode ter até 500 caracteres.';
 export const BACKPACK_FULL = 'A mochila está cheia.';
 export const GIVE_ONE_OF = 'Escolha um item do compêndio ou digite um nome, não os dois.';
+export const ITEM_ARCHIVED = 'Esse item foi arquivado.';
+
+/** The kinds of library item that stack on one entry; every other is one entry per unit. */
+const STACKABLE_KINDS: string[] = ['consumable', 'ammo', 'other'];
 
 /** The entry types the GM may give from the compendium, in the order a slug shared by two is read. */
 const GIVABLE_TYPES = ['weapon', 'armor', 'gear', 'tool', 'pack', 'magicItem'] as const;
 
-export type GiveTarget = { ref: { bookId: string; slug: string } } | { name: string; notes?: string };
+export type GiveTarget = { ref: { bookId: string; slug: string } } | { name: string; notes?: string } | { campaignItemId: string };
 
 /**
  * Give a character an item, into the backpack (no slot): from the compendium
@@ -575,8 +580,12 @@ export async function giveItem(
   if (requester.role !== 'GM') return refuse(GM_ONLY);
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) return refuse(GIVE_QUANTITY);
 
+  const fromLibrary = 'campaignItemId' in item;
+  if (fromLibrary && ('name' in item || 'ref' in item)) return refuse(GIVE_ONE_OF);
+  if (fromLibrary && typeof (item as { campaignItemId: unknown }).campaignItemId !== 'string') return refuse(COMPENDIUM_ITEM_NOT_FOUND);
+
   let free: { name: string; notes?: string } | null = null;
-  if ('name' in item) {
+  if (!fromLibrary && 'name' in item) {
     const name = typeof item.name === 'string' ? item.name.trim() : '';
     if (name.length < 1 || name.length > 120) return refuse(GIVE_NAME);
     const notes = typeof item.notes === 'string' ? item.notes.trim() : '';
@@ -590,8 +599,26 @@ export async function giveItem(
   if (!character || character.campaignId !== campaignId) return refuse(NO_CHARACTER);
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_FIFTH_EDITION);
 
+  let library: { id: string; name: string; kind: string; weight: number | null; requiresAttunement: boolean } | undefined;
+  let libraryWeapon: LibraryWeaponData | undefined;
+  if (fromLibrary) {
+    const row = await prisma.campaignItem.findFirst({ where: { id: (item as { campaignItemId: string }).campaignItemId, campaignId } });
+    if (!row) return refuse(COMPENDIUM_ITEM_NOT_FOUND);
+    if (row.archivedAt) return refuse(ITEM_ARCHIVED);
+    library = row;
+    const base = row.baseWeaponRef as Ref;
+    if (keyOf(base)) {
+      const weapon = await prisma.compendiumEntry.findFirst({
+        where: { bookId: base!.bookId as string, slug: base!.slug as string, type: 'weapon' },
+        select: { data: true },
+      });
+      const d = (weapon?.data ?? null) as Partial<LibraryWeaponData> | null;
+      if (d?.damage && typeof d.damage.dice === 'string') libraryWeapon = { ...d, damage: d.damage, properties: Array.isArray(d.properties) ? d.properties : [] };
+    }
+  }
+
   let entry: { bookId: string; slug: string; name: string; data: Record<string, unknown> } | undefined;
-  if (!free) {
+  if (!free && !library) {
     const wanted = (item as { ref: { bookId: unknown; slug: unknown } }).ref;
     const key = keyOf(wanted);
     if (!key) return refuse(COMPENDIUM_ITEM_NOT_FOUND);
@@ -616,7 +643,33 @@ export async function giveItem(
     const taken = new Set(items.map((i) => i.id).filter((id): id is string => !!id));
 
     let given: { id: string; name: string; quantity: number; ref?: { bookId: string; slug: string } };
-    if (entry) {
+    let attacks: unknown[] | undefined;
+    if (library) {
+      const trait = {
+        name: library.name,
+        ...(typeof library.weight === 'number' ? { weight: library.weight } : {}),
+        ...(library.requiresAttunement ? { requiresAttunement: true } : {}),
+        campaignItemId: library.id,
+      };
+      const same = STACKABLE_KINDS.includes(library.kind) ? items.find((i) => i.campaignItemId === library!.id && i.slot === undefined) : undefined;
+      if (same) {
+        same.quantity = (same.quantity ?? 1) + quantity;
+        given = { id: same.id as string, name: library.name, quantity };
+      } else {
+        const stacks = STACKABLE_KINDS.includes(library.kind);
+        const added = stacks ? 1 : quantity;
+        if (items.length + added > SHEET_LIST_MAX) return refuse(BACKPACK_FULL);
+        const rows = Array.isArray(sheet.attacks) ? [...(sheet.attacks as unknown[])] : [];
+        let id = '';
+        for (let n = 0; n < added; n++) {
+          id = newId(taken);
+          items.push({ id, ...trait, quantity: stacks ? quantity : 1 } as StoredItem);
+          if (libraryWeapon) rows.push(attackRowFor({ id, name: library.name }, libraryWeapon, h.data as LibraryWeaponSheet));
+        }
+        if (libraryWeapon) attacks = rows;
+        given = { id, name: library.name, quantity };
+      }
+    } else if (entry) {
       const key = `${entry.bookId}/${entry.slug}`;
       const isAmmo = (await lookUp([{ name: entry.name, compendiumRef: { bookId: entry.bookId, slug: entry.slug } }], null, tx)).ammo.has(key);
       const bundle = isAmmo ? ammoBundleSize(entry.name) : null;
@@ -646,7 +699,7 @@ export async function giveItem(
       given = { id, name: free!.name, quantity };
     }
 
-    h.data = { ...sheet, inventory: items } as Sheet;
+    h.data = { ...sheet, inventory: items, ...(attacks ? { attacks } : {}) } as Sheet;
     h.changed = true;
     await writeSheets(tx, held);
     return { ok: true as const, given };

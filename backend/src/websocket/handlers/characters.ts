@@ -539,7 +539,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       const body = (typeof data === 'object' && data !== null ? data : {}) as {
-        characterId?: unknown; ref?: unknown; name?: unknown; notes?: unknown; quantity?: unknown;
+        characterId?: unknown; ref?: unknown; name?: unknown; notes?: unknown; quantity?: unknown; campaignItemId?: unknown;
       };
       if (typeof body.characterId !== 'string' || !body.characterId) {
         refuseRequest(socket, ack, NO_CHARACTER);
@@ -551,12 +551,19 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       const hasRef = body.ref !== undefined && body.ref !== null;
       const hasName = body.name !== undefined && body.name !== null;
-      if (hasRef === hasName) {
+      const hasLibrary = body.campaignItemId !== undefined && body.campaignItemId !== null;
+      if ((hasRef ? 1 : 0) + (hasName ? 1 : 0) + (hasLibrary ? 1 : 0) !== 1) {
         refuseRequest(socket, ack, GIVE_ONE_OF);
         return;
       }
       let target: GiveTarget;
-      if (hasRef) {
+      if (hasLibrary) {
+        if (typeof body.campaignItemId !== 'string') {
+          refuseRequest(socket, ack, COMPENDIUM_ITEM_NOT_FOUND);
+          return;
+        }
+        target = { campaignItemId: body.campaignItemId };
+      } else if (hasRef) {
         const ref = body.ref as { bookId?: unknown; slug?: unknown };
         if (typeof ref !== 'object' || typeof ref.bookId !== 'string' || typeof ref.slug !== 'string') {
           refuseRequest(socket, ack, COMPENDIUM_ITEM_NOT_FOUND);

@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
-import { equipItem, normalizedSheet, unequipLibraryCopies } from '../inventory';
+import { equipItem, giveItem, normalizedSheet, unequipLibraryCopies, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF } from '../inventory';
 import type { Viewer } from '../../rules/actions/actionCard';
 
 const BOOK = `lib-inv-${randomUUID().slice(0, 8)}`;
@@ -21,6 +21,10 @@ const ENTRIES: { type: string; slug: string; name: string; data: Record<string, 
   {
     type: 'weapon', slug: 'espada-grande', name: 'Espada Grande',
     data: { category: 'martial', range: 'melee', damage: { dice: '2d6', type: 'cortante' }, properties: ['pesada', 'duas mãos'], cost: '1 po', weight: 1 },
+  },
+  {
+    type: 'weapon', slug: 'espada-longa', name: 'Espada Longa',
+    data: { category: 'martial', range: 'melee', damage: { dice: '1d8', type: 'cortante' }, versatile: '1d10', properties: ['versátil'], cost: '15 po', weight: 1.5 },
   },
   { type: 'armor', slug: 'couro', name: 'Couro', data: { category: 'light', baseAc: 11, addDex: true, stealthDisadvantage: false, cost: '1 po', weight: 5 } },
 ];
@@ -211,5 +215,50 @@ describe('the GM changes what a worn library item is', () => {
     const sheet = await data();
     expect(item(sheet, 'armour').slot).toBe('armor');
     expect(sheet.armorClass).toBe(13);
+  });
+});
+
+describe('giving a library item', () => {
+  it('adds an entry copied from the item, one per unit for a non-stackable kind', async () => {
+    const amulet = await libraryItem('amulet', { name: 'Amuleto do Norte', weight: 0.5, requiresAttunement: true });
+    const out = ok(await giveItem(campaignId, gm, characterId, { campaignItemId: amulet }, 2));
+    expect(out.itemId).toBeTruthy();
+    const inv = (await data()).inventory;
+    expect(inv).toHaveLength(2);
+    for (const i of inv) expect(i).toMatchObject({ name: 'Amuleto do Norte', weight: 0.5, requiresAttunement: true, campaignItemId: amulet, quantity: 1 });
+    expect(inv[0].id).not.toBe(inv[1].id);
+  });
+
+  it('stacks a consumable on the entry of the same item', async () => {
+    const potion = await libraryItem('consumable', { name: 'Poção' });
+    ok(await giveItem(campaignId, gm, characterId, { campaignItemId: potion }, 2));
+    ok(await giveItem(campaignId, gm, characterId, { campaignItemId: potion }, 3));
+    const inv = (await data()).inventory;
+    expect(inv).toHaveLength(1);
+    expect(inv[0]).toMatchObject({ campaignItemId: potion, quantity: 5 });
+  });
+
+  it('a weapon with a base also gets one attack row linked by itemId, and never stacks', async () => {
+    const sword = await libraryItem('weapon', { name: 'Lâmina Viva', baseWeaponRef: { bookId: BOOK, slug: 'espada-longa' } });
+    ok(await giveItem(campaignId, gm, characterId, { campaignItemId: sword }, 1));
+    ok(await giveItem(campaignId, gm, characterId, { campaignItemId: sword }, 1));
+    const sheet = await data();
+    expect(sheet.inventory).toHaveLength(2);
+    expect(sheet.attacks).toHaveLength(2);
+    for (const inv of sheet.inventory) {
+      const row = sheet.attacks.find((a: any) => a.itemId === inv.id);
+      // dexterity 14, strength absent: strength modifier 0.
+      expect(row).toMatchObject({ name: 'Lâmina Viva', damageRoll: '1d8', damageType: 'cortante' });
+    }
+  });
+
+  it('refuses an archived item, another campaign\'s item, and an id together with a name', async () => {
+    const old = await libraryItem('amulet', { archivedAt: new Date() });
+    expect(await giveItem(campaignId, gm, characterId, { campaignItemId: old }, 1)).toEqual({ ok: false, error: ITEM_ARCHIVED });
+    const foreign = (await prisma.campaignItem.create({ data: { campaignId: otherCampaignId, name: 'Alheio', kind: 'amulet', rarity: 'rare' } })).id;
+    expect(await giveItem(campaignId, gm, characterId, { campaignItemId: foreign }, 1)).toEqual({ ok: false, error: COMPENDIUM_ITEM_NOT_FOUND });
+    const fine = await libraryItem('amulet');
+    expect(await giveItem(campaignId, gm, characterId, { campaignItemId: fine, name: 'X' } as any, 1)).toEqual({ ok: false, error: GIVE_ONE_OF });
+    expect((await data()).inventory).toHaveLength(0);
   });
 });
