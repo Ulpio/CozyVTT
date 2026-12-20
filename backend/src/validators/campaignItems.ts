@@ -18,7 +18,10 @@ const MAX_TEXT = 120;
 
 const text = z.string().trim().min(1).max(MAX_TEXT);
 const ability = z.enum(ABILITIES);
-const dice = z.string().regex(/^\d{1,2}d(4|6|8|10|12|20)(\s*[+-]\s*\d{1,2})?$/);
+const DICE_PATTERN = /^\d{1,2}d(4|6|8|10|12|20)(\s*[+-]\s*\d{1,2})?$/;
+const dice = z.string().regex(DICE_PATTERN);
+/** Healing is fixed ("5", 1..999) or in dice ("1d6+2"). */
+const healAmount = z.string().refine((v) => DICE_PATTERN.test(v) || (/^[1-9]\d{0,2}$/.test(v)));
 const wearerOr = z.union([z.number().int().min(1).max(40), z.literal('wearer')]);
 
 const bookRef = z.object({ bookId: text, slug: text });
@@ -78,7 +81,7 @@ const action = z.discriminatedUnion('do', [
     save: z.object({ ability, dc: wearerOr }).optional(),
     rounds: z.number().int().min(1).max(100).optional(),
   }),
-  z.object({ do: z.literal('heal'), amount: dice, temporary: z.boolean() }),
+  z.object({ do: z.literal('heal'), amount: healAmount, temporary: z.boolean() }),
   z.object({
     do: z.literal('ability'),
     ability,

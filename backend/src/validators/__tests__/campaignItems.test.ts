@@ -93,4 +93,12 @@ describe('CampaignItemInputSchema', () => {
   it('rejects a negative weight', () => {
     expect(ok(item({ weight: -1 }))).toBe(false);
   });
+
+  it('accepts flat or dice healing and rejects anything else', () => {
+    const h = (amount: string) => effect({ do: { do: 'heal', amount, temporary: false } });
+    expect(ok(item({ effects: [h('5')] }))).toBe(true);
+    expect(ok(item({ effects: [h('1d6')] }))).toBe(true);
+    expect(ok(item({ effects: [h('abc')] }))).toBe(false);
+    expect(ok(item({ effects: [h('0')] }))).toBe(false);
+  });
 });
