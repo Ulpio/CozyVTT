@@ -1,0 +1,96 @@
+import { CampaignItemInputSchema, ITEM_INPUT_INVALID } from '../campaignItems';
+
+const effect = (over: Record<string, unknown> = {}) => ({
+  id: 'e1',
+  when: { on: 'hit', scope: 'thisWeapon' },
+  if: [{ is: 'targetConcentrating' }],
+  do: { do: 'bonus', to: 'damage', amount: 2 },
+  limit: { kind: 'always' },
+  ...over,
+});
+
+const item = (over: Record<string, unknown> = {}) => ({
+  name: 'Lâmina da Vigília',
+  kind: 'weapon',
+  rarity: 'rare',
+  requiresAttunement: false,
+  baseWeaponRef: { bookId: 'phb', slug: 'espada-longa' },
+  effects: [effect()],
+  ...over,
+});
+
+const ok = (v: unknown) => CampaignItemInputSchema.safeParse(v).success;
+
+describe('CampaignItemInputSchema', () => {
+  it('exports the shared error message', () => {
+    expect(ITEM_INPUT_INVALID).toBe('Item inválido.');
+  });
+
+  it('accepts the flagship item', () => {
+    const r = CampaignItemInputSchema.safeParse(item());
+    expect(r.success).toBe(true);
+    if (r.success) expect(r.data.description).toBe('');
+  });
+
+  it('rejects more than 40 effects', () => {
+    expect(ok(item({ effects: Array.from({ length: 41 }, (_, i) => effect({ id: `e${i}` })) }))).toBe(false);
+    expect(ok(item({ effects: Array.from({ length: 40 }, (_, i) => effect({ id: `e${i}` })) }))).toBe(true);
+  });
+
+  it('rejects an unknown trigger', () => {
+    expect(ok(item({ effects: [effect({ when: { on: 'dance' } })] }))).toBe(false);
+  });
+
+  it('rejects a note longer than 1000 characters', () => {
+    const note = (n: number) => effect({ do: { do: 'note', text: 'x'.repeat(n) } });
+    expect(ok(item({ effects: [note(1001)] }))).toBe(false);
+    expect(ok(item({ effects: [note(1000)] }))).toBe(true);
+  });
+
+  it('rejects an empty or over-long name', () => {
+    expect(ok(item({ name: '' }))).toBe(false);
+    expect(ok(item({ name: 'x'.repeat(121) }))).toBe(false);
+  });
+
+  it('rejects malformed extra damage dice', () => {
+    const dmg = (dice: string) => effect({ do: { do: 'extraDamage', dice, damageType: 'fire' } });
+    expect(ok(item({ effects: [dmg('2d7')] }))).toBe(false);
+    expect(ok(item({ effects: [dmg('fire')] }))).toBe(false);
+    expect(ok(item({ effects: [dmg('1d6 + 2')] }))).toBe(true);
+  });
+
+  it('rejects a bonus outside -10..10', () => {
+    const b = (amount: number) => effect({ do: { do: 'bonus', to: 'ac', amount } });
+    expect(ok(item({ effects: [b(11)] }))).toBe(false);
+    expect(ok(item({ effects: [b(-11)] }))).toBe(false);
+    expect(ok(item({ effects: [b(-10)] }))).toBe(true);
+  });
+
+  it('rejects an ability value outside 1..30', () => {
+    const a = (value: number) => effect({ do: { do: 'ability', ability: 'str', mode: 'set', value } });
+    expect(ok(item({ effects: [a(0)] }))).toBe(false);
+    expect(ok(item({ effects: [a(31)] }))).toBe(false);
+    expect(ok(item({ effects: [a(19)] }))).toBe(true);
+  });
+
+  it('rejects charges.max outside 1..20', () => {
+    const c = (max: number) => effect({ limit: { kind: 'charges', max, recharge: 'long' } });
+    expect(ok(item({ effects: [c(0)] }))).toBe(false);
+    expect(ok(item({ effects: [c(21)] }))).toBe(false);
+    expect(ok(item({ effects: [c(20)] }))).toBe(true);
+  });
+
+  it('rejects a base weapon on a non-weapon', () => {
+    expect(ok(item({ kind: 'ring' }))).toBe(false);
+  });
+
+  it('allows a base armor only on armor', () => {
+    const ref = { bookId: 'phb', slug: 'cota-de-malha' };
+    expect(ok(item({ kind: 'armor', baseWeaponRef: undefined, baseArmorRef: ref }))).toBe(true);
+    expect(ok(item({ baseArmorRef: ref }))).toBe(false);
+  });
+
+  it('rejects a negative weight', () => {
+    expect(ok(item({ weight: -1 }))).toBe(false);
+  });
+});
