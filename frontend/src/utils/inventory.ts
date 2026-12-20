@@ -7,9 +7,12 @@
  * nothing and only knows the shapes below.
  */
 
-export type InventorySlot = 'main' | 'off' | 'both' | 'armor' | 'ammo';
+export type InventorySlot =
+  | 'main' | 'off' | 'both' | 'armor' | 'ammo'
+  | 'head' | 'neck' | 'cloak' | 'hands' | 'feet' | 'waist' | 'ring1' | 'ring2';
 
-export type ItemKind = 'weapon' | 'shield' | 'armor' | 'ammo' | 'pack' | 'other';
+/** `'worn'`: equippable on the body (a ring, a helmet), holding no hand. */
+export type ItemKind = 'weapon' | 'shield' | 'armor' | 'ammo' | 'pack' | 'worn' | 'other';
 
 export interface Item {
   id?: string;
@@ -21,6 +24,12 @@ export interface Item {
   equipped?: boolean;
   slot?: InventorySlot;
   compendiumRef?: { bookId: string; slug: string; type?: string };
+  /** The campaign's library item this entry is. */
+  campaignItemId?: string;
+  attuned?: boolean;
+  requiresAttunement?: boolean;
+  /** Uses spent, keyed by effect id. */
+  effectUses?: Record<string, number>;
 }
 
 export interface AttackLike {
@@ -38,12 +47,14 @@ export interface SheetLike {
 export interface InventoryHints {
   kindOf(item: Item): ItemKind;
   twoHanded(item: Item): boolean;
+  /** The only slots the item may be in; null when nothing narrows them. */
+  slotsFor?(item: Item): InventorySlot[] | null;
 }
 
 const NO_HINTS: InventoryHints = { kindOf: () => 'other', twoHanded: () => false };
 
 const BUNDLE = /^(.*\S)\s*\((\d+)\)\s*$/;
-const EQUIPPABLE: ItemKind[] = ['weapon', 'shield', 'armor', 'ammo'];
+const EQUIPPABLE: ItemKind[] = ['weapon', 'shield', 'armor', 'ammo', 'worn'];
 
 /** "Flechas (20)" -> 20, "Corda" -> null. */
 export function ammoBundleSize(name: string): number | null {
@@ -164,6 +175,17 @@ export function normalizeInventory<T extends SheetLike>(sheet: T, hints: Invento
   // (3) slots for sheets never normalised (no item has an id yet): once stored,
   // an empty hand is the player's choice and stays empty.
   if (!sheet.inventory.some((i) => !!i.id)) assignSlots(items, hints, sheet.attacks ?? []);
+
+  // (3b) an item whose slot it may no longer be in (its library kind changed) goes back to the backpack
+  if (hints.slotsFor) {
+    for (const item of items) {
+      if (item.slot === undefined) continue;
+      const allowed = hints.slotsFor(item);
+      if (allowed === null || allowed.includes(item.slot)) continue;
+      delete item.slot;
+      if (item.equipped !== undefined) item.equipped = false;
+    }
+  }
 
   // (4) equipped follows the slot on equippable items
   for (const item of items) {

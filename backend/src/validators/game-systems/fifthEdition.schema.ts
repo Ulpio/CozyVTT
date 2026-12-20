@@ -252,7 +252,7 @@ const currencySchema = z.object({
  */
 const inventoryItemSchema = z.object({
   id: z.string().max(64).optional(),
-  slot: z.enum(['main', 'off', 'both', 'armor', 'ammo']).optional(),
+  slot: z.enum(['main', 'off', 'both', 'armor', 'ammo', 'head', 'neck', 'cloak', 'hands', 'feet', 'waist', 'ring1', 'ring2']).optional(),
   name: shortText.min(1),
   quantity: z.number().int().min(0).optional(),
   weight: z.number().min(0).optional(),
@@ -263,6 +263,13 @@ const inventoryItemSchema = z.object({
   attuned: z.boolean().optional(),
   value: z.number().min(0).optional(),
   compendiumRef: compendiumRefSchema.optional(),
+  /** The campaign library item this entry is. */
+  campaignItemId: z.string().max(64).optional(),
+  /** Uses spent of the library item's effects, by effect id. */
+  effectUses: z
+    .record(z.string().min(1).max(40), z.number().int().min(0).max(99))
+    .refine((uses) => Object.keys(uses).length <= 40, 'Usos demais.')
+    .optional(),
 });
 
 /**

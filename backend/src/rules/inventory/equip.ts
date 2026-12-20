@@ -9,9 +9,11 @@
 import type { InventorySlot, Item } from '../../utils/inventory';
 
 export interface ItemFacts {
-  kind: 'weapon' | 'shield' | 'armor' | 'ammo' | 'other';
+  kind: 'weapon' | 'shield' | 'armor' | 'ammo' | 'worn' | 'other';
   twoHanded: boolean;
   versatile: boolean;
+  /** The body slots a `'worn'` item may go in (a ring's two, a helmet's head). */
+  wornSlots?: string[];
   armor?: { category: 'light' | 'medium' | 'heavy'; baseAc: number; addDex: boolean; maxDex?: number };
 }
 
@@ -41,6 +43,8 @@ function allowedSlots(f: ItemFacts): InventorySlot[] {
       return ['armor'];
     case 'ammo':
       return ['ammo'];
+    case 'worn':
+      return (f.wornSlots ?? []) as InventorySlot[];
     default:
       return ['main', 'off'];
   }

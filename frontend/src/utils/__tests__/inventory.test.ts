@@ -224,3 +224,29 @@ describe('normalizeInventory: ammunition weight', () => {
     expect(out.inventory[0]).toMatchObject({ name: 'Flechas', quantity: 40, weight: 0.05 });
   });
 });
+
+describe('slots narrowed by the caller', () => {
+  const worn: InventoryHints = {
+    kindOf: (item) => (item.campaignItemId ? 'worn' : 'other'),
+    twoHanded: () => false,
+    slotsFor: (item) => (item.campaignItemId === 'boots' ? ['feet'] : item.campaignItemId === 'ring' ? ['ring1', 'ring2'] : null),
+  };
+  const stored = (inventory: Item[]) => normalizeInventory({ inventory }, worn).inventory;
+
+  it('a worn item keeps an allowed slot and is equipped by it', () => {
+    const [ring] = stored([{ id: 'r', name: 'Anel', campaignItemId: 'ring', slot: 'ring2' }]);
+    expect(ring).toMatchObject({ slot: 'ring2', equipped: true });
+  });
+
+  it('an item in a slot it may no longer be in goes back to the backpack', () => {
+    const [boots] = stored([{ id: 'b', name: 'Botas', campaignItemId: 'boots', slot: 'neck', equipped: true }]);
+    expect(boots.slot).toBeUndefined();
+    expect('slot' in boots).toBe(false);
+    expect(boots.equipped).toBe(false);
+  });
+
+  it('null leaves the slot alone', () => {
+    const [cup] = stored([{ id: 'c', name: 'Caneca', slot: 'main' }]);
+    expect(cup.slot).toBe('main');
+  });
+});

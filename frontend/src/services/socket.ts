@@ -1,6 +1,7 @@
 import { io, Socket } from 'socket.io-client';
 import type { ManagerOptions, SocketOptions } from 'socket.io-client';
 import { socketTarget } from '@/utils/socketTarget';
+import type { InventorySlot } from '@/utils/inventory';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
 import type { ActionList, ActionRequest, ActionResolveAck, ActionRollMode, PendingSaveCard } from '@/types/actions';
@@ -881,7 +882,7 @@ class SocketClient {
   }
 
   /** Put an item in a body slot, or back in the backpack with `slot: null` (`character.equip`); the server checks the hand rules. */
-  equipItem(data: { characterId: string; itemId: string; slot: 'main' | 'off' | 'both' | 'armor' | 'ammo' | null }): Promise<{ ok: boolean; ac?: number; acUnknown?: boolean; error?: string }> {
+  equipItem(data: { characterId: string; itemId: string; slot: InventorySlot | null }): Promise<{ ok: boolean; ac?: number; acUnknown?: boolean; error?: string }> {
     return this.askFor<{ ok: boolean; ac?: number; acUnknown?: boolean }>('character.equip', data, ACTION_ANSWER_TIMEOUT_MS, "The change didn't come back. Check your connection and try again.");
   }
 

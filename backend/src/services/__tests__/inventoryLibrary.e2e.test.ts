@@ -1,0 +1,149 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- fixture sheets are JSON read loosely */
+/**
+ * Inventory entries that point at the campaign's item library
+ * (`campaignItemId`): they behave by the library item's kind, through the
+ * server's equip and normalise paths. The compendium entries a library item
+ * builds on are invented minimal ones under a book of this file's own.
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { randomUUID } from 'crypto';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
+import { equipItem, normalizedSheet } from '../inventory';
+import type { Viewer } from '../../rules/actions/actionCard';
+
+const BOOK = `lib-inv-${randomUUID().slice(0, 8)}`;
+const WRONG_SLOT = 'Esse item não vai nesse espaço.';
+
+const ENTRIES: { type: string; slug: string; name: string; data: Record<string, unknown> }[] = [
+  {
+    type: 'weapon', slug: 'espada-grande', name: 'Espada Grande',
+    data: { category: 'martial', range: 'melee', damage: { dice: '2d6', type: 'cortante' }, properties: ['pesada', 'duas mãos'], cost: '1 po', weight: 1 },
+  },
+  { type: 'armor', slug: 'couro', name: 'Couro', data: { category: 'light', baseAc: 11, addDex: true, stealthDisadvantage: false, cost: '1 po', weight: 5 } },
+];
+
+let gmId: string;
+let playerId: string;
+let campaignId: string;
+let characterId: string;
+let player: Viewer;
+let gm: Viewer;
+
+/** A library item of the campaign; `over` sets any other column. */
+async function libraryItem(kind: string, over: Record<string, unknown> = {}): Promise<string> {
+  const row = await prisma.campaignItem.create({
+    data: { campaignId, createdById: gmId, name: `Item ${kind}`, kind, rarity: 'uncommon', ...over } as any,
+  });
+  return row.id;
+}
+
+/** A small 5e sheet: dexterity +2, AC 12 unarmoured, and the given inventory. */
+function sheetWith(inventory: any[]): any {
+  return {
+    name: 'Ladina', class: 'Ladino', level: 1, armorClass: 12,
+    stats: { dexterity: { score: 14, modifier: 2 }, constitution: { score: 10, modifier: 0 }, wisdom: { score: 10, modifier: 0 } },
+    inventory,
+    attacks: [],
+  };
+}
+
+async function setInventory(inventory: any[]): Promise<void> {
+  await prisma.character.update({ where: { id: characterId }, data: { data: sheetWith(inventory) } });
+}
+const data = async (): Promise<any> => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data;
+const item = (sheet: any, id: string) => sheet.inventory.find((i: any) => i.id === id);
+
+function ok<T extends { ok: boolean }>(out: T): Extract<T, { ok: true }> {
+  if (!out.ok) throw new Error(`expected success, got ${(out as any).error}`);
+  return out as Extract<T, { ok: true }>;
+}
+
+beforeAll(async () => {
+  const users = await Promise.all(['GM', 'P1'].map((n) => createTestUser({ displayName: `Library inventory ${n}` })));
+  [gmId, playerId] = users.map((u) => u.id);
+  gm = { role: 'GM', userId: gmId };
+  player = { role: 'PLAYER', userId: playerId };
+  campaignId = (await createTestCampaign(gmId, { name: 'Library inventory', gameSystem: 'FIFTH_EDITION' })).id;
+  await prisma.campaignMembership.createMany({
+    data: [
+      { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+      { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
+    ],
+  });
+  await prisma.compendiumBook.create({ data: { id: BOOK, name: 'Library inventory test book', gameSystem: 'FIFTH_EDITION' } });
+  await prisma.compendiumEntry.createMany({
+    data: ENTRIES.map((e) => ({ bookId: BOOK, type: e.type, slug: e.slug, name: e.name, search: e.name.toLowerCase(), text: 'Texto inventado.', data: e.data as object })),
+  });
+  await prisma.campaignBook.create({ data: { campaignId, bookId: BOOK } });
+  characterId = (await prisma.character.create({ data: { userId: playerId, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Ladina', data: sheetWith([]) } })).id;
+});
+
+beforeEach(async () => {
+  await setInventory([]);
+});
+
+afterAll(async () => {
+  await cleanupCampaigns([campaignId]);
+  await prisma.compendiumBook.delete({ where: { id: BOOK } });
+  await cleanupUsers([gmId, playerId]);
+  await prisma.$disconnect();
+});
+
+describe('library items in the body slots', () => {
+  it('an amulet equips to neck through equipItem, and nowhere else', async () => {
+    const amulet = await libraryItem('amulet');
+    await setInventory([{ id: 'amu', name: 'Amuleto', quantity: 1, campaignItemId: amulet }]);
+    expect(await equipItem(campaignId, player, characterId, 'amu', 'main')).toEqual({ ok: false, error: WRONG_SLOT });
+    const out = ok(await equipItem(campaignId, player, characterId, 'amu', 'neck'));
+    expect(out).toMatchObject({ ac: 12, acUnknown: false });
+    const sheet = await data();
+    expect(item(sheet, 'amu')).toMatchObject({ slot: 'neck', equipped: true, campaignItemId: amulet });
+  });
+
+  it('after the GM changes the kind to boots, normalising moves it out of neck into the backpack', async () => {
+    const amulet = await libraryItem('amulet');
+    await setInventory([{ id: 'amu', name: 'Amuleto', quantity: 1, campaignItemId: amulet }]);
+    ok(await equipItem(campaignId, gm, characterId, 'amu', 'neck'));
+    await prisma.campaignItem.update({ where: { id: amulet }, data: { kind: 'boots' } });
+    const sheet = await normalizedSheet(campaignId, await data());
+    expect(item(sheet, 'amu').slot).toBeUndefined();
+    expect(item(sheet, 'amu').equipped).toBe(false);
+    ok(await equipItem(campaignId, player, characterId, 'amu', 'feet'));
+    expect(item(await data(), 'amu').slot).toBe('feet');
+  });
+
+  it('an entry naming an archived item still equips', async () => {
+    const ring = await libraryItem('ring', { archivedAt: new Date() });
+    await setInventory([{ id: 'ring', name: 'Anel', quantity: 1, campaignItemId: ring }]);
+    ok(await equipItem(campaignId, player, characterId, 'ring', 'ring2'));
+    expect(item(await data(), 'ring').slot).toBe('ring2');
+  });
+
+  it('an entry naming no row is a plain other item', async () => {
+    await setInventory([{ id: 'ghost', name: 'Coisa', quantity: 1, campaignItemId: randomUUID() }]);
+    expect(await equipItem(campaignId, player, characterId, 'ghost', 'neck')).toEqual({ ok: false, error: WRONG_SLOT });
+    // Not equippable: an unknown item with no compendium entry stays in the backpack, as a hand-typed one does.
+    expect(await equipItem(campaignId, player, characterId, 'ghost', 'main')).toEqual({ ok: false, error: WRONG_SLOT });
+  });
+
+  it('a library weapon on a two-handed base takes both hands; library armour on a base sets the AC', async () => {
+    const sword = await libraryItem('weapon', { baseWeaponRef: { bookId: BOOK, slug: 'espada-grande' } });
+    const armour = await libraryItem('armor', { baseArmorRef: { bookId: BOOK, slug: 'couro' } });
+    const shield = await libraryItem('shield');
+    await setInventory([
+      { id: 'sword', name: 'Espada flamejante', quantity: 1, campaignItemId: sword },
+      { id: 'armour', name: 'Couro élfico', quantity: 1, campaignItemId: armour },
+      { id: 'shield', name: 'Escudo +1', quantity: 1, campaignItemId: shield },
+    ]);
+    ok(await equipItem(campaignId, player, characterId, 'sword', 'main'));
+    expect(item(await data(), 'sword').slot).toBe('both');
+    // Leather 11 + dex 2 replaces the unarmoured 10 + dex 2: AC 12 -> 13.
+    expect(ok(await equipItem(campaignId, player, characterId, 'armour', 'armor')).ac).toBe(13);
+    // The shield bumps the two-handed sword out of the hands and adds 2.
+    expect(ok(await equipItem(campaignId, player, characterId, 'shield', 'off')).ac).toBe(15);
+    const sheet = await data();
+    expect(item(sheet, 'shield').slot).toBe('off');
+    expect(item(sheet, 'sword').slot).toBeUndefined();
+  });
+});

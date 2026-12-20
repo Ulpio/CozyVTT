@@ -189,3 +189,58 @@ describe('handMoves and unknown armour', () => {
     expect(acContribution(undefined, true, monk)).toBe(15);
   });
 });
+
+describe('worn items', () => {
+  const WORN: Record<string, ItemFacts> = {
+    ...FACTS,
+    ringA: { kind: 'worn', twoHanded: false, versatile: false, wornSlots: ['ring1', 'ring2'] },
+    ringB: { kind: 'worn', twoHanded: false, versatile: false, wornSlots: ['ring1', 'ring2'] },
+    ringC: { kind: 'worn', twoHanded: false, versatile: false, wornSlots: ['ring1', 'ring2'] },
+    helmet: { kind: 'worn', twoHanded: false, versatile: false, wornSlots: ['head'] },
+  };
+  const wf = (item: Item): ItemFacts => WORN[item.id as string];
+  const slotOf = (inv: Item[], id: string) => inv.find((i) => i.id === id)?.slot;
+  const plan = (inv: Item[], id: string, slot: Item['slot'] | null) => {
+    const r = planEquip(inv, id, slot ?? null, wf);
+    if (!r.ok) throw new Error(r.error);
+    return r;
+  };
+
+  it('a ring goes to ring1, then a second ring to ring2', () => {
+    const first = plan([mk('ringA'), mk('ringB')], 'ringA', 'ring1');
+    expect(slotOf(first.inventory, 'ringA')).toBe('ring1');
+    expect(first.inventory.find((i) => i.id === 'ringA')?.equipped).toBe(true);
+    const second = plan(first.inventory, 'ringB', 'ring2');
+    expect(slotOf(second.inventory, 'ringA')).toBe('ring1');
+    expect(slotOf(second.inventory, 'ringB')).toBe('ring2');
+  });
+
+  it('a third ring asking for ring1 swaps the old ring back to the backpack', () => {
+    const r = plan([mk('ringA', 'ring1'), mk('ringB', 'ring2'), mk('ringC')], 'ringC', 'ring1');
+    expect(slotOf(r.inventory, 'ringC')).toBe('ring1');
+    expect(slotOf(r.inventory, 'ringA')).toBeUndefined();
+    expect(r.inventory.find((i) => i.id === 'ringA')?.equipped).toBe(false);
+    expect(slotOf(r.inventory, 'ringB')).toBe('ring2');
+  });
+
+  it('a ring asking for head is WRONG_SLOT', () => {
+    expect(planEquip([mk('ringA')], 'ringA', 'head', wf)).toEqual({ ok: false, error: 'Esse item não vai nesse espaço.' });
+    expect(planEquip([mk('ringA')], 'ringA', 'main', wf)).toEqual({ ok: false, error: 'Esse item não vai nesse espaço.' });
+  });
+
+  it('a helmet goes to head', () => {
+    expect(slotOf(plan([mk('helmet')], 'helmet', 'head').inventory, 'helmet')).toBe('head');
+  });
+
+  it('worn items never change the hands or the AC', () => {
+    const before = [mk('longsword', 'main'), mk('shield', 'off'), mk('chain', 'armor'), mk('helmet'), mk('ringA', 'ring1')];
+    const on = plan(before, 'helmet', 'head');
+    expect(on).toMatchObject({ handMoves: 0, shieldMoved: false, armorMoved: false });
+    expect(slotOf(on.inventory, 'longsword')).toBe('main');
+    expect(slotOf(on.inventory, 'shield')).toBe('off');
+    expect(acAfter(sheet({ armorClass: 18 }), before, on.inventory, wf)).toEqual({ ac: 18, unknown: false });
+    const off = plan(on.inventory, 'ringA', null);
+    expect(off).toMatchObject({ handMoves: 0, shieldMoved: false, armorMoved: false });
+    expect(acAfter(sheet({ armorClass: 18 }), on.inventory, off.inventory, wf)).toEqual({ ac: 18, unknown: false });
+  });
+});

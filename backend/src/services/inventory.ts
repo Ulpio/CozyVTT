@@ -28,6 +28,7 @@ import { REFUSAL_MESSAGES, applySpend, canSpend } from '../utils/turnEconomy';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { SHEET_LIST_MAX } from '../validators/game-systems/sheetLimits';
 import { enabledBookIds } from '../compendium/campaignBooks';
+import { ITEM_KINDS, slotsForKind, type LibraryItemKind } from '../utils/itemEffects';
 import { GM_ONLY, NO_CHARACTER, noticeRecipient, sendNotice } from './gmNotice';
 import { addToStack } from './actionResolver/ammunition';
 import { givesLight, syncItemLight } from './itemLight';
@@ -51,11 +52,20 @@ interface Entry {
   data: Record<string, unknown>;
 }
 
+/** A campaign library item an inventory entry names, with the compendium entries it is built on. */
+interface LibraryItem {
+  kind: LibraryItemKind;
+  weapon?: Entry;
+  armor?: Entry;
+}
+
 /** What the compendium says about a set of items, keyed `bookId/slug`. */
 interface Known {
   entries: Map<string, Entry>;
   /** `bookId/slug` of every gear entry some weapon of its book fires. */
   ammo: Set<string>;
+  /** The library items the inventory names, by id (archived ones included). */
+  library: Map<string, LibraryItem>;
 }
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -72,12 +82,49 @@ function plain(text: unknown): string {
 const hasProperty = (entry: Entry | undefined, property: string): boolean =>
   Array.isArray(entry?.data.properties) && (entry!.data.properties as unknown[]).some((p) => plain(p) === property);
 
+const isLibraryKind = (kind: string): kind is LibraryItemKind => (ITEM_KINDS as readonly string[]).includes(kind);
+
+/** The library items the inventory names, and the compendium weapon or armour each is built on. */
+async function lookUpLibrary(items: Item[], db: Db): Promise<Map<string, LibraryItem>> {
+  const library = new Map<string, LibraryItem>();
+  const ids = [...new Set(items.map((i) => i?.campaignItemId).filter((id): id is string => typeof id === 'string' && id.length > 0))];
+  if (ids.length === 0) return library;
+  const rows = await db.campaignItem.findMany({
+    where: { id: { in: ids } },
+    select: { id: true, kind: true, baseWeaponRef: true, baseArmorRef: true },
+  });
+  const bases: { type: 'weapon' | 'armor'; bookId: string; slug: string }[] = [];
+  for (const row of rows) {
+    const weapon = row.baseWeaponRef as Ref;
+    const armor = row.baseArmorRef as Ref;
+    if (keyOf(weapon)) bases.push({ type: 'weapon', bookId: weapon!.bookId as string, slug: weapon!.slug as string });
+    if (keyOf(armor)) bases.push({ type: 'armor', bookId: armor!.bookId as string, slug: armor!.slug as string });
+  }
+  const found = bases.length === 0 ? [] : await db.compendiumEntry.findMany({
+    where: { OR: bases },
+    select: { bookId: true, type: true, slug: true, name: true, data: true },
+  });
+  const base = (type: string, ref: Ref): Entry | undefined => {
+    const row = found.find((e) => e.type === type && `${e.bookId}/${e.slug}` === keyOf(ref));
+    return row ? { ...row, data: (row.data ?? {}) as Record<string, unknown> } : undefined;
+  };
+  for (const row of rows) {
+    library.set(row.id, {
+      kind: isLibraryKind(row.kind) ? row.kind : 'other',
+      weapon: base('weapon', row.baseWeaponRef as Ref),
+      armor: base('armor', row.baseArmorRef as Ref),
+    });
+  }
+  return library;
+}
+
 /** The entries the items point at, and which gear is ammunition, from any book (turning a book off removes nothing on a sheet). */
 async function lookUp(items: Item[], db: Db = prisma): Promise<Known> {
   const entries = new Map<string, Entry>();
   const ammo = new Set<string>();
+  const library = await lookUpLibrary(items, db);
   const refs = items.map((i) => i?.compendiumRef).filter((r): r is { bookId: string; slug: string } => keyOf(r) !== null);
-  if (refs.length === 0) return { entries, ammo };
+  if (refs.length === 0) return { entries, ammo, library };
   const rows = await db.compendiumEntry.findMany({
     where: { type: { in: [...ITEM_TYPES] }, OR: refs.map((r) => ({ bookId: r.bookId, slug: r.slug })) },
     select: { bookId: true, type: true, slug: true, name: true, data: true },
@@ -93,7 +140,34 @@ async function lookUp(items: Item[], db: Db = prisma): Promise<Known> {
     const fires = (w.data as { ammunition?: unknown } | null)?.ammunition;
     if (typeof fires === 'string' && fires) ammo.add(`${w.bookId}/${fires}`);
   }
-  return { entries, ammo };
+  return { entries, ammo, library };
+}
+
+function libraryOf(known: Known, item: Item): LibraryItem | undefined {
+  return typeof item?.campaignItemId === 'string' ? known.library.get(item.campaignItemId) : undefined;
+}
+
+/** What a library kind is in the body slots. */
+function libraryKind(kind: LibraryItemKind): ItemKind {
+  switch (kind) {
+    case 'weapon':
+    case 'staff':
+      return 'weapon';
+    case 'armor':
+      return 'armor';
+    case 'shield':
+      return 'shield';
+    default:
+      return slotsForKind(kind).length > 0 ? 'worn' : 'other';
+  }
+}
+
+/** The compendium entry whose rules the item follows: a library item's base, else the entry it points at. */
+function rulesEntryOf(known: Known, item: Item): Entry | undefined {
+  const lib = libraryOf(known, item);
+  if (!lib) return entryOf(known, item);
+  const kind = libraryKind(lib.kind);
+  return kind === 'weapon' ? lib.weapon : kind === 'armor' ? lib.armor : undefined;
 }
 
 function entryOf(known: Known, item: Item): Entry | undefined {
@@ -102,6 +176,8 @@ function entryOf(known: Known, item: Item): Entry | undefined {
 }
 
 function kindOf(known: Known, item: Item): ItemKind {
+  const lib = libraryOf(known, item);
+  if (lib) return libraryKind(lib.kind);
   const entry = entryOf(known, item);
   switch (entry?.type) {
     case 'weapon':
@@ -120,7 +196,11 @@ function kindOf(known: Known, item: Item): ItemKind {
 function hintsFrom(known: Known): InventoryHints {
   return {
     kindOf: (item) => kindOf(known, item),
-    twoHanded: (item) => entryOf(known, item)?.type === 'weapon' && hasProperty(entryOf(known, item), 'duas maos'),
+    twoHanded: (item) => kindOf(known, item) === 'weapon' && hasProperty(rulesEntryOf(known, item), 'duas maos'),
+    slotsFor: (item) => {
+      const lib = libraryOf(known, item);
+      return lib ? (slotsForKind(lib.kind) as InventorySlot[]) : null;
+    },
   };
 }
 
@@ -128,11 +208,13 @@ function hintsFrom(known: Known): InventoryHints {
 function factsFrom(known: Known): (item: Item) => ItemFacts {
   return (item) => {
     const kind = kindOf(known, item);
-    const entry = entryOf(known, item);
+    const entry = rulesEntryOf(known, item);
+    const lib = libraryOf(known, item);
     const facts: ItemFacts = {
       kind: kind === 'pack' ? 'other' : kind,
       twoHanded: kind === 'weapon' && hasProperty(entry, 'duas maos'),
       versatile: kind === 'weapon' && hasProperty(entry, 'versatil'),
+      ...(kind === 'worn' && lib ? { wornSlots: slotsForKind(lib.kind) } : {}),
     };
     const d = entry?.data;
     if (kind === 'armor' && d && (d.category === 'light' || d.category === 'medium' || d.category === 'heavy') && typeof d.baseAc === 'number') {
@@ -232,6 +314,9 @@ async function giveBack(campaignId: string, spent: FightSpend): Promise<void> {
 
 /** Whether `item` may go in a body slot at all: an equippable kind, or a hand-typed item marked equippable. */
 function mayGoInASlot(known: Known, item: Item & { equippable?: boolean }): boolean {
+  const lib = libraryOf(known, item);
+  // A library item goes where its kind is worn; a potion or a trinket goes nowhere.
+  if (lib) return slotsForKind(lib.kind).length > 0;
   const kind = kindOf(known, item);
   if (kind === 'pack') return false;
   if (kind !== 'other') return true;

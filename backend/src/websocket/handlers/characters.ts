@@ -44,7 +44,7 @@ const CharacterRestSchema = z.object({
 const CharacterEquipSchema = z.object({
   characterId: z.string().min(1).max(100),
   itemId: z.string().min(1).max(64),
-  slot: z.enum(['main', 'off', 'both', 'armor', 'ammo']).nullable(),
+  slot: z.enum(['main', 'off', 'both', 'armor', 'ammo', 'head', 'neck', 'cloak', 'hands', 'feet', 'waist', 'ring1', 'ring2']).nullable(),
 });
 
 const CharacterPackOpenSchema = z.object({

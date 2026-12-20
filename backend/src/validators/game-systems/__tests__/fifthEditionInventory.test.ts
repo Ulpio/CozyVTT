@@ -12,7 +12,25 @@ describe('5e inventory fields', () => {
   });
 
   it('refuses an unknown slot', () => {
-    expect(parse({ inventory: [{ name: 'Capacete', slot: 'head' }] }).success).toBe(false);
+    expect(parse({ inventory: [{ name: 'Cauda', slot: 'tail' }] }).success).toBe(false);
+  });
+
+  it('takes the worn slots, a library item and its spent uses', () => {
+    for (const slot of ['head', 'neck', 'cloak', 'hands', 'feet', 'waist', 'ring1', 'ring2']) {
+      expect(parse({ inventory: [{ name: 'X', slot }] }).success).toBe(true);
+    }
+    const result = parse({ inventory: [{ name: 'Anel', slot: 'ring1', campaignItemId: 'c1', attuned: true, effectUses: { e1: 2 } }] });
+    expect(result.success && result.data.inventory?.[0]).toMatchObject({ campaignItemId: 'c1', effectUses: { e1: 2 } });
+  });
+
+  it('bounds the library fields', () => {
+    expect(parse({ inventory: [{ name: 'X', campaignItemId: 'a'.repeat(65) }] }).success).toBe(false);
+    expect(parse({ inventory: [{ name: 'X', effectUses: { e1: 100 } }] }).success).toBe(false);
+    expect(parse({ inventory: [{ name: 'X', effectUses: { e1: -1 } }] }).success).toBe(false);
+    const many = Object.fromEntries(Array.from({ length: 41 }, (_, i) => [`e${i}`, 1]));
+    expect(parse({ inventory: [{ name: 'X', effectUses: many }] }).success).toBe(false);
+    const forty = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`e${i}`, 1]));
+    expect(parse({ inventory: [{ name: 'X', effectUses: forty }] }).success).toBe(true);
   });
 
   it('refuses an id longer than 64 characters', () => {

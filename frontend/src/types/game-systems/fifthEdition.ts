@@ -204,6 +204,10 @@ export interface FifthEditionInventoryItem {
   attuned?: boolean;
   value?: number;
   compendiumRef?: CompendiumRef;
+  /** The campaign library item this entry is. */
+  campaignItemId?: string;
+  /** Uses spent of the library item's effects, by effect id. */
+  effectUses?: Record<string, number>;
 }
 
 /**
