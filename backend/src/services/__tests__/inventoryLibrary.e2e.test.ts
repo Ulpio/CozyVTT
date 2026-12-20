@@ -11,7 +11,8 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
-import { equipItem, giveItem, normalizedSheet, unequipLibraryCopies, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF } from '../inventory';
+import { attuneItem, ATTUNE_LIMIT, NO_ATTUNEMENT, equipItem, giveItem, normalizedSheet, unequipLibraryCopies, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF } from '../inventory';
+import { NOT_YOUR_TOKEN } from '../actionResolver/common';
 import type { Viewer } from '../../rules/actions/actionCard';
 
 const BOOK = `lib-inv-${randomUUID().slice(0, 8)}`;
@@ -260,5 +261,48 @@ describe('giving a library item', () => {
     const fine = await libraryItem('amulet');
     expect(await giveItem(campaignId, gm, characterId, { campaignItemId: fine, name: 'X' } as any, 1)).toEqual({ ok: false, error: GIVE_ONE_OF });
     expect((await data()).inventory).toHaveLength(0);
+  });
+});
+
+describe('attuning', () => {
+  const needs = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, quantity: 1, requiresAttunement: true, ...extra });
+
+  it('the owner attunes an item that needs it, equipped or not, and may unattune it', async () => {
+    await setInventory([needs('ring')]);
+    expect(await attuneItem(campaignId, player, characterId, 'ring', true)).toEqual({ ok: true });
+    expect(item(await data(), 'ring').attuned).toBe(true);
+    expect(await attuneItem(campaignId, player, characterId, 'ring', true)).toEqual({ ok: true });
+    expect(await attuneItem(campaignId, player, characterId, 'ring', false)).toEqual({ ok: true });
+    expect(item(await data(), 'ring').attuned).toBeFalsy();
+  });
+
+  it('refuses a fourth item, but the three stay and attuning one again is a no-op', async () => {
+    await setInventory([needs('a', { attuned: true }), needs('b', { attuned: true }), needs('c', { attuned: true }), needs('d')]);
+    expect(await attuneItem(campaignId, player, characterId, 'd', true)).toEqual({ ok: false, error: ATTUNE_LIMIT });
+    expect(item(await data(), 'd').attuned).toBeFalsy();
+    expect(await attuneItem(campaignId, player, characterId, 'a', true)).toEqual({ ok: true });
+    expect(await attuneItem(campaignId, player, characterId, 'a', false)).toEqual({ ok: true });
+    expect(await attuneItem(campaignId, player, characterId, 'd', true)).toEqual({ ok: true });
+  });
+
+  it('unattuning works even for an item that no longer needs attunement', async () => {
+    await setInventory([{ id: 'old', name: 'old', quantity: 1, attuned: true }]);
+    expect(await attuneItem(campaignId, player, characterId, 'old', false)).toEqual({ ok: true });
+    expect(item(await data(), 'old').attuned).toBeFalsy();
+  });
+
+  it('refuses an item that does not need attunement, and one that is not there', async () => {
+    await setInventory([{ id: 'rope', name: 'rope', quantity: 1 }]);
+    expect(await attuneItem(campaignId, player, characterId, 'rope', true)).toEqual({ ok: false, error: NO_ATTUNEMENT });
+    expect((await attuneItem(campaignId, player, characterId, 'ghost', true)).ok).toBe(false);
+  });
+
+  it('another player is refused, and the GM may attune anyone\'s item', async () => {
+    await setInventory([needs('ring')]);
+    const other: Viewer = { role: 'PLAYER', userId: randomUUID() };
+    expect(await attuneItem(campaignId, other, characterId, 'ring', true)).toEqual({ ok: false, error: NOT_YOUR_TOKEN });
+    expect(item(await data(), 'ring').attuned).toBeFalsy();
+    expect(await attuneItem(campaignId, gm, characterId, 'ring', true)).toEqual({ ok: true });
+    expect(item(await data(), 'ring').attuned).toBe(true);
   });
 });

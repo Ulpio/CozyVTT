@@ -316,6 +316,10 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 15, windowMs: SECOND }, { limit: 300, windowMs: MINUTE }],
     refusal: 'Muitas mudanças de equipamento de uma vez. Espere um momento e tente de novo.',
   },
+  'character.attune': {
+    windows: [{ limit: 10, windowMs: SECOND }, { limit: 200, windowMs: MINUTE }],
+    refusal: 'Muitas mudanças de sintonização de uma vez. Espere um momento e tente de novo.',
+  },
   'character.pack.open': {
     windows: [{ limit: 5, windowMs: SECOND }, { limit: 60, windowMs: MINUTE }],
     refusal: 'Muitos pacotes abertos de uma vez. Espere um momento e tente de novo.',

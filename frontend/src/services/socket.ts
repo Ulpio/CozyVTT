@@ -886,6 +886,11 @@ class SocketClient {
     return this.askFor<{ ok: boolean; ac?: number; acUnknown?: boolean }>('character.equip', data, ACTION_ANSWER_TIMEOUT_MS, "The change didn't come back. Check your connection and try again.");
   }
 
+  /** Attune to an item that needs it, or end it (`character.attune`); three at most. */
+  attuneItem(data: { characterId: string; itemId: string; attuned: boolean }): Promise<{ ok: boolean; error?: string }> {
+    return this.askFor<{ ok: boolean }>('character.attune', data, ACTION_ANSWER_TIMEOUT_MS, "The change didn't come back. Check your connection and try again.");
+  }
+
   /** Open a pack into its items (`character.pack.open`). */
   openPack(data: { characterId: string; itemId: string }): Promise<{ ok: boolean; error?: string }> {
     return this.askFor<{ ok: boolean }>('character.pack.open', data, ACTION_ANSWER_TIMEOUT_MS, "The pack didn't open. Check your connection and try again.");

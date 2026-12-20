@@ -3,7 +3,7 @@
 
 // ============================================
 // Character handlers: character.hp.update, character.hp.temporary,
-// character.hitdice.spend, character.rest, character.equip,
+// character.hitdice.spend, character.rest, character.equip, character.attune,
 // character.pack.open, character.ammo.recover, gm.notice
 // Players act on their own characters; the GM may act on any of them.
 // ============================================
@@ -21,7 +21,7 @@ import { ackFrom, refuseRequest } from '../ack';
 import { z } from 'zod';
 import { takeRest } from '../../services/rest';
 import {
-  COMPENDIUM_ITEM_NOT_FOUND, GIVE_NAME, GIVE_NOTES, GIVE_ONE_OF, GIVE_QUANTITY, equipItem, giveItem, openPack, recoverAmmo, type GiveTarget,
+  COMPENDIUM_ITEM_NOT_FOUND, GIVE_NAME, GIVE_NOTES, GIVE_ONE_OF, GIVE_QUANTITY, attuneItem, equipItem, giveItem, openPack, recoverAmmo, type GiveTarget,
 } from '../../services/inventory';
 import { GM_ONLY, NOTICE_LENGTH, NO_CHARACTER, sendNotice } from '../../services/gmNotice';
 import { getState } from '../initiativeState';
@@ -45,6 +45,12 @@ const CharacterEquipSchema = z.object({
   characterId: z.string().min(1).max(100),
   itemId: z.string().min(1).max(64),
   slot: z.enum(['main', 'off', 'both', 'armor', 'ammo', 'head', 'neck', 'cloak', 'hands', 'feet', 'waist', 'ring1', 'ring2']).nullable(),
+});
+
+const CharacterAttuneSchema = z.object({
+  characterId: z.string().min(1).max(100),
+  itemId: z.string().min(1).max(64),
+  attuned: z.boolean(),
 });
 
 const CharacterPackOpenSchema = z.object({
@@ -448,6 +454,37 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
     } catch (error) {
       logger.error('character.equip failed', { err: error });
       refuseRequest(socket, ack, 'Não foi possível equipar o item.');
+    }
+  });
+
+  /**
+   * CHARACTER.ATTUNE - attune the character to an inventory item that needs
+   * it (three at most), or end the attunement.
+   */
+  socket.on('character.attune', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    try {
+      if (!socket.campaignId || !socket.userId) {
+        refuseRequest(socket, ack, 'Você não está em uma campanha.');
+        return;
+      }
+      if (!withinCeiling(socket, 'character.attune', ack)) return;
+      const parsed = CharacterAttuneSchema.safeParse(data);
+      if (!parsed.success) {
+        refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'Pedido inválido.');
+        return;
+      }
+      const { characterId, itemId, attuned } = parsed.data;
+      const outcome = await attuneItem(socket.campaignId, viewerOf(socket.role, socket.userId), characterId, itemId, attuned);
+      if (!outcome.ok) {
+        refuseRequest(socket, ack, outcome.error);
+        return;
+      }
+      await sheetChanged(socket.campaignId, characterId, socket.userId);
+      (ack as ((a: unknown) => void) | null)?.({ ok: true });
+    } catch (error) {
+      logger.error('character.attune failed', { err: error });
+      refuseRequest(socket, ack, 'Não foi possível mudar a sintonização.');
     }
   });
 

@@ -407,6 +407,47 @@ export async function equipItem(
   }
 }
 
+export const ATTUNE_LIMIT = 'Você já está sintonizado com três itens.';
+export const NO_ATTUNEMENT = 'Esse item não precisa de sintonização.';
+const MAX_ATTUNED = 3;
+
+/**
+ * Attune the character to an inventory item, or end it. An item that needs
+ * attunement (the entry says so) may be attuned worn or not; three at most.
+ * Ending it always works. Not tied to rests or to a fight.
+ */
+export async function attuneItem(
+  campaignId: string,
+  requester: Viewer,
+  characterId: string,
+  itemId: string,
+  attuned: boolean,
+): Promise<{ ok: true } | Refusal> {
+  const refused = await characterToChange(campaignId, requester, characterId);
+  if (refused) return refused;
+  return prisma.$transaction(async (tx) => {
+    const held = await holdSheets(tx, [characterId]);
+    const h = held.get(characterId);
+    if (!h) return refuse(NOT_FOUND_CHARACTER);
+    const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
+    const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+    const inventory = (sheet.inventory ?? []) as Item[];
+    const target = inventory.find((i) => i.id === itemId);
+    if (!target) return refuse(ITEM_NOT_FOUND);
+    if (attuned) {
+      if (target.attuned === true) return { ok: true as const };
+      if (target.requiresAttunement !== true) return refuse(NO_ATTUNEMENT);
+      if (inventory.filter((i) => i.id !== itemId && i.attuned === true).length >= MAX_ATTUNED) return refuse(ATTUNE_LIMIT);
+    } else if (target.attuned !== true) {
+      return { ok: true as const };
+    }
+    h.data = { ...sheet, inventory: inventory.map((i) => (i.id === itemId ? { ...i, attuned } : i)) } as Sheet;
+    h.changed = true;
+    await writeSheets(tx, held);
+    return { ok: true as const };
+  });
+}
+
 const sameRef = (a: unknown, b: unknown): boolean => keyOf(a as Ref) === keyOf(b as Ref);
 
 /** Whether an edit changed what decides where the item goes and what it gives the armour class. */
