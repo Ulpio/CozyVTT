@@ -1,0 +1,170 @@
+// ============================================
+// Campaign item library: the items a GM builds for one campaign.
+//
+// Mounted under /api/campaigns. Only the GM lists and edits the library; any
+// member may read a single item by id, since a player holding one needs its
+// effects. Items are archived rather than deleted, so a character carrying one
+// keeps it: archived items leave the list but stay readable by id.
+// ============================================
+
+import { Router, Response } from 'express';
+import { Prisma } from '@prisma/client';
+import { AuthenticatedRequest } from '../middleware/rbac';
+import { campaignGM, campaignMember } from '../middleware/compose';
+import { prisma } from '../config/database';
+import { CampaignItemInputSchema, ITEM_INPUT_INVALID } from '../validators/campaignItems';
+import { searchKey } from '../compendium/searchKey';
+import logger from '../utils/logger';
+
+const router = Router();
+
+const NOT_FOUND = { error: 'Not Found', message: 'Item não encontrado.' };
+
+function failure(res: Response, what: string, error: unknown) {
+  logger.error(`Error ${what} campaign item`, { err: error });
+  return res.status(500).json({ error: 'Internal Server Error', message: 'Não foi possível processar o item.' });
+}
+
+/** The item, only if it belongs to this campaign. */
+function findInCampaign(campaignId: string, itemId: string) {
+  return prisma.campaignItem.findFirst({ where: { id: itemId, campaignId } });
+}
+
+/** Optional input fields become explicit nulls, so an edit can clear them. */
+function toData(input: ReturnType<typeof CampaignItemInputSchema.parse>) {
+  return {
+    name: input.name,
+    description: input.description,
+    kind: input.kind,
+    rarity: input.rarity,
+    requiresAttunement: input.requiresAttunement,
+    icon: input.icon ?? null,
+    weight: input.weight ?? null,
+    value: input.value ?? null,
+    baseWeaponRef: input.baseWeaponRef ?? Prisma.DbNull,
+    baseArmorRef: input.baseArmorRef ?? Prisma.DbNull,
+    effects: input.effects as unknown as Prisma.InputJsonValue,
+  };
+}
+
+/**
+ * GET /api/campaigns/:campaignId/items?q=&kind=&rarity=
+ * The library, without archived items, by name. Requires: GM.
+ */
+router.get('/:campaignId/items', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const { q, kind, rarity } = req.query;
+    let items = await prisma.campaignItem.findMany({
+      where: {
+        campaignId: req.params.campaignId,
+        archivedAt: null,
+        ...(typeof kind === 'string' && kind ? { kind } : {}),
+        ...(typeof rarity === 'string' && rarity ? { rarity } : {}),
+      },
+      orderBy: { name: 'asc' },
+    });
+
+    // In memory: a library is small, and this ignores case and accents.
+    const needle = typeof q === 'string' ? searchKey(q) : '';
+    if (needle) items = items.filter((item) => searchKey(item.name).includes(needle));
+
+    return res.status(200).json({ items });
+  } catch (error) {
+    return failure(res, 'listing', error);
+  }
+});
+
+/**
+ * GET /api/campaigns/:campaignId/items/:itemId
+ * One item, archived or not. Requires: campaign membership (any role).
+ */
+router.get('/:campaignId/items/:itemId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const item = await findInCampaign(req.params.campaignId, req.params.itemId);
+    if (!item) return res.status(404).json(NOT_FOUND);
+    return res.status(200).json({ item });
+  } catch (error) {
+    return failure(res, 'fetching', error);
+  }
+});
+
+/** POST /api/campaigns/:campaignId/items. Requires: GM. */
+router.post('/:campaignId/items', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = CampaignItemInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: ITEM_INPUT_INVALID });
+    }
+    const item = await prisma.campaignItem.create({
+      data: {
+        ...toData(parsed.data),
+        campaignId: req.params.campaignId,
+        createdById: req.session.userId!,
+      },
+    });
+    return res.status(201).json({ item });
+  } catch (error) {
+    return failure(res, 'creating', error);
+  }
+});
+
+/** PUT /api/campaigns/:campaignId/items/:itemId. Requires: GM. */
+router.put('/:campaignId/items/:itemId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const parsed = CampaignItemInputSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Validation Error', message: ITEM_INPUT_INVALID });
+    }
+    const existing = await findInCampaign(req.params.campaignId, req.params.itemId);
+    if (!existing) return res.status(404).json(NOT_FOUND);
+
+    const item = await prisma.campaignItem.update({ where: { id: existing.id }, data: toData(parsed.data) });
+    return res.status(200).json({ item });
+  } catch (error) {
+    return failure(res, 'updating', error);
+  }
+});
+
+/** POST /api/campaigns/:campaignId/items/:itemId/duplicate. Requires: GM. */
+router.post('/:campaignId/items/:itemId/duplicate', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const source = await findInCampaign(req.params.campaignId, req.params.itemId);
+    if (!source) return res.status(404).json(NOT_FOUND);
+
+    const item = await prisma.campaignItem.create({
+      data: {
+        campaignId: source.campaignId,
+        createdById: req.session.userId!,
+        name: `${source.name} (cópia)`,
+        description: source.description,
+        kind: source.kind,
+        rarity: source.rarity,
+        requiresAttunement: source.requiresAttunement,
+        icon: source.icon,
+        weight: source.weight,
+        value: source.value,
+        baseWeaponRef: source.baseWeaponRef ?? Prisma.DbNull,
+        baseArmorRef: source.baseArmorRef ?? Prisma.DbNull,
+        effects: source.effects as Prisma.InputJsonValue,
+      },
+    });
+    return res.status(201).json({ item });
+  } catch (error) {
+    return failure(res, 'duplicating', error);
+  }
+});
+
+/** DELETE /api/campaigns/:campaignId/items/:itemId: archives it. Requires: GM. */
+router.delete('/:campaignId/items/:itemId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const existing = await findInCampaign(req.params.campaignId, req.params.itemId);
+    if (!existing) return res.status(404).json(NOT_FOUND);
+
+    await prisma.campaignItem.update({ where: { id: existing.id }, data: { archivedAt: new Date() } });
+    return res.status(204).send();
+  } catch (error) {
+    return failure(res, 'archiving', error);
+  }
+});
+
+export default router;

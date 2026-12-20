@@ -1,0 +1,181 @@
+/**
+ * Campaign item library — End-to-End Tests
+ *
+ * The GM keeps a library of custom items per campaign. Only the GM lists and
+ * edits it; any member may read one item by id (a player holding it needs its
+ * effects). Archived items drop out of the list but stay readable by id.
+ *
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import request from 'supertest';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import {
+  prisma,
+  createTestUser,
+  createTestCampaign,
+  cleanupUsers,
+  cleanupCampaigns,
+  TEST_PASSWORD,
+} from '../../__tests__/helpers/db';
+
+const app = createTestApp();
+
+describe('/api/campaigns/:campaignId/items', () => {
+  let gmId: string;
+  let playerId: string;
+  let campaignId: string;
+  let otherCampaignId: string;
+  const emails: Record<string, string> = {};
+
+  async function login(email: string) {
+    const agent = request.agent(app);
+    const res = await agent.post('/api/auth/login').send({ email, password: TEST_PASSWORD });
+    expect(res.status).toBe(200);
+    return agent;
+  }
+
+  const body = (over: Record<string, unknown> = {}) => ({
+    name: 'Lâmina da Vigília',
+    description: 'Uma espada que nunca dorme.',
+    kind: 'weapon',
+    rarity: 'rare',
+    requiresAttunement: true,
+    effects: [
+      {
+        id: 'e1',
+        when: { on: 'always' },
+        if: [],
+        do: { do: 'bonus', to: 'attack', amount: 1 },
+        limit: { kind: 'always' },
+      },
+    ],
+    ...over,
+  });
+
+  beforeAll(async () => {
+    const stamp = Date.now();
+    for (const who of ['gm', 'player']) emails[who] = `items-${who}-${stamp}@test.cozyvtt.local`;
+    const [gm, player] = await Promise.all([
+      createTestUser({ email: emails.gm, displayName: 'Item GM' }),
+      createTestUser({ email: emails.player, displayName: 'Item Player' }),
+    ]);
+    gmId = gm.id;
+    playerId = player.id;
+    campaignId = (await createTestCampaign(gmId, { name: `Items ${stamp}` })).id;
+    otherCampaignId = (await createTestCampaign(gmId, { name: `Items Other ${stamp}` })).id;
+    await prisma.campaignMembership.createMany({
+      data: [
+        { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+        { userId: playerId, campaignId, role: 'PLAYER', characterIds: [] },
+        { userId: gmId, campaignId: otherCampaignId, role: 'GM', characterIds: [] },
+      ],
+    });
+  });
+
+  afterAll(async () => {
+    await cleanupCampaigns([campaignId, otherCampaignId]);
+    await cleanupUsers([gmId, playerId]);
+    await prisma.$disconnect();
+  });
+
+  beforeEach(async () => {
+    await prisma.campaignItem.deleteMany({ where: { campaignId: { in: [campaignId, otherCampaignId] } } });
+  });
+
+  it('lets the GM create, list, edit, duplicate and archive an item', async () => {
+    const gm = await login(emails.gm);
+    const created = await gm.post(`/api/campaigns/${campaignId}/items`).send(body());
+    expect(created.status).toBe(201);
+    const id = created.body.item.id;
+    expect(created.body.item.createdById).toBe(gmId);
+
+    const list = await gm.get(`/api/campaigns/${campaignId}/items`);
+    expect(list.status).toBe(200);
+    expect(list.body.items.map((i: { id: string }) => i.id)).toEqual([id]);
+
+    const edited = await gm.put(`/api/campaigns/${campaignId}/items/${id}`).send(body({ name: 'Lâmina Nova', rarity: 'legendary' }));
+    expect(edited.status).toBe(200);
+    expect(edited.body.item.name).toBe('Lâmina Nova');
+    expect(edited.body.item.rarity).toBe('legendary');
+
+    const dup = await gm.post(`/api/campaigns/${campaignId}/items/${id}/duplicate`);
+    expect(dup.status).toBe(201);
+    expect(dup.body.item.name).toBe('Lâmina Nova (cópia)');
+    expect(dup.body.item.id).not.toBe(id);
+    expect(dup.body.item.effects).toEqual(body().effects);
+
+    const del = await gm.delete(`/api/campaigns/${campaignId}/items/${id}`);
+    expect(del.status).toBe(204);
+  });
+
+  it('leaves archived items out of the list but still serves them by id', async () => {
+    const gm = await login(emails.gm);
+    const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;
+    await gm.delete(`/api/campaigns/${campaignId}/items/${id}`);
+
+    const list = await gm.get(`/api/campaigns/${campaignId}/items`);
+    expect(list.body.items).toEqual([]);
+
+    const one = await gm.get(`/api/campaigns/${campaignId}/items/${id}`);
+    expect(one.status).toBe(200);
+    expect(one.body.item.archivedAt).toEqual(expect.any(String));
+  });
+
+  it('filters by name ignoring case and accents, by kind and by rarity', async () => {
+    const gm = await login(emails.gm);
+    await gm.post(`/api/campaigns/${campaignId}/items`).send(body());
+    await gm.post(`/api/campaigns/${campaignId}/items`).send(body({ name: 'Anel Simples', kind: 'ring', rarity: 'common', effects: [] }));
+
+    const q = await gm.get(`/api/campaigns/${campaignId}/items?q=lamina`);
+    expect(q.body.items.map((i: { name: string }) => i.name)).toEqual(['Lâmina da Vigília']);
+    const kind = await gm.get(`/api/campaigns/${campaignId}/items?kind=ring`);
+    expect(kind.body.items.map((i: { name: string }) => i.name)).toEqual(['Anel Simples']);
+    const rarity = await gm.get(`/api/campaigns/${campaignId}/items?rarity=rare`);
+    expect(rarity.body.items.map((i: { name: string }) => i.name)).toEqual(['Lâmina da Vigília']);
+  });
+
+  it('keeps players out of everything but a read by id', async () => {
+    const gm = await login(emails.gm);
+    const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;
+    const player = await login(emails.player);
+
+    expect((await player.get(`/api/campaigns/${campaignId}/items`)).status).toBe(403);
+    expect((await player.post(`/api/campaigns/${campaignId}/items`).send(body())).status).toBe(403);
+    expect((await player.put(`/api/campaigns/${campaignId}/items/${id}`).send(body())).status).toBe(403);
+    expect((await player.delete(`/api/campaigns/${campaignId}/items/${id}`)).status).toBe(403);
+    expect((await player.post(`/api/campaigns/${campaignId}/items/${id}/duplicate`)).status).toBe(403);
+
+    const one = await player.get(`/api/campaigns/${campaignId}/items/${id}`);
+    expect(one.status).toBe(200);
+    expect(one.body.item.effects).toHaveLength(1);
+  });
+
+  it('answers 404 for an item that belongs to another campaign', async () => {
+    const gm = await login(emails.gm);
+    const id = (await gm.post(`/api/campaigns/${otherCampaignId}/items`).send(body())).body.item.id;
+    const base = `/api/campaigns/${campaignId}/items/${id}`;
+
+    for (const res of [
+      await gm.get(base),
+      await gm.put(base).send(body()),
+      await gm.delete(base),
+      await gm.post(`${base}/duplicate`),
+    ]) {
+      expect(res.status).toBe(404);
+      expect(res.body.message).toBe('Item não encontrado.');
+    }
+  });
+
+  it('rejects an invalid body with 400', async () => {
+    const gm = await login(emails.gm);
+    const res = await gm.post(`/api/campaigns/${campaignId}/items`).send(body({ kind: 'sword' }));
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'Validation Error', message: 'Item inválido.' });
+
+    const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;
+    const put = await gm.put(`/api/campaigns/${campaignId}/items/${id}`).send({ name: '' });
+    expect(put.status).toBe(400);
+    expect(put.body.message).toBe('Item inválido.');
+  });
+});

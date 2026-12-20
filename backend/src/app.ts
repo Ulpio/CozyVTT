@@ -26,6 +26,7 @@ import setupRoutes from './routes/setup';
 import authRoutes from './routes/auth';
 import campaignRoutes from './routes/campaigns';
 import campaignMacroRoutes from './routes/campaignMacros';
+import campaignItemRoutes from './routes/campaignItems';
 import campaignDocumentRoutes from './routes/campaignDocuments';
 import userRoutes from './routes/users';
 import abilityRollRoutes from './routes/abilityRolls';
@@ -236,6 +237,7 @@ export function createApp(options: AppOptions): express.Express {
   // Campaigns
   app.use('/api/campaigns', campaignRoutes);
   app.use('/api/campaigns', campaignMacroRoutes);
+  app.use('/api/campaigns', campaignItemRoutes);
   app.use('/api/campaigns', campaignDocumentRoutes);
 
   // Characters

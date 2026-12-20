@@ -150,6 +150,7 @@ model User {
   creatureTemplates   CreatureTemplate[]     @relation("CreatureTemplateAuthor")
   personalNotes       PersonalNote[]
   diceMacros          DiceMacro[]
+  createdItems        CampaignItem[]
   mapExplorations     MapExploration[]
   drawings            MapDrawing[]
   documentLinks       CampaignDocument[]
@@ -272,6 +273,7 @@ model Campaign {
   tokenTemplates     TokenTemplate[]
   personalNotes      PersonalNote[]
   diceMacros         DiceMacro[]
+  items              CampaignItem[]
   documentLinks      CampaignDocument[]
   books              CampaignBook[]
 
@@ -389,6 +391,42 @@ model DiceMacro {
   /// buttons people build muscle memory for; ordering by `updatedAt` the way
   /// notes do would move one to the front every time it was edited.
   @@index([userId, campaignId, createdAt])
+}
+
+/// An item in a campaign's library, built by the GM. Its effects are the closed
+/// vocabulary of utils/itemEffects.ts, validated on the way in.
+model CampaignItem {
+  id String @id @default(uuid())
+
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  /// SetNull: the item outlives the GM account that made it.
+  createdById String?
+  createdBy   User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  name        String
+  description String @default("") @db.Text
+  kind        String
+  rarity      String
+  requiresAttunement Boolean @default(false)
+  icon        String?
+  weight      Float?
+  value       Float?
+
+  /// Compendium references ({ bookId, slug }) for a weapon or armor base.
+  baseWeaponRef Json?
+  baseArmorRef  Json?
+
+  effects Json @default("[]")
+
+  /// Archived rather than deleted, so a character holding the item keeps it.
+  archivedAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([campaignId])
 }
 
 model CampaignDocument {
