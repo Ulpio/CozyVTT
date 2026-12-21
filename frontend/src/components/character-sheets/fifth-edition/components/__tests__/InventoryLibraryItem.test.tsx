@@ -118,6 +118,21 @@ describe('a library item on the sheet', () => {
     expect(screen.queryByRole('button', { name: 'Sintonizar' })).toBeNull();
   });
 
+  it('follows the library, not the copy, on whether a library item needs attunement', async () => {
+    // Given when the ring needed it; the GM has since removed the requirement.
+    show([entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring', requiresAttunement: true })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Anel de Proteção' }));
+    await screen.findByText('incomum');
+    expect(screen.queryByRole('button', { name: 'Sintonizar' })).toBeNull();
+  });
+
+  it('still offers to end attunement on an attuned copy the library no longer requires it for', async () => {
+    show([entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring', requiresAttunement: true, attuned: true })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Anel de Proteção' }));
+    await screen.findByText('incomum');
+    expect(screen.getByRole('button', { name: 'Desfazer sintonia' })).toBeInTheDocument();
+  });
+
   it('offers exactly the slots of its kind and equips in one', async () => {
     show([entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Anel de Proteção' }));

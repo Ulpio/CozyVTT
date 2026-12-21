@@ -152,7 +152,9 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
   // A library item goes where its kind is worn; the server checks it again.
   const offered = opened ? (openedFromLibrary ? (slotsForKind(openedFromLibrary.kind) as InventorySlot[]) : slotsFor(opened)) : [];
   const detailActions = opened && mayAct ? offered.filter((s) => s !== opened.slot) : [];
-  const needsAttunement = !!opened && (!!opened.requiresAttunement || !!openedFromLibrary?.requiresAttunement);
+  // A library item needs attunement if the library says so now (as the server
+  // reads it); an attuned item can always end it.
+  const needsAttunement = !!opened && (!!opened.attuned || !!(openedFromLibrary ? openedFromLibrary.requiresAttunement : opened.requiresAttunement));
 
   const tile = 'relative flex shrink-0 items-center justify-center rounded-md border border-[#5a5040] bg-[#2f2a22]';
   const slotBox = (key: HandSlot | WornSlot) => {

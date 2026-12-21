@@ -297,6 +297,31 @@ describe('attuning', () => {
     expect((await attuneItem(campaignId, player, characterId, 'ghost', true)).ok).toBe(false);
   });
 
+  it('reads whether a library entry needs attunement from the live item, not the copy made when given', async () => {
+    const ring = await libraryItem('ring', { requiresAttunement: false });
+    await setInventory([{ id: 'anel', name: 'Anel', quantity: 1, campaignItemId: ring }]);
+    // The GM now makes the item need attunement: the old copy can be attuned.
+    await prisma.campaignItem.update({ where: { id: ring }, data: { requiresAttunement: true } });
+    expect(await attuneItem(campaignId, player, characterId, 'anel', true)).toEqual({ ok: true });
+    expect(item(await data(), 'anel').attuned).toBe(true);
+  });
+
+  it('a library entry whose item no longer needs attunement is refused even if its copy says it does', async () => {
+    const ring = await libraryItem('ring', { requiresAttunement: false });
+    await setInventory([{ id: 'anel', name: 'Anel', quantity: 1, campaignItemId: ring, requiresAttunement: true }]);
+    expect(await attuneItem(campaignId, player, characterId, 'anel', true)).toEqual({ ok: false, error: NO_ATTUNEMENT });
+  });
+
+  it('a library entry whose item is missing or in another campaign follows its own flag', async () => {
+    const foreign = (await prisma.campaignItem.create({ data: { campaignId: otherCampaignId, name: 'Alheio', kind: 'ring', rarity: 'rare', requiresAttunement: false } })).id;
+    await setInventory([
+      { id: 'a', name: 'a', quantity: 1, campaignItemId: randomUUID(), requiresAttunement: true },
+      { id: 'b', name: 'b', quantity: 1, campaignItemId: foreign, requiresAttunement: true },
+    ]);
+    expect(await attuneItem(campaignId, player, characterId, 'a', true)).toEqual({ ok: true });
+    expect(await attuneItem(campaignId, player, characterId, 'b', true)).toEqual({ ok: true });
+  });
+
   it('another player is refused, and the GM may attune anyone\'s item', async () => {
     await setInventory([needs('ring')]);
     const other: Viewer = { role: 'PLAYER', userId: randomUUID() };

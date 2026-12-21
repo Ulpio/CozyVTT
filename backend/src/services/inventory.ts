@@ -56,6 +56,8 @@ interface Entry {
 /** A campaign library item an inventory entry names, with the compendium entries it is built on. */
 interface LibraryItem {
   kind: LibraryItemKind;
+  /** As the library says now (an entry's own flag is the copy made when it was given). */
+  requiresAttunement?: boolean;
   weapon?: Entry;
   armor?: Entry;
 }
@@ -91,6 +93,7 @@ export interface LibraryItemRules {
   kind: string;
   baseWeaponRef: unknown;
   baseArmorRef: unknown;
+  requiresAttunement?: boolean;
 }
 
 /**
@@ -103,7 +106,7 @@ async function lookUpLibrary(items: Item[], campaignId: string | null, db: Db): 
   if (ids.length === 0 || !campaignId) return new Map();
   const rows = await db.campaignItem.findMany({
     where: { id: { in: ids }, campaignId },
-    select: { id: true, kind: true, baseWeaponRef: true, baseArmorRef: true },
+    select: { id: true, kind: true, baseWeaponRef: true, baseArmorRef: true, requiresAttunement: true },
   });
   return libraryFrom(rows, db);
 }
@@ -129,6 +132,7 @@ async function libraryFrom(rows: LibraryItemRules[], db: Db): Promise<Map<string
   for (const row of rows) {
     library.set(row.id, {
       kind: isLibraryKind(row.kind) ? row.kind : 'other',
+      requiresAttunement: row.requiresAttunement,
       weapon: base('weapon', row.baseWeaponRef as Ref),
       armor: base('armor', row.baseArmorRef as Ref),
     });
@@ -413,7 +417,8 @@ const MAX_ATTUNED = 3;
 
 /**
  * Attune the character to an inventory item, or end it. An item that needs
- * attunement (the entry says so) may be attuned worn or not; three at most.
+ * attunement (the library item says so, for an entry of the campaign's
+ * library; else the entry) may be attuned worn or not; three at most.
  * Ending it always works. Not tied to rests or to a fight.
  */
 export async function attuneItem(
@@ -436,7 +441,10 @@ export async function attuneItem(
     if (!target) return refuse(ITEM_NOT_FOUND);
     if (attuned) {
       if (target.attuned === true) return { ok: true as const };
-      if (target.requiresAttunement !== true) return refuse(NO_ATTUNEMENT);
+      // A library entry needs it if the library item does now; one whose item is gone, if its copy says so.
+      const lib = libraryOf(known, target);
+      const needs = lib?.requiresAttunement ?? target.requiresAttunement;
+      if (needs !== true) return refuse(NO_ATTUNEMENT);
       if (inventory.filter((i) => i.id !== itemId && i.attuned === true).length >= MAX_ATTUNED) return refuse(ATTUNE_LIMIT);
     } else if (target.attuned !== true) {
       return { ok: true as const };
