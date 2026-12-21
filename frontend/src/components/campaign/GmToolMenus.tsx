@@ -4,7 +4,7 @@
 // The header used to carry a row of nine look-alike icons whose names showed
 // only on hover. Here they are grouped by what the GM is doing, each group a
 // labelled button that opens a menu:
-//   Prepare  — maps, the tokens on the map, creatures, token templates
+//   Prepare  — maps, the tokens on the map, creatures, token templates, items
 //   Ambience — atmosphere and the spirit layer
 //   Table    — campaign documents, keyboard shortcuts, campaign settings
 // The menus are the roster's popover (CharacterContextMenu), drawn on the
@@ -12,7 +12,7 @@
 
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BookOpen, ChevronDown, Cloud, EyeOff, Ghost, Keyboard, Map as MapIcon, Settings, Skull, Stamp, Swords, type LucideIcon } from 'lucide-react';
+import { BookOpen, ChevronDown, Cloud, EyeOff, Gem, Ghost, Keyboard, Map as MapIcon, Settings, Skull, Stamp, Swords, type LucideIcon } from 'lucide-react';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { SessionToolKey } from '@/components/campaign/SessionToolbar';
 import type { FlatMenuItem } from '@/components/ui/menu';
@@ -34,6 +34,7 @@ const TOOL_ICONS: Record<SessionToolKey, LucideIcon> = {
   tokens: Swords,
   creatures: Skull,
   templates: Stamp,
+  items: Gem,
   spirit: Ghost,
   atmosphere: Cloud,
   secretCheck: EyeOff,
@@ -44,7 +45,7 @@ const iconOf = (key: SessionToolKey): LucideIcon => TOOL_ICONS[key];
 const MENUS: { id: MenuId; entries: Entry[] }[] = [
   {
     id: 'prepare',
-    entries: (['maps', 'tokens', 'creatures', 'templates'] as const).map((key) => ({ key, icon: iconOf(key) })),
+    entries: (['maps', 'tokens', 'creatures', 'templates', 'items'] as const).map((key) => ({ key, icon: iconOf(key) })),
   },
   {
     id: 'ambience',

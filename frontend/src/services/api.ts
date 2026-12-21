@@ -4,6 +4,7 @@ import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
+import type { CampaignItem, CampaignItemInput } from '@/types/campaignItems';
 import type {
   User,
   AdminListedUser,
@@ -1402,6 +1403,44 @@ class ApiClient {
   async copyTokenTemplateToCampaign(campaignId: string, templateId: string, targetCampaignId: string): Promise<TokenTemplate> {
     const response = await this.client.post(`/api/campaigns/${campaignId}/token-templates/${templateId}/copy-to/${targetCampaignId}`);
     return withKnownTemplateChoices(response.data);
+  }
+
+  // ============================================
+  // Campaign item library (GM)
+  // ============================================
+
+  /** The library without archived items, by name; `q` ignores case and accents. */
+  async listCampaignItems(
+    campaignId: string,
+    params: { q?: string; kind?: string; rarity?: string } = {}
+  ): Promise<{ items: CampaignItem[] }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/items`, { params });
+    return response.data;
+  }
+
+  async getCampaignItem(campaignId: string, itemId: string): Promise<{ item: CampaignItem }> {
+    const response = await this.client.get(`/api/campaigns/${campaignId}/items/${itemId}`);
+    return response.data;
+  }
+
+  async createCampaignItem(campaignId: string, input: CampaignItemInput): Promise<{ item: CampaignItem }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/items`, input);
+    return response.data;
+  }
+
+  async updateCampaignItem(campaignId: string, itemId: string, input: CampaignItemInput): Promise<{ item: CampaignItem }> {
+    const response = await this.client.put(`/api/campaigns/${campaignId}/items/${itemId}`, input);
+    return response.data;
+  }
+
+  async duplicateCampaignItem(campaignId: string, itemId: string): Promise<{ item: CampaignItem }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/items/${itemId}/duplicate`);
+    return response.data;
+  }
+
+  /** The server archives it: copies characters already carry keep working. */
+  async archiveCampaignItem(campaignId: string, itemId: string): Promise<void> {
+    await this.client.delete(`/api/campaigns/${campaignId}/items/${itemId}`);
   }
 
   // ============================================

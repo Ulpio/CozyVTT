@@ -20,7 +20,7 @@ afterEach(async () => {
 
 const ENGLISH = [
   'More', 'At the table', 'GM tools', 'Notes', 'Session', 'Documents', 'Shortcuts',
-  'Map Library', 'Token Manager', 'Creature Library', 'Token Templates', 'Spirit Layer',
+  'Map Library', 'Token Manager', 'Creature Library', 'Token Templates', 'Item library', 'Spirit Layer',
   'Atmosphere', 'Secret check', 'Campaign Settings',
 ];
 
@@ -36,7 +36,7 @@ describe('More in Portuguese', () => {
       expect(headings).toEqual(['Na mesa', 'Ferramentas do mestre']);
       expect(rows).toEqual(expect.arrayContaining([
         'Notas', 'Sessão', 'Documentos', 'Atalhos', 'Mapas', 'Tokens no mapa', 'Criaturas',
-        'Modelos de token', 'Camada oculta', 'Clima e efeitos', 'Teste secreto', 'Configurações da campanha',
+        'Modelos de token', 'Biblioteca de itens', 'Camada oculta', 'Clima e efeitos', 'Teste secreto', 'Configurações da campanha',
       ]));
       for (const text of [...rows, ...headings]) expect(ENGLISH).not.toContain(text);
     });
@@ -55,7 +55,7 @@ describe('More in Portuguese', () => {
       render(<SessionToolbar openPanels={{}} onOpen={() => undefined} />);
       const toolbar = screen.getByRole('toolbar', { name: 'Ferramentas do mestre' });
       const names = within(toolbar).getAllByRole('button').map((b) => b.getAttribute('aria-label'));
-      expect(names).toHaveLength(8);
+      expect(names).toHaveLength(9);
       for (const name of names) expect(ENGLISH).not.toContain(name);
     });
   });

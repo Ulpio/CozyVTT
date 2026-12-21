@@ -43,6 +43,7 @@ import TableRefusals from '@/components/campaign/TableRefusals';
 import NpcQuickEditor from '@/components/campaign/NpcQuickEditor';
 import CreatureLibrary from '@/components/campaign/CreatureLibrary';
 import TokenTemplateLibrary from '@/components/campaign/TokenTemplateLibrary';
+import ItemLibrary from '@/components/campaign/itemLibrary/ItemLibrary';
 import SecretCheckPanel from '@/components/campaign/SecretCheckPanel';
 import TokenRoster from '@/components/campaign/TokenRoster';
 import CampaignSettingsModal from '@/components/campaign/CampaignSettingsModal';
@@ -133,6 +134,7 @@ function CampaignPageContent() {
   const [isShortcutsOpen, setIsShortcutsOpen] = useState(false);
   const [isCreatureLibraryOpen, setIsCreatureLibraryOpen] = useState(false);
   const [isTokenTemplateLibraryOpen, setIsTokenTemplateLibraryOpen] = useState(false);
+  const [isItemLibraryOpen, setIsItemLibraryOpen] = useState(false);
   const [isSecretCheckOpen, setIsSecretCheckOpen] = useState(false);
   // The token in the quick editor, with the map it was opened on, which its
   // saves name: the map on screen can change under it (the table moved from
@@ -150,6 +152,7 @@ function CampaignPageContent() {
     tokens: () => setIsTokenManagerOpen(true),
     creatures: () => setIsCreatureLibraryOpen(true),
     templates: () => setIsTokenTemplateLibraryOpen(true),
+    items: () => setIsItemLibraryOpen(true),
     spirit: () => setIsSpiritLayerOpen(true),
     atmosphere: () => setIsAtmospherePanelOpen(true),
     secretCheck: () => setIsSecretCheckOpen(true),
@@ -302,6 +305,7 @@ function CampaignPageContent() {
               tokens: isTokenManagerOpen,
               creatures: isCreatureLibraryOpen,
               templates: isTokenTemplateLibraryOpen,
+              items: isItemLibraryOpen,
               spirit: isSpiritLayerOpen,
               atmosphere: isAtmospherePanelOpen,
               secretCheck: isSecretCheckOpen,
@@ -364,6 +368,15 @@ function CampaignPageContent() {
         <TokenTemplateLibrary
           isOpen={isTokenTemplateLibraryOpen}
           onClose={() => setIsTokenTemplateLibraryOpen(false)}
+        />
+      )}
+
+      {/* Item Library slide-over (GM only) */}
+      {userRole === 'GM' && campaign && (
+        <ItemLibrary
+          isOpen={isItemLibraryOpen}
+          onClose={() => setIsItemLibraryOpen(false)}
+          campaignId={campaign.id}
         />
       )}
 

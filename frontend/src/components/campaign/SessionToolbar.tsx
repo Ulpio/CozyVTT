@@ -11,6 +11,7 @@ import {
   Swords,
   Skull,
   Stamp,
+  Gem,
   Ghost,
   Cloud,
   EyeOff,
@@ -27,6 +28,7 @@ export type SessionToolKey =
   | 'tokens'
   | 'creatures'
   | 'templates'
+  | 'items'
   | 'spirit'
   | 'atmosphere'
   | 'secretCheck'
@@ -47,6 +49,7 @@ export const TOOL_GROUPS: ToolDef[][] = [
     { key: 'tokens', labelKey: 'session.tools.tokens', icon: Swords },
     { key: 'creatures', labelKey: 'session.tools.creatures', icon: Skull },
     { key: 'templates', labelKey: 'session.tools.templates', icon: Stamp },
+    { key: 'items', labelKey: 'session.tools.items', icon: Gem },
   ],
   [
     { key: 'spirit', labelKey: 'session.tools.spirit', icon: Ghost },
