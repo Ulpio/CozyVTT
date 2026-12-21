@@ -113,6 +113,19 @@ describe('ItemEditor', () => {
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled();
   });
 
+  it('adds an effect on a page without crypto.randomUUID (plain HTTP on a home network)', async () => {
+    vi.restoreAllMocks();
+    vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    try {
+      const user = userEvent.setup();
+      editor();
+      await user.click(screen.getByRole('button', { name: '+ efeito' }));
+      expect(screen.getByRole('group', { name: 'Efeito 1' })).toBeInTheDocument();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("shows the server's message when it refuses the item", async () => {
     api.createCampaignItem.mockRejectedValue({ response: { status: 400, data: { error: 'Validation Error', message: 'Item inválido.' } } });
     const user = userEvent.setup();

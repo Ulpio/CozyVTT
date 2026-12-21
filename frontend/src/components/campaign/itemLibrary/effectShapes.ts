@@ -16,6 +16,7 @@ import type {
   EffectTrigger,
   ItemEffect,
 } from '@/utils/itemEffects';
+import { randomId } from '@/utils/uuid';
 
 export const TRIGGERS = ['always', 'attack', 'hit', 'crit', 'castSpell', 'save', 'takeDamage', 'kill', 'turnStart', 'rest', 'use'] as const;
 export const SCOPES: AttackScope[] = ['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'spell', 'any'];
@@ -132,7 +133,7 @@ export function defaultLimit(kind: EffectLimit['kind']): EffectLimit {
 
 /** An id for a new effect, unique within its item. */
 export function newEffectId(): string {
-  return crypto.randomUUID().slice(0, 8);
+  return randomId().slice(0, 8);
 }
 
 /** A new row: always, no conditions, +1 damage, no limit. */
