@@ -101,4 +101,13 @@ describe('CampaignItemInputSchema', () => {
     expect(ok(item({ effects: [h('abc')] }))).toBe(false);
     expect(ok(item({ effects: [h('0')] }))).toBe(false);
   });
+
+  it('accepts a local picture or a lucide glyph name as the icon, and nothing else', () => {
+    expect(ok(item({ icon: 'local:cajado.png' }))).toBe(true);
+    expect(ok(item({ icon: 'lucide:Gem' }))).toBe(true);
+    expect(ok(item({}))).toBe(true);
+    for (const icon of ['', 'Gem', 'lucide:', 'lucide:__proto__', 'lucide:a-b', `lucide:${'a'.repeat(41)}`, 'local:', 'local:../x.png', 'local:a/b.png', 'local:a\\b.png', `local:${'a'.repeat(101)}`, 'http://x/y.png']) {
+      expect(ok(item({ icon }))).toBe(false);
+    }
+  });
 });

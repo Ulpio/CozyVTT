@@ -17,6 +17,8 @@ const MAX_NOTE = 1000;
 const MAX_TEXT = 120;
 
 const text = z.string().trim().min(1).max(MAX_TEXT);
+/** A picture of the table's icon folder (a plain file name) or one of the editor's lucide glyphs. */
+const ICON_PATTERN = /^(local:[^/\\]{1,100}|lucide:[A-Za-z0-9]{1,40})$/;
 const ability = z.enum(ABILITIES);
 const DICE_PATTERN = /^\d{1,2}d(4|6|8|10|12|20)(\s*[+-]\s*\d{1,2})?$/;
 const dice = z.string().regex(DICE_PATTERN);
@@ -126,7 +128,7 @@ export const CampaignItemInputSchema = z
     kind: z.enum(ITEM_KINDS),
     rarity: z.enum(RARITIES),
     requiresAttunement: z.boolean(),
-    icon: z.string().max(120).optional(),
+    icon: z.string().regex(ICON_PATTERN).optional(),
     weight: z.number().min(0).optional(),
     value: z.number().min(0).optional(),
     baseWeaponRef: bookRef.optional(),

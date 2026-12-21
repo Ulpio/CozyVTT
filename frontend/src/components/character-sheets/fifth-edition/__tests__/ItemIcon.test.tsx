@@ -28,3 +28,12 @@ it('shows the local picture once the map arrives, and the built-in icon if the p
   expect(screen.getByTestId('item-icon').querySelector('img')).toBeNull();
   expect(screen.getByTestId('item-icon').querySelector('svg')).not.toBeNull();
 });
+
+it('draws the built-in icon for a lucide name that is not one of the offered glyphs', () => {
+  for (const name of ['constructor', 'toString', '__proto__', 'hasOwnProperty', 'Nope']) {
+    const { unmount } = render(<ItemIcon item={sword} icon={`lucide:${name}`} />);
+    expect(screen.getByTestId('item-icon').querySelector('svg')).not.toBeNull();
+    unmount();
+  }
+});
+

@@ -10,6 +10,10 @@ import {
 } from '../../../../utils/localItemIcons';
 import type { CompendiumRef } from '../../../../types/game-systems/fifthEdition';
 
+/** One of the picker's glyphs by name; never a property every object has, such as `constructor`. */
+const offeredGlyph = (name: string) =>
+  Object.prototype.hasOwnProperty.call(LUCIDE_ICONS, name) ? LUCIDE_ICONS[name] : undefined;
+
 interface ItemIconProps {
   item: { name: string; compendiumRef?: CompendiumRef };
   entryType?: string;
@@ -31,7 +35,7 @@ export function ItemIcon({ item, entryType, entryData, icon, size = 32 }: ItemIc
   // Pictures that failed to load; the next one in line is tried, then the built-in icon.
   const [broken, setBroken] = useState<string[]>([]);
   // The library's chosen glyph wins over the table's pictures; a chosen picture wins over everything.
-  const chosenGlyph = icon?.startsWith('lucide:') ? LUCIDE_ICONS[icon.slice('lucide:'.length)] : undefined;
+  const chosenGlyph = icon?.startsWith('lucide:') ? offeredGlyph(icon.slice('lucide:'.length)) : undefined;
   const candidates = chosenGlyph ? [] : [libraryIconUrl(icon), localItemIconUrl(item, entryType, entryData)];
   const local = candidates.find((url) => url && !broken.includes(url));
   // A lookup, not a component made here: createElement keeps the lint's static-components rule satisfied.
