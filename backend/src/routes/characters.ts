@@ -39,8 +39,9 @@ import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templa
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } from '../legacy/sheetConversion';
 import { NO_CAMPAIGN } from './abilityRolls';
-import { normalizedSheet } from '../services/inventory';
+import { ATTUNE_LIMIT, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
+import { keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
 const router = Router();
 
@@ -569,6 +570,9 @@ router.get('/:id/validate', authenticated, async (req: AuthenticatedRequest, res
   }
 });
 
+/** A save that, put on the sheet stored at the write, would leave more items attuned than the rules allow. */
+class TooManyAttuned extends Error {}
+
 /**
  * PUT /api/characters/:id
  * Update a character
@@ -647,6 +651,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     }
 
     const sheetSystem = character.gameSystem;
+    // A save by anyone but the GM keeps what only the server changes on a
+    // library item's entry (which item it is, attunement, uses spent) as
+    // stored; rules/inventory/libraryFields.ts.
+    const keepsLibraryFields = data !== undefined && !isGm && sheetSystem === 'FIFTH_EDITION';
+    const withLibraryFieldsKept = (sheet: unknown, storedData: unknown): unknown => {
+      if (!keepsLibraryFields || !sheet || typeof sheet !== 'object' || !Array.isArray((sheet as SheetLike).inventory)) return sheet;
+      return { ...(sheet as SheetLike), inventory: keepLibraryFields((sheet as SheetLike).inventory, storedData) };
+    };
 
     // Validate the sheet against its game system's schema, or the Flexible
     // layout when it has none. What gets stored is the schema's parsed output,
@@ -675,8 +687,15 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       sheetData = validationResult.data;
-      // Stored with every inventory item given an id and a body slot, as at creation.
-      if (sheetSystem === 'FIFTH_EDITION') sheetData = await normalizedSheet(character.campaignId, sheetData as SheetLike);
+      if (sheetSystem === 'FIFTH_EDITION') {
+        // Before normalising, which reads the library item an entry names.
+        sheetData = withLibraryFieldsKept(sheetData, character.data);
+        if (tooManyAttuned((sheetData as SheetLike).inventory)) {
+          return res.status(400).json({ error: 'Validation Error', message: ATTUNE_LIMIT });
+        }
+        // Stored with every inventory item given an id and a body slot, as at creation.
+        sheetData = await normalizedSheet(character.campaignId, sheetData as SheetLike);
+      }
     } else if (data !== undefined) {
       const flexible = validateFlexibleSheet(data);
       if (!flexible.success) {
@@ -704,7 +723,11 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // does not have.
     const sheetToStore = (storedData: Prisma.JsonValue) => {
       const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
-      return keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
+      const kept = keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
+      // Again against the sheet stored at the write, for an attunement landing in between.
+      const withLibrary = withLibraryFieldsKept(kept, storedData);
+      if (keepsLibraryFields && tooManyAttuned((withLibrary as SheetLike).inventory)) throw new TooManyAttuned();
+      return withLibrary;
     };
     if (data !== undefined) {
       updateData.data = toJson(sheetToStore(character.data));
@@ -967,6 +990,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       character: characterForReader(updatedCharacter, isGm),
     });
   } catch (error) {
+    if (error instanceof TooManyAttuned) {
+      return res.status(400).json({ error: 'Validation Error', message: ATTUNE_LIMIT });
+    }
     logger.error('Error updating character', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',

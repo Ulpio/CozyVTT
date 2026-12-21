@@ -2922,12 +2922,17 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
+              {/* On an item from the campaign library both are the server's:
+                  the library says whether it needs attunement, and attuning
+                  goes through the sheet (three items at most). */}
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:flex-nowrap">
-                <label className="flex items-center space-x-1 cursor-pointer">
+                <label className={`flex items-center space-x-1 ${item.campaignItemId ? 'opacity-70' : 'cursor-pointer'}`}>
                   <input
                     type="checkbox"
                     checked={item.requiresAttunement || false}
+                    disabled={!!item.campaignItemId}
                     onChange={(e) => {
+                      if (item.campaignItemId) return;
                       updateField(`inventory.${index}.requiresAttunement`, e.target.checked);
                       // An item that needs no attunement is not attuned, and
                       // would otherwise go on taking one of the three slots.
@@ -2940,11 +2945,12 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 {/* Also on an item stored attuned without requiring it, so
                     that can be cleared. */}
                 {(item.requiresAttunement || item.attuned) && (
-                  <label className="flex items-center space-x-1 cursor-pointer">
+                  <label className={`flex items-center space-x-1 ${item.campaignItemId ? 'opacity-70' : 'cursor-pointer'}`}>
                     <input
                       type="checkbox"
                       checked={item.attuned || false}
-                      onChange={(e) => updateField(`inventory.${index}.attuned`, e.target.checked)}
+                      disabled={!!item.campaignItemId}
+                      onChange={(e) => { if (!item.campaignItemId) updateField(`inventory.${index}.attuned`, e.target.checked); }}
                       className="w-4 h-4 accent-spirit border-ink/20 rounded-sm focus:ring-2 focus:ring-brand"
                     />
                     <span className="text-ink-secondary">{t('sheet5e.attuned')}</span>

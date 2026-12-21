@@ -42,3 +42,18 @@ describe('an item that requires attunement', () => {
     expect(await save()).toMatchObject({ attuned: false });
   });
 });
+
+describe('an item from the campaign library', () => {
+  it('shows Requires Attunement and Attuned read-only: attuning goes through the sheet', async () => {
+    const save = await openInventory(ring({ id: 'r', campaignItemId: 'ci-ring', requiresAttunement: true, attuned: false }));
+    const requires = screen.getByLabelText('Requires Attunement');
+    const attuned = screen.getByLabelText('Attuned');
+    expect(requires).toBeDisabled();
+    expect(attuned).toBeDisabled();
+    fireEvent.click(attuned);
+    fireEvent.click(requires);
+
+    expect(await save()).toMatchObject({ campaignItemId: 'ci-ring', requiresAttunement: true, attuned: false });
+  });
+});
+

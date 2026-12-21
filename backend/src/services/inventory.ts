@@ -29,6 +29,7 @@ import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { SHEET_LIST_MAX } from '../validators/game-systems/sheetLimits';
 import { enabledBookIds } from '../compendium/campaignBooks';
 import { attackRowFor, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
+import { MAX_ATTUNED } from '../rules/inventory/libraryFields';
 import { ITEM_KINDS, slotsForKind, type LibraryItemKind } from '../utils/itemEffects';
 import { GM_ONLY, NO_CHARACTER, noticeRecipient, sendNotice } from './gmNotice';
 import { addToStack } from './actionResolver/ammunition';
@@ -413,7 +414,6 @@ export async function equipItem(
 
 export const ATTUNE_LIMIT = 'Você já está sintonizado com três itens.';
 export const NO_ATTUNEMENT = 'Esse item não precisa de sintonização.';
-const MAX_ATTUNED = 3;
 
 /**
  * Attune the character to an inventory item, or end it. An item that needs

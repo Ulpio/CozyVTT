@@ -37,15 +37,18 @@ let characterId: string;
 let player: Viewer;
 let gm: Viewer;
 let gmEmail: string;
+let playerEmail: string;
 let otherCampaignId: string;
 const app = createTestApp();
 
-/** The GM signed in, for the library routes. */
-async function gmAgent() {
+/** A user signed in. */
+async function signedIn(email: string) {
   const agent = request.agent(app);
-  expect((await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD })).status).toBe(200);
+  expect((await agent.post('/api/auth/login').send({ email, password: TEST_PASSWORD })).status).toBe(200);
   return agent;
 }
+/** The GM signed in, for the library routes. */
+const gmAgent = () => signedIn(gmEmail);
 
 /** What the library editor sends for an item, `over` changing any field. */
 const itemBody = (over: Record<string, unknown> = {}) => ({
@@ -85,6 +88,7 @@ beforeAll(async () => {
   const users = await Promise.all(['GM', 'P1'].map((n) => createTestUser({ displayName: `Library inventory ${n}` })));
   [gmId, playerId] = users.map((u) => u.id);
   gmEmail = users[0].email;
+  playerEmail = users[1].email;
   gm = { role: 'GM', userId: gmId };
   player = { role: 'PLAYER', userId: playerId };
   campaignId = (await createTestCampaign(gmId, { name: 'Library inventory', gameSystem: 'FIFTH_EDITION' })).id;
@@ -329,5 +333,66 @@ describe('attuning', () => {
     expect(item(await data(), 'ring').attuned).toBeFalsy();
     expect(await attuneItem(campaignId, gm, characterId, 'ring', true)).toEqual({ ok: true });
     expect(item(await data(), 'ring').attuned).toBe(true);
+  });
+});
+
+describe('saving the sheet', () => {
+  /** The fixture sheet with what the 5e schema asks of a whole sheet. */
+  const whole = (inventory: any[]) => {
+    const sheet = sheetWith(inventory);
+    const score = { score: 10, modifier: 0 };
+    return { ...sheet, characterName: 'Ladina', race: 'Humana', proficiencyBonus: 2, stats: { strength: score, intelligence: score, charisma: score, ...sheet.stats } };
+  };
+  const save = async (who: 'player' | 'gm', inventory: any[]) =>
+    (await signedIn(who === 'gm' ? gmEmail : playerEmail)).put(`/api/characters/${characterId}`).send({ data: whole(inventory) });
+  const needs = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, quantity: 1, requiresAttunement: true, ...extra });
+
+  it('a save of the sheet as it is keeps the library item, its uses, attunement and the worn slot', async () => {
+    const amulet = await libraryItem('amulet', { requiresAttunement: true });
+    const worn = { id: 'amu', name: 'Amuleto', quantity: 1, slot: 'neck', campaignItemId: amulet, requiresAttunement: true, attuned: true, effectUses: { fx: 1 } };
+    await setInventory([worn]);
+    for (const who of ['player', 'gm'] as const) {
+      const res = await save(who, (await data()).inventory);
+      expect(res.status).toBe(200);
+      expect(item(await data(), 'amu')).toMatchObject(worn);
+    }
+  });
+
+  it('a player cannot change the library fields of a library entry, nor make an entry a library one', async () => {
+    const amulet = await libraryItem('amulet', { requiresAttunement: true });
+    const other = await libraryItem('ring');
+    const worn = { id: 'amu', name: 'Amuleto', quantity: 1, slot: 'neck', campaignItemId: amulet, requiresAttunement: true, attuned: true, effectUses: { fx: 1 } };
+    await setInventory([worn]);
+    const res = await save('player', [
+      { ...worn, campaignItemId: other, requiresAttunement: false, attuned: false, effectUses: { fx: 0 } },
+      { id: 'new', name: 'Novo', quantity: 1, campaignItemId: amulet, effectUses: { fx: 0 } },
+    ]);
+    expect(res.status).toBe(200);
+    const sheet = await data();
+    expect(item(sheet, 'amu')).toMatchObject(worn);
+    expect(item(sheet, 'new').campaignItemId).toBeUndefined();
+    expect(item(sheet, 'new').effectUses).toBeUndefined();
+  });
+
+  it('a player cannot attune a fourth item by saving the sheet', async () => {
+    const before = [needs('a', { attuned: true }), needs('b', { attuned: true }), needs('c', { attuned: true }), needs('d')];
+    await setInventory(before);
+    const res = await save('player', [...before.slice(0, 3), needs('d', { attuned: true })]);
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe(ATTUNE_LIMIT);
+    expect(item(await data(), 'd').attuned).toBeFalsy();
+  });
+
+  it('the GM may change the library fields, but not leave four items attuned', async () => {
+    const amulet = await libraryItem('amulet', { requiresAttunement: true });
+    await setInventory([{ id: 'amu', name: 'Amuleto', quantity: 1, campaignItemId: amulet, requiresAttunement: true, attuned: true, effectUses: { fx: 1 } }]);
+    const changed = await save('gm', [{ id: 'amu', name: 'Amuleto', quantity: 1, campaignItemId: amulet, requiresAttunement: true, attuned: false, effectUses: { fx: 0 } }]);
+    expect(changed.status).toBe(200);
+    expect(item(await data(), 'amu')).toMatchObject({ attuned: false, effectUses: { fx: 0 } });
+
+    const four = await save('gm', ['a', 'b', 'c', 'd'].map((id) => needs(id, { attuned: true })));
+    expect(four.status).toBe(400);
+    expect(four.body.message).toBe(ATTUNE_LIMIT);
+    expect(item(await data(), 'a')).toBeUndefined();
   });
 });

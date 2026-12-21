@@ -1,0 +1,57 @@
+import { keepLibraryFields, tooManyAttuned, MAX_ATTUNED } from '../libraryFields';
+import type { Item } from '../../../utils/inventory';
+
+const ring = (over: Partial<Item> = {}): Item => ({
+  id: 'r', name: 'Anel', quantity: 1, slot: 'ring1', campaignItemId: 'ci-ring', requiresAttunement: true, attuned: true, effectUses: { fx: 2 }, ...over,
+});
+const stored = (inventory: Item[]) => ({ name: 'Ladina', inventory });
+
+describe('keepLibraryFields (a save by anyone but the GM)', () => {
+  it('keeps the four library fields of a library entry as stored, whatever was sent', () => {
+    const sent = [ring({ campaignItemId: 'other', requiresAttunement: false, attuned: false, effectUses: { fx: 0 }, name: 'Renamed' })];
+    expect(keepLibraryFields(sent, stored([ring()]))).toEqual([ring({ name: 'Renamed' })]);
+  });
+
+  it('puts back fields the save dropped and drops ones the stored entry does not have', () => {
+    const before: Item = { id: 'r', name: 'Anel', campaignItemId: 'ci-ring' };
+    const sent: Item[] = [{ id: 'r', name: 'Anel', attuned: true, requiresAttunement: true, effectUses: { fx: 0 } }];
+    expect(keepLibraryFields(sent, stored([before]))).toEqual([{ id: 'r', name: 'Anel', campaignItemId: 'ci-ring' }]);
+  });
+
+  it('a new entry, or a plain one, cannot name a library item or carry effect uses', () => {
+    const sent: Item[] = [
+      { id: 'new', name: 'Novo', campaignItemId: 'ci-ring', effectUses: { fx: 1 } },
+      { id: 'rope', name: 'Corda', campaignItemId: 'ci-ring', effectUses: { fx: 1 } },
+    ];
+    expect(keepLibraryFields(sent, stored([{ id: 'rope', name: 'Corda' }]))).toEqual([
+      { id: 'new', name: 'Novo' },
+      { id: 'rope', name: 'Corda' },
+    ]);
+  });
+
+  it('a plain entry keeps the attunement the player set on it', () => {
+    const sent: Item[] = [{ id: 'p', name: 'Amuleto caseiro', requiresAttunement: true, attuned: true }];
+    expect(keepLibraryFields(sent, stored([{ id: 'p', name: 'Amuleto caseiro' }]))).toEqual(sent);
+  });
+
+  it('a library entry sent twice under its id is the library entry once', () => {
+    const out = keepLibraryFields([ring(), ring()], stored([ring()]))!;
+    expect(out[0]).toEqual(ring());
+    expect(out[1]).not.toHaveProperty('campaignItemId');
+    expect(out[1]).not.toHaveProperty('effectUses');
+  });
+
+  it('reads no stored sheet, or one without an inventory, as having no entries', () => {
+    expect(keepLibraryFields([ring()], null)).toEqual([{ id: 'r', name: 'Anel', quantity: 1, slot: 'ring1', requiresAttunement: true, attuned: true }]);
+    expect(keepLibraryFields(undefined, stored([ring()]))).toBeUndefined();
+  });
+});
+
+describe('tooManyAttuned', () => {
+  const attuned = (n: number): Item[] => Array.from({ length: n }, (_, i) => ({ id: `a${i}`, name: 'x', attuned: true }));
+  it(`allows ${MAX_ATTUNED} attuned items and refuses one more`, () => {
+    expect(tooManyAttuned([...attuned(3), { id: 'b', name: 'y', attuned: false }])).toBe(false);
+    expect(tooManyAttuned(attuned(4))).toBe(true);
+    expect(tooManyAttuned(undefined)).toBe(false);
+  });
+});

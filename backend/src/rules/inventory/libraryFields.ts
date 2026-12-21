@@ -1,0 +1,58 @@
+/**
+ * What of a library entry on a 5e sheet only the server and the GM change.
+ *
+ * An inventory entry given from the campaign's library carries the library
+ * item's id, whether it needs attunement, whether the character is attuned to
+ * it, and the uses spent of its effects. Attuning goes through the server
+ * (three items at most) and uses are spent by the rules, so a sheet saved by
+ * anyone but the GM keeps those four as stored on each library entry; an
+ * entry that is not a library one cannot become one, nor carry uses.
+ */
+
+import type { Item } from '../../utils/inventory';
+
+export const MAX_ATTUNED = 3;
+
+const LIBRARY_FIELDS = ['campaignItemId', 'requiresAttunement', 'attuned', 'effectUses'] as const;
+
+function storedEntries(stored: unknown): Map<string, Item> {
+  const inventory = (stored as { inventory?: unknown } | null)?.inventory;
+  const byId = new Map<string, Item>();
+  if (!Array.isArray(inventory)) return byId;
+  for (const entry of inventory as Item[]) {
+    if (typeof entry?.id === 'string' && !byId.has(entry.id)) byId.set(entry.id, entry);
+  }
+  return byId;
+}
+
+/**
+ * The inventory `sent` by someone other than the GM, with the library fields
+ * of each library entry taken from the stored sheet's entry of the same id
+ * (only the first entry sent under an id is that entry).
+ */
+export function keepLibraryFields(sent: Item[] | undefined, stored: unknown): Item[] | undefined {
+  if (!Array.isArray(sent)) return sent;
+  const before = storedEntries(stored);
+  const used = new Set<string>();
+  return sent.map((entry) => {
+    const id = typeof entry?.id === 'string' ? entry.id : undefined;
+    const was = id !== undefined && !used.has(id) ? before.get(id) : undefined;
+    if (id !== undefined) used.add(id);
+    const out: Item = { ...entry };
+    if (was && typeof was.campaignItemId === 'string') {
+      for (const field of LIBRARY_FIELDS) {
+        if (was[field] === undefined) delete out[field];
+        else (out as unknown as Record<string, unknown>)[field] = was[field];
+      }
+    } else {
+      delete out.campaignItemId;
+      delete out.effectUses;
+    }
+    return out;
+  });
+}
+
+/** Whether the inventory has the character attuned to more items than the rules allow. */
+export function tooManyAttuned(inventory: Item[] | undefined): boolean {
+  return Array.isArray(inventory) && inventory.filter((i) => i?.attuned === true).length > MAX_ATTUNED;
+}
