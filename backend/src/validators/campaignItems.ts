@@ -140,6 +140,14 @@ export const CampaignItemInputSchema = z
   })
   .refine((item) => item.baseArmorRef === undefined || item.kind === 'armor', {
     path: ['baseArmorRef'],
+  })
+  // Uses spent are counted by effect id: two effects under one id would share a count.
+  .superRefine((item, ctx) => {
+    const seen = new Set<string>();
+    item.effects.forEach((e, index) => {
+      if (seen.has(e.id)) ctx.addIssue({ code: 'custom', path: ['effects', index, 'id'], message: ITEM_INPUT_INVALID });
+      seen.add(e.id);
+    });
   });
 
 export type CampaignItemInput = z.infer<typeof CampaignItemInputSchema>;

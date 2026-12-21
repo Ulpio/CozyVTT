@@ -110,4 +110,9 @@ describe('CampaignItemInputSchema', () => {
       expect(ok(item({ icon }))).toBe(false);
     }
   });
+
+  it('rejects two effects with the same id', () => {
+    expect(ok(item({ effects: [effect({ id: 'e1' }), effect({ id: 'e1' })] }))).toBe(false);
+    expect(ok(item({ effects: [effect({ id: 'e1' }), effect({ id: 'e2' })] }))).toBe(true);
+  });
 });
