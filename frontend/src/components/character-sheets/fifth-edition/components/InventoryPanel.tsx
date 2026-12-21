@@ -6,6 +6,11 @@
  * (equip, stow, open a pack) and dragging an item to a slot or back does the
  * same. Every change is sent to the server, which holds the hand rules, the
  * AC and the fight's costs; its refusal is shown here as it comes.
+ *
+ * An item given from the campaign library shows the library's icon, rarity,
+ * effect sentences and charges left, goes in the body slots its kind allows
+ * and, when it needs it, can be attuned. One the library no longer has keeps
+ * its stored name and says so.
  */
 
 import { useRef, useState } from 'react';
@@ -13,6 +18,9 @@ import { useTranslation } from 'react-i18next';
 import { Coins } from 'lucide-react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useCombatState } from '@/stores/gameStore';
+import { useCampaignItems, type CampaignItemLookup } from '@/hooks/useCampaignItems';
+import { slotsForKind } from '@/utils/itemEffects';
+import { describeEffect, rarityLabel } from '@/utils/itemEffectText';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { itemCategory } from '@/utils/itemIcons';
 import type { InventorySlot } from '@/utils/inventory';
@@ -21,6 +29,8 @@ import ItemIcon from './ItemIcon';
 
 interface InventoryPanelProps {
   characterId: string;
+  /** The character's campaign, where its library items live; without one they show as plain items. */
+  campaignId?: string | null;
   inventory?: InventoryItem[];
   currency?: Currency;
   strengthScore?: number;
@@ -57,9 +67,13 @@ function slotsFor(item: InventoryItem): InventorySlot[] {
   }
 }
 
+type HandSlot = 'main' | 'off' | 'armor' | 'ammo';
+const WORN_SLOTS = ['head', 'neck', 'cloak', 'hands', 'feet', 'waist', 'ring1', 'ring2'] as const;
+type WornSlot = (typeof WORN_SLOTS)[number];
+
 const kg = (lb: number) => Math.round((lb / 2) * 100) / 100;
 
-export function InventoryPanel({ characterId, inventory = [], currency, strengthScore, ammoToRecover, detailLevel, canAct = false }: InventoryPanelProps) {
+export function InventoryPanel({ characterId, campaignId, inventory = [], currency, strengthScore, ammoToRecover, detailLevel, canAct = false }: InventoryPanelProps) {
   const { t, i18n } = useTranslation();
   const socket = useOptionalWebSocket()?.socket;
   const inFight = useCombatState().active;
@@ -70,9 +84,16 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
   const pending = useRef(false);
   const number = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
   const mayAct = canAct && !!socket;
+  const libraryItems = useCampaignItems(campaignId, inventory.map((i) => i.campaignItemId));
+  const libraryOf = (item: InventoryItem): CampaignItemLookup | undefined => (item.campaignItemId ? libraryItems[item.campaignItemId] : undefined);
+  const iconOf = (item: InventoryItem): string | null | undefined => {
+    const found = libraryOf(item);
+    return found && found !== 'removed' ? found.icon : undefined;
+  };
 
-  const inSlot = (slot: 'main' | 'off' | 'armor' | 'ammo') =>
+  const inSlot = (slot: HandSlot | WornSlot) =>
     inventory.find((i) => i.slot === slot || (i.slot === 'both' && (slot === 'main' || slot === 'off')));
+  const showWorn = inventory.some((i) => i.campaignItemId || (WORN_SLOTS as readonly string[]).includes(i.slot ?? ''));
   const backpack = inventory.filter((i) => i.slot === undefined);
   const opened = inventory.find((i) => i.id !== undefined && i.id === openId);
 
@@ -93,6 +114,7 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
     }
   };
   const equip = (itemId: string, slot: InventorySlot | null) => run(() => socket!.equipItem({ characterId, itemId, slot }), true);
+  const attune = (itemId: string, attuned: boolean) => run(() => socket!.attuneItem({ characterId, itemId, attuned }), false);
   const openPack = (itemId: string) => run(() => socket!.openPack({ characterId, itemId }), true);
   const recover = () => run(() => socket!.recoverAmmo({ characterId }), false, false);
 
@@ -125,10 +147,15 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
 
   const totalLb = inventory.reduce((sum, i) => sum + (i.weight ?? 0) * (i.quantity ?? 1), 0);
   const attunedCount = inventory.filter((i) => i.attuned).length;
-  const detailActions = opened && mayAct ? slotsFor(opened).filter((s) => s !== opened.slot) : [];
+  const openedLibrary = opened ? libraryOf(opened) : undefined;
+  const openedFromLibrary = openedLibrary && openedLibrary !== 'removed' ? openedLibrary : undefined;
+  // A library item goes where its kind is worn; the server checks it again.
+  const offered = opened ? (openedFromLibrary ? (slotsForKind(openedFromLibrary.kind) as InventorySlot[]) : slotsFor(opened)) : [];
+  const detailActions = opened && mayAct ? offered.filter((s) => s !== opened.slot) : [];
+  const needsAttunement = !!opened && (!!opened.requiresAttunement || !!openedFromLibrary?.requiresAttunement);
 
   const tile = 'relative flex shrink-0 items-center justify-center rounded-md border border-[#5a5040] bg-[#2f2a22]';
-  const slotBox = (key: 'main' | 'off' | 'armor' | 'ammo') => {
+  const slotBox = (key: HandSlot | WornSlot) => {
     const item = inSlot(key);
     const dim = item?.slot === 'both' && key === 'off';
     return (
@@ -136,7 +163,7 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
         <span className="text-xs text-ink-secondary">{t(`inventoryPanel.slots.${key}`)}</span>
         {item ? (
           <button type="button" aria-label={item.name} onClick={() => select(item)} {...draggable(item)} className={`${tile} h-16 w-16 ${dim ? 'opacity-50' : ''}`}>
-            <ItemIcon item={item} size={64} />
+            <ItemIcon item={item} icon={iconOf(item)} size={64} />
             {(item.quantity ?? 1) > 1 && <span className="absolute bottom-0.5 right-1 text-xs font-bold text-[#e8dcc0]">{item.quantity}</span>}
           </button>
         ) : (
@@ -163,6 +190,12 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
         </div>
       </div>
 
+      {showWorn && (
+        <div role="group" aria-label={t('inventoryPanel.worn')} className="flex flex-wrap justify-center gap-3 rounded-lg border border-ink/10 bg-ink/5 p-3">
+          {WORN_SLOTS.map((key) => slotBox(key))}
+        </div>
+      )}
+
       {report && (!opened || !report.inDetail) && <p role="alert" className="rounded-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">{report.text}</p>}
 
       <div role="group" aria-label={t('inventoryPanel.backpack')} onDragOver={allowDrop} onDrop={dropOn(null)} className="rounded-lg border border-ink/10 bg-ink/5 p-3">
@@ -173,7 +206,7 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
           <div className="flex flex-wrap gap-2">
             {backpack.map((item, index) => (
               <button key={item.id ?? index} type="button" aria-label={item.name} title={item.name} onClick={() => select(item)} {...draggable(item)} className={`${tile} h-16 w-16`}>
-                <ItemIcon item={item} size={64} />
+                <ItemIcon item={item} icon={iconOf(item)} size={64} />
                 {(item.quantity ?? 1) > 1 && <span className="absolute bottom-0.5 right-1 text-xs font-bold text-[#e8dcc0]">{item.quantity}</span>}
               </button>
             ))}
@@ -194,15 +227,38 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
       {opened && (
         <div className="space-y-2 rounded-lg border border-ink/20 bg-paper p-3">
           <div className="flex items-center gap-2">
-            <ItemIcon item={opened} size={40} />
+            <ItemIcon item={opened} icon={iconOf(opened)} size={40} />
             <span className="font-semibold text-ink">{t('inventoryPanel.quantity', { count: opened.quantity ?? 1, name: opened.name })}</span>
             <button type="button" onClick={() => { setReport(null); setOpenId(null); }} className="ml-auto text-sm text-ink-muted hover:text-ink">{t('inventoryPanel.close')}</button>
           </div>
           {faithful && opened.weight != null && <p className="text-sm text-ink-secondary">{t('inventoryPanel.weight', { kg: number(kg(opened.weight * (opened.quantity ?? 1))) })}</p>}
+          {openedLibrary === 'removed' && <p className="text-sm italic text-ink-muted">{t('inventoryPanel.libraryRemoved')}</p>}
+          {openedFromLibrary && (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-spirit-ink">{rarityLabel(openedFromLibrary.rarity, t)}</p>
+              {openedFromLibrary.effects.length > 0 && (
+                <ul className="space-y-1 text-sm text-ink">
+                  {openedFromLibrary.effects.map((effect) => (
+                    <li key={effect.id}>
+                      <span>{describeEffect(effect, t)}</span>
+                      {effect.limit.kind === 'charges' && (
+                        <span className="ml-2 text-xs font-semibold text-brand-ink">
+                          {t('inventoryPanel.charges', {
+                            left: Math.max(0, effect.limit.max - (opened.effectUses?.[effect.id] ?? 0)),
+                            max: effect.limit.max,
+                          })}
+                        </span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {opened.notes && <p className="text-sm text-ink-muted">{opened.notes}</p>}
           {report?.inDetail && <p role="alert" className="rounded-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">{report.text}</p>}
           {mayAct && (
-            <div className="flex flex-wrap gap-2">
+            <div role="group" aria-label={t('inventoryPanel.itemActions')} className="flex flex-wrap gap-2">
               {detailActions.map((slot) => (
                 <button key={slot} type="button" disabled={busy} onClick={() => void equip(opened.id as string, slot)} className="min-h-9 rounded-cozy border border-moss-green/30 px-3 text-sm text-ink hover:bg-moss-green/10">
                   {t(`inventoryPanel.actions.${slot}`)}
@@ -211,6 +267,11 @@ export function InventoryPanel({ characterId, inventory = [], currency, strength
               {opened.slot !== undefined && (
                 <button type="button" disabled={busy} onClick={() => void equip(opened.id as string, null)} className="min-h-9 rounded-cozy border border-moss-green/30 px-3 text-sm text-ink hover:bg-moss-green/10">
                   {t('inventoryPanel.actions.stow')}
+                </button>
+              )}
+              {needsAttunement && (
+                <button type="button" aria-pressed={!!opened.attuned} disabled={busy} onClick={() => void attune(opened.id as string, !opened.attuned)} className="min-h-9 rounded-cozy border border-spirit/30 px-3 text-sm text-spirit-ink hover:bg-spirit/10">
+                  {t(opened.attuned ? 'inventoryPanel.endAttunement' : 'inventoryPanel.attune')}
                 </button>
               )}
               {isPack(opened) && (

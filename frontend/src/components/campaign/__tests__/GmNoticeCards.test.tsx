@@ -17,6 +17,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', d
 vi.mock('@/utils/localItemIcons', () => ({
   loadLocalItemIcons: () => Promise.resolve(),
   localItemIconUrl: () => null,
+  libraryIconUrl: () => undefined,
   localItemIconsVersion: () => 0,
   subscribeLocalItemIcons: () => () => {},
 }));

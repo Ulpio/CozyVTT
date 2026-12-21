@@ -2,8 +2,8 @@
 // GiveItemDialog
 //
 // "Dar item..." on a character's menu, for the GM: one item from the
-// compendium (the campaign's books, item types only) or a free one, and how
-// many. "Dar" sends `character.item.give` and waits for the server's answer;
+// compendium (the campaign's books, item types only), one from the campaign's
+// own library, or a free one, and how many. "Dar" sends `character.item.give` and waits for the server's answer;
 // a refusal ("A mochila está cheia.", ...) shows here as it arrives and the
 // dialog stays open, so nothing typed is lost.
 // ============================================
@@ -17,13 +17,21 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { gmToolRefusal } from '@/utils/gmToolRefusal';
+import { kindLabel, rarityLabel } from '@/utils/itemEffectText';
 import type { CompendiumEntrySummary, GiveItemRequest } from '@/types';
+import type { CampaignItem } from '@/types/campaignItems';
 
 /** The compendium types that are things a character carries. */
 const ITEM_TYPES = ['weapon', 'armor', 'gear', 'tool', 'pack', 'magicItem'] as const;
 const MIN_LETTERS = 2;
 const SEARCH_DELAY_MS = 250;
 const MAX_RESULTS = 40;
+const MODES = ['compendium', 'library', 'free'] as const;
+type Mode = (typeof MODES)[number];
+const MODE_LABEL = { compendium: 'giveItem.fromCompendium', library: 'giveItem.fromLibrary', free: 'giveItem.free' } as const;
+
+/** Lower case, no accents: "Capa Élfica" → "capa elfica". */
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 interface GiveItemDialogProps {
   campaignId: string;
@@ -46,7 +54,12 @@ export default function GiveItemDialog({ campaignId, characterId, characterName,
   const { t } = useTranslation();
   const { socket } = useWebSocket();
   const ids = useId();
-  const [free, setFree] = useState(false);
+  const [mode, setMode] = useState<Mode>('compendium');
+  const free = mode === 'free';
+  const [library, setLibrary] = useState<CampaignItem[] | null>(null);
+  const [libraryFailed, setLibraryFailed] = useState(false);
+  const [libraryQuery, setLibraryQuery] = useState('');
+  const [chosenLibrary, setChosenLibrary] = useState<CampaignItem | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CompendiumEntrySummary[] | null>(null);
   const [searching, setSearching] = useState(false);
@@ -58,9 +71,28 @@ export default function GiveItemDialog({ campaignId, characterId, characterName,
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The library is loaded the first time it is shown; it is small and filtered here.
+  const wantLibrary = mode === 'library' && library === null && !libraryFailed;
+  useEffect(() => {
+    if (!wantLibrary) return;
+    let alive = true;
+    void api
+      .listCampaignItems(campaignId)
+      .then(({ items }) => {
+        if (alive) setLibrary(items);
+      })
+      .catch(() => {
+        if (alive) setLibraryFailed(true);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [wantLibrary, campaignId]);
+  const libraryShown = library?.filter((item) => plain(item.name).includes(plain(libraryQuery.trim()))) ?? [];
+
   const typed = query.trim();
   useEffect(() => {
-    if (free || typed.length < MIN_LETTERS) {
+    if (mode !== 'compendium' || typed.length < MIN_LETTERS) {
       setResults(null);
       setSearching(false);
       setSearchFailed(false);
@@ -87,11 +119,11 @@ export default function GiveItemDialog({ campaignId, characterId, characterName,
       alive = false;
       clearTimeout(timer);
     };
-  }, [typed, free, campaignId]);
+  }, [typed, mode, campaignId]);
 
   const count = quantityOf(quantity);
   const trimmedName = name.trim();
-  const ready = count !== null && (free ? trimmedName !== '' : chosen !== null);
+  const ready = count !== null && (mode === 'free' ? trimmedName !== '' : mode === 'library' ? chosenLibrary !== null : chosen !== null);
 
   const give = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -100,9 +132,11 @@ export default function GiveItemDialog({ campaignId, characterId, characterName,
       setError(t('giveItem.noConnection'));
       return;
     }
-    const request: GiveItemRequest = free
+    const request: GiveItemRequest = mode === 'free'
       ? { characterId, name: trimmedName, ...(notes.trim() ? { notes: notes.trim() } : {}), quantity: count }
-      : { characterId, ref: { bookId: chosen!.bookId, slug: chosen!.slug }, quantity: count };
+      : mode === 'library'
+        ? { characterId, campaignItemId: chosenLibrary!.id, quantity: count }
+        : { characterId, ref: { bookId: chosen!.bookId, slug: chosen!.slug }, quantity: count };
     setSending(true);
     setError(null);
     try {
@@ -126,21 +160,60 @@ export default function GiveItemDialog({ campaignId, characterId, characterName,
     <Modal open onClose={onClose} title={t('giveItem.title', { name: characterName })} icon={Gift} size="md" closeDisabled={sending}>
       <form onSubmit={(e) => void give(e)} className="space-y-4">
         <div role="radiogroup" aria-label={t('giveItem.mode')} className="flex overflow-hidden rounded-cozy border border-moss-green/30 w-fit">
-          {[false, true].map((isFree) => (
+          {MODES.map((m) => (
             <button
-              key={String(isFree)}
+              key={m}
               type="button"
               role="radio"
-              aria-checked={free === isFree}
-              onClick={() => { setFree(isFree); setError(null); }}
-              className={`min-h-9 px-3 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${free === isFree ? 'bg-brand/20 font-semibold text-brand-ink' : 'text-ink-muted hover:bg-moss-green/10'}`}
+              aria-checked={mode === m}
+              onClick={() => { setMode(m); setError(null); if (m === 'library') setLibraryFailed(false); }}
+              className={`min-h-9 px-3 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${mode === m ? 'bg-brand/20 font-semibold text-brand-ink' : 'text-ink-muted hover:bg-moss-green/10'}`}
             >
-              {t(isFree ? 'giveItem.free' : 'giveItem.fromCompendium')}
+              {t(MODE_LABEL[m])}
             </button>
           ))}
         </div>
 
-        {free ? (
+        {mode === 'library' ? (
+          <div className="space-y-2">
+            <input
+              type="search"
+              aria-label={t('giveItem.searchLibrary')}
+              placeholder={t('giveItem.searchPlaceholder')}
+              value={libraryQuery}
+              onChange={(e) => { setLibraryQuery(e.target.value); setChosenLibrary(null); }}
+              autoFocus
+              className="input-cozy w-full text-sm pointer-coarse:min-h-11"
+            />
+            {library === null && !libraryFailed && <p className="text-xs text-warm-gray">{t('giveItem.libraryLoading')}</p>}
+            {libraryFailed && <p role="alert" className="text-xs text-danger-ink">{t('giveItem.libraryFailed')}</p>}
+            {library && library.length === 0 && <p className="text-sm text-warm-gray">{t('giveItem.libraryEmpty')}</p>}
+            {library && library.length > 0 && libraryShown.length === 0 && <p className="text-sm text-warm-gray">{t('giveItem.noResults')}</p>}
+            {libraryShown.length > 0 && (
+              <ul className="max-h-60 space-y-1 overflow-y-auto">
+                {libraryShown.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-pressed={chosenLibrary?.id === item.id}
+                      onClick={() => setChosenLibrary(item)}
+                      className={`w-full text-left px-3 py-1.5 rounded-lg border transition-colors ${chosenLibrary?.id === item.id ? 'border-brand/50 bg-brand/10' : 'border-moss-green/20 hover:bg-moss-green/10'}`}
+                    >
+                      <span className="flex items-center gap-2">
+                        <ItemIcon item={{ name: item.name }} icon={item.icon} size={32} />
+                        <span className="min-w-0">
+                          <span className="font-medium text-ink">{item.name}</span>
+                          <span className="block text-xs text-warm-gray">{kindLabel(item.kind, t)} · {rarityLabel(item.rarity, t)}</span>
+                        </span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {chosenLibrary && <p className="text-sm font-medium text-brand-ink">{t('giveItem.chosen', { name: chosenLibrary.name })}</p>}
+          </div>
+        ) : free ? (
           <div className="space-y-3">
             <div>
               <label htmlFor={`${ids}-name`} className="block text-xs font-medium text-stone-gray mb-1.5">{t('giveItem.name')}</label>

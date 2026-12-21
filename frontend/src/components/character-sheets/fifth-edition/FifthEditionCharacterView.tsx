@@ -566,6 +566,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     <div>
       <InventoryPanel
         characterId={character.id}
+        campaignId={character.campaignId}
         inventory={data.inventory}
         currency={data.currency}
         strengthScore={data.stats?.strength?.score}

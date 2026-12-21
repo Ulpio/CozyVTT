@@ -60,6 +60,13 @@ export function localItemIconUrl(item: IconItem, entryType?: string, entryData?:
   return file ? `${FOLDER}${file}` : undefined;
 }
 
+/** The picture a library item names as `local:<file>`; undefined for anything else. */
+export function libraryIconUrl(icon: string | null | undefined): string | undefined {
+  if (!icon?.startsWith('local:')) return undefined;
+  const file = icon.slice('local:'.length);
+  return isPlainFile(file) ? `${FOLDER}${file}` : undefined;
+}
+
 /** For React: re-render when the map arrives. */
 export function subscribeLocalItemIcons(listener: () => void): () => void {
   listeners.add(listener);

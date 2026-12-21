@@ -9,16 +9,20 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 const h = vi.hoisted(() => ({
   giveItem: vi.fn(),
   searchCompendium: vi.fn(),
+  listCampaignItems: vi.fn(),
   noSocket: false,
 }));
 
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: h.noSocket ? null : { giveItem: h.giveItem }, isConnected: true }),
 }));
-vi.mock('@/services/api', () => ({
-  api: { searchCompendium: (...a: unknown[]) => h.searchCompendium(...a) },
-  default: { searchCompendium: (...a: unknown[]) => h.searchCompendium(...a) },
-}));
+vi.mock('@/services/api', () => {
+  const api = {
+    searchCompendium: (...a: unknown[]) => h.searchCompendium(...a),
+    listCampaignItems: (...a: unknown[]) => h.listCampaignItems(...a),
+  };
+  return { api, default: api };
+});
 
 import i18n from '@/i18n';
 import GiveItemDialog from '../GiveItemDialog';
@@ -41,7 +45,15 @@ beforeEach(() => {
   h.searchCompendium.mockImplementation(async (p: { type: string }) =>
     p.type === 'gear' ? { items: [POTION], total: 1 } : { items: [], total: 0 });
   h.giveItem.mockResolvedValue({ ok: true, noticeSent: true });
+  h.listCampaignItems.mockResolvedValue({ items: [FLAME_SWORD, CLOAK] });
 });
+
+const libraryItem = (id: string, name: string, kind: string, rarity: string) => ({
+  id, campaignId: 'c1', name, description: '', kind, rarity, requiresAttunement: false, icon: null, weight: null, value: null,
+  baseWeaponRef: null, baseArmorRef: null, effects: [], archivedAt: null, createdAt: '', updatedAt: '',
+});
+const FLAME_SWORD = libraryItem('ci-sword', 'Espada Flamejante', 'weapon', 'rare');
+const CLOAK = libraryItem('ci-cloak', 'Capa Élfica', 'cloak', 'uncommon');
 
 describe('GiveItemDialog', () => {
   it('searches only item types, in the campaign’s books', async () => {
@@ -129,6 +141,34 @@ describe('GiveItemDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Give' }));
 
     await waitFor(() => expect(onGiven).toHaveBeenCalledWith(false));
+  });
+
+  it('lists the campaign library and gives a library item by its id', async () => {
+    await i18n.changeLanguage('pt-BR');
+    try {
+      const { onGiven } = open();
+      expect(screen.getByRole('radio', { name: 'Compêndio' })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('radio', { name: 'Biblioteca da campanha' }));
+      expect(await screen.findByRole('button', { name: /Capa Élfica/ })).toBeInTheDocument();
+      expect(h.listCampaignItems).toHaveBeenCalledWith('c1');
+      fireEvent.click(screen.getByRole('button', { name: /Espada Flamejante/ }));
+      fireEvent.change(screen.getByLabelText('Quantidade'), { target: { value: '2' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Dar' }));
+
+      await waitFor(() => expect(onGiven).toHaveBeenCalledWith(true));
+      expect(h.giveItem).toHaveBeenCalledWith({ characterId: 'c-ana', campaignItemId: 'ci-sword', quantity: 2 });
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('narrows the library list by what is typed', async () => {
+    open();
+    fireEvent.click(screen.getByRole('radio', { name: 'Campaign library' }));
+    await screen.findByRole('button', { name: /Capa Élfica/ });
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'capa' } });
+    expect(screen.queryByRole('button', { name: /Espada Flamejante/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /Capa Élfica/ })).toBeInTheDocument();
   });
 
   it('says so when there is no connection', async () => {

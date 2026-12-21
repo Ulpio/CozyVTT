@@ -1,6 +1,8 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { createElement, useEffect, useState, useSyncExternalStore } from 'react';
 import { itemIconFor } from '../../../../utils/itemIcons';
+import { LUCIDE_ICONS } from '../../../campaign/itemLibrary/IconPicker';
 import {
+  libraryIconUrl,
   loadLocalItemIcons,
   localItemIconUrl,
   localItemIconsVersion,
@@ -12,20 +14,28 @@ interface ItemIconProps {
   item: { name: string; compendiumRef?: CompendiumRef };
   entryType?: string;
   entryData?: unknown;
+  /** The library item's own icon (`local:<file>` or `lucide:<Name>`), drawn before any other. */
+  icon?: string | null;
   /** Side of the square tile in pixels. */
   size?: number;
 }
 
 /**
  * Light icon on a dark rounded tile. Decorative: the item's name is shown next to it.
- * A picture from the table's own icon folder wins over the built-in icon when there is one.
+ * A library item's own icon (`icon`) comes first; then a picture from the table's own
+ * icon folder wins over the built-in icon when there is one.
  */
-export function ItemIcon({ item, entryType, entryData, size = 32 }: ItemIconProps) {
+export function ItemIcon({ item, entryType, entryData, icon, size = 32 }: ItemIconProps) {
   useSyncExternalStore(subscribeLocalItemIcons, localItemIconsVersion);
   useEffect(() => { void loadLocalItemIcons(); }, []);
-  const local = localItemIconUrl(item, entryType, entryData);
-  const [broken, setBroken] = useState<string | null>(null);
-  const Icon = itemIconFor(item, entryType, entryData);
+  // Pictures that failed to load; the next one in line is tried, then the built-in icon.
+  const [broken, setBroken] = useState<string[]>([]);
+  // The library's chosen glyph wins over the table's pictures; a chosen picture wins over everything.
+  const chosenGlyph = icon?.startsWith('lucide:') ? LUCIDE_ICONS[icon.slice('lucide:'.length)] : undefined;
+  const candidates = chosenGlyph ? [] : [libraryIconUrl(icon), localItemIconUrl(item, entryType, entryData)];
+  const local = candidates.find((url) => url && !broken.includes(url));
+  // A lookup, not a component made here: createElement keeps the lint's static-components rule satisfied.
+  const glyph = chosenGlyph ?? itemIconFor(item, entryType, entryData);
   return (
     <span
       aria-hidden="true"
@@ -33,10 +43,10 @@ export function ItemIcon({ item, entryType, entryData, size = 32 }: ItemIconProp
       className="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-md border border-[#5a5040] bg-[#2f2a22] text-[#e8dcc0]"
       style={{ width: size, height: size }}
     >
-      {local && broken !== local ? (
-        <img src={local} alt="" draggable={false} className="h-full w-full object-contain" onError={() => setBroken(local)} />
+      {local ? (
+        <img src={local} alt="" draggable={false} className="h-full w-full object-contain" onError={() => setBroken((list) => [...list, local])} />
       ) : (
-        <Icon size={Math.round(size * 0.68)} />
+        createElement(glyph, { size: Math.round(size * 0.68) })
       )}
     </span>
   );
