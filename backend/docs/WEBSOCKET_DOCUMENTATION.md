@@ -83,8 +83,8 @@ Five things people expect on the socket are not there:
   `campaign.item.changed` with `campaignItemId` and nothing else; a page that
   shows the item reads it again (`GET .../items/{itemId}`). Creating or
   duplicating an item, changing one nobody carries, and a refused change send
-  nothing: any member may read an item by its id, so the id of one not yet
-  given is not told. An edit that changed characters' sheets also sends
+  nothing: no sheet shows the item. That read answers anyone but the GM `404`
+  until a character whose sheet they may read carries the item. An edit that changed characters' sheets also sends
   `character.updated` for each.
 - **Handing the GM's seat to another member** is a REST call
   (`PUT /api/campaigns/{campaignId}/gm`, also answered at `.../dm`, the path

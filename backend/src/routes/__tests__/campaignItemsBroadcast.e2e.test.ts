@@ -2,7 +2,7 @@
  * Editing, archiving or restoring a library item a character of the campaign
  * carries tells the whole table which item changed, and nothing else of it: a
  * page showing it reads it again by its id. Of an item nobody carries nothing
- * is said, since any member may read an item whose id they know.
+ * is said: it is on no sheet.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */

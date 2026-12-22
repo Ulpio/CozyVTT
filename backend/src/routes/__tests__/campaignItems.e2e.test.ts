@@ -2,8 +2,9 @@
  * Campaign item library — End-to-End Tests
  *
  * The GM keeps a library of custom items per campaign. Only the GM lists and
- * edits it; any member may read one item by id (a player holding it needs its
- * effects). Archived items drop out of the list but stay readable by id.
+ * edits it; a player may read one item by id while a character whose sheet they
+ * may read carries it. Archived items drop out of the list but stay readable
+ * by id.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -52,6 +53,12 @@ describe('/api/campaigns/:campaignId/items', () => {
     ],
     ...over,
   });
+
+  /** A character of `userId` in the campaign with a copy of the item. */
+  const carry = (userId: string, inCampaign: string, campaignItemId: string) =>
+    prisma.character.create({
+      data: { userId, campaignId: inCampaign, gameSystem: 'FIFTH_EDITION', name: 'Portador', data: { inventory: [{ id: 'copia', name: 'Item', quantity: 1, campaignItemId }] } },
+    });
 
   beforeAll(async () => {
     const stamp = Date.now();
@@ -184,7 +191,7 @@ describe('/api/campaigns/:campaignId/items', () => {
     expect(rarity.body.items.map((i: { name: string }) => i.name)).toEqual(['Lâmina da Vigília']);
   });
 
-  it('keeps players out of everything but a read by id', async () => {
+  it('keeps players out of everything but a read of an item they may see on a sheet', async () => {
     const gm = await login(emails.gm);
     const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;
     const player = await login(emails.player);
@@ -195,9 +202,44 @@ describe('/api/campaigns/:campaignId/items', () => {
     expect((await player.delete(`/api/campaigns/${campaignId}/items/${id}`)).status).toBe(403);
     expect((await player.post(`/api/campaigns/${campaignId}/items/${id}/duplicate`)).status).toBe(403);
 
+    await carry(gmId, campaignId, id);
     const one = await player.get(`/api/campaigns/${campaignId}/items/${id}`);
     expect(one.status).toBe(200);
     expect(one.body.item.effects).toHaveLength(1);
+  });
+
+  it('answers a player 404, as for an unknown item, until a character of the campaign whose sheet they may read carries it', async () => {
+    const gm = await login(emails.gm);
+    const player = await login(emails.player);
+    const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;
+    const url = `/api/campaigns/${campaignId}/items/${id}`;
+    const unknown = await player.get(`/api/campaigns/${campaignId}/items/none`);
+    const refused = async () => {
+      const res = await player.get(url);
+      expect([res.status, res.body]).toEqual([404, unknown.body]);
+    };
+    await refused();
+    expect((await gm.get(url)).status).toBe(200);
+
+    // Their own character, in another campaign.
+    await carry(playerId, otherCampaignId, id);
+    await refused();
+    // A character left behind by someone who is no longer a member: its sheet is its owner's alone.
+    const gone = await createTestUser({ displayName: 'Item Gone' });
+    try {
+      await carry(gone.id, campaignId, id);
+      await refused();
+    } finally {
+      await cleanupUsers([gone.id]);
+    }
+
+    await carry(playerId, campaignId, id);
+    expect((await player.get(url)).status).toBe(200);
+    // Archived and still carried: the sheet still shows it.
+    await gm.delete(url);
+    const archived = await player.get(url);
+    expect(archived.status).toBe(200);
+    expect(archived.body.item.archivedAt).toEqual(expect.any(String));
   });
 
   it('answers 404 for an item that belongs to another campaign', async () => {

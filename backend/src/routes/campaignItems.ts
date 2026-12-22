@@ -1,9 +1,9 @@
 // ============================================
 // Campaign item library: the items a GM builds for one campaign.
 //
-// Mounted under /api/campaigns. Only the GM lists and edits the library; any
-// member may read a single item by id, since a player holding one needs its
-// effects. Items are archived rather than deleted, so a character carrying one
+// Mounted under /api/campaigns. Only the GM lists and edits the library; a
+// player may read a single item by id once a character whose sheet they may
+// read carries it, since the sheet shows its effects. Items are archived rather than deleted, so a character carrying one
 // keeps it: archived items leave the list but stay readable by id. The GM
 // lists them apart and may restore one.
 // ============================================
@@ -16,7 +16,7 @@ import { prisma } from '../config/database';
 import { CampaignItemInputSchema, ITEM_INPUT_INVALID, ITEM_NAME_MAX } from '../validators/campaignItems';
 import { searchKey } from '../compendium/searchKey';
 import logger from '../utils/logger';
-import { editLibraryItem, isCarried } from '../services/inventory';
+import { editLibraryItem, isCarried, mayReadLibraryItem } from '../services/inventory';
 import { broadcastToCampaign, emitCharacterUpdated } from '../websocket/utils';
 
 const router = Router();
@@ -30,9 +30,8 @@ function failure(res: Response, what: string, error: unknown) {
 
 /**
  * Tell the whole table that an item changed, by its id alone: what it is stays
- * in the library, where a page reads it again. Any member may read an item
- * whose id they know, so one no character of the campaign carries is not
- * named. The change stands whatever happens here.
+ * in the library, where a page reads it again. One no character of the campaign
+ * carries is on no sheet and is not named. The change stands whatever happens here.
  */
 async function announceItem(campaignId: string, campaignItemId: string): Promise<void> {
   try {
@@ -108,12 +107,14 @@ router.get('/:campaignId/items', campaignGM, async (req: AuthenticatedRequest, r
 
 /**
  * GET /api/campaigns/:campaignId/items/:itemId
- * One item, archived or not. Requires: campaign membership (any role).
+ * One item, archived or not. Requires: campaign membership. For anyone but the
+ * GM an item no sheet they may read carries is answered as an unknown one.
  */
 router.get('/:campaignId/items/:itemId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const item = await findInCampaign(req.params.campaignId, req.params.itemId);
-    if (!item) return res.status(404).json(NOT_FOUND);
+    const mayRead = item && (req.campaignMembership?.role === 'GM' || (await mayReadLibraryItem(item.campaignId, item.id, req.session.userId!)));
+    if (!mayRead) return res.status(404).json(NOT_FOUND);
     return res.status(200).json({ item });
   } catch (error) {
     return failure(res, 'fetching', error);

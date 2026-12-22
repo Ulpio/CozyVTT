@@ -19,7 +19,7 @@ import logger from '../utils/logger';
 import type { CampaignItem, Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
-import { characterInCampaign } from '../utils/characterCampaign';
+import { characterInCampaign, mayReadCharacter } from '../utils/characterCampaign';
 import { acAfter, fitsSlot, planEquip, worn, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
 import { ammoBundleSize, normalizeInventory, wornSlotsForSlug, type InventoryHints, type InventorySlot, type Item, type ItemKind, type SheetLike } from '../utils/inventory';
 import { freshSpend, getState, setState, withCombatLock, type TurnSpend } from '../websocket/initiativeState';
@@ -515,6 +515,16 @@ export async function isCarried(campaignId: string, campaignItemId: string): Pro
 
 /**
  * Edit a library item and, when its kind or base changes, fit every copy of it
+/**
+ * Whether a player may read a library item: a character of the campaign whose
+ * sheet they may read has a copy of it. The GM reads the whole library.
+ */
+export async function mayReadLibraryItem(campaignId: string, campaignItemId: string, userId: string): Promise<boolean> {
+  const carriers = await prisma.character.findMany({ where: carriersOf(campaignId, campaignItemId), select: { userId: true, campaignId: true }, distinct: ['userId'] });
+  for (const carrier of carriers) if (await mayReadCharacter(carrier, userId)) return true;
+  return false;
+}
+
  * to what it is now, all or nothing. The item's row is locked first and read
  * under the lock, so of two edits the second starts from what the first left,
  * and so does a copy given meanwhile (giveItem). Returns the item and the
