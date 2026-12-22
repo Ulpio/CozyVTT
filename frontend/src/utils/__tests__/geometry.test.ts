@@ -3,6 +3,7 @@
  * (extracted from MapCanvas.tsx).
  */
 
+import { inPortuguese } from '@/test/inPortuguese';
 import { describe, it, expect } from 'vitest';
 import {
   calcGridDistance,
@@ -62,6 +63,11 @@ describe('gridMeasure', () => {
 });
 
 describe('gridDistanceLabel', () => {
+  it('counts no squares in the plural in Portuguese', async () => {
+    expect(await inPortuguese(() => gridDistanceLabel({ squares: 0, feet: 0 }))).toBe('0 m  (0 quadrados)');
+    expect(await inPortuguese(() => gridDistanceLabel({ squares: 1, feet: 5 }))).toBe('1,5 m  (1 quadrado)');
+  });
+
   it('writes the feet, then the squares in brackets', () => {
     expect(gridDistanceLabel({ squares: 3, feet: 15 })).toBe('15 ft  (3 sq)');
     expect(gridDistanceLabel({ squares: 1, feet: 1.5 })).toBe('1.5 ft  (1 sq)');

@@ -157,7 +157,11 @@ describe('the target hint with several targets', () => {
     const rays = { id: 'spell:rays', name: 'Scorching Ray', group: 'spell' as const, resolution: 'attack' as const, spellLevel: 2, targeting: { kind: 'multi' as const, count: 3, perSlot: 1, distinct: false } };
     table();
     act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: rays, slotLevel: 3, picked: ['a', 'b'], area: null }, confirmPending } as never); });
-    expect(screen.getByText('Choose a target for each ray of Scorching Ray')).toBeInTheDocument();
+    expect(screen.getByText('Choose a target for each shot of Scorching Ray')).toBeInTheDocument();
+    const bless = { ...rays, name: 'Bless', targeting: { kind: 'multi' as const, count: 1, perSlot: 0, distinct: true } };
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: bless, slotLevel: 2, picked: [], area: null } } as never); });
+    expect(screen.getByText('Choose a target for Bless')).toBeInTheDocument();
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: rays, slotLevel: 3, picked: ['a', 'b'], area: null } } as never); });
     expect(screen.getByText('2 of 4')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
     act(() => { useActionStore.setState((s) => ({ pending: { ...s.pending!, picked: ['a', 'b', 'a', 'c'] } })); });

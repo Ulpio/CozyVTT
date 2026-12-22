@@ -16,6 +16,7 @@
 
 import { useTranslation } from 'react-i18next';
 import type { Ref } from 'react';
+import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import Button from '@/components/ui/Button';
 
 interface HeldTokenBarProps {
@@ -34,6 +35,8 @@ interface HeldTokenBarProps {
 
 export default function HeldTokenBar({ name, onPutBack, top = null, ref }: HeldTokenBarProps) {
   const { t } = useTranslation();
+  // A phone or a tablet, which may have no Esc to press.
+  const noKeys = useCoarsePointer();
   return (
     <div
       // As wide as it needs, up to the map's width less a margin each side:
@@ -47,7 +50,7 @@ export default function HeldTokenBar({ name, onPutBack, top = null, ref }: HeldT
         <p className="text-sm text-stone-gray min-w-0 truncate">
           {t('heldToken.holding')}{' '}<span className="font-semibold text-brand-ink">{name}</span>
         </p>
-        <p className="text-xs text-stone-gray">{t(onPutBack ? 'heldToken.howTouch' : 'heldToken.howMouse')}</p>
+        <p className="text-xs text-stone-gray">{t(onPutBack ? 'heldToken.howTouch' : noKeys ? 'heldToken.howMouseNoKeys' : 'heldToken.howMouse')}</p>
       </div>
       {onPutBack && (
         <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={onPutBack}>
