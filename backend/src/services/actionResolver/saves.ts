@@ -676,7 +676,8 @@ const PENDING_LIMIT = 200;
  * Every card with a save, or a question of an item that fired, still waiting on
  * this requester (the GM: on anyone), as the requester may read it. A page asks
  * for it on joining, so a prompt from a message older than the chat it loaded
- * still shows. A question only the GM may read can be on the GM's own whisper.
+ * still shows. A question only the GM may read can be on a whisper to the GM of
+ * the time it was asked: it is listed to whoever is the GM now.
  */
 export async function listPendingSaves(
   campaignId: string,
@@ -694,7 +695,7 @@ export async function listPendingSaves(
   const [saves, questions] = await Promise.all([
     read({ type: 'CHARACTER_ACTION' }, { metadata: { path: ['targets'], array_contains: [{ save: { status: 'pending' }, ...(isGm ? {} : { controllerUserIds: [requester.userId] }) }] } }),
     read(
-      isGm ? { OR: [{ type: 'CHARACTER_ACTION' }, { type: 'WHISPER', recipientId: requester.userId }] } : { type: 'CHARACTER_ACTION' },
+      { type: isGm ? { in: ['CHARACTER_ACTION', 'WHISPER'] } : 'CHARACTER_ACTION' },
       { metadata: { path: ['prompts'], array_contains: [{ status: 'open', ...(isGm ? {} : { asked: { controllerUserIds: [requester.userId] } }) }] } },
     ),
   ]);

@@ -24,6 +24,15 @@ function isActionCard(metadata: unknown): metadata is ActionCard {
   return typeof metadata === 'object' && metadata !== null && (metadata as { kind?: unknown }).kind === 'action';
 }
 
+/**
+ * Whether a whisper is a question of an item that fired, put to the GM. It is
+ * for whoever is the GM now, not for who was when it was asked: only the GM
+ * may answer it. Every other whisper is its two people's.
+ */
+export function asksTheGm(message: { type: string; metadata: unknown }): boolean {
+  return message.type === 'WHISPER' && isActionCard(message.metadata) && (message.metadata.prompts?.length ?? 0) > 0;
+}
+
 function isConcentrationCard(metadata: unknown): metadata is ConcentrationCard {
   return typeof metadata === 'object' && metadata !== null && (metadata as { kind?: unknown }).kind === 'concentration';
 }
