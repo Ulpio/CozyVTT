@@ -13,6 +13,7 @@
  * screen nothing here acts and the form opens under the list.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { useMediaQuery } from '@/hooks/useMediaQuery';
@@ -68,6 +69,7 @@ export function useLibraryFormStep(formOpen: boolean): LibraryFormStep {
 
 /** The way back from a form's step to the list, above the form. */
 export function BackToList({ onClick }: { onClick: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="px-4 py-2 border-b border-moss-green/10 shrink-0">
       <button
@@ -76,7 +78,7 @@ export function BackToList({ onClick }: { onClick: () => void }) {
         className="touch-target inline-flex items-center gap-1.5 text-sm font-medium text-brand-ink hover:text-brand-ink/80 transition-colors"
       >
         <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-        Back to the list
+        {t('creatureLibrary.backToList')}
       </button>
     </div>
   );

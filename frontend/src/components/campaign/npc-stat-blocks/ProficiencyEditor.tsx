@@ -10,6 +10,8 @@
  * bonus, and an explicit override stays available for homebrew.
  */
 
+import { useTranslation } from 'react-i18next';
+import { abilityMark } from '@/utils/rollText';
 import { AlertTriangle, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import type { NpcStatBlock, ProficiencyLevel } from '@/types';
 import { MAX_BONUS_OVERRIDE, MIN_BONUS_OVERRIDE, formatModifier } from '@/utils/rules/fifthEdition';
@@ -40,6 +42,7 @@ interface RowProps {
 }
 
 function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCustom }: RowProps) {
+  const { t } = useTranslation();
   const isCustom = row.level === 'custom';
   const isProficient = row.level === 'proficient' || row.level === 'expertise';
   const rowId = `${kind}-${row.key}`;
@@ -49,7 +52,7 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
       <span className="flex-1 truncate text-[11px] text-ink" title={row.label}>
         {row.label}
         {row.ability && (
-          <span className="ml-1 text-[9px] uppercase text-ink-muted">{row.ability}</span>
+          <span className="ml-1 text-[9px] uppercase text-ink-muted">{abilityMark(row.ability)}</span>
         )}
       </span>
 
@@ -57,7 +60,7 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
         <>
           <input
             type="number"
-            aria-label={`${row.label} bonus`}
+            aria-label={t('statBlock.bonusOf', { label: row.label })}
             value={row.bonus}
             min={MIN_BONUS_OVERRIDE}
             max={MAX_BONUS_OVERRIDE}
@@ -67,7 +70,7 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
             }}
             title={
               row.implausible
-                ? `Far outside what this creature's ability scores and CR support — derived would be ${formatModifier(row.derived)}`
+                ? t('statBlock.farOutside', { value: formatModifier(row.derived) })
                 : undefined
             }
             className={`input-cozy input-cozy-number w-14 text-center text-[11px] ${
@@ -77,15 +80,15 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
           {row.implausible && (
             <AlertTriangle
               className="h-3 w-3 shrink-0 text-warning-ink"
-              aria-label={`${row.label} bonus looks too high for this creature`}
+              aria-label={t('statBlock.bonusTooHigh', { label: row.label })}
             />
           )}
           {row.isCustomSkill ? (
             <button
               type="button"
               onClick={() => onRemoveCustom?.(row.key)}
-              title="Remove this custom skill"
-              aria-label={`Remove ${row.label}`}
+              title={t('statBlock.removeCustomSkill')}
+              aria-label={t('statBlock.removeNamed', { label: row.label })}
               className="rounded-sm p-1 text-ink-muted hover:bg-danger/10 hover:text-danger-ink"
             >
               <Trash2 className="h-3 w-3" />
@@ -94,8 +97,8 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
             <button
               type="button"
               onClick={() => onSetLevel(kind, row.key, 'none')}
-              title={`Back to the derived value (${formatModifier(row.derived)} if proficient)`}
-              aria-label={`Reset ${row.label} to derived`}
+              title={t('statBlock.backToDerived', { value: formatModifier(row.derived) })}
+              aria-label={t('statBlock.resetDerived', { label: row.label })}
               className="rounded-sm p-1 text-ink-muted hover:bg-moss-green/10 hover:text-brand-ink"
             >
               <RotateCcw className="h-3 w-3" />
@@ -107,7 +110,7 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
           <label
             className="flex cursor-pointer items-center gap-1 text-[9px] uppercase text-ink-muted"
             htmlFor={`${rowId}-prof`}
-            title={`Proficient in ${row.label}`}
+            title={t('statBlock.proficientIn', { label: row.label })}
           >
             <input
               id={`${rowId}-prof`}
@@ -126,8 +129,8 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
             htmlFor={`${rowId}-exp`}
             title={
               isProficient
-                ? `Expertise in ${row.label} — doubles the proficiency bonus`
-                : 'Requires proficiency first'
+                ? t('statBlock.expertiseIn', { label: row.label })
+                : t('statBlock.needsProficiency')
             }
           >
             <input
@@ -154,8 +157,8 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
           <button
             type="button"
             onClick={() => onSetLevel(kind, row.key, 'custom')}
-            title="Set this bonus by hand instead of deriving it"
-            aria-label={`Override ${row.label}`}
+            title={t('statBlock.setByHandTitle')}
+            aria-label={t('statBlock.override', { label: row.label })}
             className="rounded-sm p-1 text-ink-muted hover:bg-moss-green/10 hover:text-brand-ink"
           >
             <Pencil className="h-3 w-3" />
@@ -167,6 +170,7 @@ function ProficiencyRowItem({ row, kind, onSetLevel, onSetOverride, onRemoveCust
 }
 
 export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEditorProps) {
+  const { t } = useTranslation();
   const proficiencyBonus = getProficiencyBonus(statBlock);
   const isOverridden = hasProficiencyOverride(statBlock);
 
@@ -187,11 +191,11 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
           are never a mystery. */}
       <div className="rounded-cozy border border-moss-green/20 bg-parchment/40 px-2 py-1.5">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[10px] text-ink-muted">Proficiency Bonus</span>
+          <span className="text-[10px] text-ink-muted">{t('statBlock.proficiencyBonus')}</span>
           <div className="flex items-center gap-1.5">
             <input
               type="number"
-              aria-label="Proficiency bonus"
+              aria-label={t('statBlock.proficiencyBonusAria')}
               value={proficiencyBonus}
               min={0}
               max={9}
@@ -207,8 +211,8 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
               <button
                 type="button"
                 onClick={() => onChange(setProficiencyBonusOverride(statBlock, null))}
-                title="Go back to the value derived from Challenge Rating"
-                aria-label="Reset proficiency bonus"
+                title={t('statBlock.backToCr')}
+                aria-label={t('statBlock.resetProficiency')}
                 className="rounded-sm p-1 text-ink-muted hover:bg-moss-green/10 hover:text-brand-ink"
               >
                 <RotateCcw className="h-3 w-3" />
@@ -218,15 +222,15 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
         </div>
         <p className="mt-0.5 text-[9px] text-ink-muted">
           {isOverridden
-            ? 'Set by hand — reset to follow Challenge Rating.'
-            : `From CR ${statBlock.challengeRating || '0'}.`}
+            ? t('statBlock.setByHand')
+            : t('statBlock.fromCr', { cr: statBlock.challengeRating || '0' })}
         </p>
       </div>
 
       <section>
         <div className="mb-1 flex items-center justify-between">
           <h4 className="text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
-            Saving Throws
+            {t('statBlock.savingThrows')}
           </h4>
           <span className="text-[9px] uppercase text-ink-muted">P / E</span>
         </div>
@@ -244,7 +248,7 @@ export default function ProficiencyEditor({ statBlock, onChange }: ProficiencyEd
       <section>
         <div className="mb-1 flex items-center justify-between">
           <h4 className="text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
-            Skills
+            {t('statBlock.skills')}
           </h4>
           <span className="text-[9px] uppercase text-ink-muted">P / E</span>
         </div>

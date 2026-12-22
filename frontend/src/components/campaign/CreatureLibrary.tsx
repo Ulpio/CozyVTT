@@ -9,6 +9,8 @@
  * with the creature's stats copied into the token's statBlock field.
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { DISPOSITION_PICKED, tokenPlaceholder } from '@/utils/tokenColours';
 import { useState, useEffect, useEffectEvent, useCallback, useRef, type RefObject } from 'react';
 import {
@@ -69,9 +71,9 @@ import { BackToList, useLibraryFormStep } from './libraryFormStep';
 const CR_OPTIONS = CHALLENGE_RATINGS;
 
 const SOURCE_FILTERS = [
-  { value: '', label: 'All Sources' },
+  { value: '', get label() { return i18n.t('creatureLibrary.allSources'); } },
   { value: 'srd', label: 'SRD 5.1' },
-  { value: 'custom', label: 'Custom / Homebrew' },
+  { value: 'custom', get label() { return i18n.t('creatureLibrary.custom'); } },
 ];
 
 /** The game system the SRD import seeds, whatever the campaign's. */
@@ -107,6 +109,7 @@ interface CreatureLibraryProps {
 // ============================================
 
 export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProps) {
+  const { t } = useTranslation();
   const { campaign, viewedMap } = useCampaign();
   // A campaign stored with a system CozyVTT no longer supports is one with none here.
   const campaignSystem = playedGameSystem(campaign?.gameSystem);
@@ -221,11 +224,11 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       }
       setTotal(result.total);
     } catch {
-      setError('Failed to load creature library');
+      setError(t('creatureLibrary.loadFailed'));
     } finally {
       setIsLoading(false);
     }
-  }, [campaign, campaignSystem, searchQuery, sourceFilter, crFilter, matchGameSystem, offset]);
+  }, [campaign, offset, searchQuery, sourceFilter, crFilter, matchGameSystem, campaignSystem, t]);
 
   // Fetch on open and when filters change
   useEffect(() => {
@@ -271,19 +274,19 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
 
     try {
       const result = await api.seedSrdCreatures(campaign.id);
-      const updatedNote = result.updated ? `, ${result.updated} updated with hit points` : '';
+      const updatedNote = result.updated ? t('creatureLibrary.seedUpdated', { updated: result.updated }) : '';
       setSeedResult(
-        `Seeded ${result.created} SRD creatures${updatedNote} (${result.skipped} already existed).`
+        t('creatureLibrary.seeded', { created: result.created, updatedNote, skipped: result.skipped })
       );
       setSrdCount((result.alreadyExisted || 0) + result.created);
       // Refresh the list
       fetchCreatures(true);
     } catch (err) {
-      setSeedError(apiErrorMessage(err) || 'Failed to seed SRD creatures. Check that the server can reach api.open5e.com.');
+      setSeedError(apiErrorMessage(err) || t('creatureLibrary.seedFailed'));
     } finally {
       setIsSeeding(false);
     }
-  }, [campaign, isSeeding, fetchCreatures]);
+  }, [campaign, isSeeding, t, fetchCreatures]);
 
   // ── Place creature on map ──
   const handlePlace = useCallback(async (creature: CreatureTemplate) => {
@@ -326,11 +329,11 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place creature on map');
+      setError(apiErrorMessage(err) || t('creatureLibrary.placeFailed'));
     } finally {
       setPlacingId(null);
     }
-  }, [campaign, viewedMap]);
+  }, [campaign, t, viewedMap]);
 
   // ── Duplicate creature ──
   const handleDuplicate = useCallback(async (creatureId: string) => {
@@ -340,9 +343,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setCreatures((prev) => [duplicate, ...prev]);
       setTotal((prev) => prev + 1);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to duplicate creature');
+      setError(apiErrorMessage(err) || t('creatureLibrary.duplicateFailed'));
     }
-  }, [campaign]);
+  }, [campaign, t]);
 
   // ── Delete creature ──
   const handleDelete = useCallback(async (creatureId: string) => {
@@ -361,9 +364,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       setTotal((prev) => prev - 1);
       if (expandedId === creatureId) setExpandedId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete creature');
+      setError(apiErrorMessage(err) || t('creatureLibrary.deleteFailed'));
     }
-  }, [campaign, expandedId]);
+  }, [campaign, expandedId, t]);
 
   // ── Edit creature (opens form with pre-filled data) ──
   // A wide screen folds the row away to make room for the form under the
@@ -419,9 +422,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         setFavoriteCreatures((prev) => prev.filter((c) => c.id !== creatureId));
       }
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Could not change your favourites');
+      setError(apiErrorMessage(err) || t('creatureLibrary.favouritesFailed'));
     }
-  }, [campaign, creatures]);
+  }, [campaign, creatures, t]);
 
   // ── Load more ──
   const handleLoadMore = () => {
@@ -456,12 +459,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
         <Skull className="w-5 h-5 text-brand-ink shrink-0" />
         <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">
-          Creature Library
+          {t('creatureLibrary.title')}
         </SlideOverTitle>
         <span className="text-xs text-stone-gray/60">
-          {total} creature{total !== 1 ? 's' : ''}
+          {t('creatureLibrary.count', { count: total })}
         </span>
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title="Close" />
+        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title={t('common.close')} />
       </div>
 
       {/* ── The list, with its search and filters: out of sight while the
@@ -479,7 +482,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search creatures..."
+            placeholder={t('creatureLibrary.search')}
             className="input-cozy w-full pl-8 text-sm"
           />
         </div>
@@ -490,7 +493,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
           className="touch-target flex items-center gap-1 text-xs text-brand-ink hover:text-brand-ink/80 transition-colors"
         >
           {showFilters ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-          Filters
+          {t('creatureLibrary.filters')}
         </button>
 
         {/* Filter controls */}
@@ -511,24 +514,24 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 onChange={(e) => setCrFilter(e.target.value)}
                 className="input-cozy text-xs w-20"
               >
-                <option value="">All CR</option>
+                <option value="">{t('creatureLibrary.allCr')}</option>
                 {CR_OPTIONS.map((cr) => (
-                  <option key={cr} value={cr}>CR {cr}</option>
+                  <option key={cr} value={cr}>{t('creatureLibrary.cr', { cr })}</option>
                 ))}
               </select>
             </div>
             {/* Only meaningful when the campaign has a system to match. */}
             {campaignSystem && (
               <select
-                aria-label="Game system filter"
+                aria-label={t('creatureLibrary.systemFilter')}
                 value={matchGameSystem ? 'campaign' : 'all'}
                 onChange={(e) => setMatchGameSystem(e.target.value === 'campaign')}
                 className="input-cozy text-xs w-full"
               >
                 <option value="campaign">
-                  {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} only (this campaign)
+                  {t('creatureLibrary.systemOnly', { system: GAME_SYSTEM_SHORT_LABELS[campaignSystem] })}
                 </option>
-                <option value="all">All game systems</option>
+                <option value="all">{t('creatureLibrary.allSystems')}</option>
               </select>
             )}
           </div>
@@ -543,7 +546,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             onClick={(e) => { setEditingCreature(null); setShowCreateForm(true); formOpened(e.currentTarget); }}
             className="touch-target flex items-center gap-1 text-xs text-brand-ink hover:text-brand-ink/80 transition-colors"
           >
-            <Plus className="w-3 h-3" /> Create Custom
+            <Plus className="w-3 h-3" />{' '}{t('creatureLibrary.createCustom')}
           </button>
           {/* The label names the system it imports: this seeds the 5E
               bestiary whatever the campaign's system, which was not
@@ -555,9 +558,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               className="flex items-center gap-1 text-xs text-info-ink hover:text-info-ink transition-colors"
             >
               {isSeeding ? (
-                <><Loader2 className="w-3 h-3 animate-spin" /> Seeding...</>
+                <><Loader2 className="w-3 h-3 animate-spin" />{' '}{t('creatureLibrary.seeding')}</>
               ) : (
-                <><BookOpen className="w-3 h-3" /> Import {SRD_SYSTEM_LABEL} SRD</>
+                <><BookOpen className="w-3 h-3" />{' '}{t('creatureLibrary.importSrd', { system: SRD_SYSTEM_LABEL })}</>
               )}
             </button>
           )}
@@ -586,7 +589,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             <div className="flex items-center gap-2">
               <Star className="w-3.5 h-3.5 text-warning-ink fill-warning" />
               <span className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                Favorites
+                {t('creatureLibrary.favorites')}
               </span>
               <span className="text-[10px] text-stone-gray/50">({favoriteCreatures.length})</span>
             </div>
@@ -601,7 +604,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
               {isLoadingFavorites ? (
                 <div className="flex items-center gap-2 text-stone-gray text-xs py-3 px-4">
                   <Loader2 className="w-3 h-3 animate-spin" />
-                  Loading favorites...
+                  {t('creatureLibrary.loadingFavorites')}
                 </div>
               ) : (
                 favoriteCreatures.map((creature) => (
@@ -625,7 +628,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 ))
               )}
               <p className="text-[9px] text-stone-gray/40 px-4 py-1.5 italic">
-                Favorites are per campaign
+                {t('creatureLibrary.favoritesPerCampaign')}
               </p>
             </div>
           )}
@@ -637,40 +640,39 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         {isLoading && creatures.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Loading creatures...
+            {t('creatureLibrary.loading')}
           </div>
         ) : creatures.length === 0 ? (
           <div className="text-center py-12 px-6">
             <Skull className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" />
             <p className="text-sm text-stone-gray/70">
-              {searchQuery ? 'No creatures match your search.' : 'No creatures in the library yet.'}
+              {searchQuery ? t('creatureLibrary.noMatch') : t('creatureLibrary.empty')}
             </p>
             {/* The likeliest reason a non-5E campaign looks empty: only
                 5E ships SRD content, and the library defaults to this
                 campaign's system. Say so rather than looking broken. */}
             {!searchQuery && matchGameSystem && campaignSystem && (srdCount ?? 0) > 0 && (
               <p className="mt-2 text-xs text-stone-gray/60">
-                Showing {GAME_SYSTEM_SHORT_LABELS[campaignSystem]} creatures only.{' '}
+                {t('creatureLibrary.showingOnly', { system: GAME_SYSTEM_SHORT_LABELS[campaignSystem] })}{' '}
                 <button
                   type="button"
                   onClick={() => { setMatchGameSystem(false); setShowFilters(true); }}
                   className="underline hover:text-brand-ink"
                 >
-                  Show all game systems
+                  {t('creatureLibrary.showAllSystems')}
                 </button>{' '}
-                to browse creatures from other systems.
+                {t('creatureLibrary.toBrowseOthers')}
               </p>
             )}
             {!searchQuery && srdCount === 0 && !canSeed && (
               <p className="mt-4 text-xs text-stone-gray/60">
-                The ~320 {SRD_SYSTEM_LABEL} SRD creatures have not been imported on this server.
-                Only an administrator can import them, since every campaign shares them. Ask an administrator to import them.
+                {t('creatureLibrary.srdMissing', { system: SRD_SYSTEM_LABEL })}
               </p>
             )}
             {!searchQuery && srdCount === 0 && canSeed && (
               <div className="mt-4 space-y-2">
                 <p className="text-xs text-stone-gray/60">
-                  Import ~320 {SRD_SYSTEM_LABEL} SRD creatures with full stat blocks, for every campaign on this server.
+                  {t('creatureLibrary.srdOffer', { system: SRD_SYSTEM_LABEL })}
                 </p>
                 <Button
                   onClick={handleSeedSrd}
@@ -678,9 +680,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   className="text-xs py-2 px-4"
                 >
                   {isSeeding ? (
-                    <><Loader2 className="w-3 h-3 animate-spin inline mr-1" /> Importing from Open5e...</>
+                    <><Loader2 className="w-3 h-3 animate-spin inline mr-1" />{' '}{t('creatureLibrary.importing')}</>
                   ) : (
-                    `Import ${SRD_SYSTEM_LABEL} SRD Creatures`
+                    t('creatureLibrary.importSrdCreatures', { system: SRD_SYSTEM_LABEL })
                   )}
                 </Button>
                 <SrdCredit />
@@ -688,7 +690,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
             )}
             {!searchQuery && (srdCount === null || srdCount > 0) && (
               <p className="text-xs text-stone-gray/50 mt-1">
-                Try adjusting your filters, or create a custom creature.
+                {t('creatureLibrary.tryFilters')}
               </p>
             )}
           </div>
@@ -725,10 +727,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                   {isLoading ? (
                     <>
                       <Loader2 className="w-3 h-3 animate-spin inline mr-1" />
-                      Loading...
+                      {t('common.loading')}
                     </>
                   ) : (
-                    `Load More (${creatures.length} of ${total})`
+                    t('creatureLibrary.loadMore', { shown: creatures.length, total })
                   )}
                 </Button>
               </div>
@@ -770,9 +772,9 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     </SlideOver>
     <ConfirmDialog
       isOpen={creatureToDelete !== null}
-      title="Delete creature"
-      message={`Delete "${creatureToDelete?.name ?? ''}" from this campaign's creature library? Tokens already on a map keep their own copy of its stats. This cannot be undone.`}
-      confirmLabel="Delete"
+      title={t('creatureLibrary.deleteTitle')}
+      message={t('creatureLibrary.deleteMessage', { name: creatureToDelete?.name ?? '' })}
+      confirmLabel={t('creatureLibrary.delete')}
       variant="danger"
       onConfirm={() => creatureToDelete && handleDelete(creatureToDelete.id)}
       onCancel={() => setCreatureToDelete(null)}
@@ -822,6 +824,7 @@ function CreatureRow({
   canEdit,
   canDelete,
 }: CreatureRowProps) {
+  const { t } = useTranslation();
   const statBlock = creature.statBlock as NpcStatBlock;
 
   return (
@@ -855,7 +858,7 @@ function CreatureRow({
             <div className="text-sm font-medium text-ink-black truncate">{creature.name}</div>
             <div className="text-[10px] text-stone-gray/60 flex gap-2">
               {/* A rating kept from before on a creature of a system with none (creatureModel) stays stored, unshown. */}
-              {creature.challengeRating && creatureModel(creature.gameSystem) !== 'printed' && <span>CR {creature.challengeRating}</span>}
+              {creature.challengeRating && creatureModel(creature.gameSystem) !== 'printed' && <span>{t('creatureLibrary.cr', { challengeRating: creature.challengeRating })}</span>}
               {statBlock.creatureType && <span className="truncate">{statBlock.creatureType}</span>}
             </div>
           </div>
@@ -866,7 +869,7 @@ function CreatureRow({
               ? 'bg-info/10 text-info-ink'
               : 'bg-moss-green/10 text-brand-ink'
           }`}>
-            {bookName && creature.source !== 'srd' ? bookName : creature.source === 'srd' ? 'SRD' : 'Custom'}
+            {bookName && creature.source !== 'srd' ? bookName : creature.source === 'srd' ? 'SRD' : t('creatureLibrary.customBadge')}
           </span>
 
           {/* Room for the favourite star: a finger's width on a touch screen. */}
@@ -886,8 +889,8 @@ function CreatureRow({
           type="button"
           onClick={onToggleFavorite}
           className="touch-target absolute top-1/2 right-11 -translate-y-1/2 inline-flex items-center justify-center p-0.5 rounded-sm hover:bg-warning/10 transition-colors"
-          title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-          aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          title={isFavorite ? t('creatureLibrary.unfavorite') : t('creatureLibrary.favorite')}
+          aria-label={isFavorite ? t('creatureLibrary.unfavorite') : t('creatureLibrary.favorite')}
         >
           <Star className={`w-3.5 h-3.5 transition-colors ${
             isFavorite
@@ -912,31 +915,31 @@ function CreatureRow({
               ) : (
                 <MapPin className="w-3 h-3" />
               )}
-              {isPlacing ? 'Placing...' : 'Place on Map'}
+              {isPlacing ? t('creatureLibrary.placing') : t('creatureLibrary.place')}
             </button>
             {canEdit && (
               <button
                 onClick={(e) => onEdit(e.currentTarget)}
                 className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
-                title="Edit creature"
+                title={t('creatureLibrary.editTitle')}
               >
-                <Pencil className="w-3 h-3" /> Edit
+                <Pencil className="w-3 h-3" />{' '}{t('creatureLibrary.edit')}
               </button>
             )}
             <button
               onClick={onDuplicate}
               className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
-              title="Duplicate as custom creature"
+              title={t('creatureLibrary.duplicateTitle')}
             >
-              <Copy className="w-3 h-3" /> Duplicate
+              <Copy className="w-3 h-3" />{' '}{t('creatureLibrary.duplicate')}
             </button>
             {canDelete && (
               <button
                 onClick={onDelete}
-                aria-label={`Delete ${creature.name}`}
+                aria-label={t('creatureLibrary.deleteNamed', { name: creature.name })}
                 className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors"
               >
-                <Trash2 className="w-3 h-3" /> Delete
+                <Trash2 className="w-3 h-3" />{' '}{t('creatureLibrary.delete')}
               </button>
             )}
           </div>
@@ -968,6 +971,7 @@ function NameDescriptionList({
   items: Array<{ name: string; description: string }>;
   onChange: (items: Array<{ name: string; description: string }>) => void;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between">
@@ -978,7 +982,7 @@ function NameDescriptionList({
           disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries}
           className="text-[10px] text-brand-ink hover:text-brand-ink/80 flex items-center gap-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
         >
-          <Plus className="w-2.5 h-2.5" /> Add
+          <Plus className="w-2.5 h-2.5" />{' '}{t('creatureLibrary.add')}
         </button>
       </div>
       {items.map((item, i) => (
@@ -992,7 +996,7 @@ function NameDescriptionList({
                 updated[i] = { ...updated[i], name: e.target.value };
                 onChange(updated);
               }}
-              placeholder="Name"
+              placeholder={t('statBlock.entryNameShort')}
               maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength}
               className="input-cozy w-full text-[11px]"
             />
@@ -1003,7 +1007,7 @@ function NameDescriptionList({
                 updated[i] = { ...updated[i], description: e.target.value };
                 onChange(updated);
               }}
-              placeholder="Description"
+              placeholder={t('statBlock.entryDescriptionShort')}
               maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength}
               rows={2}
               className="input-cozy w-full text-[11px] resize-y"
@@ -1013,8 +1017,8 @@ function NameDescriptionList({
             type="button"
             onClick={() => onChange(items.filter((_, idx) => idx !== i))}
             className="p-1 text-danger-ink hover:text-danger-ink shrink-0 mt-0.5"
-            title="Remove"
-            aria-label="Remove"
+            title={t('statBlock.remove')}
+            aria-label={t('statBlock.remove')}
           >
             <Trash2 className="w-3 h-3" />
           </button>
@@ -1042,6 +1046,7 @@ interface CreatureFormProps {
 }
 
 function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, headingRef, onCreated, onEdited, onCancel }: CreatureFormProps) {
+  const { t } = useTranslation();
   const isEdit = !!editingCreature;
   const sb = editingCreature?.statBlock;
 
@@ -1139,7 +1144,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      setFormError('Name is required');
+      setFormError(t('creatureLibrary.nameRequired'));
       return;
     }
     setIsSubmitting(true);
@@ -1195,7 +1200,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         onCreated(creature);
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update creature' : 'Failed to create creature'));
+      setFormError(apiErrorMessage(err) || (isEdit ? t('creatureLibrary.updateFailed') : t('creatureLibrary.createFailed')));
     } finally {
       setIsSubmitting(false);
     }
@@ -1210,11 +1215,11 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
     >
       <div className="flex items-center justify-between">
         <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-brand-ink uppercase tracking-wide">
-          {isEdit ? 'Edit Creature' : 'Create Custom Creature'}
+          {isEdit ? t('creatureLibrary.formEdit') : t('creatureLibrary.formCreate')}
         </h3>
         {/* As a step, Back to the list above the form does this. */}
         {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="text-stone-gray hover:text-stone-gray/80 p-0.5">
+          <button onClick={onCancel} aria-label={t('creatureLibrary.closeForm')} className="text-stone-gray hover:text-stone-gray/80 p-0.5">
             <X className="w-4 h-4" />
           </button>
         )}
@@ -1226,12 +1231,12 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
       {/* Name */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Name *</label>
+        <label className="text-[10px] text-stone-gray block mb-0.5">{t('creatureLibrary.name')}</label>
         <input
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="e.g. Hobgoblin"
+          placeholder={t('creatureLibrary.namePlaceholder')}
           maxLength={STAT_BLOCK_LIMITS.maxNameLength}
           className="input-cozy w-full text-sm"
         />
@@ -1241,36 +1246,36 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           Uploads go through the same endpoint as before, so magic-byte
           validation and the campaign scope are unchanged. */}
       <AssetPicker
-        label="Token Image"
+        label={t('creatureLibrary.tokenImage')}
         type={AssetType.TOKEN}
         campaignId={campaignId}
         selectedAssetId={extractAssetId(imageUrl)}
         onSelect={(asset) => setImageUrl(asset ? asset.id : '')}
         columns={5}
-        searchPlaceholder="Search token images..."
-        emptyMessage="No token images yet. Upload one to get started."
+        searchPlaceholder={t('creatureLibrary.searchImages')}
+        emptyMessage={t('creatureLibrary.noImages')}
       />
 
       {/* Type & Alignment */}
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Creature Type</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.creatureType')}</label>
           <input
             type="text"
             value={creatureType}
             onChange={(e) => setCreatureType(e.target.value)}
-            placeholder="Small humanoid"
+            placeholder={t('creatureLibrary.typePlaceholder')}
             maxLength={STAT_BLOCK_LIMITS.maxCreatureTypeLength}
             className="input-cozy w-full text-xs"
           />
         </div>
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Alignment</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.alignment')}</label>
           <input
             type="text"
             value={alignment}
             onChange={(e) => setAlignment(e.target.value)}
-            placeholder="neutral evil"
+            placeholder={t('statBlock.alignmentPlaceholder')}
             maxLength={STAT_BLOCK_LIMITS.maxAlignmentLength}
             className="input-cozy w-full text-xs"
           />
@@ -1280,7 +1285,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* AC, CR, HP, Speed */}
       <div className="grid grid-cols-4 gap-2">
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">AC</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.ac')}</label>
           <input
             type="number"
             value={ac}
@@ -1290,7 +1295,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         </div>
         {isFantasyD20 ? (
           <div>
-            <label className="text-[10px] text-stone-gray block mb-0.5" htmlFor="creature-level">Level</label>
+            <label className="text-[10px] text-stone-gray block mb-0.5" htmlFor="creature-level">{t('statBlock.level')}</label>
             <input
               id="creature-level"
               type="number"
@@ -1307,7 +1312,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           </div>
         ) : model === 'derived' ? (
           <div>
-            <label className="text-[10px] text-stone-gray block mb-0.5" htmlFor="creature-cr">CR</label>
+            <label className="text-[10px] text-stone-gray block mb-0.5" htmlFor="creature-cr">{t('statBlock.cr')}</label>
             {/* A select, not free text: CR determines the proficiency bonus, so a
                 typo would silently change every derived save and skill. */}
             <select
@@ -1327,7 +1332,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           </div>
         ) : null}
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">HP Max</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.hpMaxLabel')}</label>
           <input
             type="number"
             value={hpMax}
@@ -1337,7 +1342,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           />
         </div>
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Speed</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.speed')}</label>
           <input
             type="text"
             value={speed}
@@ -1351,7 +1356,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
       {/* Ability scores, or a Fantasy d20 creature's attribute modifiers */}
       {isFantasyD20 ? (
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Attribute Modifiers</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.attributeModifiers')}</label>
           <div className="grid grid-cols-6 gap-1.5">
             {ABILITY_KEYS.map((ability) => (
               <div key={ability} className="text-center">
@@ -1371,7 +1376,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
         </div>
       ) : (
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Ability Scores</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.abilityScores')}</label>
           <div className="grid grid-cols-6 gap-1.5">
             {ABILITY_KEYS.map((ability) => (
               <div key={ability} className="text-center">
@@ -1396,7 +1401,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           at all, which is why editing a duplicated SRD creature used to delete
           them. */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-1">{model === 'printed' ? 'Skills' : <>Saving Throws &amp; Skills</>}</label>
+        <label className="text-[10px] text-stone-gray block mb-1">{model === 'printed' ? t('statBlock.skills') : <>{t('statBlock.savesAndSkills')}</>}</label>
         {model === 'printed' ? (
           <PrintedSkillsEditor
             statBlock={workingStatBlock}
@@ -1436,12 +1441,12 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
 
       {/* Disposition */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
+        <label className="text-[10px] text-stone-gray block mb-0.5">{t('creatureLibrary.disposition')}</label>
         <div className="flex gap-2">
           {([
-            { d: TokenDisposition.FRIENDLY, label: 'Friendly', color: 'teal' },
-            { d: TokenDisposition.NEUTRAL, label: 'Neutral', color: 'amber' },
-            { d: TokenDisposition.HOSTILE, label: 'Hostile', color: 'red' },
+            { d: TokenDisposition.FRIENDLY, label: t('creatureLibrary.friendly'), color: 'teal' },
+            { d: TokenDisposition.NEUTRAL, label: t('creatureLibrary.neutral'), color: 'amber' },
+            { d: TokenDisposition.HOSTILE, label: t('creatureLibrary.hostile'), color: 'red' },
           ]).map(({ d, label, color }) => (
             <button
               key={d}
@@ -1469,7 +1474,7 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           className="flex items-center gap-1 text-[10px] text-brand-ink hover:text-brand-ink/80 font-medium"
         >
           {showAdvanced ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-          Advanced Stats
+          {t('creatureLibrary.advanced')}
         </button>
 
         {showAdvanced && (
@@ -1477,37 +1482,37 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
             {/* Text fields — damage/conditions/senses/languages */}
             <div className="grid grid-cols-2 gap-2">
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Damage Vulnerabilities</label>
-                <input type="text" value={damageVulnerabilities} onChange={(e) => setDamageVulnerabilities(e.target.value)} placeholder="fire" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.damageVulnerabilities')}</label>
+                <input type="text" value={damageVulnerabilities} onChange={(e) => setDamageVulnerabilities(e.target.value)} placeholder={t('creatureLibrary.vulnerabilitiesPlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Damage Resistances</label>
-                <input type="text" value={damageResistances} onChange={(e) => setDamageResistances(e.target.value)} placeholder="cold, bludgeoning" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.damageResistances')}</label>
+                <input type="text" value={damageResistances} onChange={(e) => setDamageResistances(e.target.value)} placeholder={t('creatureLibrary.resistancesPlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Damage Immunities</label>
-                <input type="text" value={damageImmunities} onChange={(e) => setDamageImmunities(e.target.value)} placeholder="poison" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.damageImmunities')}</label>
+                <input type="text" value={damageImmunities} onChange={(e) => setDamageImmunities(e.target.value)} placeholder={t('creatureLibrary.immunitiesPlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Condition Immunities</label>
-                <input type="text" value={conditionImmunities} onChange={(e) => setConditionImmunities(e.target.value)} placeholder="charmed, frightened" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.conditionImmunities')}</label>
+                <input type="text" value={conditionImmunities} onChange={(e) => setConditionImmunities(e.target.value)} placeholder={t('creatureLibrary.conditionsPlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Senses</label>
-                <input type="text" value={senses} onChange={(e) => setSenses(e.target.value)} placeholder="darkvision 60 ft." maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.senses')}</label>
+                <input type="text" value={senses} onChange={(e) => setSenses(e.target.value)} placeholder={t('creatureLibrary.sensesPlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
               </div>
               <div>
-                <label className="text-[10px] text-stone-gray block mb-0.5">Languages</label>
-                <input type="text" value={languages} onChange={(e) => setLanguages(e.target.value)} placeholder="Common, Goblin" maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
+                <label className="text-[10px] text-stone-gray block mb-0.5">{t('statBlock.languages')}</label>
+                <input type="text" value={languages} onChange={(e) => setLanguages(e.target.value)} placeholder={t('creatureLibrary.languagesPlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxDetailLength} className="input-cozy w-full text-[11px]" />
               </div>
             </div>
 
             {/* Name/description lists — traits, actions, etc. */}
-            <NameDescriptionList label="Traits" items={traits} onChange={setTraits} />
-            <NameDescriptionList label="Actions" items={actions} onChange={setActions} />
-            <NameDescriptionList label="Bonus Actions" items={bonusActions} onChange={setBonusActions} />
-            <NameDescriptionList label="Reactions" items={reactions} onChange={setReactions} />
-            <NameDescriptionList label="Legendary Actions" items={legendaryActions} onChange={setLegendaryActions} />
+            <NameDescriptionList label={t('statBlock.traits')} items={traits} onChange={setTraits} />
+            <NameDescriptionList label={t('statBlock.actions')} items={actions} onChange={setActions} />
+            <NameDescriptionList label={t('statBlock.bonusActions')} items={bonusActions} onChange={setBonusActions} />
+            <NameDescriptionList label={t('statBlock.reactions')} items={reactions} onChange={setReactions} />
+            <NameDescriptionList label={t('statBlock.legendaryActions')} items={legendaryActions} onChange={setLegendaryActions} />
           </div>
         )}
       </div>
@@ -1522,20 +1527,20 @@ function CreatureForm({ campaignId, gameSystem, editingCreature, asStep, heading
           {isSubmitting ? (
             <>
               <Loader2 className="w-3 h-3 animate-spin inline mr-1" />
-              {isEdit ? 'Saving...' : 'Creating...'}
+              {isEdit ? t('creatureLibrary.saving') : t('creatureLibrary.creating')}
             </>
           ) : (
-            isEdit ? 'Save Changes' : 'Create Creature'
+            isEdit ? t('creatureLibrary.saveChanges') : t('creatureLibrary.createCreature')
           )}
         </Button>
         <Button onClick={onCancel} variant="secondary" className="text-xs py-2 px-4">
-          Cancel
+          {t('common.cancel')}
         </Button>
       </div>
 
       {!isEdit && (
         <p className="text-[9px] text-stone-gray/50">
-          Expand "Advanced Stats" to add traits, actions, and detailed stat block fields.
+          {t('creatureLibrary.advancedHint')}
         </p>
       )}
     </div>

@@ -18,6 +18,7 @@
  */
 
 import type { NpcProficiencies, NpcStatBlock, ProficiencyLevel } from '@/types';
+import { abilityName, skillName } from '@/utils/rollText';
 import {
   ABILITY_KEYS,
   ABILITY_LABELS,
@@ -164,7 +165,7 @@ export function readSaveRows(statBlock: NpcStatBlock): ProficiencyRow[] {
     resolveRow(
       statBlock,
       ability,
-      ABILITY_LABELS[ability],
+      abilityName(ABILITY_LABELS[ability]),
       ability,
       totals[ability],
       levels[ability],
@@ -188,7 +189,7 @@ export function readSkillRows(statBlock: NpcStatBlock): ProficiencyRow[] {
     resolveRow(
       statBlock,
       skill.key,
-      skill.label,
+      skillName(skill.label),
       skill.ability,
       totals[skill.key],
       levels[skill.key],
@@ -332,7 +333,7 @@ export function formatSaveList(saves: Record<string, number>): string {
       // save (a Fantasy d20 "fortitude" seen in another system) is printed
       // whole, where cutting it made "for".
       const label = ABILITY_LABELS[key as AbilityKey];
-      const shown = label ? label.slice(0, 3) : key.charAt(0).toUpperCase() + key.slice(1);
+      const shown = label ? abilityName(label).slice(0, 3) : key.charAt(0).toUpperCase() + key.slice(1);
       return `${shown} ${formatModifier(bonus)}`;
     })
     .join(', ');
@@ -348,7 +349,7 @@ export function formatSaveList(saves: Record<string, number>): string {
 export function formatSkillList(skills: Record<string, number>): string {
   return Object.entries(skills)
     .map(([key, bonus]) => {
-      const label = findSkill(key)?.label ?? key.charAt(0).toUpperCase() + key.slice(1);
+      const label = skillName(findSkill(key)?.label ?? key.charAt(0).toUpperCase() + key.slice(1));
       return `${label} ${formatModifier(bonus)}`;
     })
     .join(', ');

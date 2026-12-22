@@ -5,6 +5,7 @@
  * and the number the GM types, stored as given.
  */
 
+import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { useState } from 'react';
 import type { NpcStatBlock } from '@/types';
@@ -18,6 +19,7 @@ interface PrintedSkillsEditorProps {
 }
 
 export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }: PrintedSkillsEditorProps) {
+  const { t } = useTranslation();
   const [newSkill, setNewSkill] = useState('');
   const { minSkill, maxSkill } = statBlockNumberBounds(gameSystem);
   const clampSkill = (value: number) => Math.max(minSkill, Math.min(maxSkill, value));
@@ -37,9 +39,9 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
   return (
     <div className="space-y-1 pl-1">
       <p className="text-[9px] text-ink-muted">
-        Enter each skill as the creature&apos;s stat block prints it; nothing is worked out from the scores.
+        {t('statBlock.printedHint')}
       </p>
-      {names.length === 0 && <p className="py-1 text-[10px] text-ink-muted">No skills yet.</p>}
+      {names.length === 0 && <p className="py-1 text-[10px] text-ink-muted">{t('statBlock.noSkills')}</p>}
       {names.map((name) => (
         <div key={name} className="flex items-center gap-1.5 py-0.5">
           <span className="min-w-0 flex-1 truncate text-[11px] text-ink">{name}</span>
@@ -61,7 +63,7 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
               const { [name]: _removed, ...rest } = skills;
               setSkills(rest);
             }}
-            aria-label={`Remove ${name}`}
+            aria-label={t('statBlock.removeNamed', { label: name })}
             className="touch-target inline-flex items-center justify-center rounded-sm p-1 text-ink-muted hover:bg-danger/10 hover:text-danger-ink"
           >
             <X className="h-3 w-3" />
@@ -71,11 +73,11 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
       <div className="mt-1 flex items-center gap-1">
         <input
           type="text"
-          aria-label="New skill"
+          aria-label={t('statBlock.newSkill')}
           value={newSkill}
           maxLength={STAT_BLOCK_LIMITS.maxBonusKeyLength}
           disabled={full}
-          placeholder="Add a skill…"
+          placeholder={t('statBlock.addSkill')}
           onChange={(e) => setNewSkill(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -91,10 +93,10 @@ export default function PrintedSkillsEditor({ statBlock, onChange, gameSystem }:
           disabled={full || !newSkill.trim()}
           className="rounded-sm px-2 py-1 text-[11px] text-brand-ink hover:bg-brand/10 disabled:opacity-50"
         >
-          Add
+          {t('statBlock.add')}
         </button>
       </div>
-      {full && <p className="text-[9px] text-ink-muted">A creature can have at most {STAT_BLOCK_LIMITS.maxBonusEntries} skills.</p>}
+      {full && <p className="text-[9px] text-ink-muted">{t('statBlock.maxSkills', { max: STAT_BLOCK_LIMITS.maxBonusEntries })}</p>}
     </div>
   );
 }
