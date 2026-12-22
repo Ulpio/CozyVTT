@@ -207,3 +207,34 @@ describe('which characters are the campaign\'s', () => {
     }
   });
 });
+
+describe('damage that leaves a concentrating character at 0', () => {
+  it('ends its concentration, on its tokens too, and tells the table', async () => {
+    const token = (id: string, over: Record<string, unknown>) => ({
+      id, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0,
+      conditions: ['Concentrating', 'Blessed'], metadata: {}, ...over,
+    });
+    const map = await prisma.map.create({
+      data: {
+        campaignId, name: 'Arena', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, annotations: [],
+        tokens: toJson([token('corvel', { characterId }), token('other', {})]),
+      },
+    });
+    await prisma.character.update({ where: { id: characterId }, data: { data: toJson({ ...sheet({ current: 20, maximum: 30, temporary: 0 }), concentratingOn: { name: 'Teia inventada' } }) } });
+    const stored = async () => (await prisma.character.findUniqueOrThrow({ where: { id: characterId } })).data as { concentratingOn?: unknown };
+    const gm = await server.connectAndAuth(gmCookie, campaignId);
+
+    const hurt = waitForEvent(gm, 'character.hp.updated');
+    gm.emit('character.hp.update', { characterId, delta: -19 });
+    await hurt;
+    expect((await stored()).concentratingOn).toEqual({ name: 'Teia inventada' });
+
+    const changed = waitForEvent(gm, 'character.updated');
+    gm.emit('character.hp.update', { characterId, delta: -5 });
+    await changed;
+    expect((await stored()).concentratingOn).toBeNull();
+    const conditions = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: map.id } })).tokens as unknown as { conditions: string[] }[]).map((t) => t.conditions);
+    for (let i = 0; i < 40 && (await conditions())[0].length === 2; i++) await new Promise((r) => setTimeout(r, 50));
+    expect(await conditions()).toEqual([['Blessed'], ['Concentrating', 'Blessed']]);
+  });
+});

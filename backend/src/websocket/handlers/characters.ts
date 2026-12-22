@@ -20,6 +20,7 @@ import { withinCeiling } from '../shared';
 import { ackFrom, refuseRequest } from '../ack';
 import { z } from 'zod';
 import { takeRest } from '../../services/rest';
+import { clearConcentrationMarks } from '../../services/actionResolver/concentration';
 import {
   COMPENDIUM_ITEM_NOT_FOUND, GIVE_NAME, GIVE_NOTES, GIVE_ONE_OF, GIVE_QUANTITY, attuneItem, equipItem, giveItem, openPack, recoverAmmo, type GiveTarget,
 } from '../../services/inventory';
@@ -254,8 +255,12 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         // and stored converted with its hit points changed.
         const applied = applyHpDelta(character.gameSystem, sheetAsRead(character.gameSystem, fresh.data), delta);
         if ('error' in applied) return applied;
-        await tx.character.update({ where: { id: characterId }, data: { data: toJson(applied.data) } });
-        return applied;
+        // Damage that leaves a 5e character at 0 ends its concentration, with no save.
+        const fell = character.gameSystem === 'FIFTH_EDITION' && delta < 0 && applied.hp.current <= 0;
+        const ended = fell && !!applied.data.concentratingOn;
+        const next = ended ? { ...applied.data, concentratingOn: null } : applied.data;
+        await tx.character.update({ where: { id: characterId }, data: { data: toJson(next) } });
+        return { hp: applied.hp, fell, ended };
       });
       if ('error' in outcome) {
         socket.emit('error', { message: outcome.error });
@@ -268,6 +273,14 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         characterId,
         hp: { current, max, temp },
       });
+      if (outcome.ended) await sheetChanged(socket.campaignId, characterId, socket.userId!);
+      if (outcome.fell) {
+        try {
+          await clearConcentrationMarks(socket.campaignId, characterId, socket.userId!);
+        } catch (err) {
+          logger.warn('Concentration mark not taken off the tokens; the change of hit points stands', { err, characterId });
+        }
+      }
 
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });

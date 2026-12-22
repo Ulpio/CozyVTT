@@ -29,6 +29,7 @@ import type { Rng, RollMode } from '../../rules/actions/types';
 import { catalogueFor, featuresFor } from './catalogueFor';
 import type { ActorFeature } from '../../rules/actions/features';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
+import { endConcentration } from './concentration';
 
 export const NOT_YOUR_TOKEN = 'Not your token';
 export const INVALID_TARGET = 'Invalid target';
@@ -407,7 +408,7 @@ export function tokenEdits(tokens: Token[]): TokenEdits {
  * for a character, its token's for anything else, temporary hit points first.
  * Fills the card entry's before, after and maximum, records the change on
  * `undo` and asks for a concentration check when a concentrating character
- * takes damage. A second change to the same target on one card extends its
+ * takes damage; damage that leaves it at 0 ends the concentration instead. A second change to the same target on one card extends its
  * undo entry while nothing else has touched its hit points between the two.
  */
 export function changeHitPoints(
@@ -442,7 +443,10 @@ export function changeHitPoints(
       sheet.hpChanged = true;
       record({ current: before.current, temp: before.temp }, { current: applied.hp.current, temp: applied.hp.temp }, sheet.character.id);
     }
-    if (delta < 0 && sheet.data.concentratingOn) entry.concentrationCheckDc = Math.max(10, Math.floor(-delta / 2));
+    if (delta < 0 && applied.hp.current <= 0) {
+      endConcentration(target.id, sheet, edits, undo);
+      delete entry.concentrationCheckDc;
+    } else if (delta < 0 && sheet.data.concentratingOn) entry.concentrationCheckDc = Math.max(10, Math.floor(-delta / 2));
     return;
   }
   const index = edits.tokens.findIndex((t) => t?.id === target.id);
@@ -460,6 +464,7 @@ export function changeHitPoints(
     edits.changed = true;
     if (!edits.changedTokenIds.includes(target.id)) edits.changedTokenIds.push(target.id);
     record({ current: before.current, temp: before.temp }, { current: after.current, temp: after.temp });
+    if (delta < 0 && after.current <= 0) endConcentration(target.id, null, edits, undo);
   }
 }
 

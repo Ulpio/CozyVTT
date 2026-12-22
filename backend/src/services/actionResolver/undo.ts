@@ -32,6 +32,7 @@ import {
   type TokenEdits,
 } from './common';
 import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition';
+import { restoreConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
 import { changeUses, setActiveState, setCondition } from './features';
 
@@ -63,6 +64,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
       ...entries.map((h) => h.characterId),
       undo.slot?.characterId,
       undo.concentration?.characterId,
+      ...(undo.concentrationEnded ?? []).map((c) => c.characterId),
       ...(undo.uses ?? []).map((u) => u.characterId),
       undo.state?.characterId,
       ...(undo.sheets ?? []).map((s) => s.characterId),
@@ -76,6 +78,9 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     // Latest first, so a target changed twice by this card unwinds in order.
     const left = new Set<string>();
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) left.add(h.tokenId);
+
+    // What its damage ended comes back before what the action itself took up is dropped.
+    restoreConcentration(undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
 
     if (undo.slot) {
       const sheet = held.get(undo.slot.characterId);
@@ -196,10 +201,12 @@ export async function undoTarget(
     if (!target) return refuse(INVALID_TARGET);
     if (target.undoneAt) return refuse(ALREADY_UNDONE);
     const entries = card.undo.hp.filter((h) => h.tokenId === targetTokenId);
-    const held = await holdSheets(tx, entries.map((h) => h.characterId).filter((id): id is string => !!id));
+    const ended = (card.undo.concentrationEnded ?? []).filter((c) => c.tokenId === targetTokenId);
+    const held = await holdSheets(tx, [...entries, ...ended].map((h) => h.characterId).filter((id): id is string => !!id));
     const edits = await mapTokensTx(tx, card.undo.mapId);
     let partial = false;
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
+    restoreConcentration(card.undo, held, edits, (tokenId) => tokenId === targetTokenId);
 
     await writeTokens(tx, card.undo.mapId, edits);
     const written = await writeSheets(tx, held);

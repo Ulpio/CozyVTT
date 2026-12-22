@@ -2,7 +2,8 @@
 /**
  * What an action does to the creature it lands on, and what taking it back
  * returns, against the database: spells of range "Pessoal" that attack or
- * test someone else, and attacks that deal no damage. The compendium entries
+ * test someone else, attacks that deal no damage, and the concentration an
+ * action ends. The compendium entries
  * are invented minimal ones (mechanics only, no book text), seeded under a
  * book of this file's own. Requires PostgreSQL at DATABASE_URL.
  */
@@ -11,7 +12,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
-import { resolveAction, type ActionRequest } from '../actionResolver';
+import { resolveAction, rollConcentration, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 
@@ -73,6 +74,7 @@ let p1Id: string;
 let campaignId: string;
 let mapId: string;
 let heroId: string;
+let gm: Viewer;
 let p1: Viewer;
 
 async function mapToken(id: string): Promise<any> {
@@ -93,6 +95,7 @@ function ok<T extends { ok: boolean }>(out: T): Extract<T, { ok: true }> {
 beforeAll(async () => {
   const users = await Promise.all(['GM', 'P1'].map((n) => createTestUser({ displayName: `R1 targets ${n}` })));
   [gmId, p1Id] = users.map((u) => u.id);
+  gm = { role: 'GM', userId: gmId };
   p1 = { role: 'PLAYER', userId: p1Id };
   campaignId = (await createTestCampaign(gmId, { name: 'R1 targets', gameSystem: 'FIFTH_EDITION' })).id;
   await prisma.campaignMembership.createMany({
@@ -202,5 +205,96 @@ describe('an attack with no damage', () => {
     const refused = { ok: false, error: 'This action cannot be resolved' };
     expect(await cast('raio-ilegivel', 'far')).toEqual(refused);
     expect(await resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: 'attack:1', targetTokenId: 'near', mode: 'normal' }, seq())).toEqual(refused);
+  });
+});
+
+describe('concentration ended by an action', () => {
+  const WEB = { name: 'Teia inventada' };
+  /** The beast's claw, 5d6 + 3 of ones (8) or more, on the heroine. */
+  const claw = (...rolls: number[]) => resolveAction(campaignId, gm, { mapId, actorTokenId: 'near', actionId: 'npc:actions:0', targetTokenId: 'hero', mode: 'normal' }, seq(19, ...rolls));
+  const toZero = () => claw(4, 4, 4, 4, 4);
+  const hurt = () => claw(1, 1, 1, 1, 1);
+  async function setHero(change: (s: any) => void) {
+    const s = await hero();
+    change(s);
+    await prisma.character.update({ where: { id: heroId }, data: { data: s } });
+  }
+  async function setToken(id: string, change: (t: any) => void) {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    const tokens = map.tokens as any[];
+    change(tokens.find((t) => t.id === id));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens } });
+  }
+
+  beforeEach(async () => {
+    await setHero((s) => { s.concentratingOn = WEB; });
+    await setToken('hero', (t) => { t.conditions = ['Blessed', 'Concentrating']; });
+  });
+
+  it('ends at 0 hit points at once, with no save to roll, and the undo brings it back', async () => {
+    const out = ok(await toZero());
+    expect((await hero()).hp.current).toBe(0);
+    expect((await hero()).concentratingOn).toBeNull();
+    expect((await mapToken('hero')).conditions).toEqual(['Blessed']);
+    expect(out.card.targets[0].concentrationCheckDc).toBeUndefined();
+    expect(await rollConcentration(campaignId, p1, out.messageId, 'hero', seq())).toEqual({ ok: false, error: 'Invalid target' });
+
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect(await hero()).toMatchObject({ hp: { current: 20 }, concentratingOn: WEB });
+    expect((await mapToken('hero')).conditions.sort()).toEqual(['Blessed', 'Concentrating']);
+  });
+
+  it('comes back when the damage behind a failed save is undone', async () => {
+    await setToken('hero', (t) => { t.conditions = []; });
+    const out = ok(await hurt());
+    ok(await rollConcentration(campaignId, p1, out.messageId, 'hero', seq(1)));
+    expect((await hero()).concentratingOn).toBeNull();
+    ok(await undoAction(campaignId, gm, out.messageId));
+    expect(await hero()).toMatchObject({ hp: { current: 20 }, concentratingOn: WEB });
+    expect((await mapToken('hero')).conditions).toEqual([]);
+  });
+
+  it('takes the mark off the token on a failed save, and puts it back', async () => {
+    const out = ok(await hurt());
+    expect(out.card.targets[0].concentrationCheckDc).toBe(10);
+    expect(ok(await rollConcentration(campaignId, p1, out.messageId, 'hero', seq(1))).kept).toBe(false);
+    expect((await hero()).concentratingOn).toBeNull();
+    expect((await mapToken('hero')).conditions).toEqual(['Blessed']);
+    ok(await undoAction(campaignId, gm, out.messageId));
+    expect((await hero()).concentratingOn).toEqual(WEB);
+    expect((await mapToken('hero')).conditions.sort()).toEqual(['Blessed', 'Concentrating']);
+  });
+
+  it('comes back when only that target is undone, once', async () => {
+    const out = ok(await toZero());
+    ok(await undoTarget(campaignId, gm, { messageId: out.messageId, targetTokenId: 'hero' }));
+    expect((await hero()).concentratingOn).toEqual(WEB);
+    await setHero((s) => { s.concentratingOn = null; });
+    ok(await undoAction(campaignId, gm, out.messageId));
+    expect((await hero()).concentratingOn).toBeNull();
+  });
+
+  it.each([['0 hit points', toZero, false], ['a failed save', hurt, true]])('leaves a concentration started since: broken by %s', async (_name, hit, roll) => {
+    const out = ok(await hit());
+    if (roll) ok(await rollConcentration(campaignId, p1, out.messageId, 'hero', seq(1)));
+    await setHero((s) => { s.concentratingOn = { name: 'Outra' }; });
+    ok(await undoAction(campaignId, gm, out.messageId));
+    expect((await hero()).concentratingOn).toEqual({ name: 'Outra' });
+  });
+
+  it('does not come back to someone another hit has left at 0', async () => {
+    const first = ok(await hurt());
+    ok(await rollConcentration(campaignId, p1, first.messageId, 'hero', seq(1)));
+    ok(await toZero());
+    expect(ok(await undoAction(campaignId, gm, first.messageId)).partial).toBe(true);
+    expect((await hero()).concentratingOn).toBeNull();
+  });
+
+  it('takes the mark off a creature with no sheet, and puts it back', async () => {
+    await setToken('near', (t) => { t.hp.current = 3; t.conditions = ['Concentrating']; });
+    const out = ok(await cast('lamina-inventada', 'near', seq(15, 3, 4)));
+    expect((await mapToken('near')).conditions).toEqual([]);
+    ok(await undoAction(campaignId, gm, out.messageId));
+    expect(await mapToken('near')).toMatchObject({ hp: { current: 3 }, conditions: ['Concentrating'] });
   });
 });

@@ -63,7 +63,9 @@ import {
   footprint,
   healingDice,
   holdSheets,
+  inMapLock,
   loadActor,
+  mapTokensTx,
   maskFor,
   newEntry,
   refuse,
@@ -71,8 +73,10 @@ import {
   spendSlotAndConcentration,
   tokenEdits,
   writeSheets,
+  writeTokens,
   type Sheet,
 } from './actionResolver/common';
+import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
 import { attacksPerActionFor, checkAndSpend, combatFor, giveBack, markOncePerTurn, type CombatTurn, type EconomyUndo, type TurnAt } from './actionResolver/economy';
@@ -430,7 +434,8 @@ export async function rollConcentration(
   if (target.concentrationRolledAt) return refuse(ALREADY_ROLLED);
   const dc = target.concentrationCheckDc as number;
 
-  const outcome = await prisma.$transaction(async (tx) => {
+  const { mapId } = card.undo;
+  const outcome = await inMapLock(mapId, async (tx) => {
     // The action's card is read again under its row's lock, as undoAction
     // reads it: an undo or another roll landing since the read above wins.
     await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${messageId} FOR UPDATE`;
@@ -449,10 +454,10 @@ export async function rollConcentration(
     const d20 = rng(20);
     const total = d20 + bonus;
     const kept = total >= dc;
-    if (!kept && sheet.data.concentratingOn) {
-      sheet.data.concentratingOn = null;
-      sheet.changed = true;
-    }
+    const edits = await mapTokensTx(tx, mapId);
+    // Kept on the action's card, so undoing the damage gives the concentration back.
+    if (!kept) endConcentration(targetTokenId, sheet, edits, action.undo);
+    await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
     // One roll per target per card: recorded on the action card itself.
     entry.concentrationRolledAt = new Date().toISOString();
@@ -471,11 +476,11 @@ export async function rollConcentration(
       },
       select: { id: true },
     });
-    return { ok: true as const, total, dc, kept, messageId: created.id, card: small, actionCard: action, written };
+    return { ok: true as const, total, dc, kept, messageId: created.id, card: small, actionCard: action, after: afterCommit(written, held, edits.changedTokenIds, mapId) };
   });
 
   if (!outcome.ok) return outcome;
-  await announce(campaignId, requester, { characters: outcome.written, hpCharacterIds: new Set(), tokenIds: [] });
-  const { written: _written, ...result } = outcome;
+  await announce(campaignId, requester, outcome.after);
+  const { after: _after, ...result } = outcome;
   return result;
 }
