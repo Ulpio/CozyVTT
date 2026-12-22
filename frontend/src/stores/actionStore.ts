@@ -83,6 +83,16 @@ function resolvesAtOnce(option: ActionOption): boolean {
   return option.reach?.kind === 'self' && kind !== 'area' && kind !== 'multi' && option.resolution !== 'attack';
 }
 
+/**
+ * Whether picking the action leaves a step to back out of, a target to choose
+ * or an area to confirm, before anything is sent. A spell that is only cast,
+ * or a posted action, is sent as it is picked.
+ */
+export function waitsForTarget(option: ActionOption): boolean {
+  const sentAtOnce = option.reach?.kind !== 'self' && (option.resolution === 'cast' || option.resolution === 'post');
+  return !sentAtOnce && !resolvesAtOnce(option);
+}
+
 let errorSeq = 0;
 /** A request is out: a second click waits for its answer instead of sending twice. */
 let inFlight = false;

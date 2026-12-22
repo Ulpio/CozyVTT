@@ -1,0 +1,103 @@
+/**
+ * The spell menu's question of which circle to cast at: beside the spell
+ * pressed, with the keyboard on it, and skipped only where there is one
+ * circle and a target still to choose. And what each spell says of itself.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import type { ActionOption } from '@/types/actions';
+import type { SlotsByCircle } from '../SpellMenu';
+import SpellMenu from '../SpellMenu';
+import { magicMissile } from './barHarness';
+
+const cureWounds: ActionOption = { id: 'spell:cure', name: 'Cure Wounds', group: 'spell', resolution: 'heal', cost: 'action', spellLevel: 1, reach: { kind: 'touch' } };
+const healingWord: ActionOption = { id: 'spell:word', name: 'Healing Word', group: 'spell', resolution: 'heal', cost: 'bonus', spellLevel: 1, reach: { kind: 'feet', normal: 60 } };
+const shield: ActionOption = { id: 'spell:shield', name: 'Shield', group: 'spell', resolution: 'cast', cost: 'reaction', spellLevel: 1, reach: { kind: 'self' } };
+const bless: ActionOption = {
+  id: 'spell:bless', name: 'Bless', group: 'spell', resolution: 'cast', cost: 'action', spellLevel: 1, concentration: true, reach: { kind: 'feet', normal: 30 },
+};
+
+const slots = (free: Record<string, [free: number, total: number]>) =>
+  Object.fromEntries(Object.entries(free).map(([k, [left, total]]) => [k, { total, expended: total - left }])) as SlotsByCircle;
+const twoCircles = slots({ 1: [2, 4], 2: [1, 2] });
+const oneCircle = slots({ 1: [2, 2] });
+
+const scrollIntoView = vi.fn();
+const original = Element.prototype.scrollIntoView;
+beforeEach(() => { scrollIntoView.mockReset(); Element.prototype.scrollIntoView = scrollIntoView; });
+afterEach(() => { Element.prototype.scrollIntoView = original; });
+
+const question = (name: string) => screen.queryByRole('group', { name: `Cast ${name} at` });
+
+describe('which circle to cast at', () => {
+  it('is asked right after the spell pressed, before the spells that follow it, in view and with the keyboard on it', () => {
+    render(<SpellMenu spells={[cureWounds, healingWord, bless]} slots={twoCircles} onCast={vi.fn()} />);
+    const pressed = screen.getByRole('button', { name: /^Healing Word/ });
+    fireEvent.click(pressed);
+
+    const group = question('Healing Word')!;
+    expect(pressed.nextElementSibling).toBe(group);
+    expect(scrollIntoView.mock.contexts).toContain(group);
+    expect(within(group).getByRole('button', { name: /Circle 1/ })).toHaveFocus();
+  });
+
+  it('closes on Esc, giving the keyboard back to the spell, and the press goes no further', () => {
+    const beyond = vi.fn();
+    document.addEventListener('keydown', beyond);
+    render(<SpellMenu spells={[cureWounds]} slots={twoCircles} onCast={vi.fn()} />);
+    const pressed = screen.getByRole('button', { name: /^Cure Wounds/ });
+    fireEvent.click(pressed);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(question('Cure Wounds')).toBeNull();
+    expect(pressed).toHaveFocus();
+    expect(beyond).not.toHaveBeenCalled();
+    document.removeEventListener('keydown', beyond);
+  });
+
+  it('closes when the same spell is pressed again', () => {
+    render(<SpellMenu spells={[cureWounds]} slots={twoCircles} onCast={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Cure Wounds/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Cure Wounds/ }));
+    expect(question('Cure Wounds')).toBeNull();
+  });
+
+  it('is skipped with one circle to cast at and a target still to choose', () => {
+    const onCast = vi.fn();
+    render(<SpellMenu spells={[cureWounds]} slots={oneCircle} onCast={onCast} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Cure Wounds/ }));
+    expect(onCast).toHaveBeenCalledWith(cureWounds, 1);
+  });
+
+  it('is asked even with one circle where the spell resolves at once, so a slip spends no slot', () => {
+    const onCast = vi.fn();
+    render(<SpellMenu spells={[shield, magicMissile]} slots={oneCircle} onCast={onCast} />);
+    for (const name of ['Shield', 'Magic Missile']) {
+      fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${name}`) }));
+      expect(question(name)).not.toBeNull();
+    }
+    expect(onCast).not.toHaveBeenCalled();
+  });
+
+  it('is not answered by the Enter still held from choosing the spell', () => {
+    render(<SpellMenu spells={[shield]} slots={oneCircle} onCast={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Shield/ }));
+    // fireEvent answers false when the default, the press, was prevented.
+    expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter', repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter' })).toBe(true);
+  });
+});
+
+describe('what a spell says of itself', () => {
+  it('gives the range, the bonus action or reaction, and concentration', () => {
+    render(<SpellMenu spells={[cureWounds, healingWord, shield, bless]} slots={twoCircles} onCast={vi.fn()} />);
+    expect(screen.getByRole('button', { name: /^Healing Word/ })).toHaveTextContent('Bonus action · 18 m');
+    expect(screen.getByRole('button', { name: /^Shield/ })).toHaveTextContent('Reaction · Self');
+    expect(screen.getByRole('button', { name: /^Bless/ })).toHaveTextContent('9 m · Concentration');
+    expect(screen.getByRole('button', { name: /^Cure Wounds/ })).toHaveTextContent('Touch');
+  });
+
+  it('says nothing the option does not carry', () => {
+    render(<SpellMenu spells={[magicMissile]} slots={twoCircles} onCast={vi.fn()} />);
+    expect(screen.getByRole('button', { name: 'Magic Missile' })).toBeInTheDocument();
+  });
+});

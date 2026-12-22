@@ -1,17 +1,22 @@
 // ============================================
 // The spell menu: cantrips first, then each circle with its free/total slots.
-// A leveled spell asks the circle to cast it at: only circles from its own
-// level up that have a free slot can be chosen. The slots are the caster's
+// A leveled spell asks the circle to cast it at, right after its own button:
+// only circles from its own level up that have a free slot can be chosen. The
+// question takes the keyboard and is scrolled into view; Esc, or the spell
+// pressed again, closes it. With one circle to choose it is skipped, unless
+// the spell would be sent at once: a slip must not spend a slot. The slots are the caster's
 // own sheet's; without them (a sheet not read yet, or one with no slots) a
 // leveled spell cannot be cast from here, as the server would refuse it.
 // ============================================
 
-import { useState } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ActionOption } from '@/types/actions';
 import type { FifthEditionSpellSlots } from '@/types/game-systems';
 import ActionButton from './ActionButton';
 import ActionIcon from './ActionIcon';
+import { spellDetail } from './optionDetail';
+import { waitsForTarget } from '@/stores/actionStore';
 import { actionIconFor } from '@/utils/actionIcons';
 
 export type SlotsByCircle = Partial<FifthEditionSpellSlots> | undefined;
@@ -41,6 +46,37 @@ function castCircles(slots: SlotsByCircle, level: number): number[] {
 export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProps) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState<ActionOption | null>(null);
+  const question = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!asking) return;
+    question.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    question.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [asking]);
+
+  const press = (spell: ActionOption) => {
+    const level = spell.spellLevel ?? 0;
+    if (level === 0) return onCast(spell);
+    if (asking?.id === spell.id) return setAsking(null);
+    const free = castCircles(slots, level).filter((circle) => slotsOf(slots, circle).free > 0);
+    if (free.length === 1 && waitsForTarget(spell)) return onCast(spell, free[0]);
+    setAsking(spell);
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (!asking) return;
+    if (e.key === 'Escape') {
+      // The sheet the bar is in, and the map, are not to take the same press.
+      e.preventDefault();
+      e.stopPropagation();
+      // Back to the spell's own button, which the question stands after.
+      (question.current?.previousElementSibling as HTMLElement | null)?.focus({ preventScroll: true });
+      setAsking(null);
+    } else if (e.key === 'Enter' && e.repeat) {
+      // The Enter still held from choosing the spell does not choose the circle.
+      e.preventDefault();
+    }
+  };
 
   const cantrips = spells.filter((s) => !s.spellLevel);
   const circles = CIRCLES.filter((level) => slotsOf(slots, level).total > 0 || spells.some((s) => s.spellLevel === level));
@@ -50,22 +86,37 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
     const free = level === 0 || castCircles(slots, level).some((circle) => slotsOf(slots, circle).free > 0);
     const why = gate?.(spell);
     return (
-      <ActionButton
-        key={spell.id}
-        disabled={!free || why !== undefined}
-        title={why}
-        pressed={asking?.id === spell.id}
-        onClick={() => (level === 0 ? onCast(spell) : setAsking(spell))}
-      >
-        <span className="flex min-w-0 items-center gap-1.5"><ActionIcon icon={actionIconFor(spell)} /><span className="min-w-0 truncate">{spell.name}</span></span>
-      </ActionButton>
+      <Fragment key={spell.id}>
+        <ActionButton
+          disabled={!free || why !== undefined}
+          title={why}
+          pressed={asking?.id === spell.id}
+          detail={spellDetail(spell, t)}
+          onClick={() => press(spell)}
+        >
+          <span className="flex min-w-0 items-center gap-1.5"><ActionIcon icon={actionIconFor(spell)} /><span className="min-w-0 truncate">{spell.name}</span></span>
+        </ActionButton>
+        {asking?.id === spell.id && (
+          <div ref={question} role="group" aria-label={t('actionBar.castAt', { name: spell.name })} className="flex basis-full flex-wrap items-center gap-1.5 rounded-cozy border border-brand/40 bg-brand/10 p-2">
+            <span className="text-sm text-ink">{t('actionBar.castAt', { name: spell.name })}</span>
+            {castCircles(slots, level).map((circle) => {
+              const { total, free: left } = slotsOf(slots, circle);
+              return (
+                <ActionButton key={circle} menu disabled={left === 0} onClick={() => { onCast(spell, circle); setAsking(null); }}>
+                  {t('actionBar.circleOption', { level: circle, free: left, total })}
+                </ActionButton>
+              );
+            })}
+          </div>
+        )}
+      </Fragment>
     );
   };
 
   if (spells.length === 0) return <p className="text-sm text-ink-muted">{t('actionBar.noSpells')}</p>;
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2" onKeyDown={onKeyDown}>
       {cantrips.length > 0 && (
         <section>
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-warm-gray">{t('actionBar.cantrips')}</h3>
@@ -84,19 +135,6 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
           </section>
         );
       })}
-      {asking && (
-        <div role="group" aria-label={t('actionBar.castAt', { name: asking.name })} className="flex flex-wrap items-center gap-1.5 border-t border-moss-green/20 pt-2">
-          <span className="text-sm text-ink-muted">{t('actionBar.castAt', { name: asking.name })}</span>
-          {castCircles(slots, asking.spellLevel ?? 1).map((circle) => {
-            const { total, free } = slotsOf(slots, circle);
-            return (
-              <ActionButton key={circle} menu disabled={free === 0} onClick={() => { onCast(asking, circle); setAsking(null); }}>
-                {total > 0 ? t('actionBar.circleOption', { level: circle, free, total }) : t('actionBar.circle', { level: circle })}
-              </ActionButton>
-            );
-          })}
-        </div>
-      )}
     </div>
   );
 }
