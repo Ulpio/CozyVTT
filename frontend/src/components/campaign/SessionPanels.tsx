@@ -48,7 +48,9 @@ function useUnreadChatCount() {
     if (!socket) return;
 
     const handleChatMessage = (data: ChatMessageBroadcast) => {
-      if (user && data.userId === user.id) return; // own messages aren't "unread"
+      // One's own messages aren't "unread", but the card of one's own action is: its result is news.
+      const isActionCard = (data.metadata as { kind?: unknown } | null | undefined)?.kind === 'action';
+      if (user && data.userId === user.id && !isActionCard) return;
       useGameStore.getState().countUnreadChat();
     };
 

@@ -22,6 +22,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { actionsService } from '@/services/actions.service';
 import { actionErrorKey } from '@/utils/actionTargeting';
+import { cardHeader, cardName, damageText, pendingSaves, type CardTarget } from './actionCardText';
 import Toast, { useToast } from '@/components/Toast';
 import { SaveModeButtons, useRollSave } from './actionBar/SavePrompt';
 import type {
@@ -30,21 +31,17 @@ import type {
   ActionCard,
   ActionCardTarget,
   ActionCardView,
-  ActionDamagePart,
   ActionMaskedName,
   ConcentrationCard,
   PlayerActionCard,
-  PlayerActionCardTarget,
   RechargeCard,
 } from '@/types/actions';
 
-type Target = ActionCardTarget | PlayerActionCardTarget;
+type Target = CardTarget;
 
 function useDisplayName() {
-  // A player's card omits the name of a masked token; the GM's carries both, and reads the real one.
   const { t } = useTranslation();
-  return (name: string | undefined, masked: ActionMaskedName | undefined): string =>
-    name !== undefined ? name : masked ? t(masked === 'something-invisible' ? 'actionCard.somethingInvisible' : 'actionCard.something') : '';
+  return (name: string | undefined, masked: ActionMaskedName | undefined): string => cardName(t, name, masked);
 }
 
 const asGm = (target: Target): ActionCardTarget | null => ('ac' in target ? target : null);
@@ -53,12 +50,13 @@ const BUTTON = 'rounded-sm border border-spirit/40 bg-spirit/10 px-2 py-0.5 text
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
-/** How many saves the card still waits for: the player's count is projected, the GM counts them. */
-function pendingCount(card: ActionCardView): number {
-  if (card.undoneAt) return 0;
-  if ('pendingSaves' in card && card.pendingSaves !== undefined) return card.pendingSaves;
-  return (card.targets as Target[]).filter((tg) => tg.save?.status === 'pending' && !tg.undoneAt).length;
-}
+/** Whether the GM's Undo would change this target: its hit points moved, or its save is still waited for. */
+const targetChanged = (tg: ActionCardTarget) => tg.hpBefore !== tg.hpAfter || tg.save?.status === 'pending';
+
+/** Whether the record holds anything to give back beside hit points: a slot, an arrow, the turn's action. */
+const spentSomething = (undo: unknown) =>
+  typeof undo === 'object' && undo !== null
+  && Object.entries(undo).some(([key, value]) => key !== 'mapId' && value !== undefined && value !== null && (Array.isArray(value) ? value.length > 0 : true));
 
 export default function ActionCardMessage({ messageId, card }: { messageId: string; card: ActionCardView }) {
   const { t } = useTranslation();
@@ -73,6 +71,8 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const undone = card.undoneAt !== undefined;
   const targets = card.targets as Target[];
   const perTarget = isGm && targets.length > 1;
+  // A miss that spent nothing has nothing to take back.
+  const undoable = gmCard !== null && (gmCard.targets.some(targetChanged) || spentSomething(gmCard.undo));
 
   const mine = new Set((campaign?.characters ?? []).filter((c) => c.userId === user?.id).map((c) => c.id));
   const isMine = (tokenId: string) => {
@@ -99,21 +99,14 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   };
 
   const actor = name(card.actor.name, card.actor.maskedName);
-  const targetNames = targets.map((tg) => name(tg.name, tg.maskedName)).join(', ');
-  const header = targetNames
-    ? t('actionCard.header', { actor, targets: targetNames, action: card.actionName })
-    : t('actionCard.headerNoTarget', { actor, action: card.actionName });
+  const header = cardHeader(t, card);
 
   const modeWord = card.mode === 'normal' ? null
     : card.mode === 'disadvantage' && card.disadvantageReason === 'long-range' ? t('actionCard.disadvantageLongRange')
     : t(`actionCard.${card.mode}`);
 
-  // A rider's line (Sneak Attack) is named, with the dice it rolled: the breakdown's "2d6: 3+2".
-  const damageText = (parts: ActionDamagePart[]) => parts.map((d) => (d.label
-    ? t('actionCard.riderPart', { label: d.label, dice: d.breakdown.split(':')[0].trim(), total: d.total, type: d.type ?? '' })
-    : t('actionCard.damagePart', { total: d.total, type: d.type ?? '' })).trim()).join(', ');
   const abilityName = (ability: ActionAbility) => t(`guidedCreation.ability.${ability}`);
-  const waiting = pendingCount(card);
+  const waiting = pendingSaves(card);
 
   const attackLine = (attack: ActionAttackResult, gm: ActionCardTarget | null, key?: number) => (
     <p key={key}>
@@ -149,7 +142,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
           {card.save.halfOnSave && <> · {t('actionCard.halfOnSave')}</>}
         </p>
       )}
-      {card.damageRoll && card.damageRoll.length > 0 && <p>{t('actionCard.damageRoll', { parts: damageText(card.damageRoll) })}</p>}
+      {card.damageRoll && card.damageRoll.length > 0 && <p>{t('actionCard.damageRoll', { parts: damageText(t, card.damageRoll) })}</p>}
       {waiting > 0 && <p className="font-medium">{t('actionCard.waitingSaves', { count: waiting })}</p>}
       {targets.map((tg) => {
         const gm = asGm(tg);
@@ -173,21 +166,21 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
                 <SaveModeButtons disabled={saves.isRolling(messageId, tg.tokenId)} onRoll={(mode) => void saves.roll(messageId, tg.tokenId, mode)} />
               </div>
             )}
-            {tg.damage && tg.damage.length > 0 && <p>{t('actionCard.damage', { parts: damageText(tg.damage) })}</p>}
+            {tg.damage && tg.damage.length > 0 && <p>{t('actionCard.damage', { parts: damageText(t, tg.damage) })}</p>}
             {tg.healing !== undefined && <p>{t('actionCard.healing', { amount: tg.healing })}</p>}
             {hp ? (
               <p>{hp.temp ? t('actionCard.targetHpTemp', { name: label, current: hp.current, max: hp.max, temp: hp.temp }) : t('actionCard.targetHp', { name: label, current: hp.current, max: hp.max })}</p>
             ) : state ? (
               <p>{t('actionCard.targetState', { name: label, state: t(`actionCard.states.${state}`) })}</p>
             ) : null}
-            {gm && gm.hpMax > 0 && <p className="text-xs opacity-80">{t('actionCard.hpChange', { before: gm.hpBefore, after: gm.hpAfter })}</p>}
+            {gm && gm.hpMax > 0 && gm.hpBefore !== gm.hpAfter && <p className="text-xs opacity-80">{t('actionCard.hpChange', { before: gm.hpBefore, after: gm.hpAfter })}</p>}
             {targetUndone && !undone && <p className="text-xs italic">{t('actionCard.targetUndone', { name: label })}</p>}
             {canRoll && (
               <button type="button" className={BUTTON} onClick={() => void concentrate(tg.tokenId)}>
                 {t('actionCard.concentration', { dc })}
               </button>
             )}
-            {perTarget && !undone && !targetUndone && (
+            {perTarget && gm && targetChanged(gm) && !undone && !targetUndone && (
               <button type="button" className={BUTTON} aria-label={t('actionCard.undoTarget', { name: label })} onClick={() => void undoTarget(tg.tokenId)}>
                 {t('actionCard.undo')}
               </button>
@@ -205,7 +198,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
         isGm && (
           <div className="flex flex-wrap gap-1.5">
             {waiting > 0 && <button type="button" className={BUTTON} onClick={() => void rollTheRest()}>{t('actionCard.rollTheRest')}</button>}
-            <button type="button" className={BUTTON} onClick={() => void undo()}>{perTarget ? t('actionCard.undoAll') : t('actionCard.undo')}</button>
+            {undoable && <button type="button" className={BUTTON} onClick={() => void undo()}>{perTarget ? t('actionCard.undoAll') : t('actionCard.undo')}</button>}
           </div>
         )
       )}

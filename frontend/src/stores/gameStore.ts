@@ -69,7 +69,7 @@ function storedSessionTab(): SessionTab {
 }
 
 /** Whether the chat is on screen, so a message arriving is read as it comes. */
-function chatOnScreen(s: { sessionTab: SessionTab; sessionShown: boolean }): boolean {
+export function chatOnScreen(s: { sessionTab: SessionTab; sessionShown: boolean }): boolean {
   return s.sessionShown && s.sessionTab === 'chat';
 }
 
