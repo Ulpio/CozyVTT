@@ -19,11 +19,12 @@ import type { CampaignItem } from '@/types/campaignItems';
 export type CampaignItemLookup = CampaignItem | 'removed';
 
 const cache = new Map<string, CampaignItemLookup>();
-const inflight = new Map<string, Promise<void>>();
+const inflight = new Map<string, Promise<boolean>>();
 
 const keyOf = (campaignId: string, id: string) => `${campaignId}/${id}`;
 
-function fetchOnce(campaignId: string, id: string): Promise<void> {
+/** Fetch one item into the cache; the answer is false when it could not be read. */
+function fetchOnce(campaignId: string, id: string): Promise<boolean> {
   const key = keyOf(campaignId, id);
   let pending = inflight.get(key);
   if (!pending) {
@@ -31,9 +32,12 @@ function fetchOnce(campaignId: string, id: string): Promise<void> {
       .getCampaignItem(campaignId, id)
       .then(({ item }) => {
         cache.set(key, item.archivedAt ? 'removed' : item);
+        return true;
       })
       .catch((err: unknown) => {
-        if (apiErrorStatus(err) === 404) cache.set(key, 'removed');
+        if (apiErrorStatus(err) !== 404) return false;
+        cache.set(key, 'removed');
+        return true;
       })
       .finally(() => {
         inflight.delete(key);
@@ -52,18 +56,16 @@ export function useCampaignItems(campaignId: string | null | undefined, ids: Arr
 
   useEffect(() => {
     if (!campaignId || !wanted) return;
-    let alive = true;
     for (const id of wanted.split(',')) {
       const key = keyOf(campaignId, id);
-      if (asked.current.has(key) && cache.has(key)) continue;
+      if (asked.current.has(key)) continue;
       asked.current.add(key);
-      void fetchOnce(campaignId, id).then(() => {
-        if (alive) refresh();
+      void fetchOnce(campaignId, id).then((read) => {
+        if (!read) asked.current.delete(key);
+        // Also after the ids have changed: a key asked for once is not asked for again.
+        refresh();
       });
     }
-    return () => {
-      alive = false;
-    };
   }, [campaignId, wanted]);
 
   const found: Record<string, CampaignItemLookup> = {};

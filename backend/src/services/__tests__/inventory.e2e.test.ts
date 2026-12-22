@@ -315,7 +315,10 @@ describe('two changes at once on one character', () => {
 
 describe('a sheet made before body slots', () => {
   it('is given ids and slots once by the backfill, keeps its AC, and reads 20 arrows', async () => {
+    const loaded = await prisma.character.findUniqueOrThrow({ where: { id: otherId } });
     await backfillInventory();
+    // A sheet open since before the start can still be saved: its version is the same.
+    expect((await prisma.character.findUniqueOrThrow({ where: { id: otherId } })).updatedAt).toEqual(loaded.updatedAt);
     const s = await data(otherId);
     expect(s.armorClass).toBe(18);
     const byName = (name: string) => s.inventory.find((i: any) => i.name === name);

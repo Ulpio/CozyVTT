@@ -401,7 +401,22 @@ describe('saving the sheet', () => {
     await setInventory([freed, needs('b', { attuned: true }), needs('c', { attuned: true }), needs('d')]);
     for (const who of ['player', 'gm'] as const) {
       expect((await save(who, [freed, ...['b', 'c', 'd'].map((id) => needs(id, { attuned: true }))])).status).toBe(200);
+      // Its attunement ends with the save: three are stored attuned, never four.
+      expect(((await data()).inventory as any[]).filter((i) => i.attuned).map((i) => i.id)).toEqual(['b', 'c', 'd']);
       expect((await save(who, [freed, ...['b', 'c', 'd', 'e'].map((id) => needs(id, { attuned: true }))])).status).toBe(400);
+    }
+  });
+
+  it('a sheet saved while an item needed no attunement can still be saved when it needs it again', async () => {
+    for (const who of ['player', 'gm'] as const) {
+      const amulet = await libraryItem('amulet', { requiresAttunement: true });
+      await setInventory([needs('amu', { campaignItemId: amulet, attuned: true }), ...['b', 'c'].map((id) => needs(id, { attuned: true })), needs('d')]);
+      const setNeeds = (requiresAttunement: boolean) => prisma.campaignItem.update({ where: { id: amulet }, data: { requiresAttunement } });
+      await setNeeds(false);
+      expect((await save(who, ((await data()).inventory as any[]).map((i) => (i.id === 'd' ? { ...i, attuned: true } : i)))).status).toBe(200);
+      await setNeeds(true);
+      expect((await save(who, (await data()).inventory)).status).toBe(200);
+      expect(((await data()).inventory as any[]).filter((i) => i.attuned)).toHaveLength(3);
     }
   });
 
