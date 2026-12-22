@@ -6,10 +6,11 @@
  * hand them over.
  */
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
-import type { DeletionBlocker } from '@/types';
+import type { CampaignRole, DeletionBlocker } from '@/types';
 
 interface DeletionBlockersProps {
   campaigns: DeletionBlocker[];
@@ -19,6 +20,7 @@ interface DeletionBlockersProps {
 }
 
 export default function DeletionBlockers({ campaigns, onCleared, onError }: DeletionBlockersProps) {
+  const { t } = useTranslation();
   const [heirs, setHeirs] = useState<Record<string, string>>({});
   const [confirming, setConfirming] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -39,7 +41,7 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
   return (
     <div className="mb-3 space-y-2">
       <p className="text-xs text-warm-gray">
-        Hand each campaign to another member as GM, or delete it. The campaign then belongs to its new GM.
+        {t('admin.blockers.intro')}
       </p>
       {campaigns.map((c) => {
         const heir = heirs[c.id] ?? c.members[0]?.userId ?? '';
@@ -50,7 +52,7 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
             {c.members.length > 0 ? (
               <div className="flex items-center gap-2">
                 <select
-                  aria-label={`New GM for ${c.name}`}
+                  aria-label={t('admin.blockers.newGm', { name: c.name })}
                   value={heir}
                   onChange={(e) => setHeirs((prev) => ({ ...prev, [c.id]: e.target.value }))}
                   disabled={busy}
@@ -58,41 +60,41 @@ export default function DeletionBlockers({ campaigns, onCleared, onError }: Dele
                 >
                   {c.members.map((m) => (
                     <option key={m.userId} value={m.userId}>
-                      {m.displayName} ({m.role.toLowerCase()})
+                      {m.displayName} ({t(`admin.memberRole.${m.role as CampaignRole}`, { defaultValue: m.role.toLowerCase() })})
                     </option>
                   ))}
                 </select>
                 <button
                   type="button"
-                  onClick={() => act(c.id, () => api.transferGM(c.id, heir), 'Failed to hand over the campaign')}
+                  onClick={() => act(c.id, () => api.transferGM(c.id, heir), t('admin.blockers.handFailed'))}
                   disabled={busy || heir === ''}
                   className="flex items-center gap-1 px-3 py-1.5 rounded-lg font-medium bg-moss-green text-brand-text disabled:opacity-50"
                 >
                   {busy && <Loader2 className="w-3 h-3 animate-spin" />}
-                  Make GM
+                  {t('admin.blockers.make')}
                 </button>
               </div>
             ) : (
-              <p className="text-warm-gray">No other members, so it can only be deleted.</p>
+              <p className="text-warm-gray">{t('admin.blockers.alone')}</p>
             )}
             {confirming === c.id ? (
               <div className="flex items-center gap-2">
-                <span className="text-danger-ink">Its maps, tokens, chat and rolls go with it.</span>
+                <span className="text-danger-ink">{t('admin.blockers.goesWithIt')}</span>
                 <button
                   type="button"
-                  onClick={() => act(c.id, () => api.deleteCampaign(c.id), 'Failed to delete the campaign')}
+                  onClick={() => act(c.id, () => api.deleteCampaign(c.id), t('admin.blockers.deleteFailed'))}
                   disabled={busy}
                   className="px-3 py-1.5 rounded-lg font-medium bg-danger-fill text-white disabled:opacity-50"
                 >
-                  {`Delete ${c.name} for good`}
+                  {t('admin.blockers.deleteForGood', { name: c.name })}
                 </button>
                 <button type="button" onClick={() => setConfirming(null)} className="underline">
-                  Keep it
+                  {t('admin.blockers.keep')}
                 </button>
               </div>
             ) : (
               <button type="button" onClick={() => setConfirming(c.id)} disabled={busy} className="text-danger-ink underline disabled:opacity-50">
-                Delete campaign
+                {t('admin.blockers.delete')}
               </button>
             )}
           </div>

@@ -2,31 +2,34 @@
  * Who wrote a line of the admins' activity log, and what it changed, for the
  * Activity tab's Recent Admin Actions.
  */
+import type { ParseKeys } from 'i18next';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import type { AdminSystemLog } from '@/types';
 
 /** The names the Admin Panel gives the fields a line's changes can list; any other is shown as stored. */
-const FIELD_LABELS: Record<string, string> = {
-  globalAssetManager: 'Global Assets',
-  templateEditor: 'Templates',
-  email: 'Email',
-  displayName: 'Display name',
-  avatarUrl: 'Avatar',
-  bio: 'Bio',
-  instanceName: 'Instance Name',
-  timezone: 'Timezone',
-  allowRegistration: 'Allow Public Registration',
-  requireAdminApproval: 'Require Admin Approval',
-  themeId: 'Theme',
-  fontId: 'Font',
-  customThemeColors: 'Custom colours',
-  customLogoUrl: 'Logo',
-  customFaviconUrl: 'Favicon',
-  customMascotUrl: 'Mascot',
-};
+const FIELD_KEYS = new Map<string, ParseKeys>([
+  ['globalAssetManager', 'admin.globalAssets'],
+  ['templateEditor', 'admin.templates'],
+  ['email', 'admin.email'],
+  ['displayName', 'admin.log.displayName'],
+  ['avatarUrl', 'admin.log.avatar'],
+  ['bio', 'admin.log.bio'],
+  ['instanceName', 'admin.settings.instanceName'],
+  ['timezone', 'admin.log.timezone'],
+  ['allowRegistration', 'admin.settings.registration'],
+  ['requireAdminApproval', 'admin.settings.approval'],
+  ['themeId', 'admin.log.theme'],
+  ['fontId', 'admin.log.font'],
+  ['customThemeColors', 'admin.log.colours'],
+  ['customLogoUrl', 'admin.log.logo'],
+  ['customFaviconUrl', 'admin.log.favicon'],
+  ['customMascotUrl', 'admin.log.mascot'],
+]);
 
 function formatValue(value: unknown): string {
-  if (value === null || value === undefined || value === '') return 'none';
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
+  if (value === null || value === undefined || value === '') return i18n.t('admin.log.none');
+  if (typeof value === 'boolean') return i18n.t(value ? 'admin.log.yes' : 'admin.log.no');
   if (typeof value === 'string') return `"${value}"`;
   if (typeof value === 'number') return String(value);
   return JSON.stringify(value);
@@ -52,16 +55,18 @@ export function changeLines(context: AdminSystemLog['context']): string[] {
   const changes = context?.changes;
   if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) return [];
   return Object.entries(changes as Record<string, unknown>).map(([field, value]) => {
-    const label = FIELD_LABELS[field] ?? field;
-    if (isChangedOnly(value)) return `${label}: changed`;
+    const key = FIELD_KEYS.get(field);
+    const label = key ? i18n.t(key) : field;
+    if (isChangedOnly(value)) return i18n.t('admin.log.changed', { label });
     return isBeforeAndAfter(value)
-      ? `${label}: was ${formatValue(value.from)}, now ${formatValue(value.to)}`
-      : `${label}: now ${formatValue(value)}`;
+      ? i18n.t('admin.log.wasNow', { label, from: formatValue(value.from), to: formatValue(value.to) })
+      : i18n.t('admin.log.now', { label, to: formatValue(value) });
   });
 }
 
 /** The administrator who acted; a line keeps only the account's id, so a deleted account names no one. */
 export function LogActor({ log }: { log: Pick<AdminSystemLog, 'userId' | 'actor'> }) {
+  const { t } = useTranslation();
   if (log.actor) {
     return (
       <>
@@ -70,17 +75,18 @@ export function LogActor({ log }: { log: Pick<AdminSystemLog, 'userId' | 'actor'
       </>
     );
   }
-  if (log.userId) return <span className="text-xs text-warm-gray italic">Deleted account</span>;
-  return <span className="text-xs text-warm-gray">The instance</span>;
+  if (log.userId) return <span className="text-xs text-warm-gray italic">{t('admin.log.deletedAccount')}</span>;
+  return <span className="text-xs text-warm-gray">{t('admin.log.instance')}</span>;
 }
 
 /** The values before and after, folded away under the message. */
 export function LogChanges({ context }: { context: AdminSystemLog['context'] }) {
+  const { t } = useTranslation();
   const lines = changeLines(context);
   if (lines.length === 0) return null;
   return (
     <details className="mt-1">
-      <summary className="text-xs text-warm-gray cursor-pointer">What changed</summary>
+      <summary className="text-xs text-warm-gray cursor-pointer">{t('admin.log.whatChanged')}</summary>
       <ul className="mt-1 space-y-0.5 text-xs text-stone-gray">
         {lines.map((text) => (
           <li key={text} className="wrap-break-word whitespace-pre-wrap">{text}</li>
