@@ -17,7 +17,7 @@
  * sheet alone.
  */
 
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
@@ -25,7 +25,11 @@ import type { CampaignItemChanged, EffectiveChange, EffectiveSheet } from '@/typ
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
 /** The change to `field`, from its `stored` value; undefined when it is as stored. */
-export type ChangeOf = (field: string, stored: number) => EffectiveChange | undefined;
+export interface ChangeOf {
+  (field: string, stored: number): EffectiveChange | undefined;
+  /** The first answer is on its way: what the lookup leaves alone may still change. */
+  loading?: boolean;
+}
 
 /** The library ids of what the character wears; an item in the backpack does nothing. */
 function wornLibraryIds(character: Character): string {
@@ -84,7 +88,7 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
     let live = true;
     ask(id, version)
       .then(({ changes }) => { if (live) setAnswer({ id, key, changes }); })
-      .catch(() => { if (live) setAnswer(null); });
+      .catch(() => { if (live) setAnswer({ id, key, changes: [] }); });
     return () => { live = false; };
   }, [id, worn, version, key]);
 
@@ -99,11 +103,12 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
     return () => { socket.off('campaign.item.changed', onChanged); };
   }, [socket, worn, id]);
 
-  return useCallback((field, stored) => {
+  const loading = worn !== '' && answer?.id !== id;
+  return useMemo(() => Object.assign((field: string, stored: number) => {
     if (!worn || answer?.id !== id) return undefined;
     const change = answer.changes.find((c) => c.field === field);
     if (!change || change.to === stored) return undefined;
     if (answer.key !== key && change.from !== stored) return undefined;
     return { ...change, from: stored };
-  }, [answer, id, key, worn]);
+  }, { loading }), [answer, id, key, worn, loading]);
 }

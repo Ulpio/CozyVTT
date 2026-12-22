@@ -66,8 +66,12 @@ describe('RestControls', () => {
     render(<RestControls characterId="c1" />);
     for (const name of ['Short rest', 'Long rest']) {
       const button = screen.getByRole('button', { name });
-      expect(button).toBeDisabled();
+      expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(button).toHaveAttribute('title', 'You cannot rest during a fight.');
+      fireEvent.click(button);
+      expect(screen.getByRole('tooltip')).toHaveTextContent('You cannot rest during a fight.');
+      expect(screen.queryByRole('dialog')).toBeNull();
+      fireEvent.blur(button);
     }
   });
 
