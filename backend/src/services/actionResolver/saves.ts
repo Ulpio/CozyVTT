@@ -40,6 +40,7 @@ import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
 import { addModifiers, characterSave, effectiveOf, holdSheetsWithItems, originOf, spellcastingOrigin } from './itemEffects';
 import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, type Aimed, type Marked } from './attackItems';
+import { ItemUse } from './itemUse';
 import { cantripTier } from './dice';
 import { areaTargets } from './areaTargets';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
@@ -319,6 +320,7 @@ export async function resolveTargetedAction(
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
 
+    const use = new ItemUse(actorSheet, actorToken, chosen, undo);
     const entries = new Map<string, ActionCardTarget>();
     const entryFor = (token: Token) => {
       let entry = entries.get(token.id);
@@ -362,7 +364,7 @@ export async function resolveTargetedAction(
       const lines = damageLines(spec, undefined, actorNow, slotLevel);
       const damageTypes = lines.flatMap((l) => (l.type ? [l.type] : []));
       const origin = specOrigin(spec, actor.changes, undefined, actorSheet, actorToken);
-      const items = new AttackItems(actorSheet, actorToken, spec.attack, chosen, origin, undo);
+      const items = new AttackItems(use, spec.attack, origin);
       const dealt = new Map<string, number>();
       for (const { token, longRange, distanceFeet } of picked) {
         const entry = entryFor(token);
@@ -398,8 +400,8 @@ export async function resolveTargetedAction(
         entry.damage = [...(entry.damage ?? []), ...parts];
         dealt.set(token.id, (dealt.get(token.id) ?? 0) + parts.reduce((s, d) => s + d.total, 0));
       }
-      items.finish(card);
-      marked = await markUsed(campaignId, actorToken.id, items.onceKeys, turn.at, undo);
+      items.tellApart(entries.values());
+      marked = await markUsed(campaignId, actorToken.id, use.onceKeys, turn.at, undo);
       // Each target's hits land together; one missed by every ray still shows its hit points.
       const tokenById = (id: string) => picked.find((p) => p.token.id === id)!.token;
       for (const entry of entries.values()) {
@@ -432,6 +434,7 @@ export async function resolveTargetedAction(
     if (actorMask) card.actor.maskedName = actorMask;
     const player = actingPlayer(actorToken, actor.character, roles);
     if (player) card.actor.userId = player;
+    use.finish(card);
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     const extra = spec.save?.extraText ?? spec.onHitSave?.extraText ?? spec.extraText;
     if (extra) card.extraText = extra;

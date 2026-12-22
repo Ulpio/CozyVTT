@@ -1,6 +1,7 @@
 import { RollMode } from './types';
 import type { Ability } from './monsterActions';
 import type { AreaSpec } from '../../utils/areaGeometry';
+import type { ItemEffect } from '../../utils/itemEffects';
 import type { ActionCost, TurnSpend } from '../../utils/turnEconomy';
 
 export type MaskedName = 'something' | 'something-invisible';
@@ -12,6 +13,23 @@ export interface AttackResult {
   total: number;
   hit: boolean;
   critical: boolean;
+  /** On a target attacked several times whose rolls were not all alike: what this one was made with. */
+  numbers?: RollNumbers;
+}
+
+/** What one roll was made with. Players read their own `modifiers` only. */
+export interface RollNumbers {
+  ac: number;
+  acModifiers?: CardModifier[];
+  hitChance: number;
+  modifiers?: CardModifier[];
+}
+
+/** An item effect chosen and not used: the client describes `effect`. */
+export interface UnusedItemOption {
+  key: string;
+  itemName: string;
+  effect: ItemEffect;
 }
 
 export interface DamagePart {
@@ -62,6 +80,7 @@ export interface ActionCardTarget {
   isCharacter: boolean;
   ownerUserId?: string;
   showHpBar: boolean;
+  /** Against the first attack on it, when several differ (`AttackResult.numbers`), like `acModifiers` and `hitChance`. */
   ac: number;
   /** GM-only: the target's items that changed `ac`. */
   acModifiers?: CardModifier[];
@@ -211,11 +230,13 @@ export interface ActionCard {
   selfHealing?: number;
   /** The riders chosen for an attack that missed: not used, nothing of theirs spent. */
   ridersUnused?: string[];
-  /** The items of the effects chosen that did not come to apply, nothing of theirs spent; for the GM and the actor's player. */
-  itemOptionsUnused?: string[];
+  /** The effects chosen that did not come to apply, nothing of theirs spent; for the GM and the actor's player. */
+  itemOptionsUnused?: UnusedItemOption[];
+  /** GM-only: those that tell something of a target the actor's player does not see. */
+  gmItemOptionsUnused?: UnusedItemOption[];
   /** What the actor's items leave to the GM to decide, each with its item's name; for the GM and the actor's player. */
   notes?: string[];
-  /** GM-only: those that tell something of a target players do not see. */
+  /** GM-only: those that tell something of a target the actor's player does not see. */
   gmNotes?: string[];
   extraText?: string;
   undo: UndoRecord;
@@ -225,6 +246,8 @@ export interface ActionCard {
 
 export type Viewer = { role: 'GM' | 'PLAYER' | 'SPECTATOR'; userId: string };
 
+export type PlayerAttackResult = Omit<AttackResult, 'numbers'> & { numbers?: Pick<RollNumbers, 'modifiers'> };
+
 /** What a non-GM reader receives: no AC, hit chance, undo record or hidden HP. */
 export interface PlayerActionCardTarget {
   tokenId: string;
@@ -232,7 +255,7 @@ export interface PlayerActionCardTarget {
   name?: string;
   maskedName?: MaskedName;
   isCharacter: boolean;
-  attack?: AttackResult;
+  attack?: PlayerAttackResult;
   damage?: DamagePart[];
   healing?: number;
   concentrationCheckDc?: number;
@@ -240,7 +263,7 @@ export interface PlayerActionCardTarget {
   hp?: { current: number; max: number; temp?: number };
   state?: MonsterState;
   rays?: number;
-  attacks?: AttackResult[];
+  attacks?: PlayerAttackResult[];
   undoneAt?: string;
   save?: PlayerTargetSave;
   /** Only for the actor's own player. */
@@ -280,7 +303,7 @@ export interface PlayerActionCard {
   selfHealing?: number;
   ridersUnused?: string[];
   /** Only for the actor's own player, as `notes`. */
-  itemOptionsUnused?: string[];
+  itemOptionsUnused?: UnusedItemOption[];
   notes?: string[];
   extraText?: string;
   undoneAt?: string;
@@ -308,11 +331,24 @@ export function ownModifiers(modifiers: CardModifier[] | undefined, userIds: str
   return shown.length > 0 ? shown : undefined;
 }
 
+/** An attack as players read it: of the numbers it was made with, only the actor's own player's modifiers. */
+function projectAttack({ numbers, ...attack }: AttackResult, viewer: Viewer, actorUserIds: string[]): PlayerAttackResult {
+  const modifiers = ownModifiers(numbers?.modifiers, actorUserIds, viewer);
+  return { ...attack, d20s: [...attack.d20s], ...(modifiers ? { numbers: { modifiers } } : {}) };
+}
+
+/** Whether a target is on this viewer's card: one hidden, or out of their sight, is only when they control it. */
+export function sentTo(t: ActionCardTarget, viewer: Viewer): boolean {
+  if (viewer.role === 'GM') return true;
+  if (!t.concealed && (!t.seenBy || t.seenBy.includes(viewer.userId))) return true;
+  return viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
+}
+
 function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean, actorUserIds: string[]): PlayerActionCardTarget {
   const out: PlayerActionCardTarget = { tokenId: t.tokenId, isCharacter: t.isCharacter };
   if (t.maskedName) out.maskedName = t.maskedName;
   else out.name = t.name;
-  if (t.attack) out.attack = { ...t.attack, d20s: [...t.attack.d20s] };
+  if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds);
   if (t.damage) out.damage = t.damage.map(({ label, labelGmOnly, ...d }) => (label === undefined || labelGmOnly ? d : { ...d, label }));
   if (t.healing !== undefined) out.healing = t.healing;
   const brought = ownModifiers(t.modifiers, actorUserIds, viewer);
@@ -320,7 +356,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   if (t.concentrationCheckDc !== undefined) out.concentrationCheckDc = t.concentrationCheckDc;
   if (t.concentrationRolledAt !== undefined) out.concentrationRolledAt = t.concentrationRolledAt;
   if (t.rays !== undefined) out.rays = t.rays;
-  if (t.attacks) out.attacks = t.attacks.map((a) => ({ ...a, d20s: [...a.d20s] }));
+  if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds));
   if (t.undoneAt !== undefined) out.undoneAt = t.undoneAt;
   if (t.save) {
     const s = t.save;
@@ -360,10 +396,7 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
 
   // A concealed target, or one this viewer was not sent, never appears, unless
   // this viewer controls it (they know it exists).
-  const visible = card.targets.filter(
-    (t) => (!t.concealed && (!t.seenBy || t.seenBy.includes(viewer.userId)))
-      || (viewer.role === 'PLAYER' && t.controllerUserIds?.includes(viewer.userId)),
-  );
+  const visible = card.targets.filter((t) => sentTo(t, viewer));
 
   // Whose items the actor's modifiers tell of.
   const actorUserIds = card.actor.userId ? [card.actor.userId] : [];
@@ -392,7 +425,7 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   if (card.selfHealing !== undefined) out.selfHealing = card.selfHealing;
   if (card.ridersUnused) out.ridersUnused = [...card.ridersUnused];
   if (viewer.role === 'PLAYER' && actorUserIds.includes(viewer.userId)) {
-    if (card.itemOptionsUnused) out.itemOptionsUnused = [...card.itemOptionsUnused];
+    if (card.itemOptionsUnused) out.itemOptionsUnused = card.itemOptionsUnused.map((o) => ({ ...o }));
     if (card.notes) out.notes = [...card.notes];
   }
   // "Partial" names a target whose hit points the undo left: only one this

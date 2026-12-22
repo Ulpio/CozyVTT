@@ -82,6 +82,7 @@ import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
+import { ItemUse } from './actionResolver/itemUse';
 import { attacksPerActionFor, checkAndSpend, combatFor, giveBack, markOncePerTurn, type CombatTurn, type EconomyUndo } from './actionResolver/economy';
 import { spendAmmunition } from './actionResolver/ammunition';
 import { normalizedSheet } from './inventory';
@@ -304,7 +305,8 @@ export async function resolveAction(
     // The roll.
     let effectiveMode = mode;
     const grip = spec.grip ?? req.grip;
-    const items = new AttackItems(actorSheet, actorToken, spec.attack, chosen, specOrigin(spec, actor.changes, grip, actorSheet, actorToken), undo);
+    const use = new ItemUse(actorSheet, actorToken, chosen, undo);
+    const items = new AttackItems(use, spec.attack, specOrigin(spec, actor.changes, grip, actorSheet, actorToken));
     const cardTargets: ActionCardTarget[] = [];
     const edits = tokenEdits(tokens);
     let ridersUnused: string[] | undefined;
@@ -354,7 +356,7 @@ export async function resolveAction(
           aimed.miss();
           if (riders.length > 0) ridersUnused = riders.map((r) => r.feature.name);
         }
-        marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...items.onceKeys], turn.at, undo);
+        marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...use.onceKeys], turn.at, undo);
       } else {
         const dice = healingDice(spec, slotLevel) as string;
         const rolled = rollDice(dice, rng).total;
@@ -384,7 +386,7 @@ export async function resolveAction(
     if (longRange && option.resolution === 'attack') card.disadvantageReason = 'long-range';
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     if (ridersUnused) card.ridersUnused = ridersUnused;
-    items.finish(card);
+    use.finish(card);
     const extra = option.resolution === 'post' || option.resolution === 'cast' ? spec.description : spec.extraText;
     if (extra) card.extraText = extra;
 

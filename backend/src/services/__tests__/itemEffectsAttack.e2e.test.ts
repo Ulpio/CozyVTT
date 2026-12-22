@@ -14,6 +14,7 @@ import { listActions, resolveAction, undoAction, type ActionRequest } from '../a
 import { beginTurn, clearState, flushCombatWrites, getState, setState } from '../../websocket/initiativeState';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
+import { ActionRequestSchema } from '../../validators/actions';
 
 const BOOK = `fx-atk-${randomUUID().slice(0, 8)}`;
 
@@ -215,6 +216,69 @@ describe('what hangs on the target', () => {
   });
 });
 
+describe('what a player may be told', () => {
+  const undead = [{ is: 'targetCreatureType', creatureType: 'dragon' }];
+  const spare = effect('spare', damage(9), { when: { on: 'hit', scope: 'any' }, if: undead, limit: charges(1) });
+  const plain = effect('plain', damage(9), { when: { on: 'crit', scope: 'any' }, limit: charges(1) });
+
+  it('an unused effect that asks about a masked target is named to the GM alone', async () => {
+    await wear(await sword(spare, plain));
+    const chosen = { itemEffects: ['item:sword:spare', 'item:sword:plain'] };
+    const open = ok(await swing(seq(15, 4), chosen)).card;
+    expect((projectActionCard(open, p1) as any).itemOptionsUnused.map((o: any) => o.key)).toEqual(chosen.itemEffects);
+    await setTokens(beast('near', 11, { obscured: true }));
+    const { card } = ok(await swing(seq(15, 4), chosen));
+    expect(card.gmItemOptionsUnused!.map((o) => o.key)).toEqual(['item:sword:spare']);
+    const read = projectActionCard(card, p1) as any;
+    expect(read.itemOptionsUnused.map((o: any) => o.key)).toEqual(['item:sword:plain']);
+    expect(read).not.toHaveProperty('gmItemOptionsUnused');
+  });
+
+  it('a note and an unused effect of a target the player is not sent go to the GM alone', async () => {
+    const say = effect('say', { do: 'note', text: 'A faísca salta' }, { when: { on: 'hit', scope: 'spell' } });
+    await wear(await ring('Anel', say, spare));
+    const rays = { actionId: `spell:${BOOK}/raios`, targetTokenId: undefined, targetTokenIds: ['near', 'near'], itemEffects: ['item:ring-Anel:spare'] };
+    const cast = () => resolveAction(campaignId, gm, { mapId, actorTokenId: 'hero', mode: 'normal', ...rays }, seq(15, 1, 1, 15, 1, 1));
+    const lit = projectActionCard(ok(await cast()).card, p1) as any;
+    expect([lit.targets.length, lit.notes, lit.itemOptionsUnused.length]).toEqual([1, ['Anel: A faísca salta'], 1]);
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: false, lights: [] } });
+    try {
+      const { card } = ok(await cast());
+      expect(card).toMatchObject({ gmNotes: ['Anel: A faísca salta'], gmItemOptionsUnused: [{ key: 'item:ring-Anel:spare' }] });
+      const read = projectActionCard(card, p1) as any;
+      expect(read.targets).toEqual([]);
+      expect(JSON.stringify(read)).not.toMatch(/Anel|faísca|Unused/);
+    } finally {
+      await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, globalIllumination: true } });
+    }
+  });
+
+  it('a note of the attack itself is told on a miss as well as on a hit', async () => {
+    await wear(await sword(effect('hum', { do: 'note', text: 'Zumbe' }, { when: { on: 'attack', scope: 'thisWeapon' } }), effect('late', { do: 'note', text: 'Acertou' }, { when: { on: 'hit', scope: 'any' } })));
+    expect(ok(await swing(seq(2))).card.notes).toEqual(['Lâmina da Vigília: Zumbe']);
+    expect(ok(await swing(seq(15, 4))).card.notes).toEqual(['Lâmina da Vigília: Zumbe', 'Lâmina da Vigília: Acertou']);
+  });
+
+  it('two rays on one target that differ each tell their own numbers, and only the GM reads the AC', async () => {
+    const cloak = await libraryItem('Manto Arisco', [effect('adv', { do: 'bonus', to: 'ac', amount: 4 }, { if: [{ is: 'rollMode', mode: 'advantage' }] })], 'cloak');
+    await setSheet(allyId, sheetWith([{ id: 'cloak', name: 'Manto', quantity: 1, slot: 'cloak', equipped: true, campaignItemId: cloak }]));
+    await wear(await ring('Anel', effect('aim', advantage, { when: { on: 'attack', scope: 'any' }, limit: charges(1) })));
+    const rays = { actionId: `spell:${BOOK}/raios`, targetTokenId: undefined, targetTokenIds: ['ally', 'ally'] };
+    const { card } = ok(await swing(seq(3, 15, 1, 1, 15, 1, 1), { ...rays, itemEffects: ['item:ring-Anel:aim'] }));
+    const [first, second] = card.targets[0].attacks!;
+    // +6 against 16 with two dice, then against 12 with one.
+    expect(first.numbers).toMatchObject({ ac: 16, acModifiers: [{ label: 'Manto Arisco', value: 4 }], modifiers: [{ label: 'Anel', mode: 'advantage' }] });
+    expect(first.numbers!.hitChance).toBeCloseTo(1 - (9 / 20) ** 2);
+    expect(second.numbers).toEqual({ ac: 12, hitChance: 0.75 });
+    const own = projectActionCard(card, p1) as any;
+    expect(own.targets[0].attacks.map((a: any) => a.numbers)).toEqual([{ modifiers: [{ label: 'Anel', mode: 'advantage', on: 'attack' }] }, undefined]);
+    expect(JSON.stringify(projectActionCard(card, p2))).not.toMatch(/numbers|"ac"|Anel|Manto/);
+    // Alike, the target's own say it all.
+    const alike = ok(await swing(seq(15, 1, 1, 15, 1, 1), rays)).card.targets[0];
+    expect(alike.attacks!.map((a) => a.numbers)).toEqual([undefined, undefined]);
+  });
+});
+
 describe('dice, scope and the roll', () => {
   it('extra dice are a line of their own with the item name, doubled by a critical', async () => {
     await wear(await sword(effect('burn', fire, { when: { on: 'hit', scope: 'thisWeapon' } })));
@@ -323,8 +387,9 @@ describe('effects the player chooses', () => {
     await wear(await sword(onHit('burn', fire)));
     const chosen = { itemEffects: [key('burn')] };
     const missed = ok(await swing(seq(2), chosen));
-    expect(missed.card.itemOptionsUnused).toEqual(['Lâmina da Vigília']);
-    expect((projectActionCard(missed.card, p1) as any).itemOptionsUnused).toEqual(['Lâmina da Vigília']);
+    const unused = [{ key: key('burn'), itemName: 'Lâmina da Vigília', effect: onHit('burn', fire) }];
+    expect(missed.card.itemOptionsUnused).toEqual(unused);
+    expect((projectActionCard(missed.card, p1) as any).itemOptionsUnused).toEqual(unused);
     expect(JSON.stringify(projectActionCard(missed.card, p2))).not.toContain('Vigília');
     expect(await uses()).toBeUndefined();
 
@@ -353,7 +418,7 @@ describe('effects the player chooses', () => {
   it('a critical effect chosen on a plain hit spends nothing', async () => {
     await wear(await sword(effect('crit', { do: 'extraDamage', dice: '2d6', damageType: 'fire' }, { when: { on: 'crit', scope: 'thisWeapon' }, limit: charges(1) })));
     const plain = ok(await swing(seq(15, 4), { itemEffects: [key('crit')] })).card;
-    expect([total(plain.targets[0]), plain.itemOptionsUnused, await uses()]).toEqual([6, ['Lâmina da Vigília'], undefined]);
+    expect([total(plain.targets[0]), plain.itemOptionsUnused!.map((o) => o.key), await uses()]).toEqual([6, [key('crit')], undefined]);
     expect(total(await target(seq(20, 4, 4, 1, 1, 1, 1), { itemEffects: [key('crit')] }))).toBe(14);
     expect(await uses()).toEqual({ crit: 1 });
   });
@@ -362,7 +427,8 @@ describe('effects the player chooses', () => {
     await wear(await sword(onHit('vigil', damage(2)), { ...onHit('busy', damage(9)), if: concentrating }, effect('any', damage(3), { limit: { kind: 'oncePerRest', rest: 'long' } })));
     const { card } = ok(await swing(seq(15, 4), { itemEffects: [key('vigil'), key('busy'), key('any')] }));
     expect(total(card.targets[0])).toBe(11);
-    expect(card.itemOptionsUnused).toEqual(['Lâmina da Vigília']);
+    // Three effects of one item, one of them unused: which one is told.
+    expect(card.itemOptionsUnused!.map((o) => o.key)).toEqual([key('busy')]);
     expect(await uses()).toEqual({ vigil: 1, any: 1 });
   });
 
@@ -382,7 +448,12 @@ describe('effects the player chooses', () => {
     expect(await swing(seq(), { itemEffects: [key('nothing')] })).toEqual(refused);
     expect(await swing(seq(), { itemEffects: [key('free')] })).toEqual(refused);
     expect(await swing(seq(), { itemEffects: [key('burn'), key('burn')] })).toEqual(refused);
-    expect(await swing(seq(), { itemEffects: Array.from({ length: 11 }, (_, i) => key(`e${i}`)) })).toEqual(refused);
+    const many = { mapId, actorTokenId: 'hero', actionId: 'attack:0', targetTokenId: 'near', mode: 'normal', itemEffects: Array.from({ length: 11 }, (_, i) => key(`e${i}`)) };
+    expect(await swing(seq(), { itemEffects: many.itemEffects })).toEqual(refused);
+    // The socket turns it away with the same words.
+    const read = ActionRequestSchema.safeParse(many);
+    expect(read.error?.issues[0].message).toBe(refused.error);
+    expect(ActionRequestSchema.safeParse({ ...many, itemEffects: many.itemEffects.slice(1) }).success).toBe(true);
     expect(await swing(seq(), { actionId: 'attack:1', itemEffects: [key('burn')] })).toEqual(refused);
     expect(await swing(seq(), { actionId: 'common:dash', targetTokenId: undefined, itemEffects: [key('burn')] })).toEqual(refused);
     expect(await uses()).toBeUndefined();

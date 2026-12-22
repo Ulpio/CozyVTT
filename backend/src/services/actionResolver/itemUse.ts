@@ -1,0 +1,90 @@
+/**
+ * The actor's items over one action: the effects in force, the limited ones it
+ * chose with the uses they spend, and what of theirs goes on the card beside
+ * the numbers. attackItems.ts asks it about attacks.
+ *
+ * An effect chosen for one action is used once. One that never came to apply
+ * spends nothing and is named on the card as unused.
+ */
+
+import { sentTo, type ActionCard, type ActionCardTarget, type CardModifier, type UndoRecord, type UnusedItemOption } from '../../rules/actions/actionCard';
+import { effectKey } from '../../rules/effects/collect';
+import type { ActiveEffect, EffectSource, Sourced } from '../../rules/effects/types';
+import type { ItemEffect } from '../../utils/itemEffects';
+import type { Token } from '../../websocket/shared';
+import type { HeldSheet } from './common';
+import { useEffect } from './itemEffects';
+
+/** The conditions that tell something of the target. */
+const ABOUT_TARGET = ['targetConcentrating', 'targetHasCondition', 'targetCreatureType'];
+const tellsOfTarget = (effect: ItemEffect | undefined): boolean => effect?.if.some((c) => ABOUT_TARGET.includes(c.is)) ?? false;
+
+export class ItemUse {
+  /** Every effect in force as the sheet was held, before any use is spent: a charge the roll spends still counts on its hit. */
+  readonly active: ActiveEffect[];
+  /** Marks to make for the once-a-turn effects used. */
+  readonly onceKeys: string[] = [];
+  private readonly left: Map<string, ActiveEffect>;
+  private readonly notes: { text: string; target?: ActionCardTarget; gmOnly?: true }[] = [];
+
+  constructor(
+    readonly held: HeldSheet | null,
+    readonly token: Token,
+    chosen: ActiveEffect[],
+    readonly undo: UndoRecord,
+  ) {
+    this.active = held?.active ?? [];
+    this.left = new Map(chosen.map((a) => [effectKey(a.source), a]));
+  }
+
+  /** The effects chosen that are not spent yet. */
+  chosen(): string[] {
+    return [...this.left.keys()];
+  }
+
+  /** Spends the chosen effects among these that are not spent yet. */
+  spend(sources: EffectSource[]): void {
+    for (const source of sources) {
+      const key = effectKey(source);
+      const chosen = this.left.get(key);
+      if (!chosen || !this.held) continue;
+      this.left.delete(key);
+      if (chosen.effect.limit.kind === 'oncePerTurn') this.onceKeys.push(key);
+      else useEffect(this.held, source, this.undo);
+    }
+  }
+
+  /** The item's name on the card, the GM's alone when the effect tells something of a target players are shown masked. */
+  named(source: EffectSource, target?: ActionCardTarget): Pick<CardModifier, 'label' | 'gmOnly'> {
+    const effect = this.active.find((a) => effectKey(a.source) === effectKey(source))?.effect;
+    return { label: source.itemName, ...(target?.maskedName && tellsOfTarget(effect) ? { gmOnly: true as const } : {}) };
+  }
+
+  note(notes: Sourced<string>[], target?: ActionCardTarget): void {
+    for (const { value, source } of notes) {
+      const { label, gmOnly } = this.named(source, target);
+      this.notes.push({ text: `${label}: ${value}`, target, gmOnly });
+    }
+  }
+
+  /**
+   * Puts the notes, and the effects chosen that never applied, on the card: the
+   * GM's alone when they tell of a target off the player's card, or something
+   * of a masked one. Run it once the card names its player and who was sent
+   * each target.
+   */
+  finish(card: ActionCard): void {
+    const { userId } = card.actor;
+    const offCard = (t: ActionCardTarget | undefined) => t !== undefined && userId !== undefined && !sentTo(t, { role: 'PLAYER', userId });
+    const open = new Set(this.notes.filter((n) => !n.gmOnly && !offCard(n.target)).map((n) => n.text));
+    const secret = new Set(this.notes.map((n) => n.text).filter((text) => !open.has(text)));
+    if (open.size > 0) card.notes = [...open];
+    if (secret.size > 0) card.gmNotes = [...secret];
+
+    const unused = [...this.left].map(([key, { source, effect }]): UnusedItemOption => ({ key, itemName: source.itemName, effect }));
+    const hidden = ({ effect }: UnusedItemOption) => card.targets.some((t) => offCard(t) || (t.maskedName !== undefined && tellsOfTarget(effect)));
+    const [told, kept] = [unused.filter((o) => !hidden(o)), unused.filter(hidden)];
+    if (told.length > 0) card.itemOptionsUnused = told;
+    if (kept.length > 0) card.gmItemOptionsUnused = kept;
+  }
+}

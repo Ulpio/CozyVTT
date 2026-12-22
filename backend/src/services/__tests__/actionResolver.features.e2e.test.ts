@@ -350,6 +350,28 @@ describe('Second Wind and Action Surge', () => {
     expect(spent('fighter').extraActions).toBe(0);
   });
 
+  it('is used once a turn even with uses left, and its undo frees it', async () => {
+    const uses = async (max: number) => prisma.compendiumEntry.updateMany({
+      where: { bookId: BOOK, type: 'class', slug: 'guerreiro' },
+      data: { data: JSON.parse(JSON.stringify({ features: CLASSES.guerreiro.features }).replace(/("key":"action-surge","max":)\d/, `$1${max}`)) },
+    });
+    await uses(2);
+    try {
+      const outside = ok(await resolveAction(campaignId, p1, req('fighter', SURGE), seq()));
+      await undoAction(campaignId, gm, outside.messageId);
+      startFight('fighter');
+      const first = ok(await resolveAction(campaignId, p1, req('fighter', SURGE), seq()));
+      expect(await resolveAction(campaignId, p1, req('fighter', SURGE), seq())).toEqual({ ok: false, error: ONCE_PER_TURN });
+      expect((await charData('fighter')).featureUses).toEqual({ 'action-surge': 1 });
+      await undoAction(campaignId, gm, first.messageId);
+      expect(spent('fighter')).toEqual(freshSpend());
+      ok(await resolveAction(campaignId, p1, req('fighter', SURGE), seq()));
+      expect(spent('fighter').extraActions).toBe(1);
+    } finally {
+      await uses(1);
+    }
+  });
+
   it('takes the extra action and the use back on undo', async () => {
     startFight('fighter');
     const out = ok(await resolveAction(campaignId, p1, req('fighter', SURGE), seq()));

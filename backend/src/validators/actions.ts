@@ -40,7 +40,10 @@ const MAX_AMOUNT = 100;
 /** The most features one attack asks to add (a character has two or three that fit). */
 const MAX_RIDERS = 5;
 
-/** The most item effects one attack asks to use. */
+/** The resolver's words for an action it cannot make out (CANNOT_RESOLVE in services/actionResolver/common.ts), told here too. */
+const CANNOT_RESOLVE = 'This action cannot be resolved';
+
+/** The most item effects one action asks to use. */
 export const MAX_ITEM_EFFECTS = 10;
 
 const mode = z.enum(['normal', 'advantage', 'disadvantage'], { error: 'mode must be normal, advantage or disadvantage' });
@@ -112,7 +115,7 @@ export const ActionRequestSchema = z.object(
           .max(MAX_ACTION_ID_LENGTH, { error: `an effect key must be ${MAX_ACTION_ID_LENGTH} characters or fewer` }),
         { error: 'itemEffects must be a list of effect keys' },
       )
-      .max(MAX_ITEM_EFFECTS, { error: `itemEffects must name ${MAX_ITEM_EFFECTS} effects or fewer` })
+      .max(MAX_ITEM_EFFECTS, { error: CANNOT_RESOLVE })
       .optional(),
   },
   { error: 'Action request required' },

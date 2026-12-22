@@ -1,27 +1,24 @@
 /**
  * The items on both sides of an attack roll: what the attacker's bring to the
- * roll and to the hit, what the target's bring to its armour class, and the
- * limited effects the attacker chose, with the uses they spend. Every number
- * an item changes goes on the card with the item's name.
- *
- * An effect chosen for one action is used once: with several rays, the first
- * roll or hit it applies to takes it. One that never came to apply spends
- * nothing and is named in `unused`.
+ * roll and to the hit, and what the target's bring to its armour class. Every
+ * number an item changes goes on the card with the item's name. With several
+ * rays, the first roll or hit a chosen effect applies to takes it (itemUse.ts).
  */
 
-import type { ActionCard, ActionCardTarget, CardModifier, DamagePart, UndoRecord } from '../../rules/actions/actionCard';
+import type { ActionCardTarget, CardModifier, DamagePart, RollNumbers, UndoRecord } from '../../rules/actions/actionCard';
 import { hitChance, rollDamage } from '../../rules/actions/attackRoll';
 import type { ActionOption, ItemOption, ResolvedActionSpec } from '../../rules/actions/catalogue';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
 import { damageTypeLabel } from '../../rules/effects/conditions';
 import { armourModifiers, attackModifiers, attackTriggered, hitEffects, optionalEffects } from '../../rules/effects/modifiers';
-import type { ActiveEffect, EffectSource, MomentContext } from '../../rules/effects/types';
+import type { ActiveEffect, MomentContext, Sourced } from '../../rules/effects/types';
 import { MAX_ITEM_EFFECTS } from '../../validators/actions';
 import type { Token } from '../../websocket/shared';
-import { CANNOT_RESOLVE, NO_USES, armourClass, combineModes, maskFor, type HeldSheet } from './common';
+import { CANNOT_RESOLVE, NO_USES, armourClass, combineModes, sameJson, type HeldSheet } from './common';
 import { markOncePerTurn, type TurnAt } from './economy';
-import { addModifiers, effectiveOf, factsOf, originOf, spellcastingOrigin, useEffect, type EffectChange } from './itemEffects';
+import { addModifiers, effectiveOf, factsOf, originOf, spellcastingOrigin, type EffectChange } from './itemEffects';
+import type { ItemUse } from './itemUse';
 
 type AttackFacts = MomentContext['attack'];
 
@@ -98,139 +95,109 @@ export interface Aimed {
   miss(): void;
 }
 
-/** The conditions that tell something of the target. */
-const ABOUT_TARGET = ['targetConcentrating', 'targetHasCondition', 'targetCreatureType'];
-
 export class AttackItems {
-  /** Marks to make for the once-a-turn effects used. */
-  readonly onceKeys: string[] = [];
-  private readonly active: ActiveEffect[];
-  private readonly left: Map<string, ActiveEffect>;
-  private readonly notes = new Set<string>();
-  private readonly gmNotes = new Set<string>();
+  /** What each roll on a target was made with, by token id. */
+  private readonly rolls = new Map<string, RollNumbers[]>();
 
   constructor(
-    private readonly held: HeldSheet | null,
-    private readonly token: Token,
+    private readonly use: ItemUse,
     private readonly attack: AttackFacts,
-    chosen: ActiveEffect[],
     private readonly origin: (on: 'attack' | 'damage') => CardModifier[],
-    private readonly undo: UndoRecord,
-  ) {
-    // As held, before any use is spent: a charge the roll spends still counts on its hit.
-    this.active = held?.active ?? [];
-    this.left = new Map(chosen.map((a) => [effectKey(a.source), a]));
-  }
+  ) {}
 
   /** Puts the target's armour class, the chance to hit and what the items bring to the roll on its entry, and spends what the roll spends. */
   aim(entry: ActionCardTarget, { target, targetSheet, distanceFeet, modes, bonus, critMin = 20, damageTypes }: Aim): Aimed {
-    const chosen = [...this.left.keys()];
-    const self = factsOf(this.token, this.held?.data ?? null);
+    const { use } = this;
+    const chosen = use.chosen();
+    const self = factsOf(use.token, use.held?.data ?? null);
     const before: MomentContext = { self, target: factsOf(target, targetSheet?.data ?? null), distanceFeet, attack: this.attack, damageTypes };
-    const itemModes = attackModifiers(this.active, before, chosen).modes;
+    const itemModes = attackModifiers(use.active, before, chosen).modes;
     const mode = combineModes(...modes, ...itemModes.map((m) => m.value));
     // A bonus may hang on the mode, so it is asked for once the mode is known.
     const ctx: MomentContext = { ...before, rollMode: mode };
-    const found = attackModifiers(this.active, ctx, chosen);
+    const found = attackModifiers(use.active, ctx, chosen);
     const crit = found.critMin && found.critMin.value < critMin ? found.critMin : null;
-
-    const { ac, acModifiers } = armourAgainst(target, targetSheet, { self: before.target!, target: self, distanceFeet, rollMode: mode, damageTypes });
-    entry.ac = ac;
-    if (acModifiers.length > 0) entry.acModifiers = acModifiers;
-    else delete entry.acModifiers;
-
-    const name = (source: EffectSource) => this.named(source, target);
-    addModifiers(entry, [
-      ...this.origin('attack'),
-      ...found.bonus.map((b) => ({ ...name(b.source), value: b.value, on: 'attack' as const })),
-      ...itemModes.map((m) => ({ ...name(m.source), mode: m.value, on: 'attack' as const })),
-      ...(crit ? [{ ...name(crit.source), critMin: crit.value, on: 'attack' as const }] : []),
-    ]);
-    const triggered = attackTriggered(this.active, ctx, chosen);
-    this.spend([...found.bonus, ...itemModes, ...(crit ? [crit] : []), ...triggered].map((s) => s.source));
-
     const total = bonus + found.bonus.reduce((sum, b) => sum + b.value, 0);
     const lowest = crit?.value ?? critMin;
-    entry.hitChance = hitChance(total, ac, mode, lowest);
+
+    const armour = armourAgainst(target, targetSheet, { self: before.target!, target: self, distanceFeet, rollMode: mode, damageTypes });
+    const numbers: RollNumbers = { ...armour, hitChance: hitChance(total, armour.ac, mode, lowest) };
+    const earlier = this.rolls.get(entry.tokenId);
+    if (earlier) earlier.push(numbers);
+    else {
+      this.rolls.set(entry.tokenId, [numbers]);
+      delete entry.acModifiers;
+      Object.assign(entry, numbers);
+    }
+
+    const bring = (modifiers: CardModifier[]) => {
+      if (modifiers.length === 0) return;
+      addModifiers(entry, modifiers);
+      numbers.modifiers = [...(numbers.modifiers ?? []), ...modifiers];
+    };
+    bring([
+      ...this.origin('attack'),
+      ...found.bonus.map((b) => ({ ...use.named(b.source, entry), value: b.value, on: 'attack' as const })),
+      ...itemModes.map((m) => ({ ...use.named(m.source, entry), mode: m.value, on: 'attack' as const })),
+      ...(crit ? [{ ...use.named(crit.source, entry), critMin: crit.value, on: 'attack' as const }] : []),
+    ]);
+    const triggered = attackTriggered(use.active, ctx, chosen);
+    use.spend([...found.bonus, ...itemModes, ...(crit ? [crit] : []), ...triggered].map((s) => s.source));
     return {
       bonus: total,
       mode,
-      ac,
+      ac: armour.ac,
       critMin: lowest,
-      hit: (critical, hasDamage) => this.hit(entry, target, ctx, chosen, critical, hasDamage),
-      // A note of the attack itself, whose use is spent, is told though it missed.
-      miss: () => this.note(hitEffects(triggered, ctx, false, chosen).notes, target),
+      hit: (critical, hasDamage) => this.hit(entry, ctx, chosen, critical, hasDamage, bring),
+      // A note of the attack itself is told though it missed.
+      miss: () => use.note(hitEffects(triggered, ctx, false, chosen).notes, entry),
     };
   }
 
-  private hit(entry: ActionCardTarget, target: Token, ctx: MomentContext, chosen: string[], critical: boolean, hasDamage: boolean): ReturnType<Aimed['hit']> {
-    const found = hitEffects(this.active, ctx, critical, chosen);
+  private hit(entry: ActionCardTarget, ctx: MomentContext, chosen: string[], critical: boolean, hasDamage: boolean, bring: (modifiers: CardModifier[]) => void): ReturnType<Aimed['hit']> {
+    const { use } = this;
+    const found = hitEffects(use.active, ctx, critical, chosen);
     // An attack that deals no damage of its own (a net) has nothing for a flat bonus to join.
     const flat = hasDamage ? found.flat : [];
-    const name = (source: EffectSource) => this.named(source, target);
-    addModifiers(entry, [...(hasDamage ? this.origin('damage') : []), ...flat.map((f) => ({ ...name(f.source), value: f.value, on: 'damage' as const }))]);
-    this.note(found.notes, target);
-    this.spend([...flat, ...found.dice, ...found.notes].map((s) => s.source));
+    bring([...(hasDamage ? this.origin('damage') : []), ...flat.map((f) => ({ ...use.named(f.source, entry), value: f.value, on: 'damage' as const }))]);
+    use.note(found.notes, entry);
+    use.spend([...flat, ...found.dice, ...found.notes].map((s) => s.source));
     return {
       flat: flat.reduce((sum, f) => sum + f.value, 0),
-      roll: (rng) => found.dice.map(({ value, source }) => {
-        const r = rollDamage(value.dice, critical, rng);
-        const { label, gmOnly } = name(source);
-        return {
-          total: Math.max(0, r.total),
-          type: damageTypeLabel(value.damageType),
-          breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}`,
-          label,
-          ...(gmOnly ? { labelGmOnly: true as const } : {}),
-        };
-      }),
+      roll: (rng) => found.dice.map((d) => itemDamage(d, use.named(d.source, entry), critical, rng)),
     };
   }
 
-  /** Puts the notes, and the effects chosen that never applied, on the card. */
-  finish(card: ActionCard): void {
-    if (this.notes.size > 0) card.notes = [...this.notes];
-    if (this.gmNotes.size > 0) card.gmNotes = [...this.gmNotes];
-    const unused = new Set([...this.left.values()].map((a) => a.source.itemName));
-    if (unused.size > 0) card.itemOptionsUnused = [...unused];
-  }
-
-  /** The item's name on the card, the GM's alone when the effect tells something of a target players are not shown. */
-  private named(source: EffectSource, target: Token): Pick<CardModifier, 'label' | 'gmOnly'> {
-    const effect = this.active.find((a) => effectKey(a.source) === effectKey(source))?.effect;
-    const tells = maskFor(target) !== undefined && effect?.if.some((c) => ABOUT_TARGET.includes(c.is));
-    return { label: source.itemName, ...(tells ? { gmOnly: true as const } : {}) };
-  }
-
-  private note(notes: { value: string; source: EffectSource }[], target: Token): void {
-    for (const { value, source } of notes) {
-      const { label, gmOnly } = this.named(source, target);
-      // A target players are not sent is off their cards, and so is what is said of it.
-      const hidden = gmOnly || maskFor(target) === 'something-invisible';
-      (hidden ? this.gmNotes : this.notes).add(`${label}: ${value}`);
-    }
-  }
-
-  /** Spends the chosen effects among these that are not spent yet. */
-  private spend(sources: EffectSource[]): void {
-    for (const source of sources) {
-      const key = effectKey(source);
-      const chosen = this.left.get(key);
-      if (!chosen || !this.held) continue;
-      this.left.delete(key);
-      if (chosen.effect.limit.kind === 'oncePerTurn') this.onceKeys.push(key);
-      else useEffect(this.held, source, this.undo);
+  /** Puts on each attack of a target its own numbers, when they were not all alike. Run it once every roll is made. */
+  tellApart(entries: Iterable<ActionCardTarget>): void {
+    for (const entry of entries) {
+      const rolls = this.rolls.get(entry.tokenId) ?? [];
+      if (!entry.attacks || rolls.every((r) => sameJson(r, rolls[0]))) continue;
+      entry.attacks = entry.attacks.map((attack, i) => ({ ...attack, numbers: rolls[i] }));
     }
   }
 }
 
+/** A line of damage an item adds, by its name; its dice double on a critical. */
+export function itemDamage({ value }: Sourced<{ dice: string; damageType: string }>, { label, gmOnly }: Pick<CardModifier, 'label' | 'gmOnly'>, critical: boolean, rng: Rng): DamagePart {
+  const r = rollDamage(value.dice, critical, rng);
+  return {
+    total: Math.max(0, r.total),
+    type: damageTypeLabel(value.damageType),
+    breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}`,
+    label,
+    ...(gmOnly ? { labelGmOnly: true as const } : {}),
+  };
+}
+
 /** A target's armour class against one attack, with the items behind it: `ctx.self` is the target, `ctx.target` who attacks it. */
-function armourAgainst(token: Token, held: HeldSheet | null, ctx: MomentContext): { ac: number; acModifiers: CardModifier[] } {
+function armourAgainst(token: Token, held: HeldSheet | null, ctx: MomentContext): { ac: number; acModifiers?: CardModifier[] } {
   const own = held ? effectiveOf(held, token) : null;
   const now = armourModifiers(held?.active ?? [], ctx);
+  const acModifiers = [...originOf(own?.changes ?? [], 'armorClass'), ...now.map((m) => ({ label: m.source.itemName, value: m.value }))];
   return {
     ac: armourClass(token, own?.sheet ?? null) + now.reduce((sum, m) => sum + m.value, 0),
-    acModifiers: [...originOf(own?.changes ?? [], 'armorClass'), ...now.map((m) => ({ label: m.source.itemName, value: m.value }))],
+    ...(acModifiers.length > 0 ? { acModifiers } : {}),
   };
 }
 

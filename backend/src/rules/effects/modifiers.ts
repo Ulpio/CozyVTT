@@ -187,9 +187,9 @@ export function immuneTo(active: ActiveEffect[], ctx: MomentContext, condition: 
   return found?.source ?? null;
 }
 
-/** The limited effects chosen for the attack itself, whose use its roll spends whether it hits or not. */
+/** The effects of the attack itself, the limited ones when chosen: the roll spends their use whether it hits or not. */
 export function attackTriggered(active: ActiveEffect[], ctx: MomentContext, chosen: string[]): ActiveEffect[] {
-  return applying(active, ctx, ['attack'], chosen).filter(({ effect }) => effect.limit.kind !== 'always');
+  return applying(active, ctx, ['attack'], chosen);
 }
 
 /** Whether an action changes the attack roll. */
