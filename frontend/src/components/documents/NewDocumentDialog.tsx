@@ -12,6 +12,7 @@
  * sends it as plain text.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useEffect, useState } from 'react';
 import { FilePlus, Loader2 } from 'lucide-react';
 import { Modal, Button, Input, Textarea } from '@/components/ui';
@@ -39,6 +40,7 @@ export default function NewDocumentDialog({
   lockedScope,
   campaignId,
 }: NewDocumentDialogProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const canUploadGlobal = user?.platformRole === PlatformRole.ADMIN || user?.globalAssetManager === true;
 
@@ -84,7 +86,7 @@ export default function NewDocumentDialog({
       onCreated(asset);
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not create the document.');
+      setError(apiErrorMessage(err) ?? t('documents.createFailed'));
     } finally {
       setSaving(false);
     }
@@ -95,18 +97,18 @@ export default function NewDocumentDialog({
     <Modal
       open={isOpen}
       onClose={requestClose}
-      title="New document"
+      title={t('documents.newTitle')}
       icon={FilePlus}
       size="lg"
       closeDisabled={saving}
       footer={
         <>
           <Button type="button" variant="secondary" onClick={requestClose} disabled={saving}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button type="button" onClick={handleSave} disabled={!canSave} className="flex items-center gap-2">
             {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <FilePlus className="w-4 h-4" />}
-            Create
+            {t('documents.create')}
           </Button>
         </>
       }
@@ -122,12 +124,12 @@ export default function NewDocumentDialog({
           <Input
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="Name, e.g. Session 3 notes"
-            aria-label="Document name"
+            placeholder={t('documents.namePlaceholder')}
+            aria-label={t('documents.nameLabel')}
             className="flex-1"
             maxLength={MAX_DOCUMENT_NAME_LENGTH}
           />
-          <div className="flex rounded-lg border border-moss-green/30 overflow-hidden shrink-0" role="radiogroup" aria-label="Format">
+          <div className="flex rounded-lg border border-moss-green/30 overflow-hidden shrink-0" role="radiogroup" aria-label={t('documents.format')}>
             {(['md', 'txt'] as const).map((f) => (
               <button
                 key={f}
@@ -137,7 +139,7 @@ export default function NewDocumentDialog({
                 onClick={() => setFormat(f)}
                 className={`px-3 py-2 text-sm ${format === f ? 'bg-moss-green/15 text-brand-ink font-medium' : 'text-ink-secondary hover:bg-surface'}`}
               >
-                {f === 'md' ? 'Markdown' : 'Plain text'}
+                {f === 'md' ? 'Markdown' : t('documents.plainText')}
               </button>
             ))}
           </div>
@@ -145,13 +147,13 @@ export default function NewDocumentDialog({
 
         {!lockedScope && (
           <div className="space-y-1">
-            <span className="text-xs text-ink-secondary">Who can read it</span>
-            <div className="flex flex-wrap gap-2 mt-1" role="radiogroup" aria-label="Scope">
+            <span className="text-xs text-ink-secondary">{t('documents.whoReads')}</span>
+            <div className="flex flex-wrap gap-2 mt-1" role="radiogroup" aria-label={t('documents.scope')}>
               {(
                 [
-                  { value: AssetScope.USER, label: assetScopeLabel(AssetScope.USER), help: 'Yours alone until a GM shares it' },
-                  ...(campaignId ? [{ value: AssetScope.CAMPAIGN, label: assetScopeLabel(AssetScope.CAMPAIGN), help: 'Members of this campaign' }] : []),
-                  ...(canUploadGlobal ? [{ value: AssetScope.GLOBAL, label: assetScopeLabel(AssetScope.GLOBAL), help: 'Everyone on this instance' }] : []),
+                  { value: AssetScope.USER, label: assetScopeLabel(AssetScope.USER), help: t('documents.scopeHint.personal') },
+                  ...(campaignId ? [{ value: AssetScope.CAMPAIGN, label: assetScopeLabel(AssetScope.CAMPAIGN), help: t('documents.scopeHint.campaign') }] : []),
+                  ...(canUploadGlobal ? [{ value: AssetScope.GLOBAL, label: assetScopeLabel(AssetScope.GLOBAL), help: t('documents.scopeHint.global') }] : []),
                 ]
               ).map((opt) => (
                 <button
@@ -177,22 +179,22 @@ export default function NewDocumentDialog({
         <Textarea
           value={content}
           onChange={(e) => setContent(e.target.value)}
-          placeholder={format === 'md' ? '# Heading\n\nWrite in Markdown…' : 'Write here…'}
-          aria-label="Document content"
+          placeholder={format === 'md' ? '# Heading\n\nWrite in Markdown…' : t('documents.writeHere')}
+          aria-label={t('documents.content')}
           rows={14}
           className="w-full font-mono text-sm"
         />
         <p className="text-[11px] text-ink-secondary">
-          Up to about {Math.round(MAX_TYPED_DOCUMENT_BYTES / 1024)} KB of text. Anything larger is a file to upload instead.
+          {t('documents.sizeHint', { size: Math.round(MAX_TYPED_DOCUMENT_BYTES / 1024) })}
         </p>
       </div>
     </Modal>
     <ConfirmDialog
       isOpen={confirmingDiscard}
-      title="Discard this document?"
-      message={`What you have written${name.trim() ? ` in "${name.trim()}"` : ''} has not been saved. If you close now, it is lost.`}
-      confirmLabel="Discard"
-      cancelLabel="Keep writing"
+      title={t('documents.discardNewTitle')}
+      message={name.trim() ? t('documents.discardNewNamed', { name: name.trim() }) : t('documents.discardNew')}
+      confirmLabel={t('documents.discard')}
+      cancelLabel={t('documents.keepWriting')}
       variant="danger"
       onConfirm={() => {
         setConfirmingDiscard(false);

@@ -6,6 +6,7 @@
 // this?", is each caller's own.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { AssetUse } from '@/types';
 import { describeAssetUse } from '@/utils/assetUse';
@@ -30,12 +31,13 @@ export default function AssetInUseDialog({
   onConfirm,
   onCancel,
 }: AssetInUseDialogProps) {
+  const { t } = useTranslation();
   return (
     <ConfirmDialog
       isOpen={isOpen}
-      title="Asset is in use"
-      message={`"${assetName}" is still in use. If you delete it anyway, the file is removed for good and each place listed below is left without it.`}
-      confirmLabel="Delete anyway"
+      title={t('assets.inUseTitle')}
+      message={t('assets.inUseBody', { assetName })}
+      confirmLabel={t('assets.deleteAnyway')}
       variant="danger"
       isLoading={isLoading}
       onConfirm={onConfirm}
@@ -45,7 +47,7 @@ export default function AssetInUseDialog({
         {usage.map((use, index) => (
           <li key={index}>{describeAssetUse(use)}</li>
         ))}
-        {omitted > 0 && <li>and {omitted} more</li>}
+        {omitted > 0 && <li>{t('assets.andMore', { count: omitted })}</li>}
       </ul>
     </ConfirmDialog>
   );

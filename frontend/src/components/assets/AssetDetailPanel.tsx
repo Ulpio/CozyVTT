@@ -1,3 +1,5 @@
+import i18n from '@/i18n';
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
 import { campaignsToPlaceAssetIn } from '@/utils/campaignRoles';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -42,6 +44,7 @@ interface AssetDetailPanelProps {
  * Added "Move to…" scope reassignment section
  */
 export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }: AssetDetailPanelProps) {
+  const { t } = useTranslation();
   const { user } = useAuth();
   const [confirmOpen, setConfirmOpen] = useState(false);
 
@@ -110,7 +113,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
   // ---------- Helpers ----------
   const formatDate = (dateString: string): string => {
     const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', {
+    return date.toLocaleDateString(i18n.language === 'en' ? 'en-US' : i18n.language, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
@@ -163,7 +166,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
   const handleMove = async () => {
     if (!moveScope) return;
     if (moveScope === AssetScope.CAMPAIGN && !moveCampaignId) {
-      setMoveError('Please select a campaign.');
+      setMoveError(t('assets.pickCampaign'));
       return;
     }
 
@@ -185,7 +188,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
       onUpdate?.(updated);
     } catch (err) {
       // The reply's message says why; its error field is only the status label.
-      setMoveError(apiErrorMessage(err) ?? 'Failed to move asset. Please try again.');
+      setMoveError(apiErrorMessage(err) ?? t('assets.moveFailed'));
     } finally {
       setMoving(false);
     }
@@ -195,9 +198,9 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
     <>
       <ConfirmDialog
         isOpen={confirmOpen}
-        title="Delete Asset"
-        message={`Are you sure you want to delete "${currentAsset.name}"? This action cannot be undone.`}
-        confirmLabel="Delete"
+        title={t('assets.deleteTitle')}
+        message={t('assets.deleteConfirm', { name: currentAsset.name })}
+        confirmLabel={t('assets.delete')}
         variant="danger"
         onConfirm={handleConfirmDelete}
         onCancel={() => setConfirmOpen(false)}
@@ -239,7 +242,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               className="flex-1 flex items-center justify-center gap-2"
             >
               <Download className="w-5 h-5" />
-              Download
+              {t('assets.download')}
             </Button>
             {canDelete && (
               <Button
@@ -247,7 +250,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 variant="danger" className="flex items-center justify-center gap-2"
               >
                 <Trash2 className="w-5 h-5" />
-                Delete
+                {t('assets.delete')}
               </Button>
             )}
           </div>
@@ -257,7 +260,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
         <div className="p-6 space-y-6">
           {/* Preview */}
           <div>
-            <h3 className="text-lg font-semibold text-brand-ink mb-3">Preview</h3>
+            <h3 className="text-lg font-semibold text-brand-ink mb-3">{t('assets.preview')}</h3>
             <div className="relative w-full rounded-lg overflow-hidden bg-moss-green/10">
               {currentAsset.type === AssetType.AUDIO ? (
                 <div className="flex items-center justify-center h-64">
@@ -270,7 +273,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 // In state, as React renders it: the fallback used to
                 // replace React's own nodes here with innerHTML.
                 <div className="flex items-center justify-center h-64">
-                  <div className="text-stone-gray/40">Preview not available</div>
+                  <div className="text-stone-gray/40">{t('assets.noPreview')}</div>
                 </div>
               ) : (
                 <img
@@ -286,7 +289,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           {/* Description */}
           {currentAsset.description && (
             <div>
-              <h3 className="text-lg font-semibold text-brand-ink mb-3">Description</h3>
+              <h3 className="text-lg font-semibold text-brand-ink mb-3">{t('assets.description')}</h3>
               <p className="text-stone-gray whitespace-pre-wrap">{currentAsset.description}</p>
             </div>
           )}
@@ -294,7 +297,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           {/* Tags */}
           {currentAsset.tags.length > 0 && (
             <div>
-              <h3 className="text-lg font-semibold text-brand-ink mb-3">Tags</h3>
+              <h3 className="text-lg font-semibold text-brand-ink mb-3">{t('assets.tags')}</h3>
               <div className="flex items-center gap-2 flex-wrap">
                 {currentAsset.tags.map((tag) => (
                   <span
@@ -314,7 +317,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
             <div>
               <h3 className="text-lg font-semibold text-brand-ink mb-3 flex items-center gap-2">
                 <ArrowRightLeft className="w-5 h-5" />
-                Move to…
+                {t('assets.moveTo')}
               </h3>
               <div className="p-4 bg-parchment/50 border border-moss-green/20 rounded-lg space-y-4">
                 {/* Scope selector buttons */}
@@ -344,14 +347,14 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 {moveScope === AssetScope.CAMPAIGN && (
                   <div>
                     <label className="block text-sm text-stone-gray/70 mb-1">
-                      Select campaign
+                      {t('assets.selectCampaign')}
                     </label>
                     <select
                       value={moveCampaignId}
                       onChange={(e) => setMoveCampaignId(e.target.value)}
                       className="w-full px-3 py-2 bg-paper-white border border-moss-green/30 rounded-lg text-stone-gray text-sm focus:outline-hidden focus:border-moss-green"
                     >
-                      <option value="">— choose a campaign —</option>
+                      <option value="">{t('assets.chooseCampaign')}</option>
                       {campaignTargets.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
@@ -368,7 +371,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                 {moveSuccess && (
                   <p className="flex items-center gap-1 text-sm text-brand-ink">
                     <Check className="w-4 h-4" />
-                    Asset moved successfully.
+                    {t('assets.moved')}
                   </p>
                 )}
 
@@ -384,7 +387,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                     ) : (
                       <ArrowRightLeft className="w-4 h-4" />
                     )}
-                    {moving ? 'Moving…' : `Move to ${assetScopeLabel(moveScope)}`}
+                    {moving ? t('assets.moving') : t('assets.moveToScope', { scope: assetScopeLabel(moveScope) })}
                   </Button>
                 )}
               </div>
@@ -394,18 +397,18 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           {/* Scope is fixed notice for avatars */}
           {isScopeFixed && (
             <div className="p-3 bg-warm-amber/10 border border-warm-amber/30 rounded-lg text-sm text-stone-gray">
-              Avatar assets are always stored in your personal library and cannot be moved.
+              {t('assets.avatarsStay')}
             </div>
           )}
 
           {/* Metadata */}
           <div>
-            <h3 className="text-lg font-semibold text-brand-ink mb-3">Metadata</h3>
+            <h3 className="text-lg font-semibold text-brand-ink mb-3">{t('assets.metadata')}</h3>
             <div className="space-y-3">
               <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
                 <HardDrive className="w-5 h-5 text-stone-gray/60" />
                 <div>
-                  <p className="text-sm text-stone-gray/70">File Size</p>
+                  <p className="text-sm text-stone-gray/70">{t('assets.fileSize')}</p>
                   <p className="text-stone-gray font-medium">{formatFileSize(currentAsset.fileSize, { decimals: 2, largest: 'MB' })}</p>
                 </div>
               </div>
@@ -413,7 +416,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
                 <FileType className="w-5 h-5 text-stone-gray/60" />
                 <div>
-                  <p className="text-sm text-stone-gray/70">MIME Type</p>
+                  <p className="text-sm text-stone-gray/70">{t('assets.mimeType')}</p>
                   <p className="text-stone-gray font-medium">{currentAsset.mimeType}</p>
                 </div>
               </div>
@@ -421,7 +424,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
                 <FileType className="w-5 h-5 text-stone-gray/60" />
                 <div>
-                  <p className="text-sm text-stone-gray/70">Original Filename</p>
+                  <p className="text-sm text-stone-gray/70">{t('assets.originalName')}</p>
                   <p className="text-stone-gray font-medium break-all">{currentAsset.originalName}</p>
                 </div>
               </div>
@@ -429,9 +432,9 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
                 <User className="w-5 h-5 text-stone-gray/60" />
                 <div>
-                  <p className="text-sm text-stone-gray/70">Uploaded By</p>
+                  <p className="text-sm text-stone-gray/70">{t('assets.uploadedBy')}</p>
                   <p className="text-stone-gray font-medium">
-                    {user?.id === currentAsset.uploadedById ? 'You' : 'Another user'}
+                    {user?.id === currentAsset.uploadedById ? t('assets.you') : t('assets.anotherUser')}
                   </p>
                 </div>
               </div>
@@ -439,7 +442,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               <div className="flex items-center gap-3 p-3 bg-parchment/50 border border-moss-green/20 rounded-lg">
                 <Calendar className="w-5 h-5 text-stone-gray/60" />
                 <div>
-                  <p className="text-sm text-stone-gray/70">Uploaded On</p>
+                  <p className="text-sm text-stone-gray/70">{t('assets.uploadedOn')}</p>
                   <p className="text-stone-gray font-medium">{formatDate(currentAsset.createdAt)}</p>
                 </div>
               </div>
@@ -448,20 +451,20 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
 
           {/* Technical Details */}
           <div>
-            <h3 className="text-lg font-semibold text-brand-ink mb-3">Technical Details</h3>
+            <h3 className="text-lg font-semibold text-brand-ink mb-3">{t('assets.technical')}</h3>
             <div className="p-4 bg-parchment/50 border border-moss-green/20 rounded-lg">
               <div className="space-y-2 font-mono text-sm">
                 <div className="flex justify-between">
-                  <span className="text-stone-gray/70">Asset ID:</span>
+                  <span className="text-stone-gray/70">{t('assets.assetId')}</span>
                   <span className="text-stone-gray">{currentAsset.id}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-stone-gray/70">Filename:</span>
+                  <span className="text-stone-gray/70">{t('assets.filename')}</span>
                   <span className="text-stone-gray truncate ml-4">{currentAsset.filename}</span>
                 </div>
                 {currentAsset.campaignId && (
                   <div className="flex justify-between">
-                    <span className="text-stone-gray/70">Campaign ID:</span>
+                    <span className="text-stone-gray/70">{t('assets.campaignId')}</span>
                     <span className="text-stone-gray truncate ml-4">{currentAsset.campaignId}</span>
                   </div>
                 )}

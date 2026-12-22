@@ -7,6 +7,7 @@
  * a user holding the templateEditor permission.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Home, Plus, Search, X, Loader2, Pencil, Trash2, Copy, Upload, User as UserIcon } from 'lucide-react';
@@ -18,7 +19,7 @@ import api from '@/services/api';
 import type { CharacterTemplate, CharacterTemplateSummary } from '@/types';
 import { canModifyTemplate } from '@/utils/templatePermissions';
 import { apiErrorMessage } from '@/utils/errors';
-import { GAME_SYSTEM_OPTIONS, GAME_SYSTEM_SHORT_LABELS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem, isSupportedOrNoSystem } from '@/constants/game-systems';
+import { GAME_SYSTEM_OPTIONS, GAME_SYSTEM_SHORT_LABELS, isGameSystem, isSupportedOrNoSystem } from '@/constants/game-systems';
 import Button from '@/components/ui/Button';
 import EmptyState from '@/components/common/EmptyState';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -39,6 +40,7 @@ function sheetForNewCharacter(template: CharacterTemplate): unknown {
 }
 
 export default function CharacterTemplatesPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -75,7 +77,7 @@ export default function CharacterTemplatesPage() {
     try {
       setEditing(await api.getCharacterTemplate(summary.id));
     } catch {
-      showToast('Failed to open the template', 'error');
+      showToast(t('characterTemplates.openFailed'), 'error');
     } finally {
       setOpeningId(null);
     }
@@ -94,11 +96,11 @@ export default function CharacterTemplatesPage() {
         tokenImageUrl: template.tokenImageUrl ?? undefined,
       });
       storeCharacterInList(queryClient, created.character);
-      showToast(`Created "${created.character.name}" from this template`, 'success');
+      showToast(t('characterTemplates.createdFrom', { name: created.character.name }), 'success');
       navigate(`/characters/${created.character.id}/edit`);
     } catch (err) {
       // The server says why, such as an account already at its most characters.
-      showToast(apiErrorMessage(err) || 'Failed to create a character from this template', 'error');
+      showToast(apiErrorMessage(err) || t('characterTemplates.useFailed'), 'error');
     } finally {
       setUsingId(null);
     }
@@ -109,11 +111,11 @@ export default function CharacterTemplatesPage() {
     setIsDeleting(true);
     try {
       await api.deleteCharacterTemplate(deleting.id);
-      showToast('Template deleted', 'success');
+      showToast(t('characterTemplates.deleted'), 'success');
       setDeleting(null);
       refresh();
     } catch {
-      showToast('Failed to delete the template', 'error');
+      showToast(t('characterTemplates.deleteFailed'), 'error');
     } finally {
       setIsDeleting(false);
     }
@@ -129,15 +131,15 @@ export default function CharacterTemplatesPage() {
                 onClick={() => navigate('/dashboard')}
                 variant="secondary"
                 className="flex items-center gap-2"
-                title="Back to Dashboard"
+                title={t('assets.backTitle')}
               >
                 <Home className="w-5 h-5" />
-                <span className="hidden sm:inline">Dashboard</span>
+                <span className="hidden sm:inline">{t('assets.dashboard')}</span>
               </Button>
               <div>
-                <h1 className="text-3xl font-bold text-brand-ink mb-2">Character Templates</h1>
+                <h1 className="text-3xl font-bold text-brand-ink mb-2">{t('characterTemplates.title')}</h1>
                 <p className="text-stone-gray">
-                  Starter sheets shared across this instance — copy one, or publish your own
+                  {t('characterTemplates.subtitle')}
                 </p>
               </div>
             </div>
@@ -149,14 +151,14 @@ export default function CharacterTemplatesPage() {
                 onClick={() => setShowImport(true)}
                 variant="secondary"
                 className="flex items-center gap-2"
-                title="Publish a character JSON as a template"
+                title={t('characterTemplates.importHint')}
               >
                 <Upload className="w-5 h-5" />
-                <span className="hidden sm:inline">Import</span>
+                <span className="hidden sm:inline">{t('characterTemplates.import')}</span>
               </Button>
               <Button onClick={() => setShowCreate(true)} className="flex items-center gap-2">
                 <Plus className="w-5 h-5" />
-                <span className="max-sm:sr-only">New Template</span>
+                <span className="max-sm:sr-only">{t('characterTemplates.newTemplate')}</span>
               </Button>
             </div>
           </div>
@@ -173,14 +175,14 @@ export default function CharacterTemplatesPage() {
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search templates..."
-                aria-label="Search templates"
+                placeholder={t('characterTemplates.searchPlaceholder')}
+                aria-label={t('characterTemplates.searchLabel')}
                 className="input-cozy w-full pl-9 pr-9"
               />
               {search && (
                 <button
                   onClick={() => setSearch('')}
-                  aria-label="Clear search"
+                  aria-label={t('assets.clearSearch')}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-gray/60 hover:text-brand-ink"
                 >
                   <X className="w-4 h-4" />
@@ -191,16 +193,16 @@ export default function CharacterTemplatesPage() {
             <select
               value={systemFilter}
               onChange={(e) => setSystemFilter(e.target.value)}
-              aria-label="Filter by game system"
+              aria-label={t('characterTemplates.filterLabel')}
               className="input-cozy lg:w-64"
             >
-              <option value="">All game systems</option>
+              <option value="">{t('characterTemplates.allSystems')}</option>
               {GAME_SYSTEM_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}
                 </option>
               ))}
-              <option value="flexible">Flexible (No System)</option>
+              <option value="flexible">{t('characterTemplates.flexibleNoSystem')}</option>
             </select>
 
             <label className="flex items-center gap-2 text-sm text-stone-gray cursor-pointer whitespace-nowrap">
@@ -210,7 +212,7 @@ export default function CharacterTemplatesPage() {
                 onChange={(e) => setMineOnly(e.target.checked)}
                 className="accent-moss-green"
               />
-              Only mine
+              {t('characterTemplates.onlyMine')}
             </label>
           </div>
         </div>
@@ -218,27 +220,27 @@ export default function CharacterTemplatesPage() {
         {templatesQuery.isPending ? (
           <div className="flex items-center justify-center py-16 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Loading templates...
+            {t('characterTemplates.loading')}
           </div>
         ) : templatesQuery.error ? (
           <EmptyState
-            title="Failed to load templates"
-            description="Check your connection and try again."
-            action={<Button onClick={() => templatesQuery.refetch()}>Try Again</Button>}
+            title={t('characterTemplates.loadFailed')}
+            description={t('assets.checkConnection')}
+            action={<Button onClick={() => templatesQuery.refetch()}>{t('common.tryAgain')}</Button>}
           />
         ) : templates.length === 0 ? (
           <EmptyState
-            title={search || systemFilter || mineOnly ? 'No templates match your filters' : 'No templates yet'}
+            title={search || systemFilter || mineOnly ? t('characterTemplates.noMatch') : t('characterTemplates.none')}
             description={
               search || systemFilter || mineOnly
-                ? 'Try clearing the search or filters.'
-                : 'Publish a starter sheet so others can build a character from it — useful for players who are new to the system, or who have not joined your campaign yet.'
+                ? t('characterTemplates.tryFilters')
+                : t('characterTemplates.noneHint')
             }
             action={
               !(search || systemFilter || mineOnly) && (
                 <Button onClick={() => setShowCreate(true)} className="inline-flex items-center gap-2">
                   <Plus className="w-4 h-4" />
-                  New Template
+                  {t('characterTemplates.newTemplate')}
                 </Button>
               )
             }
@@ -266,10 +268,10 @@ export default function CharacterTemplatesPage() {
                     <h2 className="font-semibold text-brand-ink truncate">{template.name}</h2>
                     <p className="text-xs text-warm-gray truncate">
                       {template.gameSystem
-                        ? isGameSystem(template.gameSystem) ? GAME_SYSTEM_SHORT_LABELS[template.gameSystem] : UNSUPPORTED_SYSTEM_LABEL
-                        : 'Flexible'}
+                        ? isGameSystem(template.gameSystem) ? GAME_SYSTEM_SHORT_LABELS[template.gameSystem] : t('gameSystems.unsupported')
+                        : t('gameSystems.flexible')}
                       {' · '}
-                      {template.createdBy?.displayName ?? 'Unknown author'}
+                      {template.createdBy?.displayName ?? t('characterTemplates.unknownAuthor')}
                     </p>
                   </div>
                 </div>
@@ -287,7 +289,7 @@ export default function CharacterTemplatesPage() {
                       className="flex items-center gap-1.5 flex-1"
                     >
                       <Copy className="w-4 h-4" />
-                      Use
+                      {t('characterTemplates.use')}
                     </Button>
                   )}
 
@@ -298,8 +300,8 @@ export default function CharacterTemplatesPage() {
                         loading={openingId === template.id}
                         variant="secondary"
                         iconOnly
-                        aria-label={`Edit ${template.name}`}
-                        title="Edit this template"
+                        aria-label={t('characterTemplates.editOf', { name: template.name })}
+                        title={t('characterTemplates.editHint')}
                       >
                         <Pencil className="w-4 h-4" />
                       </Button>
@@ -307,8 +309,8 @@ export default function CharacterTemplatesPage() {
                         onClick={() => setDeleting(template)}
                         variant="secondary"
                         iconOnly
-                        aria-label={`Delete ${template.name}`}
-                        title="Delete this template"
+                        aria-label={t('characterTemplates.deleteOf', { name: template.name })}
+                        title={t('characterTemplates.deleteHint')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
@@ -338,7 +340,7 @@ export default function CharacterTemplatesPage() {
           onClose={() => setShowImport(false)}
           onImport={async ({ name, gameSystem, data, description }) => {
             await api.createCharacterTemplate({ name, gameSystem, data, description });
-            showToast('Template published from the imported file', 'success');
+            showToast(t('characterTemplates.publishedFromFile'), 'success');
             refresh();
           }}
         />
@@ -354,13 +356,13 @@ export default function CharacterTemplatesPage() {
 
       <ConfirmDialog
         isOpen={deleting !== null}
-        title="Delete this template?"
+        title={t('characterTemplates.deleteTitle')}
         message={
           deleting
-            ? `"${deleting.name}" will be removed for everyone. Characters already created from it are unaffected.`
+            ? t('characterTemplates.deleteBody', { name: deleting.name })
             : ''
         }
-        confirmLabel="Delete"
+        confirmLabel={t('characterTemplates.delete')}
         isLoading={isDeleting}
         onConfirm={handleDelete}
         onCancel={() => setDeleting(null)}

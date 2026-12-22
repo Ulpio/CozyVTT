@@ -8,6 +8,7 @@
  * box to shorten whichever way they opened the sheet.
  */
 
+import i18n from '@/i18n';
 import type { ApiValidationIssue } from '@/utils/errors';
 
 /** Boxes named in full. A sheet with many boxes over a limit would otherwise fill the screen with the message. */
@@ -26,5 +27,6 @@ export function refusedSaveMessage(
   if (issues.length === 0) return serverMessage || fallback;
   const named = issues.slice(0, REFUSED_BOXES_NAMED).map((issue) => `${issue.path}: ${issue.message}`);
   const more = issues.length - named.length;
-  return `Not saved. ${named.join('; ')}${more > 0 ? ` and ${more} more.` : ''}`;
+  const boxes = named.join('; ');
+  return more > 0 ? i18n.t('sheetFields.notSavedMore', { boxes, count: more }) : i18n.t('sheetFields.notSaved', { boxes });
 }

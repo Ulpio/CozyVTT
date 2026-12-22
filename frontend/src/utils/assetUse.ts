@@ -6,50 +6,13 @@
 // asks whether to delete it anyway.
 // ============================================
 
-import type { AssetUse, AssetUseKind } from '@/types';
-
-const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
-
-/** How an entry the viewer may not see is counted: "2 maps you cannot see". */
-const UNSEEN: Record<AssetUseKind, [one: string, many: string]> = {
-  map: ['map', 'maps'],
-  token: ['token', 'tokens'],
-  character: ['character', 'characters'],
-  characterTemplate: ['character template', 'character templates'],
-  creature: ['creature', 'creatures'],
-  tokenTemplate: ['token template', 'token templates'],
-  campaignSetting: ['campaign ambient sound', 'campaign ambient sounds'],
-  vibePeriod: ['time-of-day sound', 'time-of-day sounds'],
-  document: ['document', 'documents'],
-};
+import i18n from '@/i18n';
+import type { AssetUse } from '@/types';
 
 /** One use as a line of text, e.g. `3 tokens on the map "Ambush Road" (The Hollow Crown)`. */
 export function describeAssetUse(use: AssetUse): string {
-  if (use.name === null) {
-    const [one, many] = UNSEEN[use.kind];
-    return `${use.count} ${plural(use.count, one, many)} you cannot see`;
-  }
-
-  const name = `"${use.name}"`;
+  // An entry the viewer may not see is only counted: "2 maps you cannot see".
+  if (use.name === null) return i18n.t(`assetUse.unseen.${use.kind}`, { count: use.count });
   const where = use.campaignName && use.kind !== 'campaignSetting' ? ` (${use.campaignName})` : '';
-  switch (use.kind) {
-    case 'map':
-      return `Map ${name}${where}`;
-    case 'token':
-      return `${use.count} ${plural(use.count, 'token', 'tokens')} on the map ${name}${where}`;
-    case 'character':
-      return `Character ${name}${where}`;
-    case 'characterTemplate':
-      return `Character template ${name}`;
-    case 'creature':
-      return `Creature ${name}${where}`;
-    case 'tokenTemplate':
-      return `Token template ${name}${where}`;
-    case 'campaignSetting':
-      return `Ambient sound of the campaign ${name}`;
-    case 'vibePeriod':
-      return `Sound of the time of day ${name}${where}`;
-    case 'document':
-      return `Document ${name}${where}`;
-  }
+  return i18n.t(`assetUse.${use.kind}`, { count: use.count, name: use.name, where });
 }

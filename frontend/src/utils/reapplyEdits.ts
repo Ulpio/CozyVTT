@@ -1,3 +1,5 @@
+import { characteristicMark, fantasyD20SkillName, horrorD100SkillLabel } from './systemWords';
+import i18n from '@/i18n';
 /**
  * Carry a refused save's changes onto the newest version of a character.
  *
@@ -153,18 +155,28 @@ export function withChoices<T>(result: Reapplied<T>, keepMine: boolean[]): T {
 }
 
 /** A Map, so a key finds only these: "constructor" found Object in a plain object. */
-const WORDS: ReadonlyMap<string, string> = new Map([
-  ['hp', 'HP'],
-  ['ac', 'AC'],
-  ['dc', 'DC'],
-  ['xp', 'XP'],
+const WORDS: ReadonlyMap<string, 'hp' | 'ac' | 'dc' | 'xp'> = new Map([
+  ['hp', 'hp'],
+  ['ac', 'ac'],
+  ['dc', 'dc'],
+  ['xp', 'xp'],
 ]);
 
-/** "hitDice" → "Hit dice"; an all-capitals key such as "STR" stays as it is. */
+/** A field's name: "hitDice" → "Hit dice", in the app's language where it has a word for it. */
 function fieldWords(key: string): string {
   const word = WORDS.get(key.toLowerCase());
-  if (word) return word;
-  if (key === key.toUpperCase()) return key;
+  if (word) return i18n.t(`sheetFieldNames.${word}`);
+  if (key === key.toUpperCase()) return characteristicMark(key);
+  if (!i18n.language.startsWith('en') && /^[a-zA-Z]+$/.test(key)) {
+    if (i18n.exists(`sheetFieldNames.${key}`)) return i18n.t(`sheetFieldNames.${key}` as never);
+    const skill = horrorD100SkillLabel(key);
+    return skill === key ? fantasyD20SkillName(plainWords(key)) : skill;
+  }
+  return plainWords(key);
+}
+
+/** "hitDice" → "Hit dice". */
+function plainWords(key: string): string {
   const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
@@ -190,7 +202,7 @@ export function describePath(path: EditPath, sheet: unknown): string {
   for (const segment of path) {
     if (typeof segment === 'number') {
       const entry = Array.isArray(node) ? node[segment] : undefined;
-      parts.push(entryName(entry) ?? `Entry ${segment + 1}`);
+      parts.push(entryName(entry) ?? i18n.t('sheetFields.entry', { number: segment + 1 }));
       node = entry;
     } else {
       parts.push(fieldWords(segment));
@@ -208,18 +220,18 @@ function shorten(text: string): string {
 
 /** A value as the user would recognise it, in one short line. */
 export function describeValue(value: unknown): string {
-  if (value === undefined) return '(removed)';
-  if (value === null) return '(empty)';
-  if (typeof value === 'string') return value === '' ? '(empty)' : shorten(value);
+  if (value === undefined) return i18n.t('sheetFields.removed');
+  if (value === null) return i18n.t('sheetFields.empty');
+  if (typeof value === 'string') return value === '' ? i18n.t('sheetFields.empty') : shorten(value);
   if (typeof value === 'number') return String(value);
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+  if (typeof value === 'boolean') return value ? i18n.t('common.yes') : i18n.t('common.no');
   if (Array.isArray(value)) {
-    if (value.length === 0) return '(empty list)';
+    if (value.length === 0) return i18n.t('sheetFields.emptyList');
     const items = value.map((item) =>
       typeof item === 'string' || typeof item === 'number' ? String(item) : entryName(item)
     );
     if (items.every((item): item is string => item !== null)) return shorten(items.join(', '));
-    return value.length === 1 ? '1 entry' : `${value.length} entries`;
+    return i18n.t('sheetFields.entries', { count: value.length });
   }
   if (isPlain(value)) {
     const name = entryName(value);
@@ -227,7 +239,7 @@ export function describeValue(value: unknown): string {
     const parts = Object.entries(value)
       .filter(([, v]) => typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')
       .map(([k, v]) => `${fieldWords(k)}: ${describeValue(v)}`);
-    return parts.length > 0 ? shorten(parts.join(', ')) : '(changed)';
+    return parts.length > 0 ? shorten(parts.join(', ')) : i18n.t('sheetFields.changed');
   }
   return shorten(String(value));
 }

@@ -8,7 +8,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import ImportCharacterModal from '../ImportCharacterModal';
 import { RETIRED_GAME_SYSTEM } from '@/legacy/retiredGameSystem';
-import { RETIRED_SYSTEM_FILE_NOTICE } from '@/utils/character-export';
+import { retiredSystemFileNotice } from '@/utils/character-export';
 
 function choose(gameSystem: unknown): void {
   const body = JSON.stringify({ cozyVttVersion: '1.0', character: { name: 'Aldra', gameSystem, data: { edge: 3 } } });
@@ -23,7 +23,7 @@ describe('a character file naming the unreleased system', () => {
     render(<ImportCharacterModal onClose={vi.fn()} onImport={onImport} existingCharacterNames={[]} />);
     choose(RETIRED_GAME_SYSTEM);
 
-    expect(await screen.findByText(RETIRED_SYSTEM_FILE_NOTICE)).toBeInTheDocument();
+    expect(await screen.findByText(retiredSystemFileNotice())).toBeInTheDocument();
     expect(document.body.textContent).not.toContain(RETIRED_GAME_SYSTEM);
 
     fireEvent.click(screen.getByRole('button', { name: /^Import/ }));
@@ -34,6 +34,6 @@ describe('a character file naming the unreleased system', () => {
     render(<ImportCharacterModal onClose={vi.fn()} onImport={vi.fn()} existingCharacterNames={[]} />);
     choose('FIFTH_EDITION');
     expect(await screen.findByText('Character Loaded Successfully')).toBeInTheDocument();
-    expect(screen.queryByText(RETIRED_SYSTEM_FILE_NOTICE)).toBeNull();
+    expect(screen.queryByText(retiredSystemFileNotice())).toBeNull();
   });
 });

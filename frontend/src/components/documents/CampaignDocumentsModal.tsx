@@ -12,6 +12,7 @@
  * rulebook the whole table is meant to read.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, ExternalLink, FilePlus, Link2, Loader2, Trash2, Unlink, Upload } from 'lucide-react';
 import { Modal, Button } from '@/components/ui';
@@ -35,6 +36,7 @@ interface CampaignDocumentsModalProps {
 }
 
 export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, isGM }: CampaignDocumentsModalProps) {
+  const { t } = useTranslation();
   const [shared, setShared] = useState<CampaignDocument[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -62,11 +64,11 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
         setMine(await listEveryAsset({ type: AssetType.DOCUMENT }));
       }
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not load the documents.');
+      setError(apiErrorMessage(err) ?? t('documents.loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [campaignId, isGM]);
+  }, [campaignId, isGM, t]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -91,7 +93,7 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
       await api.linkCampaignDocument(campaignId, asset.id);
       await load();
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not share that document.');
+      setError(apiErrorMessage(err) ?? t('documents.shareFailed'));
     } finally {
       setBusyId(null);
     }
@@ -107,7 +109,7 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
       await api.unlinkCampaignDocument(campaignId, doc.id);
       setShared((prev) => prev.filter((d) => d.id !== doc.id));
     } catch (err) {
-      setError(apiErrorMessage(err) ?? 'Could not unshare that document.');
+      setError(apiErrorMessage(err) ?? t('documents.unshareFailed'));
     } finally {
       setBusyId(null);
     }
@@ -116,7 +118,7 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
   const documentDelete = useAssetDelete({
     onDeleted: (deleted) => setShared((prev) => prev.filter((d) => d.id !== deleted.id)),
     onError: setError,
-    failureMessage: 'Could not delete that document.',
+    failureMessage: t('documents.deleteFailed'),
   });
 
   /**
@@ -139,12 +141,12 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
 
   return (
     <>
-      <Modal open={isOpen} onClose={onClose} title="Campaign documents" icon={BookOpen} size="lg">
+      <Modal open={isOpen} onClose={onClose} title={t('documents.campaignTitle')} icon={BookOpen} size="lg">
         <div className="space-y-4">
           <p className="text-xs text-ink-secondary">
             {isGM
-              ? 'Everyone in the campaign can read what is shared here. Share from your own documents or any global one.'
-              : 'Rulebooks and handouts your GM has shared with this campaign.'}
+              ? t('documents.gmHint')
+              : t('documents.playerHint')}
           </p>
 
           {error && (
@@ -156,11 +158,11 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
           {loading ? (
             <div className="flex items-center gap-2 text-xs text-ink-secondary">
               <Loader2 className="w-4 h-4 animate-spin" />
-              Loading…
+              {t('documents.loading')}
             </div>
           ) : shared.length === 0 ? (
             <p className="text-xs text-ink-secondary italic">
-              {isGM ? 'Nothing shared yet.' : 'Nothing has been shared with this campaign yet.'}
+              {isGM ? t('documents.nothingShared') : t('documents.nothingSharedPlayer')}
             </p>
           ) : (
             <ul className="space-y-1.5">
@@ -178,7 +180,7 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
                       {doc.name}
                     </button>
                     <p className="text-[11px] text-ink-secondary truncate">
-                      {FORMAT_LABEL[documentFormat(doc.filename)]} · shared by {doc.linkedBy?.displayName ?? 'a deleted account'}
+                      {t('documents.sharedBy', { format: FORMAT_LABEL[documentFormat(doc.filename)], name: doc.linkedBy?.displayName ?? t('documents.deletedAccount') })}
                     </p>
                   </div>
                   <Button
@@ -188,15 +190,15 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
                     className="flex items-center gap-1.5 text-xs"
                   >
                     <BookOpen className="w-3.5 h-3.5" />
-                    Read
+                    {t('documents.read')}
                   </Button>
                   <a
                     href={api.getDocumentUrl(doc.id)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-ink-secondary hover:bg-surface"
-                    aria-label={`Open ${doc.name} in a new tab`}
-                    title="Open in a new tab"
+                    aria-label={t('documents.openOf', { name: doc.name })}
+                    title={t('documents.openTab')}
                   >
                     <ExternalLink className="w-4 h-4" />
                   </a>
@@ -206,8 +208,8 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
                       onClick={() => setToUnshare(doc)}
                       disabled={busyId === doc.id}
                       className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-danger-ink hover:bg-danger/10 disabled:opacity-40"
-                      aria-label={`Stop sharing ${doc.name}`}
-                      title="Stop sharing"
+                      aria-label={t('documents.stopOf', { name: doc.name })}
+                      title={t('documents.stop')}
                     >
                       {busyId === doc.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Unlink className="w-4 h-4" />}
                     </button>
@@ -218,8 +220,8 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
                       onClick={() => setToDelete(doc)}
                       disabled={busyId === doc.id}
                       className="touch-target inline-flex items-center justify-center p-1.5 rounded-lg text-danger-ink hover:bg-danger/10 disabled:opacity-40"
-                      aria-label={`Delete ${doc.name}`}
-                      title="Delete"
+                      aria-label={t('documents.deleteOf', { name: doc.name })}
+                      title={t('documents.delete')}
                     >
                       {busyId === doc.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                     </button>
@@ -232,37 +234,37 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
           {isGM && (
             <div className="pt-3 border-t border-moss-green/20 space-y-2">
               <div className="flex items-center justify-between gap-2 flex-wrap">
-                <span className="text-xs text-ink-secondary">Add to this campaign</span>
+                <span className="text-xs text-ink-secondary">{t('documents.addTitle')}</span>
                 <div className="flex items-center gap-1.5">
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={() => setShowNew(true)}
                     className="flex items-center gap-1.5 text-xs"
-                    title="Write a text or Markdown document for this campaign"
+                    title={t('documents.writeHint')}
                   >
                     <FilePlus className="w-3.5 h-3.5" />
-                    Write
+                    {t('documents.writeShort')}
                   </Button>
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={() => setShowUpload(true)}
                     className="flex items-center gap-1.5 text-xs"
-                    title="Upload a file for this campaign"
+                    title={t('documents.uploadHint')}
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    Upload
+                    {t('documents.uploadShort')}
                   </Button>
                   <Button
                     type="button"
                     variant="secondary"
                     onClick={() => setPickerOpen((v) => !v)}
                     className="flex items-center gap-1.5 text-xs"
-                    title="Share one of your existing documents"
+                    title={t('documents.shareHint')}
                   >
                     <Link2 className="w-3.5 h-3.5" />
-                    {pickerOpen ? 'Hide' : 'Share existing'}
+                    {pickerOpen ? t('documents.hide') : t('documents.shareExisting')}
                   </Button>
                 </div>
               </div>
@@ -270,8 +272,8 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
                 (shareable.length === 0 ? (
                   <p className="text-xs text-ink-secondary italic">
                     {ownOrGlobal.length === 0
-                      ? 'You have no documents yet. Upload one from Documents on your dashboard.'
-                      : 'Everything you can share is already shared.'}
+                      ? t('documents.noneToShare')
+                      : t('documents.allShared')}
                   </p>
                 ) : (
                   <ul className="space-y-1.5">
@@ -291,7 +293,7 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
                           disabled={busyId === asset.id}
                           className="text-xs"
                         >
-                          {busyId === asset.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : 'Share'}
+                          {busyId === asset.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t('documents.share')}
                         </Button>
                       </li>
                     ))}
@@ -342,10 +344,10 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
 
       <ConfirmDialog
         isOpen={toUnshare !== null}
-        title="Stop sharing"
-        message={`Stop sharing "${toUnshare?.name ?? ''}" with this campaign? Players will no longer be able to read it. The document itself is not deleted.`}
-        confirmLabel="Stop sharing"
-        cancelLabel="Cancel"
+        title={t('documents.stop')}
+        message={t('documents.stopConfirm', { name: toUnshare?.name ?? '' })}
+        confirmLabel={t('documents.stop')}
+        cancelLabel={t('common.cancel')}
         variant="warning"
         onConfirm={handleUnshare}
         onCancel={() => setToUnshare(null)}
@@ -353,10 +355,10 @@ export default function CampaignDocumentsModal({ isOpen, onClose, campaignId, is
 
       <ConfirmDialog
         isOpen={toDelete !== null}
-        title="Delete document"
-        message={`Delete "${toDelete?.name ?? ''}"? It belongs to this campaign, so it is deleted for everyone: it leaves this list and the asset library, and cannot be brought back.`}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('documents.deleteTitle')}
+        message={t('documents.deleteCampaignConfirm', { name: toDelete?.name ?? '' })}
+        confirmLabel={t('documents.delete')}
+        cancelLabel={t('common.cancel')}
         variant="danger"
         onConfirm={handleDelete}
         onCancel={() => setToDelete(null)}

@@ -16,7 +16,7 @@ import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLongPress, type LongPressPoint } from '@/hooks/useLongPress';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
 import { api } from '@/services/api';
-import { GAME_SYSTEM_SHORT_LABELS, GAME_SYSTEM_TINTS, UNSUPPORTED_SYSTEM_LABEL, isGameSystem } from '@/constants/game-systems';
+import { GAME_SYSTEM_SHORT_LABELS, GAME_SYSTEM_TINTS, isGameSystem } from '@/constants/game-systems';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { canRollAsCharacter, canEditCharacter, canRemoveCharacterFromCampaign } from '@/services/permissions';
 import { Users, Crown, Gamepad2, Eye, Edit, X, Minus, Plus, Dices, MapPin, GripVertical, ShieldPlus, Gift } from 'lucide-react';
@@ -709,7 +709,7 @@ function CharacterRow({ character, canDrag, coarsePointer, onClick, onMenu }: Ch
   // A code this build does not know is shown as Unsupported system, untinted.
   const system = isGameSystem(character.gameSystem) ? character.gameSystem : null;
   const systemTint = system ? `${GAME_SYSTEM_TINTS[system].bg} ${GAME_SYSTEM_TINTS[system].text}` : 'bg-ink/10 text-ink';
-  const systemLabel = system ? GAME_SYSTEM_SHORT_LABELS[system] : UNSUPPORTED_SYSTEM_LABEL;
+  const systemLabel = system ? GAME_SYSTEM_SHORT_LABELS[system] : t('gameSystems.unsupported');
   const rowDrags = canDrag && !coarsePointer;
   return (
     <div

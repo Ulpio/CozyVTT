@@ -7,6 +7,7 @@
  * requires. The author then fills it in through the normal sheet editor.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { FileText } from 'lucide-react';
 import api from '@/services/api';
@@ -16,7 +17,7 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input, Textarea, Select } from '@/components/ui/Input';
-import { pictureForTemplate, TEMPLATE_PUBLISHED_WITHOUT_PICTURE } from '@/utils/templatePicture';
+import { pictureForTemplate, templatePublishedWithoutPicture } from '@/utils/templatePicture';
 
 interface NewCharacterTemplateModalProps {
   onClose: () => void;
@@ -35,6 +36,7 @@ export default function NewCharacterTemplateModal({
   onCreated,
   initial,
 }: NewCharacterTemplateModalProps) {
+  const { t } = useTranslation();
   const { showToast } = useToast();
 
   const [name, setName] = useState(initial?.name ?? '');
@@ -49,7 +51,7 @@ export default function NewCharacterTemplateModal({
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      setError('A template name is required');
+      setError(t('characterTemplates.nameRequired'));
       return;
     }
 
@@ -78,15 +80,15 @@ export default function NewCharacterTemplateModal({
       });
 
       if (initial?.tokenImageUrl && !tokenImageUrl) {
-        showToast(TEMPLATE_PUBLISHED_WITHOUT_PICTURE, 'warning');
+        showToast(templatePublishedWithoutPicture(), 'warning');
       } else {
-        showToast('Template published', 'success');
+        showToast(t('characterTemplates.published'), 'success');
       }
       onCreated();
     } catch (err) {
       const message =
         (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-        'Failed to create the template';
+        t('characterTemplates.createFailed');
       setError(message);
     } finally {
       setSaving(false);
@@ -97,41 +99,40 @@ export default function NewCharacterTemplateModal({
     <Modal
       open
       onClose={onClose}
-      title={initial?.data !== undefined ? 'Save as Template' : 'New Character Template'}
+      title={initial?.data !== undefined ? t('characterTemplates.saveAsTitle') : t('characterTemplates.newTitle')}
       icon={FileText}
       closeDisabled={saving}
       footer={
         <>
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button onClick={handleSubmit} loading={saving}>
-            Publish Template
+            {t('characterTemplates.publish')}
           </Button>
         </>
       }
     >
       <div className="space-y-4">
         <p className="text-sm text-ink-secondary">
-          Templates are visible to everyone on this instance. Anyone can copy one into a character
-          of their own; only you can edit or remove it.
+          {t('characterTemplates.visibleToAll')}
         </p>
 
-        <Field label="Template name" required error={error}>
+        <Field label={t('characterTemplates.name')} required error={error}>
           {(props) => (
             <Input
               {...props}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Novice Fighter"
+              placeholder={t('characterTemplates.namePlaceholder')}
               maxLength={200}
             />
           )}
         </Field>
 
         <Field
-          label="Description"
-          hint="What this template is for, and who it suits — shown on the card."
+          label={t('characterTemplates.description')}
+          hint={t('characterTemplates.descriptionHint')}
         >
           {(props) => (
             <Textarea
@@ -140,17 +141,17 @@ export default function NewCharacterTemplateModal({
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
               maxLength={2000}
-              placeholder="A straightforward melee character, good for a first session."
+              placeholder={t('characterTemplates.descriptionPlaceholder')}
             />
           )}
         </Field>
 
         <Field
-          label="Game system"
+          label={t('characterTemplates.gameSystem')}
           hint={
             systemLocked
-              ? 'Taken from the sheet this template was made from.'
-              : 'Fixed once published, the same way a character works.'
+              ? t('characterTemplates.systemFromSheet')
+              : t('characterTemplates.systemFixed')
           }
         >
           {(props) => (
@@ -160,7 +161,7 @@ export default function NewCharacterTemplateModal({
               disabled={systemLocked}
               onChange={(e) => setGameSystem(e.target.value)}
             >
-              <option value="">Flexible (No System)</option>
+              <option value="">{t('characterTemplates.flexibleNoSystem')}</option>
               {GAME_SYSTEM_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
                   {opt.label}

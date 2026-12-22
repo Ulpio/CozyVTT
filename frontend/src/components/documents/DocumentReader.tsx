@@ -20,6 +20,8 @@
  * document as a page.
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useEffect, useState } from 'react';
 import { ExternalLink, FileText, Loader2, Pencil, Save, X } from 'lucide-react';
 import Markdown from '@/components/common/Markdown';
@@ -62,7 +64,7 @@ export function pdfShowsInFrame(userAgent: string): boolean {
 export const FORMAT_LABEL: Record<DocumentFormat, string> = {
   pdf: 'PDF',
   markdown: 'Markdown',
-  text: 'Text',
+  get text() { return i18n.t('documents.formatText'); },
 };
 
 interface DocumentReaderProps {
@@ -95,6 +97,7 @@ export default function DocumentReader({
   canEdit = false,
   onSaved,
 }: DocumentReaderProps) {
+  const { t } = useTranslation();
   const [text, setText] = useState<string | null>(null);
   // Why the document could not be loaded, which takes its place; and why the
   // last save was refused, shown over the editor only. One state for both
@@ -132,7 +135,7 @@ export default function DocumentReader({
       .then(async (res) => {
         if (!res.ok) {
           throw new Error(
-            res.status === 404 ? 'This document is not available to you.' : 'Could not load the document.'
+            res.status === 404 ? t('documents.notAvailable') : t('documents.loadOneFailed')
           );
         }
         return res.text();
@@ -141,7 +144,7 @@ export default function DocumentReader({
         if (!cancelled) setText(body);
       })
       .catch((err: unknown) => {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : 'Could not load the document.');
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : t('documents.loadOneFailed'));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -149,7 +152,7 @@ export default function DocumentReader({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, documentId, format, url]);
+  }, [isOpen, documentId, format, url, t]);
 
   const editable = canEdit && format !== 'pdf';
   const openInNewTab = () => window.open(url, '_blank', 'noopener,noreferrer');
@@ -189,7 +192,7 @@ export default function DocumentReader({
       onSaved?.(asset.id, asset.fileSize);
     } catch (err) {
       // The server's own wording, which says what was wrong with the text.
-      setSaveError(apiErrorMessage(err) ?? 'Could not save the document. Your text is still here.');
+      setSaveError(apiErrorMessage(err) ?? t('documents.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -211,7 +214,7 @@ export default function DocumentReader({
           {editable && !editing && (
             <Button type="button" variant="secondary" onClick={startEditing} className="flex items-center gap-2">
               <Pencil className="w-4 h-4" />
-              Edit
+              {t('documents.edit')}
             </Button>
           )}
           {editing && (
@@ -224,11 +227,11 @@ export default function DocumentReader({
                 className="flex items-center gap-2"
               >
                 <X className="w-4 h-4" />
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button type="button" onClick={handleSave} disabled={saving} className="flex items-center gap-2">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                Save
+                {t('documents.save')}
               </Button>
             </>
           )}
@@ -240,7 +243,7 @@ export default function DocumentReader({
               className="flex items-center gap-2"
             >
               <ExternalLink className="w-4 h-4" />
-              Open in a new tab
+              {t('documents.openTab')}
             </Button>
           )}
         </>
@@ -262,7 +265,7 @@ export default function DocumentReader({
             <Textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              aria-label={`Edit ${name}`}
+              aria-label={t('documents.editOf', { name })}
               className="flex-1 min-h-0 w-full font-mono text-sm resize-none"
               disabled={saving}
             />
@@ -274,10 +277,10 @@ export default function DocumentReader({
              blank one never appear. */
           <div className="flex-1 flex flex-col items-center justify-center gap-3 px-6 text-center rounded-lg border border-moss-green/20 bg-parchment/60">
             <FileText className="w-10 h-10 text-ink-secondary" aria-hidden="true" />
-            <p className="text-sm text-ink">This browser does not show a PDF inside QuestForge VTT.</p>
+            <p className="text-sm text-ink">{t('documents.noPdf')}</p>
             <Button type="button" onClick={openInNewTab} className="flex items-center gap-2">
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
-              Open this PDF in a new tab
+              {t('documents.openPdf')}
             </Button>
           </div>
         ) : format === 'pdf' ? (
@@ -298,13 +301,13 @@ export default function DocumentReader({
             {/* A frame that fails stays white, which cannot be told from a
                 slow load, so the way out is offered here too. */}
             <p className="mb-2 text-xs text-ink-secondary">
-              Not showing?{' '}
+              {t('documents.notShowing')}{' '}
               <button
                 type="button"
                 onClick={openInNewTab}
                 className="underline underline-offset-2 hover:text-brand-ink"
               >
-                Open this PDF in a new tab
+                {t('documents.openPdf')}
               </button>
             </p>
             <iframe
@@ -317,7 +320,7 @@ export default function DocumentReader({
         ) : loading ? (
           <div className="flex-1 flex items-center justify-center gap-2 text-sm text-ink-secondary">
             <Loader2 className="w-4 h-4 animate-spin" />
-            Loading…
+            {t('documents.loading')}
           </div>
         ) : loadError ? (
           <p className="text-sm text-danger-ink" role="alert">
@@ -338,10 +341,10 @@ export default function DocumentReader({
     </Modal>
     <ConfirmDialog
       isOpen={confirmingDiscard !== null}
-      title="Discard your changes?"
-      message={`Your changes to "${name}" have not been saved. If you ${confirmingDiscard === 'cancel' ? 'cancel' : 'close it'} now, they are lost.`}
-      confirmLabel="Discard changes"
-      cancelLabel="Keep editing"
+      title={t('documents.discardEditsTitle')}
+      message={t(confirmingDiscard === 'cancel' ? 'documents.discardOnCancel' : 'documents.discardOnClose', { name })}
+      confirmLabel={t('documents.discardEdits')}
+      cancelLabel={t('documents.keepEditing')}
       variant="danger"
       onConfirm={discardChanges}
       onCancel={() => setConfirmingDiscard(null)}

@@ -7,17 +7,16 @@
  * template made from the character unless it is global, and the user is told.
  */
 
+import i18n from '@/i18n';
 import api from '@/services/api';
 import { extractAssetId } from './assetUrl';
 import { AssetScope } from '@/types';
 
-const WHY = "a template's picture has to be a global asset, so that everyone who copies the template can see it.";
-
 /** Said when a sheet save in Edit Template came with a token picture. */
-export const TEMPLATE_PICTURE_NOT_USED = `Template sheet saved, without the token picture you chose: ${WHY}`;
+export const templatePictureNotUsed = () => i18n.t('characterTemplates.pictureNotUsed');
 
 /** Said when Save as Template left the character's picture out. */
-export const TEMPLATE_PUBLISHED_WITHOUT_PICTURE = `Template published, without the character's picture: ${WHY}`;
+export const templatePublishedWithoutPicture = () => i18n.t('characterTemplates.publishedWithoutPicture');
 
 /**
  * The picture a template made from a character may carry: the character's,
