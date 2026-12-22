@@ -13,6 +13,7 @@
 // one must dim and block it.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { createContext, useContext, useId, type HTMLAttributes, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence, useIsPresent } from 'framer-motion';
@@ -156,6 +157,7 @@ export interface SlideOverCloseProps {
  * the size the panel's own look gives it.
  */
 export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: SlideOverCloseProps) {
+  const { t } = useTranslation();
   const { close } = useSlideOver('SlideOverClose');
   return (
     <button
@@ -163,7 +165,7 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
       onClick={close}
       className={cn('touch-target pointer-coarse:[&>svg]:mx-auto', className)}
       title={title}
-      aria-label={title ?? 'Close'}
+      aria-label={title ?? t('common.close')}
     >
       <X className={iconClassName} aria-hidden="true" />
     </button>

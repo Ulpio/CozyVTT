@@ -7,6 +7,7 @@
  * Saves to PUT /api/campaigns/:id/vibe — backend validates and persists.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useState, useCallback, useEffect } from 'react';
 import { Plus, Trash2, RotateCcw, Music } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -82,6 +83,7 @@ interface PeriodEditorProps {
 }
 
 function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onChange, onDelete }: PeriodEditorProps) {
+  const { t } = useTranslation();
   const filterVals = parseFilter(period.filter ?? '');
 
   const updateFilterVal = (key: keyof FilterValues, val: number) => {
@@ -94,20 +96,20 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
       {/* Period name + delete */}
       <div className="flex items-center gap-3">
         <div className="flex-1">
-          <label className="block text-xs font-medium text-stone-gray mb-1">Period Name</label>
+          <label className="block text-xs font-medium text-stone-gray mb-1">{t('vibeSettings.periodName')}</label>
           <input
             type="text"
             value={period.name}
             maxLength={CAMPAIGN_LIMITS.maxVibePeriodNameLength}
             onChange={(e) => onChange(index, { ...period, name: e.target.value })}
             className="input-cozy w-full"
-            placeholder="e.g. dawn, midday, twilight..."
+            placeholder={t('vibeSettings.periodPlaceholder')}
           />
         </div>
         <button
           onClick={() => onDelete(index)}
           disabled={!canDelete}
-          title={canDelete ? 'Remove this period' : 'Cannot remove the only period'}
+          title={canDelete ? t('vibeSettings.removePeriod') : t('vibeSettings.cannotRemoveOnly')}
           className="touch-target mt-5 inline-flex items-center justify-center p-2 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
         >
           <Trash2 className="w-4 h-4" />
@@ -116,7 +118,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
 
       {/* Hue color + preview */}
       <div>
-        <label className="block text-xs font-medium text-stone-gray mb-2">Hue Color</label>
+        <label className="block text-xs font-medium text-stone-gray mb-2">{t('vibeSettings.hue')}</label>
         <div className="flex items-center gap-3">
           <input
             type="color"
@@ -145,13 +147,13 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
 
       {/* Filter sliders */}
       <div className="space-y-3">
-        <p className="text-xs font-medium text-stone-gray">Visual Filter</p>
+        <p className="text-xs font-medium text-stone-gray">{t('vibeSettings.filter')}</p>
 
         <div className="grid grid-cols-2 gap-x-4 gap-y-3">
           {/* Brightness */}
           <div>
             <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Brightness</span>
+              <span>{t('vibeSettings.brightness')}</span>
               <span>{filterVals.brightness.toFixed(2)}</span>
             </div>
             <input
@@ -166,7 +168,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
           {/* Saturation */}
           <div>
             <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Saturation</span>
+              <span>{t('vibeSettings.saturation')}</span>
               <span>{filterVals.saturate.toFixed(2)}</span>
             </div>
             <input
@@ -181,7 +183,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
           {/* Contrast */}
           <div>
             <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Contrast</span>
+              <span>{t('vibeSettings.contrast')}</span>
               <span>{filterVals.contrast.toFixed(2)}</span>
             </div>
             <input
@@ -196,7 +198,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
           {/* Hue rotate */}
           <div>
             <div className="flex justify-between text-xs text-warm-gray mb-1">
-              <span>Hue Shift</span>
+              <span>{t('vibeSettings.hueShift')}</span>
               <span>{Math.round(filterVals.hueRotate)}°</span>
             </div>
             <input
@@ -217,7 +219,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
 
       {/* Filter preview */}
       <div>
-        <p className="text-xs font-medium text-stone-gray mb-2">Preview</p>
+        <p className="text-xs font-medium text-stone-gray mb-2">{t('vibeSettings.preview')}</p>
         <div className="relative h-16 rounded-lg overflow-hidden ring-1 ring-moss-green/20">
           {/* Simulated map background */}
           <div
@@ -239,7 +241,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
       <div>
         <label className="block text-xs font-medium text-stone-gray mb-1">
           <Music className="w-3 h-3 inline mr-1" />
-          Audio Track (optional)
+          {t('vibeSettings.audio')}
         </label>
         <select
           value={(() => {
@@ -249,9 +251,9 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
           onChange={(e) => onChange(index, { ...period, audio: e.target.value || null })}
           className="input-cozy w-full"
           disabled={audioLoading}
-          aria-label={`Audio track for ${period.name}`}
+          aria-label={t('vibeSettings.audioFor', { name: period.name })}
         >
-          <option value="">{audioLoading ? 'Loading audio library…' : 'No audio'}</option>
+          <option value="">{audioLoading ? t('vibeSettings.loadingAudio') : t('vibeSettings.noAudio')}</option>
           {audioAssets.map((a) => (
             <option key={a.id} value={a.id}>
               {a.name} ({assetScopeLabel(a.scope)})
@@ -259,9 +261,7 @@ function PeriodEditor({ period, index, canDelete, audioAssets, audioLoading, onC
           ))}
         </select>
         <p className="text-xs text-warm-gray mt-1">
-          Loops for everyone while this period is the vibe. A period with no
-          audio silences the table when chosen. Upload tracks in the Asset
-          Library (type: Audio).
+          {t('vibeSettings.audioHint')}
         </p>
       </div>
     </div>
@@ -277,6 +277,7 @@ interface ConfigureVibeModalProps {
 }
 
 export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps) {
+  const { t } = useTranslation();
   const { campaign, updateVibeSettings } = useCampaign();
   const { user } = useAuth();
   const { toast, showToast, hideToast } = useToast();
@@ -322,7 +323,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
   const handleAddPeriod = () => {
     setPeriods((prev) => [
       ...prev,
-      { name: `Period ${prev.length + 1}`, hue: '#AABBCC', filter: 'brightness(1.0) saturate(1.0)', audio: null },
+      { name: t('vibeSettings.newPeriod', { number: prev.length + 1 }), hue: '#AABBCC', filter: 'brightness(1.0) saturate(1.0)', audio: null },
     ]);
   };
 
@@ -339,18 +340,18 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
   // ============================================
 
   const validate = (): string | null => {
-    if (periods.length === 0) return 'At least one period is required.';
-    if (periods.length > CAMPAIGN_LIMITS.maxVibePeriods) return `Maximum ${CAMPAIGN_LIMITS.maxVibePeriods} periods allowed.`;
+    if (periods.length === 0) return t('vibeSettings.atLeastOne');
+    if (periods.length > CAMPAIGN_LIMITS.maxVibePeriods) return t('vibeSettings.tooMany', { max: CAMPAIGN_LIMITS.maxVibePeriods });
     const names = periods.map((p) => p.name.trim().toLowerCase());
     for (const name of names) {
-      if (!name) return 'All period names must be non-empty.';
-      if (name.length > CAMPAIGN_LIMITS.maxVibePeriodNameLength) return `Period names must be ${CAMPAIGN_LIMITS.maxVibePeriodNameLength} characters or fewer.`;
+      if (!name) return t('vibeSettings.nameEmpty');
+      if (name.length > CAMPAIGN_LIMITS.maxVibePeriodNameLength) return t('vibeSettings.nameTooLong', { max: CAMPAIGN_LIMITS.maxVibePeriodNameLength });
     }
     const unique = new Set(names);
-    if (unique.size !== names.length) return 'Period names must be unique.';
+    if (unique.size !== names.length) return t('vibeSettings.nameRepeated');
     for (const p of periods) {
       if (!/^#[0-9A-Fa-f]{6}$/.test(p.hue)) {
-        return `"${p.name}" has an invalid hue color. Use format #RRGGBB.`;
+        return t('vibeSettings.badHue', { name: p.name });
       }
     }
     return null;
@@ -396,11 +397,11 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       const result = await api.updateVibeSettings(campaign.id, newSettings);
       // Patch local context so VibeTracker reflects new periods immediately
       updateVibeSettings(result.vibeSettings, result.currentVibe);
-      showToast('Vibe periods saved!', 'success');
+      showToast(t('vibeSettings.saved'), 'success');
       setTimeout(onClose, 900);
     } catch (err) {
       console.error('Failed to save vibe settings:', errorSummary(err));
-      showToast(apiErrorMessage(err) || 'Failed to save vibe settings', 'error');
+      showToast(apiErrorMessage(err) || t('vibeSettings.saveFailed'), 'error');
     } finally {
       setIsSaving(false);
     }
@@ -419,7 +420,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       <Modal
         open
         onClose={handleClose}
-        title="Configure Vibe Periods"
+        title={t('vibeSettings.title')}
         icon={Music}
         size="lg"
         closeDisabled={isSaving}
@@ -434,7 +435,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
               className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-stone-gray hover:bg-parchment transition-colors"
             >
               <RotateCcw className="w-4 h-4" />
-              Restore Defaults
+              {t('vibeSettings.restore')}
             </button>
 
             <div className="flex items-center gap-3 ml-auto">
@@ -443,13 +444,13 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
                 disabled={isSaving}
                 variant="secondary"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 onClick={handleSave}
                 disabled={isSaving || periods.length === 0}
               >
-                {isSaving ? 'Saving...' : 'Save Periods'}
+                {isSaving ? t('vibeSettings.saving') : t('vibeSettings.save')}
               </Button>
             </div>
           </div>
@@ -457,7 +458,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
       >
         <div className="flex-1 min-h-0 overflow-y-auto pr-1">
           <p className="text-sm text-ink-muted -mt-4 mb-6">
-            Define the time-of-day periods and their visual effects.
+            {t('vibeSettings.intro')}
           </p>
 
           {/* Period Editors */}
@@ -483,7 +484,7 @@ export default function ConfigureVibeModal({ onClose }: ConfigureVibeModalProps)
               className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg border-2 border-dashed border-moss-green/30 text-brand-ink hover:border-moss-green/60 hover:bg-moss-green/5 transition-colors mb-6"
             >
               <Plus className="w-4 h-4" />
-              Add Period
+              {t('vibeSettings.addPeriod')}
             </button>
           )}
         </div>

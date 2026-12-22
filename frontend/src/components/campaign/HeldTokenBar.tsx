@@ -11,6 +11,7 @@
 // is the thing to reach while a token is held.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import type { Ref } from 'react';
 import Button from '@/components/ui/Button';
 
@@ -29,6 +30,7 @@ interface HeldTokenBarProps {
 }
 
 export default function HeldTokenBar({ name, onPutBack, top = null, ref }: HeldTokenBarProps) {
+  const { t } = useTranslation();
   return (
     <div
       // As wide as it needs, up to the map's width less a margin each side:
@@ -39,10 +41,10 @@ export default function HeldTokenBar({ name, onPutBack, top = null, ref }: HeldT
       ref={ref}
     >
       <p className="text-sm text-stone-gray min-w-0 truncate">
-        Holding <span className="font-semibold text-brand-ink">{name}</span>
+        {t('heldToken.holding')}{' '}<span className="font-semibold text-brand-ink">{name}</span>
       </p>
       <Button variant="secondary" size="sm" className="shrink-0 whitespace-nowrap" onClick={onPutBack}>
-        Put back
+        {t('heldToken.putBack')}
       </Button>
     </div>
   );

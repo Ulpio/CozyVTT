@@ -4,6 +4,7 @@
 // Auto-dismisses after timeout
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -34,6 +35,7 @@ export default function Toast({
   onClose,
   show,
 }: ToastProps) {
+  const { t } = useTranslation();
   // The latest close function, so the timer runs from when the toast shows
   // and not from the last time its page drew: a page that hands over a new
   // function each draw kept restarting it.
@@ -95,7 +97,7 @@ export default function Toast({
             <button
               onClick={onClose}
               className="shrink-0 ml-2 touch-target inline-flex items-center justify-center hover:opacity-70 transition-opacity"
-              aria-label="Close notification"
+              aria-label={t('common.closeNotification')}
             >
               <X className="w-4 h-4" />
             </button>

@@ -9,6 +9,7 @@
 // Take M, and both choices carry the question, so a screen reader says it.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useId, useState } from 'react';
 import { ShieldPlus } from 'lucide-react';
 import { Button, Modal } from '@/components/ui';
@@ -35,6 +36,7 @@ function grantedAmount(text: string): number | null {
 }
 
 export default function TemporaryHpDialog({ name, current, system, onTake, onClose }: TemporaryHpDialogProps) {
+  const { t } = useTranslation();
   const [text, setText] = useState('');
   const [choice, setChoice] = useState<{ keep: number; take: number } | null>(null);
   const inputId = useId();
@@ -59,19 +61,18 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
   };
 
   return (
-    <Modal open onClose={onClose} title="Temporary Hit Points" icon={ShieldPlus} size="sm">
+    <Modal open onClose={onClose} title={t('temporaryHp.title')} icon={ShieldPlus} size="sm">
       {choice ? (
         <div className="space-y-4">
           <p id={questionId} className="text-sm text-stone-gray">
-            {name} already has {choice.keep} temporary hit points. Temporary hit points don't add together: keep the{' '}
-            {choice.keep} they have, or take the {choice.take} new ones.
+            {t('temporaryHp.question', { name, keep: choice.keep, take: choice.take })}
           </p>
           <div className="flex items-center justify-end gap-3">
             <Button type="button" variant="secondary" className="touch-target" aria-describedby={questionId} onClick={onClose}>
-              Keep {choice.keep}
+              {t('temporaryHp.keep', { keep: choice.keep })}
             </Button>
             <Button type="button" className="touch-target" aria-describedby={questionId} autoFocus onClick={() => take(choice.take)}>
-              Take {choice.take}
+              {t('temporaryHp.take', { take: choice.take })}
             </Button>
           </div>
         </div>
@@ -79,7 +80,7 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
         <form onSubmit={submit} className="space-y-4">
           <div>
             <label htmlFor={inputId} className="block text-xs font-medium text-stone-gray mb-1.5">
-              Temporary hit points for {name}
+              {t('temporaryHp.for', { name })}
             </label>
             <input
               id={inputId}
@@ -94,12 +95,12 @@ export default function TemporaryHpDialog({ name, current, system, onTake, onClo
               className="input-cozy w-full text-sm pointer-coarse:min-h-11"
             />
             {current > 0 && (
-              <p className="text-xs text-warm-gray mt-1">They have {current} now.</p>
+              <p className="text-xs text-warm-gray mt-1">{t('temporaryHp.now', { current })}</p>
             )}
           </div>
           <div className="flex items-center justify-end gap-3">
-            <Button type="button" variant="secondary" className="touch-target" onClick={onClose}>Cancel</Button>
-            <Button type="submit" className="touch-target" disabled={granted === null}>Grant</Button>
+            <Button type="button" variant="secondary" className="touch-target" onClick={onClose}>{t('common.cancel')}</Button>
+            <Button type="submit" className="touch-target" disabled={granted === null}>{t('temporaryHp.grant')}</Button>
           </div>
         </form>
       )}
