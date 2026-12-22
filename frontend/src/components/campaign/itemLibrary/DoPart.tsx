@@ -2,10 +2,11 @@
 
 import { useTranslation } from 'react-i18next';
 import { ABILITIES, type AbilityKey, type EffectAction, type EffectTrigger } from '@/utils/itemEffects';
-import { ACTIONS, BONUS_TARGETS, CONDITIONS, DAMAGE_TYPES, SKILLS } from './effectShapes';
+import { ACTIONS, BONUS_TARGETS, CONDITIONS, SKILLS } from './effectShapes';
+import { DAMAGE_TYPES } from '@/constants/damageTypes';
 import { isDice, isHealAmount } from './effectProblem';
 import { ROLL_ON, offeredActions, offeredBonusTargets, offeredRollOn, startingAction } from './neverApplies';
-import { NumberField, PartLine, SelectField, TextField } from './effectFields';
+import { DistanceField, NumberField, PartLine, SelectField, TextField } from './effectFields';
 import CompendiumPicker from './CompendiumPicker';
 
 interface DoPartProps {
@@ -194,7 +195,7 @@ function ActionFields({ value, when, onChange }: { value: EffectAction; when: Ef
         </>
       );
     case 'speed':
-      return <NumberField label={t('items.editor.amount')} value={value.amount} min={-60} max={120} onChange={(amount) => onChange({ ...value, amount: amount ?? 0 })} />;
+      return <DistanceField label={t('items.editor.amount')} value={value.amount} min={-60} max={120} onChange={(amount) => onChange({ ...value, amount })} />;
     case 'critRange':
       return (
         <SelectField

@@ -8,6 +8,7 @@
  * `poisoned`, `undead`, `stealth`), so the sentence reads them in the GM's language.
  */
 
+import { DAMAGE_TYPES } from '@/constants/damageTypes';
 import type {
   AttackScope,
   EffectAction,
@@ -31,9 +32,6 @@ export const ACTIONS = [
 export const BONUS_TARGETS = ['attack', 'damage', 'ac', 'save', 'spellDc', 'spellAttack', 'skill', 'initiative'] as const;
 export const LIMITS = ['always', 'charges', 'oncePerTurn', 'oncePerRest'] as const;
 
-export const DAMAGE_TYPES = [
-  'acid', 'bludgeoning', 'cold', 'fire', 'force', 'lightning', 'necrotic', 'piercing', 'poison', 'psychic', 'radiant', 'slashing', 'thunder',
-] as const;
 export const CONDITIONS = [
   'blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified',
   'poisoned', 'prone', 'restrained', 'stunned', 'unconscious', 'exhaustion',

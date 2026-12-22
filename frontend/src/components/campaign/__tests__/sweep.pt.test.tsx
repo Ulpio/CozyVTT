@@ -120,7 +120,7 @@ describe('the map and table messages in Portuguese', () => {
       render(<TokenVisionField value={12} feetPerSquare={5} />);
       expect(screen.getByText('Visão no escuro')).toBeInTheDocument();
       expect(screen.getByLabelText('Visão no escuro em quadrados da grade')).toBeInTheDocument();
-      expect(screen.getByText(/12 = 60 pés neste mapa/)).toBeInTheDocument();
+      expect(screen.getByText(/12 = 18 m neste mapa/)).toBeInTheDocument();
     });
   });
 

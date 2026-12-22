@@ -53,7 +53,7 @@ describe('describeEffect', () => {
       if: [{ is: 'targetConcentrating' }, { is: 'targetWithin', feet: 5 }],
       do: { do: 'bonus', to: 'damage', amount: 1 },
     });
-    expect(text).toContain('se o alvo estiver concentrando e estiver a até 5 pés');
+    expect(text).toContain('se o alvo estiver concentrando e estiver a até 1,5 m');
   });
 
   it('shows a negative bonus and translates a known damage type', async () => {
@@ -83,4 +83,35 @@ describe('labels', () => {
       expect(rarityLabel('veryRare', t)).toBe('muito raro');
     });
   });
+});
+
+describe('every damage type reads right', () => {
+  const PHRASES: Record<string, string> = {
+    acid: 'ácido', bludgeoning: 'contundente', cold: 'de frio', fire: 'de fogo', force: 'de energia', lightning: 'elétrico', necrotic: 'necrótico',
+    piercing: 'perfurante', poison: 'de veneno', psychic: 'psíquico', radiant: 'radiante', slashing: 'cortante', thunder: 'trovejante',
+  };
+  it.each(Object.entries(PHRASES))('%s', async (damageType, phrase) => {
+    expect(await say({ ...base, when: { on: 'hit', scope: 'any' }, do: { do: 'extraDamage', dice: '1d6', damageType } })).toBe(`Ao acertar: +1d6 de dano ${phrase}.`);
+    expect(await say({ ...base, when: { on: 'always' }, do: { do: 'damageDefense', defense: 'resistance', damageType } })).toBe(`Sempre: resistência a dano ${phrase}.`);
+    expect(await say({ ...base, when: { on: 'castSpell', damageType }, if: [{ is: 'damageType', damageType }], do: { do: 'bonus', to: 'damage', amount: 1 } })).toBe(
+      `Ao conjurar uma magia de dano ${phrase}, se o dano for ${phrase}: +1 de dano.`,
+    );
+  });
+
+  it('knows a type kept as the Portuguese word', async () => {
+    expect(await say({ ...base, when: { on: 'hit', scope: 'any' }, do: { do: 'extraDamage', dice: '1d6', damageType: 'necrótico' } })).toContain('de dano necrótico.');
+    expect(await say({ ...base, when: { on: 'hit', scope: 'any' }, do: { do: 'extraDamage', dice: '1d6', damageType: 'sombra' } })).toContain('de dano de sombra.');
+  });
+
+  it('says it in English too', () => {
+    const effect: ItemEffect = { ...base, when: { on: 'hit', scope: 'any' }, if: [{ is: 'targetWithin', feet: 10 }], do: { do: 'extraDamage', dice: '1d6', damageType: 'necrotic' } };
+    expect(describeEffect(effect, i18n.t.bind(i18n))).toBe('When you hit, if the target is within 10 ft: +1d6 necrotic damage.');
+  });
+});
+
+it('writes a distance in metres in Portuguese and in feet in English', async () => {
+  const effect = (amount: number): ItemEffect => ({ ...base, when: { on: 'always' }, do: { do: 'speed', amount } });
+  expect(await say(effect(10))).toBe('Sempre: +3 m de deslocamento.');
+  expect(await say(effect(-5))).toBe('Sempre: -1,5 m de deslocamento.');
+  expect(describeEffect(effect(10), i18n.t.bind(i18n))).toBe('Always: +10 ft of speed.');
 });

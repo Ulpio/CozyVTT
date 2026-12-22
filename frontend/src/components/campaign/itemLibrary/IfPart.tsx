@@ -3,8 +3,9 @@
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import type { EffectCondition } from '@/utils/itemEffects';
-import { CONDITIONS, CONDITION_KINDS, CREATURE_TYPES, DAMAGE_TYPES, defaultCondition } from './effectShapes';
-import { NumberField, PartLine, SelectField } from './effectFields';
+import { CONDITIONS, CONDITION_KINDS, CREATURE_TYPES, defaultCondition } from './effectShapes';
+import { DAMAGE_TYPES } from '@/constants/damageTypes';
+import { DistanceField, PartLine, SelectField } from './effectFields';
 
 const MAX_CONDITIONS = 10;
 
@@ -94,12 +95,12 @@ function ConditionFields({ value, onChange }: { value: EffectCondition; onChange
         />
       )}
       {value.is === 'targetWithin' && (
-        <NumberField
-          label={t('items.editor.feet')}
+        <DistanceField
+          label={t('items.editor.distance')}
           value={value.feet}
           min={0}
           max={1000}
-          onChange={(feet) => onChange({ ...value, feet: feet ?? 0 })}
+          onChange={(feet) => onChange({ ...value, feet })}
         />
       )}
       {value.is === 'damageType' && (

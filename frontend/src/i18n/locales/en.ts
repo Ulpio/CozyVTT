@@ -525,7 +525,7 @@ const en = {
   guidedCreation: {
     title: 'Guided creation',
     loading: 'Loading the compendium...',
-    loadFailed: 'Could not load the compendium. Close and try again.',
+    loadFailed: 'The compendium could not be loaded.',
     noBooks: 'No books with character options are on for this campaign. The GM can turn them on in the campaign settings.',
     noBooksOutsideCampaign: 'No books with character options are available.',
     entry: {
@@ -1223,6 +1223,9 @@ const en = {
     cancel: 'Cancel',
   },
 
+  /** The unit distances are shown in: they are kept in feet (utils/distanceUnit). */
+  distance: { unit: 'ft' },
+
   sheet5e: {
     tabs: {
       stats: 'Stats & Skills',
@@ -1357,6 +1360,8 @@ const en = {
     preparedSpell: 'Prepared spell',
     ritual: 'Ritual',
     concentration: 'Concentration',
+    spellDuration: 'Duration: {{duration}}',
+    spellComponents: 'Components: {{components}}',
     ritualMark: 'R',
     concentrationMark: 'C',
     notACaster: 'This character is not a spellcaster',
@@ -3007,6 +3012,11 @@ const en = {
       acid: 'acid', bludgeoning: 'bludgeoning', cold: 'cold', fire: 'fire', force: 'force', lightning: 'lightning', necrotic: 'necrotic',
       piercing: 'piercing', poison: 'poison', psychic: 'psychic', radiant: 'radiant', slashing: 'slashing', thunder: 'thunder',
     },
+    /** The type as it goes with "damage" in a sentence. A type not listed is `other`. */
+    damageOf: {
+      acid: 'acid', bludgeoning: 'bludgeoning', cold: 'cold', fire: 'fire', force: 'force', lightning: 'lightning', necrotic: 'necrotic',
+      piercing: 'piercing', poison: 'poison', psychic: 'psychic', radiant: 'radiant', slashing: 'slashing', thunder: 'thunder', other: '{{type}}',
+    },
     condition: {
       blinded: 'blinded', charmed: 'charmed', deafened: 'deafened', frightened: 'frightened', grappled: 'grappled', incapacitated: 'incapacitated',
       invisible: 'invisible', paralyzed: 'paralyzed', petrified: 'petrified', poisoned: 'poisoned', prone: 'prone', restrained: 'restrained',
@@ -3212,7 +3222,7 @@ const en = {
       creatureType: 'Creature type',
       band: 'Hit points',
       mode: 'Mode',
-      feet: 'Feet',
+      distance: 'Distance',
       damageType: 'Damage type',
       bonusTo: 'Bonus to',
       amount: 'Amount',
@@ -3252,7 +3262,7 @@ const en = {
         targetConcentrating: 'The target is concentrating', selfConcentrating: 'You are concentrating',
         targetHasCondition: 'The target has a condition', selfHasCondition: 'You have a condition',
         targetCreatureType: 'The target is a creature type', selfHp: 'Your hit points are…',
-        rollMode: 'The attack has advantage or disadvantage', targetWithin: 'The target is within X feet',
+        rollMode: 'The attack has advantage or disadvantage', targetWithin: 'The target is within a distance',
         damageType: 'The damage is of a type',
       },
       bandOption: { full: 'full', belowHalf: 'below half', zero: 'at 0' },
@@ -4597,6 +4607,8 @@ const en = {
   },
 
   assets: {
+    drawnMap: 'Drawn map',
+    drawnMapTag: 'drawn here',
     loadFailed: 'Failed to load assets',
     uploaded: 'Asset uploaded successfully!',
     deleted: 'Asset deleted successfully',

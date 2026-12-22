@@ -45,6 +45,7 @@ import { useServerConfigQuery } from '@/hooks/queries';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import Button from '@/components/ui/Button';
 import NumberField from '../../ui/NumberField';
+import DistanceInput from '../../ui/DistanceInput';
 import ListField, { parseCommaList, formatCommaList } from '../../ui/ListField';
 import ListLimitNote, { listIsFull } from '../ListLimitNote';
 import PortraitNotes from '../PortraitNotes';
@@ -1276,7 +1277,7 @@ aria-label={t('d20Sheet.armorItemBonus')} min={FANTASY_D20_ITEM_BONUS_MIN} max={
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
               <label className="text-sm text-ink-secondary sm:w-24">{t('d20Sheet.landLine')}</label>
-              <NumberField
+              <DistanceInput
 min={0} aria-label={t('d20Sheet.landSpeed')} value={formData.speed?.land} onChange={(v: number) => updateField('speed.land', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={30} />
             </div>
             <div>
@@ -1427,7 +1428,7 @@ min={0} aria-label={t('d20Sheet.doomed')} value={formData.deathAndDying?.doomed}
                 </div>
                 <input type="text" aria-label={t('d20Sheet.damageOfStrike', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.damageRoll} onChange={(e) => updateField(`strikes.${index}.damageRoll`, e.target.value)} placeholder="1d6" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
                 <input type="text" aria-label={t('d20Sheet.damageTypeOfStrike', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.damageType} onChange={(e) => updateField(`strikes.${index}.damageType`, e.target.value)} placeholder={t('sheet5eEditor.damageType')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <input type="number" min="0" aria-label={t('d20Sheet.rangeOfStrike', { n: index + 1 })} value={strike.range ?? ''} onChange={(e) => updateField(`strikes.${index}.range`, e.target.value === '' ? null : parseInt(e.target.value))} placeholder={t('sheet5eEditor.rangeFt')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <DistanceInput min={0} aria-label={t('d20Sheet.rangeOfStrike', { n: index + 1 })} value={strike.range} onChange={(feet) => updateField(`strikes.${index}.range`, feet)} onClear={() => updateField(`strikes.${index}.range`, null)} placeholder={t('sheet5eEditor.rangeFt')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
               </div>
               <ListField max={SHEET_ROW_TAGS_MAX} aria-label={t('d20Sheet.traitsOfStrike', { n: index + 1 })} value={strike.traits || []} onChange={(items) => updateField(`strikes.${index}.traits`, items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.traitsHint')} className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
               <input type="text" aria-label={t('d20Sheet.notesForStrike', { n: index + 1 })} maxLength={SHEET_LONG_TEXT_MAX} value={strike.notes || ''} onChange={(e) => updateField(`strikes.${index}.notes`, e.target.value)} placeholder={t('sheet5eEditor.notes')} className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
