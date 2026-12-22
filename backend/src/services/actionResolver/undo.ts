@@ -32,7 +32,7 @@ import {
   type TokenEdits,
 } from './common';
 import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition';
-import { restoreConcentration } from './concentration';
+import { restoreConcentration, standingConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
 import { changeUses, setActiveState, setCondition } from './features';
 import { takeBackRest } from './restUndo';
@@ -81,7 +81,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) left.add(h.tokenId);
 
     // What its damage ended comes back before what the action itself took up is dropped.
-    restoreConcentration(undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
+    await restoreConcentration(tx, campaignId, undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
 
     if (undo.slot) {
       const sheet = held.get(undo.slot.characterId);
@@ -94,9 +94,12 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     }
     if (undo.concentration) {
       const sheet = held.get(undo.concentration.characterId);
-      // Only the concentration this action took up is taken back; a newer one stays.
+      // Only the concentration this action took up is taken back; a newer one stays. What it replaced
+      // comes back unless the cast behind that was undone in the meantime.
       if (sheet && sameJson(sheet.data.concentratingOn ?? null, undo.concentration.after ?? null)) {
-        sheet.data.concentratingOn = (undo.concentration.before ?? null) as Sheet['concentratingOn'];
+        const posted = await tx.message.findUniqueOrThrow({ where: { id: messageId }, select: { createdAt: true } });
+        const { characterId, before } = undo.concentration;
+        sheet.data.concentratingOn = (await standingConcentration(tx, characterId, campaignId, before, posted.createdAt)) as Sheet['concentratingOn'];
         sheet.changed = true;
       }
     }
@@ -239,7 +242,7 @@ export async function undoTarget(
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
     const skipped = partial;
     if (healed && !takeBackDrain(card, targetTokenId, healed, held, edits)) partial = true;
-    restoreConcentration(card.undo, held, edits, (tokenId) => tokenId === targetTokenId);
+    await restoreConcentration(tx, campaignId, card.undo, held, edits, (tokenId) => tokenId === targetTokenId);
 
     await writeTokens(tx, card.undo.mapId, edits);
     const written = await writeSheets(tx, held);

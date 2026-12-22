@@ -8,13 +8,14 @@
  * sheet has the mark alone.
  */
 
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { readTokens } from '../../utils/prisma-json';
 import { extractCharacterHp } from '../../utils/characterHp';
-import type { UndoRecord, Viewer } from '../../rules/actions/actionCard';
+import type { ActionCard, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Sheet, HeldSheet, TokenEdits } from './common';
-import { announce, mapTokensTx, writeTokens } from './common';
+import { announce, mapTokensTx, sameJson, writeTokens } from './common';
 import { setCondition } from './features';
 
 /** The mark as the token editor writes it (frontend/src/utils/conditions.ts). */
@@ -35,25 +36,61 @@ export function endConcentration(tokenId: string, sheet: HeldSheet | null, edits
     sheet.changed = true;
   }
   for (const id of marked) setCondition(edits, id, MARK, false);
-  const ended: NonNullable<UndoRecord['concentrationEnded']>[number] = { tokenId, before, marked };
+  const ended: NonNullable<UndoRecord['concentrationEnded']>[number] = { tokenId, before, marked, at: new Date().toISOString() };
   if (sheet) ended.characterId = sheet.character.id;
   undo.concentrationEnded = [...(undo.concentrationEnded ?? []), ended];
 }
 
 /**
+ * What a character that was concentrating on `on` at a moment may go back to:
+ * `on`, unless the cast that took it up has been undone since, and then what
+ * that cast had replaced, followed the same way. Null when nothing is left. A
+ * concentration no card took up (typed on the sheet) stands.
+ */
+export async function standingConcentration(tx: Prisma.TransactionClient, characterId: string, campaignId: string, on: unknown, until: Date): Promise<unknown> {
+  if (!on) return null;
+  const rows = await tx.message.findMany({
+    where: { campaignId, type: 'CHARACTER_ACTION', createdAt: { lt: until }, metadata: { path: ['undo', 'concentration', 'characterId'], equals: characterId } },
+    orderBy: { createdAt: 'desc' },
+    take: 100,
+    select: { metadata: true },
+  });
+  let current = on;
+  for (const row of rows) {
+    const card = row.metadata as unknown as ActionCard;
+    const taken = card.undo.concentration!;
+    if (!sameJson(taken.after ?? null, current)) continue;
+    if (!card.undoneAt) return current;
+    if (!taken.before) return null;
+    current = taken.before;
+  }
+  return current;
+}
+
+/**
  * Gives back the concentrations a card ended on the tokens `include` lets
  * through. Run it once the hit points are back: a creature that has taken up
- * another concentration since, or is at 0 hit points still, is left alone.
+ * another concentration since, or is at 0 hit points still, is left alone, and
+ * a spell whose cast was undone in the meantime does not come back.
  */
-export function restoreConcentration(undo: UndoRecord, held: Map<string, HeldSheet>, edits: TokenEdits, include: (tokenId: string) => boolean): void {
-  for (const { tokenId, characterId, before, marked } of undo.concentrationEnded ?? []) {
+export async function restoreConcentration(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+  undo: UndoRecord,
+  held: Map<string, HeldSheet>,
+  edits: TokenEdits,
+  include: (tokenId: string) => boolean,
+): Promise<void> {
+  for (const { tokenId, characterId, before, marked, at } of undo.concentrationEnded ?? []) {
     if (!include(tokenId)) continue;
     if (characterId) {
       const sheet = held.get(characterId);
       const hp = sheet ? extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>) : null;
       if (!sheet || sheet.data.concentratingOn || (hp && hp.current <= 0)) continue;
       if (before) {
-        sheet.data.concentratingOn = before as Sheet['concentratingOn'];
+        const back = await standingConcentration(tx, characterId, campaignId, before, at ? new Date(at) : new Date());
+        if (!back) continue;
+        sheet.data.concentratingOn = back as Sheet['concentratingOn'];
         sheet.changed = true;
       }
     } else {

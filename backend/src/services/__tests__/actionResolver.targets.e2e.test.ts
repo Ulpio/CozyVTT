@@ -43,6 +43,8 @@ const SPELLS: Record<string, { level: number; range: string; concentration?: boo
   'arma-inventada': { level: 2, range: '18 metros', mechanics: { attack: 'melee', damage: [{ dice: '1d8', type: 'energia' }, { dice: '1d4', type: 'fogo' }], damageAddsModifier: true, scaling: { perSlot: '1d8', perSlotEvery: 2 } } },
   'cura-lenta': { level: 2, range: 'Toque', mechanics: { healing: '1d8', damage: [], scaling: { perSlot: '1d8', perSlotEvery: 2 } } },
   'brasa-inventada': { level: 2, range: '18 metros', mechanics: { save: 'con', damage: [{ dice: '2d8', type: 'fogo' }], fullOnSave: true, scaling: { perSlot: '1d8' } } },
+  'teia-inventada': { level: 1, range: '18 metros', concentration: true, mechanics: { castOnly: 'invented' } },
+  'nevoa-inventada': { level: 1, range: '18 metros', concentration: true, mechanics: { castOnly: 'invented' } },
   'raio-fraco': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [] } },
   'raio-ilegivel': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [{ dice: 'muito', type: 'fogo' }] } },
 };
@@ -349,6 +351,62 @@ describe('concentration ended by an action', () => {
     ok(await toZero());
     expect(ok(await undoAction(campaignId, gm, first.messageId)).partial).toBe(true);
     expect((await hero()).concentratingOn).toBeNull();
+  });
+
+  describe('taken up by a cast that is undone', () => {
+    const web = () => cast('teia-inventada', undefined, seq(), { replaceConcentration: true });
+    const undo = async (out: { messageId: string }) => ok(await undoAction(campaignId, gm, out.messageId));
+    const on = async () => (await hero()).concentratingOn?.name ?? null;
+    beforeEach(async () => {
+      await setHero((s) => { s.concentratingOn = null; });
+    });
+
+    it('does not come back with the damage undone after its cast', async () => {
+      const spell = ok(await web());
+      await setToken('hero', (t) => { t.conditions = ['Concentrating']; });
+      const hit = ok(await toZero());
+      await undo(spell);
+      await undo(hit);
+      expect(await hero()).toMatchObject({ hp: { current: 20 }, concentratingOn: null });
+      expect((await mapToken('hero')).conditions).toEqual([]);
+    });
+
+    it('does not come back when the one target is undone, nor after a failed save', async () => {
+      const spell = ok(await web());
+      const hit = ok(await hurt());
+      ok(await rollConcentration(campaignId, p1, hit.messageId, 'hero', seq(1)));
+      await undo(spell);
+      ok(await undoTarget(campaignId, gm, { messageId: hit.messageId, targetTokenId: 'hero' }));
+      expect(await on()).toBeNull();
+    });
+
+    it('gives back the spell the undone cast had replaced', async () => {
+      ok(await cast('nevoa-inventada', undefined, seq(), { replaceConcentration: true }));
+      const spell = ok(await web());
+      const hit = ok(await toZero());
+      await undo(spell);
+      await undo(hit);
+      expect(await on()).toBe('nevoa-inventada');
+    });
+
+    it('comes back when the undone cast was a later one of the same spell', async () => {
+      ok(await web());
+      const hit = ok(await toZero());
+      await setHero((s) => { s.hp.current = 5; });
+      const later = ok(await web());
+      await undo(later);
+      await setHero((s) => { s.hp.current = 0; });
+      await undo(hit);
+      expect(await on()).toBe('teia-inventada');
+    });
+
+    it('does not come back with a later cast undone after it', async () => {
+      const spell = ok(await web());
+      const fog = ok(await cast('nevoa-inventada', undefined, seq(), { replaceConcentration: true }));
+      await undo(spell);
+      await undo(fog);
+      expect(await on()).toBeNull();
+    });
   });
 
   it('takes the mark off a creature with no sheet, and puts it back', async () => {
