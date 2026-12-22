@@ -2615,6 +2615,15 @@ const en = {
     noPermission: 'You do not have permission to edit this character. Only its owner or the GM of its campaign can edit it.',
   },
 
+  characterCreated: {
+    title: '{{name}} is ready',
+    inCampaign: 'The character is already in the campaign. What now?',
+    noCampaign: 'The character is in your list, in no campaign yet.',
+    openSheet: 'Open the sheet',
+    toCampaign: 'Go to the campaign',
+    toTable: 'Back to the table',
+  },
+
   newCharacter: {
     title: 'Create New Character',
     name: 'Character Name',
@@ -2631,9 +2640,9 @@ const en = {
     fromCampaign: '(from campaign)',
     flexible: 'Flexible (No System)',
     systemInherited: 'Game system is inherited from the selected campaign',
-    systemHint: 'Select a game system to use pre-built templates',
-    template: 'Character Template',
-    templateHint: 'Templates pre-fill the character sheet with example data',
+    systemHint: 'With 5E, the guided creation fills in the sheet step by step',
+    template: 'How to Start',
+    templateHint: 'Only the examples come with the sheet filled in.',
     templates: {
       blank: 'Blank Character Sheet',
       blankL1: 'Start with an empty Level 1 character',
@@ -2650,6 +2659,7 @@ const en = {
     },
     noteLabel: 'Note:',
     note: "After creation, the character appears in your list. Choose Edit Character from its card's menu to fill in the rest of its sheet.",
+    noteInCampaign: "After creation, the character joins this campaign's party. Open its sheet to fill in the rest.",
     creating: 'Creating...',
     create: 'Create Character',
     createAndPublish: 'Create & Publish as Template',

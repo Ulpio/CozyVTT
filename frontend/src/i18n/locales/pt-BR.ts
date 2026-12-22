@@ -24,7 +24,7 @@ const ptBR: Messages = {
   },
 
   gameSystems: {
-    flexible: 'Flexível',
+    flexible: 'Livre',
     unsupported: 'Sistema sem suporte',
   },
 
@@ -56,7 +56,7 @@ const ptBR: Messages = {
     gameSystem: 'Sistema de jogo',
     gameSystemHint: 'Define as fichas e as regras que a mesa usa.',
     systemFixed: 'O sistema não pode ser trocado depois que a campanha é criada.',
-    flexible: 'Flexível (sem sistema)',
+    flexible: 'Livre (sem sistema)',
     description: 'Descrição',
     descriptionHint: 'Um resumo da história e do cenário',
     descriptionPlaceholder: 'Uma aventura de fantasia em que os heróis procuram um templo esquecido...',
@@ -2617,6 +2617,15 @@ const ptBR: Messages = {
     noPermission: 'Você não tem permissão para editar este personagem. Só o dono dele ou o mestre da campanha pode editá-lo.',
   },
 
+  characterCreated: {
+    title: 'Personagem criado: {{name}}',
+    inCampaign: 'O personagem já está na campanha. E agora?',
+    noCampaign: 'O personagem está na sua lista, ainda sem campanha.',
+    openSheet: 'Abrir a ficha',
+    toCampaign: 'Ir para a campanha',
+    toTable: 'Voltar à mesa',
+  },
+
   newCharacter: {
     title: 'Criar personagem',
     name: 'Nome do personagem',
@@ -2633,9 +2642,9 @@ const ptBR: Messages = {
     fromCampaign: '(da campanha)',
     flexible: 'Livre (sem sistema)',
     systemInherited: 'O sistema de jogo vem da campanha escolhida',
-    systemHint: 'Escolha um sistema de jogo para usar modelos prontos',
-    template: 'Modelo de personagem',
-    templateHint: 'Os modelos já vêm com a ficha preenchida de exemplo',
+    systemHint: 'Com o 5E, a criação guiada preenche a ficha passo a passo',
+    template: 'Como começar',
+    templateHint: 'Só os exemplos vêm com a ficha preenchida.',
     templates: {
       blank: 'Ficha em branco',
       blankL1: 'Comece com um personagem de nível 1 vazio',
@@ -2652,6 +2661,7 @@ const ptBR: Messages = {
     },
     noteLabel: 'Nota:',
     note: 'Depois de criado, o personagem aparece na sua lista. Escolha Editar personagem no menu do cartão dele para preencher o resto da ficha.',
+    noteInCampaign: 'Depois de criado, o personagem entra no grupo desta campanha. Abra a ficha dele para preencher o resto.',
     creating: 'Criando...',
     create: 'Criar personagem',
     createAndPublish: 'Criar e publicar como modelo',

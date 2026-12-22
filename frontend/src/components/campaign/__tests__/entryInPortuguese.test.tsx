@@ -53,7 +53,7 @@ describe('the way into a campaign, in Portuguese', () => {
       expect(await screen.findByText('Nenhum personagem compatível')).toBeInTheDocument();
       expect(screen.getByRole('dialog', { name: 'Convite para campanha' })).toBeInTheDocument();
       expect(screen.getByText('Mestre:')).toBeInTheDocument();
-      expect(screen.getByText('Flexível')).toBeInTheDocument();
+      expect(screen.getByText('Livre')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Recusar' })).toBeInTheDocument();
 
       mocked.acceptInvitation.mockRejectedValue(new Error(''));

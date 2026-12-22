@@ -15,6 +15,7 @@ import characterService from '@/services/character.service';
 import { useCampaignsQuery, useCharactersQuery, queryKeys, toCharacterSummary } from '@/hooks/queries';
 import CharacterCard from '@/components/character/CharacterCard';
 import NewCharacterModal, { type TemplatePublishFailure } from '@/components/character/NewCharacterModal';
+import CharacterCreatedDialog from '@/components/character/CharacterCreatedDialog';
 import DeleteCharacterModal from '@/components/character/DeleteCharacterModal';
 import AssignCharacterModal from '@/components/character/AssignCharacterModal';
 import ImportCharacterModal from '@/components/character/ImportCharacterModal';
@@ -38,6 +39,8 @@ export default function CharactersPage() {
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showImportModal, setShowImportModal] = useState(false);
+  /** The character just created, while the page offers what to do next with it. */
+  const [justCreated, setJustCreated] = useState<Character | null>(null);
   const [selectedCharacter, setSelectedCharacter] = useState<CharacterSummary | null>(null);
 
   // Server resources via react-query (shared cache with DashboardPage)
@@ -61,6 +64,7 @@ export default function CharactersPage() {
 
   const handleCharacterCreated = (newCharacter: Character, templateFailure?: TemplatePublishFailure) => {
     setCharactersData((prev) => [toCharacterSummary(newCharacter), ...prev]);
+    setJustCreated(newCharacter);
     if (templateFailure) {
       // The dialog has closed, so the page says the half that did not happen.
       const reason = templateFailure.reason?.trim();
@@ -367,6 +371,18 @@ export default function CharactersPage() {
         onClose={() => setShowCreateModal(false)}
         onSuccess={handleCharacterCreated}
       />
+
+      {justCreated && (
+        <CharacterCreatedDialog
+          name={justCreated.name}
+          onOpenSheet={() => {
+            setViewingCharacter(justCreated);
+            setJustCreated(null);
+          }}
+          onGoToCampaign={justCreated.campaignId ? () => navigate(`/campaigns/${justCreated.campaignId}`) : undefined}
+          onClose={() => setJustCreated(null)}
+        />
+      )}
 
       <DeleteCharacterModal
         isOpen={showDeleteModal}

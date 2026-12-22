@@ -6,9 +6,9 @@
  * reason when it gave one.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Character } from '@/types';
 import type { TemplatePublishFailure } from '@/components/character/NewCharacterModal';
@@ -31,7 +31,7 @@ vi.mock('@/contexts/ThemeContext', () => ({
   useTheme: () => ({ mascotUrl: '' }),
 }));
 vi.mock('@/services/character.service', () => ({
-  default: { getCharacters: () => Promise.resolve([]) },
+  default: { getCharacters: () => Promise.resolve([]), getCharacter: () => Promise.resolve(created) },
 }));
 vi.mock('@/services/campaign.service', () => ({
   default: { getCampaigns: () => Promise.resolve([]) },
@@ -42,16 +42,23 @@ vi.mock('@/components/character/NewCharacterModal', () => ({
     isOpen ? <button onClick={() => onSuccess(created, outcome.failure)}>Finish creating</button> : null,
 }));
 
+vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
+  default: ({ character }: { character: Character }) => <p>Sheet of {character.name}</p>,
+}));
+
 beforeEach(() => {
   showToast.mockReset();
   delete outcome.failure;
 });
+
+const Where = () => <p>{useLocation().pathname}</p>;
 
 async function createFromThePage() {
   render(
     <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
       <MemoryRouter>
         <CharactersPage />
+        <Where />
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -85,5 +92,24 @@ describe('a character made without its template', () => {
     await createFromThePage();
 
     expect(showToast).toHaveBeenCalledWith('Character created successfully!', 'success');
+  });
+});
+
+describe('what comes after creating', () => {
+  it('offers the sheet, and no campaign for a character in none', async () => {
+    await createFromThePage();
+    const dialog = screen.getByRole('dialog', { name: 'Aldra is ready' });
+    expect(within(dialog).queryByRole('button', { name: 'Go to the campaign' })).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Open the sheet' }));
+    expect(await screen.findByText('Sheet of Aldra')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Aldra is ready' })).not.toBeInTheDocument();
+  });
+
+  it('offers the way to its campaign', async () => {
+    created.campaignId = 'camp-9';
+    await createFromThePage();
+    await userEvent.click(screen.getByRole('button', { name: 'Go to the campaign' }));
+    expect(await screen.findByText('/campaigns/camp-9')).toBeInTheDocument();
+    created.campaignId = null;
   });
 });

@@ -50,6 +50,11 @@ const GUIDED_TEMPLATE = 'guided';
 const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
   [GameSystem.FIFTH_EDITION]: [
     {
+      value: GUIDED_TEMPLATE,
+      labelKey: 'guidedCreation.entry.label',
+      descriptionKey: 'guidedCreation.entry.description',
+    },
+    {
       value: 'blank',
       labelKey: 'newCharacter.templates.blank',
       descriptionKey: 'newCharacter.templates.blankL1',
@@ -58,11 +63,6 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
       value: 'fighter',
       labelKey: 'newCharacter.templates.fighter',
       descriptionKey: 'newCharacter.templates.fighter5e',
-    },
-    {
-      value: GUIDED_TEMPLATE,
-      labelKey: 'guidedCreation.entry.label',
-      descriptionKey: 'guidedCreation.entry.description',
     },
   ],
   [GameSystem.FANTASY_D20]: [
@@ -91,6 +91,10 @@ const TEMPLATE_OPTIONS_BY_SYSTEM: Record<string, TemplateOption[]> = {
   ],
 };
 
+/** What a system starts on: the guided creation where there is one, a blank sheet elsewhere. */
+const firstTemplate = (system: GameSystem | null): string =>
+  (system === GameSystem.FIFTH_EDITION ? GUIDED_TEMPLATE : 'blank');
+
 export default function NewCharacterModal({
   isOpen,
   onClose,
@@ -103,10 +107,9 @@ export default function NewCharacterModal({
   const [selectedCampaignId, setSelectedCampaignId] = useState<string | null>(
     campaign?.id || null
   );
-  const [gameSystem, setGameSystem] = useState<GameSystem | null>(
-    preselectedGameSystem || playedGameSystem(campaign?.gameSystem)
-  );
-  const [selectedTemplate, setSelectedTemplate] = useState<string>('blank');
+  const openingSystem = preselectedGameSystem || playedGameSystem(campaign?.gameSystem);
+  const [gameSystem, setGameSystem] = useState<GameSystem | null>(openingSystem);
+  const [selectedTemplate, setSelectedTemplate] = useState<string>(() => firstTemplate(openingSystem));
   const [availableCampaigns, setAvailableCampaigns] = useState<Campaign[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
@@ -125,7 +128,7 @@ export default function NewCharacterModal({
 
   // The game system follows the chosen campaign's, Flexible for a campaign
   // with none: a 5E campaign and then a Flexible one left 5E chosen, with
-  // nothing locking it. A new system starts from its blank sheet. A campaign
+  // nothing locking it. A new system starts on its first way in. A campaign
   // of a system CozyVTT no longer supports is one with none.
   const chooseCampaign = (campaignId: string | null) => {
     setSelectedCampaignId(campaignId);
@@ -134,7 +137,7 @@ export default function NewCharacterModal({
     const system = playedGameSystem(chosen.gameSystem);
     if (system !== gameSystem) {
       setGameSystem(system);
-      setSelectedTemplate('blank');
+      setSelectedTemplate(firstTemplate(system));
     }
   };
 
@@ -151,8 +154,8 @@ export default function NewCharacterModal({
   };
 
   const isGameSystemLocked = (): boolean => {
-    // If preselected (from campaign context), lock it
-    if (preselectedGameSystem !== undefined) {
+    // Preselected, or opened from a campaign, whose system it then is
+    if (preselectedGameSystem !== undefined || campaign) {
       return true;
     }
 
@@ -261,8 +264,8 @@ export default function NewCharacterModal({
       // Reset form
       setName('');
       setSelectedCampaignId(campaign?.id || null);
-      setGameSystem(preselectedGameSystem || playedGameSystem(campaign?.gameSystem));
-      setSelectedTemplate('blank');
+      setGameSystem(openingSystem);
+      setSelectedTemplate(firstTemplate(openingSystem));
 
       // Notify parent
       if (templateFailure) {
@@ -293,8 +296,8 @@ export default function NewCharacterModal({
   const resetForm = () => {
     setName('');
     setSelectedCampaignId(campaign?.id || null);
-    setGameSystem(preselectedGameSystem || playedGameSystem(campaign?.gameSystem));
-    setSelectedTemplate('blank');
+    setGameSystem(openingSystem);
+    setSelectedTemplate(firstTemplate(openingSystem));
     setError('');
     setGuidedOpen(false);
   };
@@ -409,8 +412,9 @@ export default function NewCharacterModal({
                     id="gameSystem"
                     value={gameSystem || ''}
                     onChange={(e) => {
-                      setGameSystem((e.target.value as GameSystem) || null);
-                      setSelectedTemplate('blank'); // Reset template when game system changes
+                      const system = (e.target.value as GameSystem) || null;
+                      setGameSystem(system);
+                      setSelectedTemplate(firstTemplate(system));
                     }}
                     disabled={loading || isGameSystemLocked()}
                     className="input-cozy w-full disabled:opacity-50 disabled:cursor-not-allowed"
@@ -483,7 +487,7 @@ export default function NewCharacterModal({
                 {!isGuided && (
                   <div className="rounded-lg p-4 bg-moss-green/10 border border-moss-green/30">
                     <p className="text-sm text-ink">
-                      <strong className="text-brand-ink">{t('newCharacter.noteLabel')}</strong> {t('newCharacter.note')}
+                      <strong className="text-brand-ink">{t('newCharacter.noteLabel')}</strong> {t(campaign ? 'newCharacter.noteInCampaign' : 'newCharacter.note')}
                     </p>
                   </div>
                 )}

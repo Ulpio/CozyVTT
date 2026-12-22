@@ -56,7 +56,7 @@ describe('Guided creation in New Character', () => {
     expect(screen.queryByRole('radio', { name: /Guided creation/ })).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText(/^Campaign/), { target: { value: 'camp-lantern' } });
-    fireEvent.click(await screen.findByRole('radio', { name: /Guided creation/ }));
+    expect(await screen.findByRole('radio', { name: /Guided creation/ })).toBeChecked();
     // The wizard asks for the name itself.
     expect(screen.queryByLabelText(/Character Name/)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Start guided creation/i }));
@@ -76,7 +76,6 @@ describe('Guided creation in New Character', () => {
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} />);
     await screen.findByRole('option', { name: /Lantern Road/ });
     fireEvent.change(screen.getByLabelText(/^Game System/), { target: { value: 'FIFTH_EDITION' } });
-    fireEvent.click(screen.getByRole('radio', { name: /Guided creation/ }));
     fireEvent.click(screen.getByRole('button', { name: /Start guided creation/i }));
     expect(screen.getByRole('dialog', { name: 'Wizard' })).toHaveTextContent('no campaign');
 
@@ -92,8 +91,8 @@ describe('Guided creation in New Character, in Portuguese', () => {
     await act(() => i18n.changeLanguage('pt-BR'));
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} />);
     await screen.findByRole('option', { name: /Lantern Road/ });
-    fireEvent.change(screen.getByLabelText(/^Game System/), { target: { value: 'FIFTH_EDITION' } });
-    fireEvent.click(screen.getByRole('radio', { name: /Criação guiada/ }));
+    fireEvent.change(screen.getByLabelText(/^Sistema de jogo/), { target: { value: 'FIFTH_EDITION' } });
+    expect(screen.getByRole('radio', { name: /Criação guiada/ })).toBeChecked();
     expect(screen.getByRole('button', { name: /Iniciar criação guiada/ })).toBeInTheDocument();
   });
 });
