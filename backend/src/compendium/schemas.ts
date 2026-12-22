@@ -84,6 +84,8 @@ export const FeatureActionSchema = z
       .optional(),
     spends: z.object({ key: z.string().min(1), amount: z.number().int().min(1).optional(), chosen: z.literal(true).optional() }).optional(),
     dice: ByLevel(z.string().regex(DICE, 'dice such as 1d8')).optional(),
+    // addDamage: the type of the damage added, when it is not the weapon's (Divine Smite's radiant).
+    damageType: z.enum(DAMAGE_TYPES).optional(),
     addAbility: z.union([Ability, z.literal('best-str-dex')]).optional(),
     addClassLevel: z.literal(true).optional(),
     oncePerTurn: z.literal(true).optional(),

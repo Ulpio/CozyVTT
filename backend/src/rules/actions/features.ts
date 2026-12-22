@@ -211,6 +211,14 @@ export function riderDice(action: FeatureAction, level: number, slotLevel: numbe
   return action.dice ? atLevel(action.dice, level) : undefined;
 }
 
+/** Damage types of riders whose data names none: Divine Smite, in books imported before `damageType` existed. */
+const RIDER_DAMAGE_TYPES: Record<string, string> = { 'divine-smite': 'radiante' };
+
+/** The type of the damage an addDamage rider adds: the feature's own, else the weapon's. */
+export function riderDamageType(action: FeatureAction, weaponType: string | undefined): string | undefined {
+  return action.damageType ?? (Object.prototype.hasOwnProperty.call(RIDER_DAMAGE_TYPES, action.key) ? RIDER_DAMAGE_TYPES[action.key] : weaponType);
+}
+
 /**
  * Kinds that are a button of their own; passive and none are not, addDamage
  * rides on weapon attacks, and makeBonus adds bonus-action copies of common actions.

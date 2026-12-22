@@ -9,7 +9,7 @@
 
 import { rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel, type ResolvedActionSpec } from '../../rules/actions/catalogue';
-import { resourcePools, riderDice, type ActorFeature } from '../../rules/actions/features';
+import { resourcePools, riderDamageType, riderDice, type ActorFeature } from '../../rules/actions/features';
 import type { DamagePart, UndoRecord } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 import { CANNOT_RESOLVE, NO_SLOT, NO_USES, hasSlot, spendSlot, type HeldSheet } from './common';
@@ -69,7 +69,8 @@ export function riderRefusal(riders: ChosenRider[], sheet: HeldSheet | null, fea
 }
 
 /**
- * The riders' damage on a hit, each a line of the weapon's damage type named
+ * The riders' damage on a hit, each a line of the rider's own damage type (the
+ * weapon's when it has none, as Sneak Attack) named
  * by its feature, its dice doubled on a critical like the weapon's; spends
  * each one's use and slot on the sheet, recorded on `undo`. riderRefusal
  * first.
@@ -93,7 +94,8 @@ export function applyRiders(
     }
     if (action.slot) spendSlot(sheet, slotLevel as number, undo);
     const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}`, label: feature.name };
-    if (weaponType) part.type = weaponType;
+    const type = riderDamageType(action, weaponType);
+    if (type) part.type = type;
     return part;
   });
 }

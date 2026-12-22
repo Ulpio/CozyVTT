@@ -54,7 +54,7 @@ const CLASSES: Record<string, { name: string; features: unknown[] }> = {
       }),
       feature('Pancada Inventada', 1, {
         key: 'brutal', kind: 'addDamage', cost: 'none', resources: [{ key: 'brutal', max: 1, recovers: 'short' }],
-        spends: { key: 'brutal' }, dice: { '1': '1d4' }, filter: { melee: true },
+        spends: { key: 'brutal' }, dice: { '1': '1d4' }, filter: { melee: true }, damageType: 'frio',
       }),
     ],
   },
@@ -541,7 +541,7 @@ describe('Divine Smite, a rider that spends a spell slot', () => {
     startFight('paladin');
     // Longsword 1d8+5 (4) = 9; 3d8 (1, 2, 3) = 6.
     const out = ok(await resolveAction(campaignId, p1, smite(2), seq(15, 4, 1, 2, 3)));
-    expect(out.card.targets[0].damage?.[1]).toEqual({ total: 6, type: 'cortante', label: 'Castigo Inventado', breakdown: expect.stringContaining('3d8') });
+    expect(out.card.targets[0].damage?.[1]).toEqual({ total: 6, type: 'radiante', label: 'Castigo Inventado', breakdown: expect.stringContaining('3d8') });
     expect((await charData('paladin')).spellcasting.slots['2']).toEqual({ total: 1, expended: 1 });
     expect((await undoAction(campaignId, gm, out.messageId)).ok).toBe(true);
     expect((await charData('paladin')).spellcasting.slots['2']).toEqual({ total: 1, expended: 0 });
@@ -573,7 +573,7 @@ describe('A rider with a pool of uses', () => {
 
   it('spends a use on a hit, and the undo gives it back', async () => {
     const out = ok(await resolveAction(campaignId, p1, brutal(), seq(15, 6, 3)));
-    expect(out.card.targets[0].damage?.[1]).toMatchObject({ total: 3, label: 'Pancada Inventada' });
+    expect(out.card.targets[0].damage?.[1]).toMatchObject({ total: 3, type: 'frio', label: 'Pancada Inventada' });
     expect((await charData('barb')).featureUses).toEqual({ brutal: 1 });
     expect((await undoAction(campaignId, gm, out.messageId)).ok).toBe(true);
     expect((await charData('barb')).featureUses).toEqual({ brutal: 0 });
