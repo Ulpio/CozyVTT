@@ -93,19 +93,22 @@ function eatRation(held: HeldSheet): NonNullable<ActionCard['undo']['rations']>[
   return { characterId: '', itemId: stack.id, name: stack.name ?? '', ...(stack.compendiumRef ? { compendiumRef: stack.compendiumRef } : {}), amount: 1 };
 }
 
-/** Gives back the library items' uses that recharge on this rest; returns the items by name, and what each effect holds. */
-async function restItems(tx: Prisma.TransactionClient, campaignId: string, held: HeldSheet, kind: 'short' | 'long'): Promise<{ names: string[]; usesMax: Record<string, number> }> {
-  const inventory = (Array.isArray(held.data.inventory) ? held.data.inventory : []) as Item[];
-  const spent = inventory.filter((i) => typeof i?.campaignItemId === 'string' && i.effectUses && Object.keys(i.effectUses).length > 0);
-  if (spent.length === 0) return { names: [], usesMax: {} };
+const inventoryOf = (held: HeldSheet): Item[] => (Array.isArray(held.data.inventory) ? (held.data.inventory as Item[]) : []);
+
+/** The library items with uses spent on any of the sheets, by id; no query when there are none. */
+async function spentLibrary(tx: Prisma.TransactionClient, campaignId: string, sheets: HeldSheet[]): Promise<Map<string, LibraryEffects>> {
+  const spent = sheets.flatMap(inventoryOf).filter((i) => typeof i?.campaignItemId === 'string' && i.effectUses && Object.keys(i.effectUses).length > 0);
+  if (spent.length === 0) return new Map();
   const rows = await tx.campaignItem.findMany({
     where: { campaignId, id: { in: [...new Set(spent.map((i) => i.campaignItemId as string))] } },
     select: { id: true, name: true, requiresAttunement: true, effects: true },
   });
-  const library = new Map<string, LibraryEffects>(
-    rows.map((row) => [row.id, { ...row, effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[] }]),
-  );
-  const after = rechargeItems(inventory, library, kind);
+  return new Map(rows.map((row) => [row.id, { ...row, effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[] }]));
+}
+
+/** Gives back the library items' uses that recharge on this rest; returns the items by name, and what each effect holds. */
+function restItems(held: HeldSheet, library: Map<string, LibraryEffects>, kind: 'short' | 'long'): { names: string[]; usesMax: Record<string, number> } {
+  const after = rechargeItems(inventoryOf(held), library, kind);
   if (after.names.length > 0) {
     held.data.inventory = after.inventory;
     held.changed = true;
@@ -224,12 +227,13 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
     const lines: string[] = [];
     const conditions: { tokenId: string; name: string }[] = [];
     const hungry: string[] = [];
+    const library = await spentLibrary(tx, campaignId, [...held.values()]);
 
     for (const id of ids) {
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
-      const items = await restItems(tx, campaignId, sheet, kind);
+      const items = restItems(sheet, library, kind);
       came.push(...items.names.map((name) => `${name}: cargas`));
       const { hp: _hp, ...after } = snapshot(sheet.data);
       const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], effectiveOf(sheet).sheet)).map(([key, pool]) => [key, pool.max]));
