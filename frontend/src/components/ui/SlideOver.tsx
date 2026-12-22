@@ -146,12 +146,12 @@ export interface SlideOverCloseProps {
   className?: string;
   /** The X icon's size and colour. Default 'w-5 h-5'. */
   iconClassName?: string;
-  /** Hover text. */
+  /** Hover text, and the button's name. */
   title?: string;
 }
 
 /**
- * The panel's X button, named "Close". On a touch screen it is at least 44 by
+ * The panel's X button, named by its title, or "Close". On a touch screen it is at least 44 by
  * 44 px with its icon centred, as <Button iconOnly> is; with a mouse it keeps
  * the size the panel's own look gives it.
  */
@@ -163,7 +163,7 @@ export function SlideOverClose({ className, iconClassName = 'w-5 h-5', title }: 
       onClick={close}
       className={cn('touch-target pointer-coarse:[&>svg]:mx-auto', className)}
       title={title}
-      aria-label="Close"
+      aria-label={title ?? 'Close'}
     >
       <X className={iconClassName} aria-hidden="true" />
     </button>
