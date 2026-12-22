@@ -20,7 +20,7 @@ describe('the 5e sheet in Portuguese', () => {
       for (const text of ['Atributos', 'Salvaguardas', 'Perícias', 'Bônus de proficiência', 'Inspiração', 'Experiência', 'Percepção passiva', 'Acrobacia']) {
         expect(screen.getByText(text)).toBeInTheDocument();
       }
-      expect(screen.getByText('Nível 1 Human Fighter')).toBeInTheDocument();
+      expect(screen.getByText('Fighter Human, nível 1')).toBeInTheDocument();
       expect(screen.getByTitle('Editar personagem')).toBeInTheDocument();
       expect(screen.getByText('Sim')).toBeInTheDocument();
       expect(screen.getByText('FOR')).toBeInTheDocument();

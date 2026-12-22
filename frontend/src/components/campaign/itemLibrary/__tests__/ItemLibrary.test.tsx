@@ -3,7 +3,7 @@
  * and archived (after a confirmation) from their row.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '@/i18n';
@@ -81,6 +81,19 @@ describe('ItemLibrary', () => {
     expect(screen.getByText('Anel do Sereno')).toBeInTheDocument();
     expect(api.listCampaignItems).toHaveBeenCalledWith('campaign-1', {});
     expect(within(rowOf('Anel do Sereno')).getByText('anel · incomum')).toBeInTheDocument();
+  });
+
+  it("lists by the Portuguese alphabet, whatever order they came in, and writes each item's effects", async () => {
+    const heal = (id: string, amount: string) => ({ id, when: { on: 'turnStart' as const }, if: [], do: { do: 'heal' as const, amount, temporary: false }, limit: { kind: 'always' as const } });
+    api.listCampaignItems.mockResolvedValue({ items: [item({ id: 'a', name: 'Luvas', effects: [heal('1', '1'), heal('2', '2'), heal('3', '3'), heal('4', '4')] }), item({ id: 'b', name: 'Medalha' }), item({ id: 'c', name: 'Lâmina' }), item({ id: 'd', name: 'Mão' })] });
+    open();
+    await screen.findByText('Luvas');
+    expect(screen.getAllByRole('listitem').map((li) => li.getAttribute('aria-label'))).toEqual(['Lâmina', 'Luvas', 'Mão', 'Medalha']);
+    const luvas = within(rowOf('Luvas'));
+    expect(luvas.getByText('No início do seu turno: recupera 1 PV.')).toBeInTheDocument();
+    expect(luvas.getByText('No início do seu turno: recupera 2 PV.')).toBeInTheDocument();
+    expect(luvas.queryByText(/recupera 3 PV/)).toBeNull();
+    expect(luvas.getByText('e mais 2 efeitos')).toBeInTheDocument();
   });
 
   it('searches by name as the GM types', async () => {
@@ -175,11 +188,17 @@ describe('leaving the item editor', () => {
     expect(await screen.findByRole('searchbox', { name: 'Buscar itens' })).toBeInTheDocument();
   });
 
-  it('says the item is saved', async () => {
+  it('says the item is saved, and shows it in the list', async () => {
+    const shown: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { shown.push(this); };
+    onTestFinished(() => { delete (Element.prototype as Partial<Element>).scrollIntoView; });
     const user = await edit();
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item salvo: Lâmina da Vigília!', 'success'));
     expect(await screen.findByText('Lâmina da Vigília!')).toBeInTheDocument();
+    expect(shown[shown.length - 1]).toBe(rowOf('Lâmina da Vigília!'));
+    expect(rowOf('Lâmina da Vigília!').className).toMatch(/bg-brand/);
+    expect(rowOf('Anel do Sereno').className).not.toMatch(/bg-brand/);
   });
 });
 
@@ -207,7 +226,7 @@ describe('giving and restoring', () => {
 
     giveItem.mockResolvedValueOnce({ ok: true, noticeSent: true });
     await user.click(give);
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item entregue', 'success'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item entregue a Átila', 'success'));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dar Lâmina da Vigília' })).not.toBeInTheDocument());
   });
 

@@ -30,6 +30,7 @@ const handlers: Record<string, (data: never) => void> = {};
 let onRolled: ((data: DiceRolledEvent) => void) | null = null;
 const rollDice = vi.fn<(roll: DiceRollEvent) => Promise<DiceRollAck>>();
 const socket = {
+  secretCheckOut: false,
   onDiceRolled: (fn: (data: DiceRolledEvent) => void) => { onRolled = fn; },
   onDiceRolledSecret: vi.fn(),
   onDiceHistoryCleared: vi.fn(),
@@ -97,6 +98,26 @@ it('lists a roll that arrives twice once', async () => {
   act(() => onRolled!(rolled));
 
   expect(screen.getAllByText('Twice told')).toHaveLength(1);
+});
+
+it("opens no single result for a group's secret check, and lists every one", async () => {
+  render(<DiceRoller />);
+  await waitFor(() => expect(onRolled).not.toBeNull());
+  const secret = (id: string, purpose: string): DiceRolledEvent => ({
+    id, userId: 'me', userName: 'Me', characterName: id, expression: '1d20', result: 4,
+    breakdown: { expression: '1d20', rolls: [{ type: 'dice', notation: '1d20', count: 1, sides: 20, results: [4], total: 4 }], total: 4, formula: '4 = 4' },
+    purpose, timestamp: new Date().toISOString(), secret: true,
+  });
+
+  socket.secretCheckOut = true;
+  act(() => { onRolled!(secret('Ana', 'Group one')); onRolled!(secret('Bruno', 'Group two')); });
+  socket.secretCheckOut = false;
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByText('Group one')).toBeTruthy();
+  expect(screen.getByText('Group two')).toBeTruthy();
+
+  act(() => onRolled!(secret('Ana again', 'On its own')));
+  expect(await screen.findByRole('dialog')).toBeTruthy();
 });
 
 it('shows the flood ceiling in Portuguese, not the server text', async () => {

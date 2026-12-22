@@ -1,17 +1,20 @@
 /**
  * One effect of an item, in four parts: Quando · Se · Faz · Limite, with the
- * sentence the table will read under it. A part's menu leaves out what would
- * never apply with the others; an effect that came with such a pair says so.
+ * sentence the table will read under it. "Quando" has every moment, and one
+ * that does not take what the effect does changes "Faz", and says so. The
+ * other menus leave out what would never apply; an effect that came with such
+ * a pair says so.
  */
 
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import type { ItemEffect, LibraryItemKind } from '@/utils/itemEffects';
+import type { EffectAction, ItemEffect, LibraryItemKind } from '@/utils/itemEffects';
 import { describeEffect } from '@/utils/itemEffectText';
 import { cn } from '@/utils/cn';
-import { ACTIONS, LIMITS, TRIGGERS, defaultLimit } from './effectShapes';
+import { ACTIONS, LIMITS, defaultLimit } from './effectShapes';
 import { effectProblem } from './effectProblem';
-import { neverApplies, offeredActions, offeredLimits, offeredTriggers } from './neverApplies';
+import { actionAt, neverApplies, offeredActions, offeredLimits } from './neverApplies';
 import WhenPart from './WhenPart';
 import IfPart from './IfPart';
 import DoPart from './DoPart';
@@ -47,14 +50,30 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
   const useless = neverApplies(effect, kind);
   const reach = reachOfUse(effect);
   const limits = offeredLimits(effect.do);
-  const triggers = offeredTriggers(effect.do);
-  const someHidden = limits.length < LIMITS.length || triggers.length < TRIGGERS.length || offeredActions(effect.when).length < ACTIONS.length;
+  // What the GM last chose under "Faz", which a change of "Quando" may have replaced.
+  const [wanted, setWanted] = useState(effect.do);
+  const [replaced, setReplaced] = useState<EffectAction | null>(null);
+  const someHidden = limits.length < LIMITS.length || offeredActions(effect.when).length < ACTIONS.length;
 
   // An action that takes no limit drops the one the last action had.
-  const setAction = (action: ItemEffect['do']) => {
-    const next = { ...effect, do: action };
+  const change = (next: ItemEffect) => {
     const dropLimit = neverApplies(next) === 'limit' && useless !== 'limit';
     onChange(dropLimit ? { ...next, limit: defaultLimit('always') } : next);
+  };
+  const setAction = (action: EffectAction) => {
+    setWanted(action);
+    setReplaced(null);
+    change({ ...effect, do: action });
+  };
+  const setWhen = (when: ItemEffect['when']) => {
+    const action = actionAt(when, wanted);
+    setReplaced(action === wanted ? null : wanted);
+    change({ ...effect, when, do: action });
+  };
+  const nameOf = (action: EffectAction) => {
+    const name = t(`items.editor.doIs.${action.do}`);
+    if (action.do === 'bonus') return `${name}: ${t(`items.editor.bonusToOption.${action.to}`)}`;
+    return action.do === 'rollMode' ? `${name}: ${t(`items.editor.rollOnOption.${action.on}`)}` : name;
   };
 
   return (
@@ -81,10 +100,18 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
           {t(`items.editor.neverApplies.${useless}`)}
         </p>
       )}
-      <WhenPart value={effect.when} offered={triggers} onChange={(when) => onChange({ ...effect, when })} />
+      <WhenPart value={effect.when} onChange={setWhen} />
       <IfPart value={effect.if} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
       <DoPart value={effect.do} when={effect.when} campaignId={campaignId} onChange={setAction} />
+      {replaced && (
+        <p role="status" className="text-xs text-ink bg-moss-green/10 rounded-sm px-2 py-1">
+          {t('items.editor.actionChanged', { from: nameOf(replaced), to: nameOf(effect.do) })}
+        </p>
+      )}
       <LimitPart value={effect.limit} offered={limits} onChange={(limit) => onChange({ ...effect, limit })} />
+      {effect.when.on === 'always' && effect.do.do === 'heal' && !useless && (
+        <p className="text-xs text-warning-ink">{t(effect.limit.kind === 'always' ? 'items.editor.healOnHit' : 'items.editor.healOnChosenHit')}</p>
+      )}
       {reach && <p className="text-xs text-stone-gray">{t(`items.editor.useReach.${reach.who}`, { feet: reach.feet })}</p>}
       {kind === 'consumable' && effect.limit.kind === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.consumableCharges')}</p>}
       {someHidden && <p className="text-[10px] text-stone-gray">

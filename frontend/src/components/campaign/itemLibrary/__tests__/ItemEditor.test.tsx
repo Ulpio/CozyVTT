@@ -151,9 +151,9 @@ describe('ItemEditor', () => {
     const save = screen.getByRole('button', { name: 'Salvar' });
     expect(save).toHaveAccessibleDescription(/Dê um nome ao item/);
     await user.type(screen.getByLabelText('Nome'), 'Anel');
-    await user.type(screen.getByLabelText('Peso (lb)'), 'muito');
+    await user.type(screen.getByLabelText('Peso (kg)'), 'muito');
     expect(save).toHaveAccessibleDescription(/O peso precisa ser um número/);
-    await user.clear(screen.getByLabelText('Peso (lb)'));
+    await user.clear(screen.getByLabelText('Peso (kg)'));
     expect(save).not.toHaveAccessibleDescription();
 
     await user.click(screen.getByRole('button', { name: '+ efeito' }));
@@ -230,12 +230,67 @@ describe('ItemEditor', () => {
     await user.selectOptions(within(row).getByLabelText('Faz'), 'damageDefense');
     expect(within(row).getByLabelText('Limite')).toHaveValue('always');
     expect(values('Limite')).toEqual(['always']);
-    expect(values('Quando')).toEqual(['always']);
     expect(within(row).getByText(/Combinações que nunca valem não aparecem nos menus\./)).toBeInTheDocument();
 
     await user.selectOptions(within(row).getByLabelText('Faz'), 'extraDamage');
     await user.selectOptions(within(row).getByLabelText('Quando'), 'castSpell');
     expect(values('Faz')).not.toContain('applyCondition');
+  });
+
+  it('has every moment under "Quando", and changes "Faz" to one that happens then', async () => {
+    const user = userEvent.setup();
+    editor();
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    const row = screen.getByRole('group', { name: 'Efeito 1' });
+    const when = within(row).getByLabelText('Quando');
+    expect(within(when).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'Sempre (enquanto equipado)', 'Ao atacar', 'Ao acertar', 'Ao acertar um crítico', 'Ao conjurar uma magia', 'Ao fazer uma salvaguarda',
+      'Ao receber dano', 'Ao derrubar um inimigo', 'No início do seu turno', 'Ao terminar um descanso', 'Ao usar',
+    ]);
+    expect(within(row).queryByRole('status')).toBeNull();
+
+    await user.selectOptions(when, 'use');
+    expect(within(row).getByLabelText('Faz')).toHaveValue('extraDamage');
+    expect(within(row).getByRole('status')).toHaveTextContent('"Faz" mudou de "Bônus: dano" para "Dano extra"');
+    expect(within(row).queryByRole('note')).toBeNull();
+
+    // Back at a moment that takes it, what the GM had chosen comes back.
+    await user.selectOptions(when, 'hit');
+    expect(within(row).getByLabelText('Faz')).toHaveValue('bonus');
+    expect(within(row).queryByRole('status')).toBeNull();
+
+    // A choice made by hand ends the notice.
+    await user.selectOptions(when, 'takeDamage');
+    await user.selectOptions(within(row).getByLabelText('Faz'), 'heal');
+    expect(within(row).queryByRole('status')).toBeNull();
+    expect(within(row).getByText('Ao receber dano: recupera 1d4 PV.')).toBeInTheDocument();
+  });
+
+  it('says that healing at "Sempre" comes with each hit', async () => {
+    const user = userEvent.setup();
+    editor();
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'ring');
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    await user.selectOptions(screen.getByLabelText('Faz'), 'heal');
+    const warning = /só cura quando um ataque de quem usa acerta/;
+    expect(screen.getByText(warning)).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Quando'), 'turnStart');
+    expect(screen.queryByText(warning)).toBeNull();
+  });
+
+  it('takes the weight in kg and stores pounds, as the books and the backpack convert them', async () => {
+    const user = userEvent.setup();
+    const first = editor(stored({ weight: 3 }));
+    const weight = screen.getByLabelText('Peso (kg)');
+    expect(weight).toHaveValue('1,5');
+    await user.clear(weight);
+    await user.type(weight, '2,25');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-1', expect.objectContaining({ weight: 4.5 })));
+    first.unmount();
+    await i18n.changeLanguage('en');
+    editor(stored({ weight: 3 }));
+    expect(screen.getByLabelText('Weight (lb)')).toHaveValue('3');
   });
 
   it('opens an item with such a pair, warns on that effect and lets it be saved', async () => {

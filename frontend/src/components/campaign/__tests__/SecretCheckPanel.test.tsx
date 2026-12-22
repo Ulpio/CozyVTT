@@ -112,6 +112,39 @@ describe('rolling', () => {
     expect(screen.getByTestId('result-c-bruno')).toHaveTextContent('natural 20');
   });
 
+  it('brings the new results into view each time', async () => {
+    const seen: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this); };
+    try {
+      await rollPerception();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContainElement(screen.getByTestId('result-c-ana'));
+      fireEvent.click(screen.getByRole('button', { name: 'Roll' }));
+      await waitFor(() => expect(seen).toHaveLength(2));
+    } finally { delete (Element.prototype as Partial<Element>).scrollIntoView; }
+  });
+
+  it('says on each line the mode it was rolled in, with what the items brought to it', async () => {
+    h.secretCheck.mockResolvedValue({
+      ok: true,
+      results: [
+        { characterId: 'c-ana', total: 19, dice: [18], breakdown: '18 + 1' },
+        { characterId: 'c-bruno', total: 12, dice: [11], breakdown: '11 + 1', modifiers: [{ label: 'Ring', mode: 'advantage' }] },
+        { characterId: 'c-npc', total: 9, dice: [8], breakdown: '8 + 1' },
+      ],
+    });
+    await open();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Check' }), { target: { value: 'skills|Perception' } });
+    fireEvent.click(screen.getByRole('radio', { name: 'Disadvantage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Roll' }));
+    expect(await screen.findByTestId('result-c-ana')).toHaveTextContent('d20 18 + 1 · Disadvantage');
+    // Advantage and disadvantage cancel: one die, in neither mode.
+    expect(screen.getByTestId('result-c-bruno')).not.toHaveTextContent('Disadvantage');
+    // What the panel is set to since does not rewrite the last roll.
+    fireEvent.click(screen.getByRole('radio', { name: 'Normal' }));
+    expect(screen.getByTestId('result-c-npc')).toHaveTextContent('Disadvantage');
+  });
+
   it('says so when the answer has no result for a character that had the check', async () => {
     h.secretCheck.mockResolvedValue({ ok: true, results: [{ characterId: 'c-ana', total: 9, dice: [6], breakdown: '6 + 3' }] });
     await rollPerception();
@@ -184,7 +217,7 @@ describe('where a result came from', () => {
       { characterId: 'c-bruno', total: 5, dice: [4], breakdown: '4 + 1' },
     ] });
     await rollPerception();
-    expect(screen.getByTestId('result-c-ana')).toHaveTextContent('d20 17 + 5+2 (Boots), advantage (Rage)');
+    expect(screen.getByTestId('result-c-ana')).toHaveTextContent('d20 17 + 5 · Advantage+2 (Boots), advantage (Rage)');
     expect(screen.getByTestId('result-c-bruno').textContent).toBe('Bruno the Wizard5d20 4 + 1Notify…');
   });
 });

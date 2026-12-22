@@ -34,6 +34,25 @@ interface PanOffset {
   y: number;
 }
 
+export interface CanvasSize {
+  width: number;
+  height: number;
+}
+
+/** The page is arranged another way, a phone turned or the narrow layout left, when one width is more than this many times the other. */
+const REARRANGED = 1.5;
+
+/**
+ * How far the map moves when the canvas goes from one size to another. What
+ * was in the middle across stays there. Up and down it moves only when the
+ * page is arranged another way: a row coming or going under the map changes
+ * the height, often with the side panel's scrollbar, and moves nothing.
+ */
+function shiftBetween(from: CanvasSize, to: CanvasSize): PanOffset {
+  const rearranged = Math.max(from.width, to.width) > REARRANGED * Math.min(from.width, to.width);
+  return { x: (to.width - from.width) / 2, y: rearranged ? (to.height - from.height) / 2 : 0 };
+}
+
 /**
  * The pan that keeps the map point under the screen point `about` where it
  * is when the zoom is multiplied by `ratio`:
@@ -201,6 +220,24 @@ export function useMapControls(config: MapControlsConfig) {
     setView(current, { x: pan.x + dx, y: pan.y + dy });
   }, [setView]);
 
+  // The view the viewer last left, with the canvas size they left it in, and
+  // the view the resizes since have made of it.
+  const leftAtRef = useRef<{ size: CanvasSize; pan: PanOffset; view: object } | null>(null);
+
+  /**
+   * The canvas goes from one size to another. The pan is worked out from the
+   * view the viewer last left, never from the last resize: a size that comes
+   * back brings the same view back, by whatever sizes it went. Any pan, zoom
+   * or fit in between is where the next resize starts from.
+   */
+  const resizeCanvas = useCallback((from: CanvasSize, to: CanvasSize) => {
+    const kept = leftAtRef.current;
+    const left = kept && kept.view === viewRef.current ? kept : { size: from, pan: viewRef.current.pan };
+    const shift = shiftBetween(left.size, to);
+    setView(viewRef.current.zoom, { x: left.pan.x + shift.x, y: left.pan.y + shift.y });
+    leftAtRef.current = { ...left, view: viewRef.current };
+  }, [setView]);
+
   /**
    * Start dragging (pan) from a pointer's page position
    */
@@ -312,6 +349,7 @@ export function useMapControls(config: MapControlsConfig) {
 
     // Pan controls
     panBy,
+    resizeCanvas,
     startDrag,
     handleDrag,
     stopDrag,

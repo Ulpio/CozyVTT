@@ -11,6 +11,8 @@ import { useCompactLayout } from '@/contexts/LayoutContext';
 import { Bot, Lock, Shield } from 'lucide-react';
 import type { Message, MessageType } from '@/types';
 import type { ActionCardView, ConcentrationCard, RechargeCard } from '@/types/actions';
+import GmNoticeText from './GmNoticeText';
+import { gmNoticeIn } from '@/stores/gmNoticeStore';
 import ActionCardMessage, { ConcentrationLine, RechargeLine } from './ActionCardMessage';
 
 interface ChatMessageProps {
@@ -118,7 +120,7 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
   const compact = useCompactLayout();
 
   const nameColor = isGM ? 'text-warning-ink' : isSystem || isCurrentUser ? 'text-brand-ink' : 'text-stone-gray';
-  const onlyYou = t('chat.onlyYouAnd', { name: whisperPeer });
+  const onlyYou = message.userId === message.recipientId ? t('chat.onlyYou') : t('chat.onlyYouAnd', { name: whisperPeer });
   const sentAt = message.createdAt ? new Date(message.createdAt).toLocaleString(language === 'en' ? undefined : language) : t('chat.unknownTimeCap');
 
   const notSentRow = notSentReason && (
@@ -145,7 +147,8 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
   const shownWhisperLabel = isNotice ? (isCurrentUser && whisperPeer ? t('gmNotice.labelTo', { name: whisperPeer }) : t('gmNotice.label')) : whisperLabel;
   const rechargeLine = kind === 'recharge' ? <RechargeLine card={message.metadata as unknown as RechargeCard} /> : null;
   const smallLine = concentrationLine ?? rechargeLine;
-  const body = smallLine ?? message.content;
+  const notice = isNotice ? gmNoticeIn(message) : null;
+  const body = smallLine ?? (notice ? <GmNoticeText notice={notice} /> : message.content);
 
   // Metadata (e.g., dice roll results) - hide for internal system actions
   const metadataBlock = !actionCard && !smallLine && !isNotice && message.metadata &&

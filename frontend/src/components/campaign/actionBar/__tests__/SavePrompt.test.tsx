@@ -27,6 +27,7 @@ vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: r
 
 import SavePrompt from '../SavePrompt';
 import { usePendingSaveSync } from '@/hooks/usePendingSaveSync';
+import { useActionStore } from '@/stores/actionStore';
 import { usePendingSaveStore } from '@/stores/pendingSaveStore';
 
 /** The prompt, with the store kept in step as the campaign page does it. */
@@ -55,6 +56,14 @@ beforeEach(() => {
   usePendingSaveStore.getState().clear();
 });
 
+/** Later than any press meant for what was there before. */
+const later = () => act(async () => { vi.advanceTimersByTime(600); });
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['performance'] });
+  useActionStore.getState().cancel();
+  return () => { vi.useRealTimers(); };
+});
+
 describe('the save prompt', () => {
   it('asks for the pending saves on joining and shows one row with the three modes', async () => {
     pendingSaves.mockResolvedValue([{ messageId: 'm1', card: card() }]);
@@ -71,6 +80,7 @@ describe('the save prompt', () => {
     save.mockResolvedValue({ ok: true });
     render(<OnThePage />);
     const row = await screen.findByRole('group', { name: /Fireball/ });
+    await later();
     await act(async () => { fireEvent.click(within(row).getByRole('button', { name: 'Disadvantage' })); });
     expect(save).toHaveBeenCalledWith('m1', 'c1t', 'disadvantage');
   });
@@ -79,7 +89,9 @@ describe('the save prompt', () => {
     pendingSaves.mockResolvedValue([{ messageId: 'm1', card: card() }]);
     save.mockResolvedValue({ ok: false, error: 'Already rolled' });
     render(<OnThePage />);
-    fireEvent.click(within(await screen.findByRole('group', { name: /Fireball/ })).getByRole('button', { name: 'Normal' }));
+    const row = await screen.findByRole('group', { name: /Fireball/ });
+    await later();
+    fireEvent.click(within(row).getByRole('button', { name: 'Normal' }));
     expect(await screen.findByText('That roll was already made.')).toBeInTheDocument();
   });
 
@@ -108,5 +120,44 @@ describe('the save prompt', () => {
     render(<OnThePage />);
     await act(async () => {});
     expect(pendingSaves).not.toHaveBeenCalled();
+  });
+
+  describe('with a press meant for what was there before', () => {
+    const normal = () => screen.getAllByRole('button', { name: 'Normal' })[0];
+    const press = (detail: number) => act(async () => { fireEvent.click(normal(), { detail }); });
+    const arrive = (id: string) => act(() => ws.handlers.get('chat.message')?.({ id, type: 'CHARACTER_ACTION', metadata: card() }));
+    beforeEach(async () => {
+      pendingSaves.mockResolvedValue([]);
+      save.mockResolvedValue({ ok: true });
+      render(<OnThePage />);
+      await act(async () => {});
+    });
+
+    it('rolls nothing as the save has just come under the finger, nor on the second press of a double tap', async () => {
+      arrive('m2');
+      await press(1);
+      expect(save).not.toHaveBeenCalled();
+      await later();
+      await press(2);
+      expect(save).not.toHaveBeenCalled();
+      await press(1);
+      expect(save).toHaveBeenCalledTimes(1);
+    });
+
+    it('rolls nothing right after the rows move: Confirm leaves, or another save comes', async () => {
+      act(() => { useActionStore.setState({ pending: { actorTokenId: 'c1t', option: { id: 'a', name: 'Bolt' } as never, picked: [], area: null } }); });
+      arrive('m2');
+      await later();
+      act(() => { useActionStore.getState().cancel(); });
+      await press(1);
+      expect(save).not.toHaveBeenCalled();
+      await later();
+      arrive('m3');
+      await press(1);
+      expect(save).not.toHaveBeenCalled();
+      await later();
+      await press(1);
+      expect(save).toHaveBeenCalledTimes(1);
+    });
   });
 });

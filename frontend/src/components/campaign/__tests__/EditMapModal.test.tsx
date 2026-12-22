@@ -9,6 +9,7 @@
  * tokens, walls and fog included, for that one field.
  */
 
+import i18n from '@/i18n';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
@@ -227,5 +228,34 @@ describe("Edit Map's Dark switch", () => {
     fireEvent.click(screen.getByText('Save Changes'));
     await waitFor(() => expect(updateMap).toHaveBeenCalled());
     expect(sent()).toMatchObject({ globalIllumination: true });
+  });
+});
+
+describe('Edit Map in Portuguese', () => {
+  it('writes the scale of the grid in metres, and keeps it in feet', async () => {
+    await i18n.changeLanguage('pt-BR');
+    try {
+      open();
+      await screen.findByRole('button', { name: '1,5 m' });
+      expect(screen.getByText('Alternado — diagonais de 1,5/3/1,5/3 m')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: '3 m' }));
+      expect(screen.getByText('Alternado — diagonais de 3/6/3/6 m')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Personalizada' }));
+      const custom = screen.getByRole('spinbutton', { name: 'Escala da grade' });
+      fireEvent.change(custom, { target: { value: '4.5' } });
+      expect(custom).toHaveValue(4.5);
+      expect(screen.queryByText(/pés/)).not.toBeInTheDocument();
+      fireEvent.click(screen.getByText('Salvar alterações'));
+      await waitFor(() => expect(updateMap).toHaveBeenCalled());
+      expect(sent()).toEqual({ feetPerSquare: 15 });
+    } finally {
+      await i18n.changeLanguage('en');
+    }
+  });
+
+  it('says beside the lighting switch what a spectator sees', async () => {
+    open();
+    await screen.findByText('Grid Preview');
+    expect(screen.getByRole('checkbox', { name: 'Enable dynamic lighting' }).closest('label')).toHaveTextContent('Spectators have no token to see through, so they see the map all black.');
   });
 });

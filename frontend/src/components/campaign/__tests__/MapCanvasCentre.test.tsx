@@ -8,7 +8,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 
-const controls = vi.hoisted(() => ({ current: null as null | { zoom: number; panOffset: { x: number; y: number } } }));
+const controls = vi.hoisted(() => ({ current: null as null | { zoom: number; panOffset: { x: number; y: number }; panBy: (dx: number, dy: number) => void; zoomIn: (about?: { x: number; y: number }) => void } }));
 
 const h = vi.hoisted(() => {
   const listeners = new Set<() => void>();
@@ -224,6 +224,49 @@ describe('the map given another size', () => {
     try {
       resizeTo(800, 550);
       expect(controls.current!.panOffset).toEqual(before);
+    } finally { resizeTo(800, 600); }
+  });
+
+  // The side panel's scrollbar comes with the taller bar and leaves on its
+  // own, before or after it.
+  it.each([
+    ['the width comes back first', [[785, 560], [800, 560], [800, 600]]],
+    ['the height comes back first', [[785, 560], [785, 600], [800, 600]]],
+    ['both come back at once', [[800, 560], [785, 560], [800, 600]]],
+    ['a panel opens with it', [[500, 560], [500, 600], [800, 600]]],
+  ])('comes back exactly to where it was, however often: %s', (_, steps) => {
+    render(<MapCanvas />);
+    const before = { ...controls.current!.panOffset };
+    try {
+      for (let i = 0; i < 5; i += 1) for (const [width, height] of steps) resizeTo(width, height);
+      expect(controls.current!.panOffset).toEqual(before);
+    } finally { resizeTo(800, 600); }
+  });
+
+  it.each([['a scrollbar', 785], ['a side panel', 560]])('does not move the map up or down when the bar grows with %s', (_, width) => {
+    render(<MapCanvas />);
+    const before = controls.current!.panOffset.y;
+    try {
+      resizeTo(width, 600);
+      resizeTo(width, 560);
+      expect(controls.current!.panOffset.y).toBe(before);
+    } finally { resizeTo(800, 600); }
+  });
+
+  it("keeps the viewer's own pan and zoom made while the bar was tall", () => {
+    render(<MapCanvas />);
+    try {
+      resizeTo(785, 560);
+      act(() => { controls.current!.panBy(-120, 45); });
+      const panned = { ...controls.current!.panOffset };
+      resizeTo(800, 560);
+      resizeTo(800, 600);
+      expect(controls.current!.panOffset).toEqual({ x: panned.x + 7.5, y: panned.y });
+      act(() => { controls.current!.zoomIn({ x: 10, y: 10 }); });
+      const zoomed = { zoom: controls.current!.zoom, pan: { ...controls.current!.panOffset } };
+      resizeTo(785, 560);
+      resizeTo(800, 600);
+      expect({ zoom: controls.current!.zoom, pan: controls.current!.panOffset }).toEqual(zoomed);
     } finally { resizeTo(800, 600); }
   });
 });

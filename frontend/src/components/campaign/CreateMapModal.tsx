@@ -16,6 +16,7 @@ import { GAME_SYSTEM_SHORT_LABELS } from '@/constants/game-systems';
 import AssetPicker from '@/components/assets/AssetPicker';
 import { detectMapGrid, type GridDetectionResult } from '@/utils/detectMapGrid';
 import { MAP_LIMITS } from '@/constants/mapLimits';
+import DistanceInput from '@/components/ui/DistanceInput';
 import { withinMapLimits, feetPerSquareWithinLimits } from '@/utils/mapSize';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
@@ -74,7 +75,7 @@ export default function CreateMapModal({
   const [detectedGrid, setDetectedGrid] = useState<GridDetectionResult | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
 
-  const feetPerSquare = feetPreset === 'custom' ? feetCustom : parseInt(feetPreset);
+  const feetPerSquare = feetPreset === 'custom' ? feetPerSquareWithinLimits(String(feetCustom)) : parseInt(feetPreset);
 
   // Submit state
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -465,10 +466,10 @@ export default function CreateMapModal({
                           {t('mapModal.custom')}
                         </button>
                         {feetPreset === 'custom' && (
-                          <input
-                            type="number"
+                          <DistanceInput
+                            aria-label={t('mapModal.gridScale')}
                             value={feetCustom}
-                            onChange={(e) => setFeetCustom(feetPerSquareWithinLimits(e.target.value))}
+                            onChange={setFeetCustom}
                             min={MAP_LIMITS.minFeetPerSquare}
                             max={MAP_LIMITS.maxFeetPerSquare}
                             className="input-cozy w-20"

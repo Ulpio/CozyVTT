@@ -3,7 +3,8 @@
  * The GM's slide-over with the campaign's own items: search them by name,
  * create and edit them (ItemEditor), give them to a character, duplicate them,
  * and archive them. An archived item leaves the list for a list of its own,
- * where it can be restored; the copies characters carry keep working.
+ * where it can be restored; the copies characters carry keep working. An item
+ * just saved is brought into view and marked.
  * Leaving the editor with unsaved changes asks first, whichever way out is taken.
  */
 
@@ -16,7 +17,8 @@ import { byNamePt } from '@/utils/comparePt';
 import { cn } from '@/utils/cn';
 import { libraryIconUrl } from '@/utils/localItemIcons';
 import { useToast } from '@/contexts/ToastContext';
-import { kindLabel, rarityLabel } from '@/utils/itemEffectText';
+import { describeEffect, kindLabel, rarityLabel } from '@/utils/itemEffectText';
+import Button from '@/components/ui/Button';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { CampaignItem } from '@/types/campaignItems';
@@ -25,6 +27,11 @@ import ItemEditor from './ItemEditor';
 import { LUCIDE_ICONS, PICTURE_GROUND } from './IconPicker';
 
 const SEARCH_DELAY_MS = 300;
+
+/** How many of an item's effects its row writes out. */
+const EFFECTS_SHOWN = 2;
+
+const bringIntoView = (row: HTMLLIElement | null) => row?.scrollIntoView?.({ block: 'center' });
 
 export interface ItemLibraryProps {
   isOpen: boolean;
@@ -50,6 +57,8 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   const [toGive, setToGive] = useState<CampaignItem | null>(null);
   /** Whether the archived items are the ones listed. */
   const [archived, setArchived] = useState(false);
+  /** The item just saved, marked in the list. */
+  const [savedId, setSavedId] = useState<string | null>(null);
   const [toArchive, setToArchive] = useState<CampaignItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -65,7 +74,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         ...(trimmed ? { q: trimmed } : {}),
         ...(fromArchive ? { archived: true } : {}),
       });
-      if (seq === loadSeq.current) setItems(result.items);
+      if (seq === loadSeq.current) setItems([...result.items].sort(byNamePt));
     } catch {
       if (seq === loadSeq.current) setError(t('items.library.loadFailed'));
     } finally {
@@ -141,6 +150,11 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     }
   };
 
+  const edit = (item: CampaignItem | 'new') => {
+    setSavedId(null);
+    setEditing(item);
+  };
+
   const closeEditor = () => {
     setEditing(null);
     setDirty(false);
@@ -149,6 +163,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   const saved = (item: CampaignItem) => {
     setItems((list) => [...list.filter((i) => i.id !== item.id), item].sort(byNamePt));
+    setSavedId(item.id);
     closeEditor();
     showToast(t('items.library.saved', { name: item.name }), 'success');
   };
@@ -218,13 +233,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                 {t('items.library.showArchived')}
               </button>
               {!archived && (
-                <button
-                  type="button"
-                  onClick={() => setEditing('new')}
-                  className="ml-auto text-xs text-brand-ink hover:text-brand-ink/80 whitespace-nowrap"
-                >
-                  {t('items.library.newItem')}
-                </button>
+                <Button size="sm" className="ml-auto whitespace-nowrap" onClick={() => edit('new')}>{t('items.library.newItem')}</Button>
               )}
             </div>
 
@@ -248,11 +257,13 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
               ) : (
                 <ul className="divide-y divide-moss-green/10">
                   {items.map((item) => (
-                    <li key={item.id} aria-label={item.name} className="px-4 py-2.5 flex items-start gap-3">
+                    <li key={item.id} ref={item.id === savedId ? bringIntoView : undefined} aria-label={item.name} className={cn('px-4 py-2.5 flex items-start gap-3', item.id === savedId && 'bg-brand/10')}>
                       <ItemGlyph icon={item.icon} />
                       <div className="flex-1 min-w-0">
                         <div className="text-sm font-medium text-ink-black break-words">{item.name}</div>
                         <div className="text-[10px] text-stone-gray/70">{`${kindLabel(item.kind, t)} · ${rarityLabel(item.rarity, t)}`}</div>
+                        {item.effects.slice(0, EFFECTS_SHOWN).map((effect) => <p key={effect.id} className="mt-0.5 text-xs text-ink-secondary break-words">{describeEffect(effect, t)}</p>)}
+                        {item.effects.length > EFFECTS_SHOWN && <p className="text-xs text-ink-muted">{t('items.library.moreEffects', { count: item.effects.length - EFFECTS_SHOWN })}</p>}
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           {archived ? (
                             <RowButton
@@ -263,7 +274,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                             />
                           ) : (
                             <>
-                              <RowButton label={t('items.library.edit')} onClick={() => setEditing(item)} icon={<Pencil className="w-3 h-3" aria-hidden="true" />} />
+                              <RowButton label={t('items.library.edit')} onClick={() => edit(item)} icon={<Pencil className="w-3 h-3" aria-hidden="true" />} />
                               <RowButton label={t('items.library.give')} onClick={() => setToGive(item)} icon={<Gift className="w-3 h-3" aria-hidden="true" />} />
                               <RowButton
                                 label={t('items.library.duplicate')}

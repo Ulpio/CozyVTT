@@ -11,6 +11,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
+import GmNoticeText from '@/components/campaign/GmNoticeText';
 import { useGmNoticeStore } from '@/stores/gmNoticeStore';
 import { useActionStore } from '@/stores/actionStore';
 import { ItemIcon } from '@/components/character-sheets/fifth-edition/components/ItemIcon';
@@ -53,7 +54,7 @@ export default function GmNoticeCards({ className = '' }: { className?: string }
             {notices.map((notice) => (
               <li key={notice.id} className="flex items-center gap-2">
                 {notice.item && <ItemIcon item={{ name: notice.item.name, ...(notice.item.compendiumRef ? { compendiumRef: notice.item.compendiumRef } : {}) }} size={24} />}
-                <p data-testid="gm-notice-text" className="min-w-0 whitespace-pre-wrap wrap-break-word text-brand-ink">{notice.text}</p>
+                <p data-testid="gm-notice-text" className="min-w-0 whitespace-pre-wrap wrap-break-word text-brand-ink"><GmNoticeText notice={notice} /></p>
               </li>
             ))}
           </ul>

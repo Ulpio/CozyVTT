@@ -1,4 +1,4 @@
-/** "Quando": what sets the effect off. */
+/** "Quando": what sets the effect off. Every moment is offered; the row fits what the effect does to it. */
 
 import { useTranslation } from 'react-i18next';
 import type { EffectTrigger } from '@/utils/itemEffects';
@@ -9,19 +9,16 @@ import { NumberField, PartLine, SelectField, TextField } from './effectFields';
 interface WhenPartProps {
   value: EffectTrigger;
   onChange: (value: EffectTrigger) => void;
-  /** The moments the effect's action is read at. */
-  offered: readonly EffectTrigger['on'][];
 }
 
-export default function WhenPart({ value, onChange, offered }: WhenPartProps) {
+export default function WhenPart({ value, onChange }: WhenPartProps) {
   const { t } = useTranslation();
   return (
     <PartLine>
       <SelectField
         label={t('items.editor.when')}
         value={value.on}
-        options={offered}
-        known={TRIGGERS}
+        options={TRIGGERS}
         labelOf={(on) => t(`items.editor.whenOn.${on}`)}
         onChange={(on) => onChange(defaultTrigger(on))}
       />

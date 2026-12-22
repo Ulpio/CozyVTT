@@ -53,7 +53,8 @@ export default function GiveToCharacterDialog({ item, onClose }: GiveToCharacter
         setError(gmToolRefusal(t, ack.error));
         return;
       }
-      showToast(t(ack.noticeSent ? 'giveItem.delivered' : 'giveItem.deliveredNoNotice'), 'success');
+      const name = characters.find((c) => c.id === characterId)?.name;
+      showToast(t(ack.noticeSent ? 'giveItem.delivered' : 'giveItem.deliveredNoNotice', { name }), 'success');
       onClose();
     } catch (err) {
       setError(apiErrorMessage(err) || t('giveItem.noConnection'));

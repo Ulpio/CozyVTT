@@ -7,14 +7,14 @@
  * nothing of the roll: the server sends it to the GMs alone (`gm.secretCheck`).
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EyeOff } from 'lucide-react';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
-import { applyRollMode, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
+import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
 import { checkChoices, checkFor, passivePerception, type CheckKey } from '@/utils/secretCheck';
 import { checkName } from '@/components/campaign/actionBar/ChecksMenu';
 import { rollOrigins } from '@/utils/rollOrigins';
@@ -43,6 +43,14 @@ function keptD20(expression: string, dice: number[]): number | null {
   return dice[0];
 }
 
+/** The mode a check was rolled in: the one asked for, which `expression` has, with those its items and states brought. Both together cancel. */
+function rolledMode(expression: string, modifiers: Result['modifiers'] = []): RollMode {
+  const asks = (mode: 'advantage' | 'disadvantage', dice: RegExp) => dice.test(expression) || modifiers.some((m) => m.mode === mode);
+  const up = asks('advantage', /kh1/i);
+  const down = asks('disadvantage', /kl1/i);
+  return up === down ? 'normal' : up ? 'advantage' : 'disadvantage';
+}
+
 export default function SecretCheckPanel({ isOpen, onClose }: Props) {
   const { t } = useTranslation();
   const { campaign } = useCampaign();
@@ -63,6 +71,11 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
   const [rolling, setRolling] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [run, setRun] = useState<{ rows: Row[]; results: Result[] } | null>(null);
+  const resultsRef = useRef<HTMLElement>(null);
+  // The results come under the form, often below the panel's fold.
+  useEffect(() => {
+    if (run) resultsRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [run]);
 
   const [noticeFor, setNoticeFor] = useState<string | null>(null);
   const [noticeText, setNoticeText] = useState('');
@@ -290,13 +303,15 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
         {error && <p role="alert" className="text-sm text-danger-ink">{error}</p>}
 
         {run && (
-          <section>
+          // The panel's own heading stays on top of what is scrolled under it.
+          <section ref={resultsRef} className="scroll-mt-24">
             <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-2">{t('secretCheck.results')}</h3>
             <ul className="space-y-2">
               {run.rows.map(({ sheet, option, expression }) => {
                 const result = run.results.find((r) => r.characterId === sheet.id);
                 const hasPlayer = memberRole(sheet.userId) === 'PLAYER';
                 const origins = rollOrigins(t, result?.modifiers);
+                const rolled = rolledMode(expression, result?.modifiers);
                 const natural = result ? keptD20(expression, result.dice) : null;
                 return (
                   <li key={sheet.id} data-testid={`result-${sheet.id}`} className="rounded-lg border border-moss-green/20 bg-parchment/50 px-3 py-2 text-sm">
@@ -311,6 +326,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
                     {option && result && (
                       <p className="text-xs text-ink-muted">
                         {natural !== null ? `d20 ${natural} ${result.total - natural < 0 ? '−' : '+'} ${Math.abs(result.total - natural)}` : result.breakdown}
+                        {rolled !== 'normal' && ` · ${getModeLabels(sheet.gameSystem)[rolled]}`}
                         {natural === 20 || natural === 1 ? <strong className="ml-2">{t('secretCheck.natural', { n: natural })}</strong> : null}
                       </p>
                     )}

@@ -30,6 +30,15 @@ describe('describeEffect', () => {
     ).toBe('Ao acertar: +1d4 de dano de fogo (3 cargas, recarrega no descanso longo).');
   });
 
+  it('writes the charges of a spell once each: what it spends, then what the item has', async () => {
+    const spell = { bookId: 'b', slug: 's', name: 'Imobilizar Pessoa' } as never;
+    const charges = { kind: 'charges', max: 3, recharge: 'long' } as const;
+    const grant = (chargeCost: number) => ({ ...base, when: { on: 'always' }, do: { do: 'grantSpell', spell, chargeCost }, limit: charges }) as unknown as ItemEffect;
+    expect(await say(grant(1))).toBe('Sempre: pode conjurar Imobilizar Pessoa gastando 1 carga (3 cargas, recarrega no descanso longo).');
+    expect(await say(grant(2))).toContain('gastando 2 cargas (');
+    expect(await say({ ...grant(0), limit: { kind: 'always' } })).toBe('Sempre: pode conjurar Imobilizar Pessoa.');
+  });
+
   it('writes an ability set', async () => {
     expect(await say({ ...base, when: { on: 'always' }, do: { do: 'ability', ability: 'str', mode: 'set', value: 19 } })).toBe(
       'Sempre: Força passa a ser 19 (se for menor).',

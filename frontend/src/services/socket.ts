@@ -554,9 +554,21 @@ class SocketClient {
     this.addListener('dice.rolled', callback);
   }
 
+  private secretChecksOut = 0;
+
+  /** Whether a group's secret check waits for its answer: its rolls arrive one by one as `dice.rolled` before it does. */
+  get secretCheckOut(): boolean {
+    return this.secretChecksOut > 0;
+  }
+
   /** The GM rolls a secret check for several characters at once; only the GM hears the results. */
-  secretCheck(rolls: SecretCheckRoll[]): Promise<SecretCheckAck | { ok: false; error: string }> {
-    return this.askFor<SecretCheckAck>('gm.secretCheck', { rolls }, ROLL_ANSWER_TIMEOUT_MS, "The check didn't come back. Check your connection and try again.");
+  async secretCheck(rolls: SecretCheckRoll[]): Promise<SecretCheckAck | { ok: false; error: string }> {
+    this.secretChecksOut += 1;
+    try {
+      return await this.askFor<SecretCheckAck>('gm.secretCheck', { rolls }, ROLL_ANSWER_TIMEOUT_MS, "The check didn't come back. Check your connection and try again.");
+    } finally {
+      this.secretChecksOut -= 1;
+    }
   }
 
   /** The GM sends a player a private notice that pops up over their map. */

@@ -1,9 +1,11 @@
 // ============================================
 // Whose bar it is
 //
-// A player's own character, by its token on the map being played: with
-// several, the one picked by portrait, remembered per campaign. The GM's is
-// the selected token, a character's or an NPC's, and none while nothing is
+// A player's own character, by its token on the map being played. With
+// several: the one picked by portrait since the turn last changed, else the
+// one whose action still waits for its target, else the one whose turn it is,
+// else the one selected on the map, else the last used, remembered per
+// campaign, else the first. The GM's is the selected token, a character's or an NPC's, and none while nothing is
 // selected. A spectator, a viewer outside a campaign, or any viewer of a
 // campaign that is not 5e (the server resolves 5e sheets only) has no bar.
 //
@@ -15,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { useGameStore } from '@/stores/gameStore';
+import { turnKeyOf, useGameStore } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
 import { api } from '@/services/api';
 import socketClient from '@/services/socket';
@@ -26,13 +28,19 @@ export interface BarActor { token: Token; kind: 'character' | 'npc' }
 
 const storageKey = (campaignId: string) => `cozyvtt-action-bar-actor:${campaignId}`;
 
-/** Every bar drawn hears a character picked for it, here or from their sheet. */
+/** Every bar drawn hears which character was last used. */
 const listeners = new Set<(campaignId: string, tokenId: string) => void>();
 
-/** Picks a player's character by its token, for every bar of the campaign, remembered. */
-export function chooseBarActor(campaignId: string, tokenId: string): void {
+/** The character last used, for every bar of the campaign, remembered. */
+function rememberUsed(campaignId: string, tokenId: string): void {
   optionalStorage.setItem(storageKey(campaignId), tokenId);
   for (const listener of [...listeners]) listener(campaignId, tokenId);
+}
+
+/** Picks a player's character by its token, for every bar of the campaign, here or from their sheet: it holds until the turn changes. */
+export function chooseBarActor(campaignId: string, tokenId: string): void {
+  useGameStore.getState().pickForBar(campaignId, tokenId);
+  rememberUsed(campaignId, tokenId);
 }
 
 /** The actor, with the player's own tokens to pick from and the way to pick one. */
@@ -45,12 +53,16 @@ export function useBarActorChoice(): { actor: BarActor | null; candidates: Token
   const selectedTokenId = useGameStore((s) => s.selectedTokenId);
   const campaignId = campaign?.id;
   const fifthEdition = campaign?.gameSystem === 'FIFTH_EDITION';
-  const [chosen, setChosen] = useState<string | null>(() => (campaignId ? optionalStorage.getItem(storageKey(campaignId)) : null));
+  const [lastUsed, setLastUsed] = useState<string | null>(() => (campaignId ? optionalStorage.getItem(storageKey(campaignId)) : null));
 
-  // A campaign of another id brings its own remembered pick.
+  const byHand = useGameStore((s) => (s.barPick && s.barPick.campaignId === campaignId && s.barPick.turn === turnKeyOf(s.combat) ? s.barPick.tokenId : null));
+  const onTurn = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
+  const waiting = useActionStore((s) => s.pending?.actorTokenId ?? null);
+
+  // A campaign of another id brings its own remembered character.
   useEffect(() => {
-    setChosen(campaignId ? optionalStorage.getItem(storageKey(campaignId)) : null);
-    const onChosen = (of: string, tokenId: string) => { if (of === campaignId) setChosen(tokenId); };
+    setLastUsed(campaignId ? optionalStorage.getItem(storageKey(campaignId)) : null);
+    const onChosen = (of: string, tokenId: string) => { if (of === campaignId) setLastUsed(tokenId); };
     listeners.add(onChosen);
     return () => { listeners.delete(onChosen); };
   }, [campaignId]);
@@ -72,9 +84,16 @@ export function useBarActorChoice(): { actor: BarActor | null; candidates: Token
       if (!selected || !currentMap || tokensMapId !== currentMap.id) return null;
       return { token: selected, kind: selected.characterId ? 'character' : 'npc' };
     }
-    const picked = candidates.find((t) => t.id === chosen) ?? candidates[0];
+    const picked = [byHand, waiting, onTurn, selectedTokenId, lastUsed]
+      .map((id) => candidates.find((t) => t.id === id)).find((t) => t !== undefined) ?? candidates[0];
     return picked ? { token: picked, kind: 'character' } : null;
-  }, [fifthEdition, userRole, selectedTokenId, tokens, currentMap, tokensMapId, candidates, chosen]);
+  }, [fifthEdition, userRole, selectedTokenId, tokens, currentMap, tokensMapId, candidates, byHand, waiting, onTurn, lastUsed]);
+
+  // An action picked is a use of its character.
+  const using = waiting !== null && candidates.some((t) => t.id === waiting) ? waiting : null;
+  useEffect(() => {
+    if (campaignId && using) rememberUsed(campaignId, using);
+  }, [campaignId, using]);
 
   return { actor, candidates, choose };
 }

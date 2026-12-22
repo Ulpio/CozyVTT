@@ -3,7 +3,7 @@
  * that has no mouse to leave the map with and no Esc key to press.
  */
 
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, onTestFinished } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import HeldTokenBar from '../HeldTokenBar';
 
@@ -95,5 +95,18 @@ describe('HeldTokenBar on a touch screen', () => {
     render(<HeldTokenBar name="Goblin" onPutBack={() => undefined} />);
 
     expect(screen.getByRole('button', { name: 'Put back' }).className.split(/\s+/)).toContain('touch-target');
+  });
+});
+
+describe('HeldTokenBar with no keyboard', () => {
+  it('names Esc only where the pointer is not a finger', () => {
+    const { unmount } = render(<HeldTokenBar name="Goblin" />);
+    expect(screen.getByText(/Esc puts it back/)).toBeInTheDocument();
+    unmount();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    render(<HeldTokenBar name="Goblin" />);
+    expect(screen.getByText('Click the square to put it down.')).toBeInTheDocument();
+    expect(screen.queryByText(/Esc/)).not.toBeInTheDocument();
   });
 });
