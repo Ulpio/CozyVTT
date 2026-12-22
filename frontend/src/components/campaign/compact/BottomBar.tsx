@@ -81,9 +81,11 @@ export interface BottomBarProps {
   placement?: 'foot' | 'header';
   /** Whether the viewer has an action bar: the Actions button, which opens it, is drawn. */
   withActions?: boolean;
+  /** Whether it is the viewer's turn: marked on Actions, or on Map for a viewer with no bar. */
+  myTurn?: boolean;
 }
 
-export default function BottomBar({ active, expanded = active, onSelect, sheetIds, placement = 'foot', withActions = false }: BottomBarProps) {
+export default function BottomBar({ active, expanded = active, onSelect, sheetIds, placement = 'foot', withActions = false, myTurn = false }: BottomBarProps) {
   const { t } = useTranslation();
   const tabs = withActions ? COMPACT_TABS_WITH_ACTIONS : COMPACT_TABS;
   const unreadChat = useGameStore((s) => s.unreadChat);
@@ -101,6 +103,7 @@ export default function BottomBar({ active, expanded = active, onSelect, sheetId
           const { label, icon: Icon } = tabLook(tab, t);
           const open = active === tab;
           const badge = tab === 'chat' && unreadChat > 0 ? unreadBadge(unreadChat) : null;
+          const turnHere = myTurn && tab === (withActions ? 'actions' : 'map');
           return (
             <button
               key={tab}
@@ -126,6 +129,12 @@ export default function BottomBar({ active, expanded = active, onSelect, sheetId
                   className="absolute top-1 left-1/2 ml-1.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger-fill px-1 text-[11px] font-bold text-white"
                 >
                   {badge.text}
+                </span>
+              )}
+              {turnHere && (
+                <span className="absolute top-0.5 left-1/2 ml-1 rounded-full bg-accent px-1.5 text-[10px] leading-4 font-bold text-accent-text">
+                  <span aria-hidden="true">{t('compact.turnMark')}</span>
+                  <span className="sr-only">{t('compact.yourTurn')}</span>
                 </span>
               )}
             </button>

@@ -11,13 +11,13 @@
 // ticked.
 // ============================================
 
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_ITEM_EFFECTS, useActionStore } from '@/stores/actionStore';
 import { describeEffect } from '@/utils/itemEffectText';
 import type { ActionCombatTurn, ActionFeatureRider, ActionItemOption } from '@/types/actions';
 import type { FifthEditionSpellSlots } from '@/types/game-systems';
 import { riderGate } from './turnGate';
-import { useId } from 'react';
 
 const CIRCLES = [1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 

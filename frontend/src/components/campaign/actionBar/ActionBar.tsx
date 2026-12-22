@@ -20,7 +20,8 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
-import { sentWhenPicked, useActionStore } from '@/stores/actionStore';
+import { waitsForTarget, sentWhenPicked, useActionStore } from '@/stores/actionStore';
+import { healDoubt } from '@/utils/healDoubt';
 import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
 import { effectiveAttack } from '@/utils/effectiveAttacks';
 import { useTableRoll } from '@/hooks/useTableRoll';
@@ -132,8 +133,14 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const run = (option: ActionOption, extra: { slotLevel?: number; grip?: 'one' | 'two'; amount?: number } = {}) => {
     const store = useActionStore.getState();
     setPutAway(null);
-    store.begin({ actorTokenId: token.id, option, ...extra });
-    if (sentWhenPicked(option)) void store.resolvePending();
+    const go = () => {
+      store.begin({ actorTokenId: token.id, option, ...extra });
+      if (sentWhenPicked(option)) void store.resolvePending();
+    };
+    // Sent with no step to back out of, a heal of oneself asks here.
+    const why = waitsForTarget(option) ? null : healDoubt(option, token, token, hp);
+    if (why) useActionStore.setState({ healAsk: { name: token.name, why, go } });
+    else go();
     setMenu(null);
     setGripFor(null);
   };

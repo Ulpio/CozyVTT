@@ -53,6 +53,7 @@ import ActionBar from '@/components/campaign/actionBar/ActionBar';
 import SavePrompt from '@/components/campaign/actionBar/SavePrompt';
 import GmNoticeCards from '@/components/campaign/GmNoticeCards';
 import ConcentrationDialog from '@/components/campaign/actionBar/ConcentrationDialog';
+import HealAskDialog from '@/components/campaign/actionBar/HealAskDialog';
 import MissingBarNote from '@/components/campaign/actionBar/MissingBarNote';
 import TargetingHint from '@/components/campaign/actionBar/TargetingHint';
 import { useBarActorChoice, useDropForeignPending } from '@/components/campaign/actionBar/useBarActor';
@@ -65,6 +66,8 @@ import { partHoldingFocus, useTableSlot } from '@/components/campaign/tableHosts
 import { BottomSheet, type SheetEdges, type SheetHeight } from './BottomSheet';
 import BottomBar, { BAR_PANELS, BOTTOM_BAR_HEIGHT, onTheBar, type BottomBarProps, type CompactTab } from './BottomBar';
 import CompactHeader from './CompactHeader';
+import TurnNotice from './TurnNotice';
+import { useMyTurn } from '@/components/campaign/useMyTurn';
 import MoreSheet, { type MorePanel } from './MoreSheet';
 
 /** The arrangement's sheets, of which one at most is open. */
@@ -142,6 +145,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
     if (!hasActionBar) setSheet((open) => (open === 'actions' ? null : open));
   }, [hasActionBar]);
 
+  const myTurn = useMyTurn() !== null;
   const [headerRef, headerHeight] = useHeight();
   const edges: SheetEdges = { top: `${headerHeight}px`, bottom: sideways ? '0px' : BOTTOM_BAR_HEIGHT };
 
@@ -192,6 +196,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
       onSelect={select}
       placement={sideways ? 'header' : 'foot'}
       withActions={hasActionBar}
+      myTurn={myTurn}
       sheetIds={sheetIds}
     />
   );
@@ -206,6 +211,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
       <main ref={mapSlot.ref} className="finger-controls relative min-h-0 flex-1 overflow-hidden" />
 
       <TargetingHint />
+      <TurnNotice onActions={hasActionBar ? () => setSheet('actions') : undefined} />
       {!hasActionBar && <MissingBarNote />}
 
       {/* The saves waiting on this player, the same as on the desktop. */}
@@ -215,6 +221,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
       {!sideways && bar}
 
       <ConcentrationDialog />
+      <HealAskDialog />
 
       <BottomSheet
         id={sessionSheetId}

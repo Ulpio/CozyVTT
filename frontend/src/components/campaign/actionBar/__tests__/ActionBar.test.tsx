@@ -127,6 +127,30 @@ describe('the action bar for a player', () => {
     expect(roll.expression).toMatch(/^2d20kh1/);
   });
 
+  it('asks before a heal of oneself with nothing to heal, and not when wounded', async () => {
+    const wind = { id: 'feature:second-wind', name: 'Second Wind', group: 'feature', resolution: 'heal', cost: 'bonus', reach: { kind: 'self' } } as never;
+    h.options['tok-fighter'] = [wind];
+    const sent = vi.spyOn(useActionStore.getState(), 'resolvePending');
+    act(() => { useActionStore.setState({ resolvePending: sent as never, healAsk: null }); });
+    const first = render(<ActionBar />);
+    await screen.findByText(/HP 40\/44/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Features' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Second Wind/ }));
+    expect(useActionStore.getState().healAsk).toBeNull();
+    expect(sent).toHaveBeenCalledTimes(1);
+    first.unmount();
+    sent.mockClear();
+    act(() => { useActionStore.setState({ pending: null }); });
+    h.sheets['c-fighter'] = { ...fighterSheet, data: { ...fighterSheet.data, hp: { current: 44, maximum: 44, temporary: 0 } } };
+    render(<ActionBar />);
+    await screen.findByText(/HP 44\/44/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Features' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Second Wind/ }));
+    expect(sent).not.toHaveBeenCalled();
+    expect(useActionStore.getState().healAsk?.why).toBe('full');
+    act(() => { useActionStore.getState().cancel(); });
+  });
+
   it('has no bar when the player has no token on this map', () => {
     h.characters = [{ id: 'c-wizard', userId: 'u2', name: 'Merlo' }];
     const { container } = render(<ActionBar />);
