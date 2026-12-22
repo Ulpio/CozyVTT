@@ -90,7 +90,7 @@ function CampaignPageContent() {
   // by the initiative panel so both the tracker and the map's active-token
   // ring read one source, and so the subscription survives the panel being
   // collapsed or unmounted.
-  useInitiativeSync();
+  useInitiativeSync(userRole === 'GM');
   // Who is online, for the roster's dots and the chat's To list, the same way.
   usePresenceSync(campaign?.id);
   // The GM's notices and the saves waiting on this player, drawn over the map by either arrangement.
