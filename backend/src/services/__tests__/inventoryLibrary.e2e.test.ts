@@ -326,6 +326,18 @@ describe('attuning', () => {
     expect(await attuneItem(campaignId, player, characterId, 'b', true)).toEqual({ ok: true });
   });
 
+  it('a copy whose item no longer needs attunement stops counting toward the three', async () => {
+    const amulet = await libraryItem('amulet', { requiresAttunement: true });
+    await setInventory([needs('amu', { campaignItemId: amulet, attuned: true }), needs('b', { attuned: true }), needs('c', { attuned: true }), needs('boots'), needs('fifth')]);
+    expect(await attuneItem(campaignId, player, characterId, 'boots', true)).toEqual({ ok: false, error: ATTUNE_LIMIT });
+    const put = await (await gmAgent()).put(`/api/campaigns/${campaignId}/items/${amulet}`).send(itemBody({ kind: 'amulet', requiresAttunement: false }));
+    expect(put.status).toBe(200);
+    expect(await attuneItem(campaignId, player, characterId, 'boots', true)).toEqual({ ok: true });
+    // The attunement it no longer needs ends, so asking for it again later leaves three, not four.
+    expect(item(await data(), 'amu').attuned).toBe(false);
+    expect(await attuneItem(campaignId, player, characterId, 'fifth', true)).toEqual({ ok: false, error: ATTUNE_LIMIT });
+  });
+
   it('another player is refused, and the GM may attune anyone\'s item', async () => {
     await setInventory([needs('ring')]);
     const other: Viewer = { role: 'PLAYER', userId: randomUUID() };
@@ -381,6 +393,16 @@ describe('saving the sheet', () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(ATTUNE_LIMIT);
     expect(item(await data(), 'd').attuned).toBeFalsy();
+  });
+
+  it('a copy whose item no longer needs attunement does not count toward the three on a save', async () => {
+    const amulet = await libraryItem('amulet', { requiresAttunement: false });
+    const freed = needs('amu', { campaignItemId: amulet, attuned: true });
+    await setInventory([freed, needs('b', { attuned: true }), needs('c', { attuned: true }), needs('d')]);
+    for (const who of ['player', 'gm'] as const) {
+      expect((await save(who, [freed, ...['b', 'c', 'd'].map((id) => needs(id, { attuned: true }))])).status).toBe(200);
+      expect((await save(who, [freed, ...['b', 'c', 'd', 'e'].map((id) => needs(id, { attuned: true }))])).status).toBe(400);
+    }
   });
 
   it('the GM may change the library fields, but not leave four items attuned', async () => {

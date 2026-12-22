@@ -52,7 +52,14 @@ export function keepLibraryFields(sent: Item[] | undefined, stored: unknown): It
   });
 }
 
-/** Whether the inventory has the character attuned to more items than the rules allow. */
-export function tooManyAttuned(inventory: Item[] | undefined): boolean {
-  return Array.isArray(inventory) && inventory.filter((i) => i?.attuned === true).length > MAX_ATTUNED;
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Whether the inventory has the character attuned to more items than the
+ * rules allow. `freed` holds the library items that no longer need attunement:
+ * a copy left attuned to one takes no place.
+ */
+export function tooManyAttuned(inventory: Item[] | undefined, freed: ReadonlySet<string> = NONE): boolean {
+  if (!Array.isArray(inventory)) return false;
+  return inventory.filter((i) => i?.attuned === true && !freed.has(i.campaignItemId ?? '')).length > MAX_ATTUNED;
 }

@@ -3,14 +3,15 @@
  *
  * A sheet entry given from the library carries `campaignItemId`; its icon,
  * rarity and effects live in the library. Each distinct id is asked for once
- * (`getCampaignItem`, which players may call) and kept for the page's life.
+ * each time a sheet opens (`getCampaignItem`, which players may call), so a
+ * GM's edit shows on the next opening; what was read before shows meanwhile.
  * An item the server no longer has (404) or has archived is `'removed'`: the
  * sheet shows the entry's stored name and nothing from the library. Any other
  * failure leaves the id out, so the entry shows as a plain item and the next
  * change of ids asks again. Without a campaign nothing is fetched.
  */
 
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
 import { api } from '@/services/api';
 import { apiErrorStatus } from '@/utils/errors';
 import type { CampaignItem } from '@/types/campaignItems';
@@ -47,11 +48,15 @@ export function useCampaignItems(campaignId: string | null | undefined, ids: Arr
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const wanted = [...new Set(ids.filter((id): id is string => !!id))].sort().join(',');
 
+  const asked = useRef(new Set<string>());
+
   useEffect(() => {
     if (!campaignId || !wanted) return;
     let alive = true;
     for (const id of wanted.split(',')) {
-      if (cache.has(keyOf(campaignId, id))) continue;
+      const key = keyOf(campaignId, id);
+      if (asked.current.has(key) && cache.has(key)) continue;
+      asked.current.add(key);
       void fetchOnce(campaignId, id).then(() => {
         if (alive) refresh();
       });

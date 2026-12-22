@@ -54,4 +54,11 @@ describe('tooManyAttuned', () => {
     expect(tooManyAttuned(attuned(4))).toBe(true);
     expect(tooManyAttuned(undefined)).toBe(false);
   });
+
+  it('leaves out copies of a library item that no longer needs attunement', () => {
+    const inventory = [...attuned(3), ring()];
+    expect(tooManyAttuned(inventory)).toBe(true);
+    expect(tooManyAttuned(inventory, new Set(['ci-ring']))).toBe(false);
+    expect(tooManyAttuned([...attuned(4), ring()], new Set(['ci-ring']))).toBe(true);
+  });
 });

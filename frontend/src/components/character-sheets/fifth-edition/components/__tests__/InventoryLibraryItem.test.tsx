@@ -211,3 +211,27 @@ describe('a compendium magic item on the sheet', () => {
     expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Sintonizar']);
   });
 });
+
+describe('the count of attuned items', () => {
+  it('leaves out a copy the library no longer requires attunement for', async () => {
+    show([
+      entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring', requiresAttunement: true, attuned: true }),
+      entry({ id: 'staff', name: 'Cajado do Trovão', campaignItemId: 'ci-staff', requiresAttunement: true, attuned: true }),
+      entry({ id: 'own', name: 'Amuleto caseiro', requiresAttunement: true, attuned: true }),
+    ]);
+    expect(await screen.findByText('Espaços de sintonia: 2 de 3')).toBeInTheDocument();
+  });
+
+  it('follows an edit of the library the next time the sheet opens', async () => {
+    const RELIC = libraryItem({ id: 'ci-relic', name: 'Relíquia', kind: 'amulet', requiresAttunement: true });
+    library['ci-relic'] = RELIC;
+    const sheet = [entry({ id: 'relic', name: 'Relíquia', campaignItemId: 'ci-relic', requiresAttunement: true, attuned: true })];
+    const { unmount } = render(<InventoryPanel characterId="char-1" campaignId="camp-1" inventory={sheet} canAct />);
+    await waitFor(() => expect(h.getCampaignItem).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Espaços de sintonia: 1 de 3')).toBeInTheDocument();
+    unmount();
+    library['ci-relic'] = { ...RELIC, requiresAttunement: false };
+    show(sheet);
+    await waitFor(() => expect(screen.queryByText(/Espaços de sintonia/)).toBeNull());
+  });
+});

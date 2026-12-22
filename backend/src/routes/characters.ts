@@ -39,7 +39,7 @@ import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templa
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } from '../legacy/sheetConversion';
 import { NO_CAMPAIGN } from './abilityRolls';
-import { ATTUNE_LIMIT, normalizedSheet } from '../services/inventory';
+import { ATTUNE_LIMIT, freedFromAttunement, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
 import { keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
@@ -669,6 +669,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A Horror d100 sheet in the shape before 1.7.0, from a tab opened
     // before the upgrade or a script, is converted to the rebuilt sheet first.
     let sheetData: unknown = data;
+    // The library items whose attuned copies no longer count toward the three.
+    let freed: Set<string> = new Set();
     const sent = sheetAsSent(sheetSystem, data);
     if (sheetSystem && data !== undefined) {
       const validationResult = validateCharacterData(
@@ -690,7 +692,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (sheetSystem === 'FIFTH_EDITION') {
         // Before normalising, which reads the library item an entry names.
         sheetData = withLibraryFieldsKept(sheetData, character.data);
-        if (tooManyAttuned((sheetData as SheetLike).inventory)) {
+        freed = await freedFromAttunement(character.campaignId, (sheetData as SheetLike).inventory);
+        if (tooManyAttuned((sheetData as SheetLike).inventory, freed)) {
           return res.status(400).json({ error: 'Validation Error', message: ATTUNE_LIMIT });
         }
         // Stored with every inventory item given an id and a body slot, as at creation.
@@ -726,7 +729,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const kept = keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
       // Again against the sheet stored at the write, for an attunement landing in between.
       const withLibrary = withLibraryFieldsKept(kept, storedData);
-      if (keepsLibraryFields && tooManyAttuned((withLibrary as SheetLike).inventory)) throw new TooManyAttuned();
+      if (keepsLibraryFields && tooManyAttuned((withLibrary as SheetLike).inventory, freed)) throw new TooManyAttuned();
       return withLibrary;
     };
     if (data !== undefined) {

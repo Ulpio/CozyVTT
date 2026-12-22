@@ -150,7 +150,11 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
   const showRecover = mayAct && faithful && !inFight && recoverTotal > 0;
 
   const totalLb = inventory.reduce((sum, i) => sum + (i.weight ?? 0) * (i.quantity ?? 1), 0);
-  const attunedCount = inventory.filter((i) => i.attuned).length;
+  // A copy left attuned to a library item that no longer needs it takes none of the three.
+  const attunedCount = inventory.filter((i) => {
+    const found = libraryOf(i);
+    return i.attuned && !(found && found !== 'removed' && !found.requiresAttunement);
+  }).length;
   const openedLibrary = opened ? libraryOf(opened) : undefined;
   const openedFromLibrary = openedLibrary && openedLibrary !== 'removed' ? openedLibrary : undefined;
   // A library item goes where its kind is worn; the server checks it again.

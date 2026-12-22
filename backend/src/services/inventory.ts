@@ -420,6 +420,13 @@ export async function equipItem(
   }
 }
 
+/** The library items attuned copies in the inventory name that, as the library says now, need no attunement. */
+export async function freedFromAttunement(campaignId: string | null, inventory: Item[] | undefined): Promise<Set<string>> {
+  if (!Array.isArray(inventory)) return new Set();
+  const library = await lookUpLibrary(inventory.filter((i) => i?.attuned === true), campaignId, prisma);
+  return new Set([...library].filter(([, lib]) => lib.requiresAttunement === false).map(([id]) => id));
+}
+
 export const ATTUNE_LIMIT = 'Você já está sintonizado com três itens.';
 export const NO_ATTUNEMENT = 'Esse item não precisa de sintonização.';
 
@@ -427,6 +434,9 @@ export const NO_ATTUNEMENT = 'Esse item não precisa de sintonização.';
  * Attune the character to an inventory item, or end it. An item that needs
  * attunement (the library item says so, for an entry of the campaign's
  * library; else the entry) may be attuned worn or not; three at most.
+ * A copy left attuned to a library item that no longer needs it takes no
+ * place, and attuning another item ends it, so that the three stay three if
+ * the library asks for it again.
  * Ending it always works. Not tied to rests or to a fight.
  */
 export async function attuneItem(
@@ -447,16 +457,17 @@ export async function attuneItem(
     const inventory = (sheet.inventory ?? []) as Item[];
     const target = inventory.find((i) => i.id === itemId);
     if (!target) return refuse(ITEM_NOT_FOUND);
+    const freed = (i: Item): boolean => i.attuned === true && libraryOf(known, i)?.requiresAttunement === false;
     if (attuned) {
       if (target.attuned === true) return { ok: true as const };
       // A library entry needs it if the library item does now; any other, if its compendium entry or its copy says so.
       const needs = libraryOf(known, target)?.requiresAttunement ?? (target.requiresAttunement === true || needsAttunement(entryOf(known, target)));
       if (!needs) return refuse(NO_ATTUNEMENT);
-      if (inventory.filter((i) => i.id !== itemId && i.attuned === true).length >= MAX_ATTUNED) return refuse(ATTUNE_LIMIT);
+      if (inventory.filter((i) => i.id !== itemId && i.attuned === true && !freed(i)).length >= MAX_ATTUNED) return refuse(ATTUNE_LIMIT);
     } else if (target.attuned !== true) {
       return { ok: true as const };
     }
-    h.data = { ...sheet, inventory: inventory.map((i) => (i.id === itemId ? { ...i, attuned } : i)) } as Sheet;
+    h.data = { ...sheet, inventory: inventory.map((i) => (i.id === itemId ? { ...i, attuned } : attuned && freed(i) ? { ...i, attuned: false } : i)) } as Sheet;
     h.changed = true;
     await writeSheets(tx, held);
     return { ok: true as const };
