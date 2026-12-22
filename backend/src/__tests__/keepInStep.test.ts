@@ -166,7 +166,8 @@
  *
  * The Basic Flexible sheet. The server offers it as a starter sheet, and its
  * four sections are the Flexible editor's Attributes, Skills, Inventory and
- * Background section templates. Compared here, ids aside.
+ * Background section templates. The editor writes their names through the
+ * translations, so its English names are the ones compared here, ids aside.
  *
  * The fields of a wall and a light. The schemas decide what is stored; the
  * comparisons that decide whether a change reaches players read the fields
@@ -1157,7 +1158,27 @@ describe('the rebuilt Horror d100 sheet\'s skills, as the schema takes them and 
 });
 
 describe('the Basic Flexible sheet and the editor\'s section templates', () => {
-  /** A literal from the frontend source as a plain value; every id is '<id>'. */
+  /** What the editor shows in English for a key: `i18n.t('<key>')` read from the English locale file. */
+  function english(key: string): string {
+    const file = 'frontend/src/i18n/locales/en.ts';
+    let node: ts.Expression | undefined;
+    ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true).forEachChild((statement) => {
+      if (!ts.isVariableStatement(statement)) return;
+      for (const d of statement.declarationList.declarations) if (d.name.getText() === 'en') node = d.initializer;
+    });
+    for (const part of key.split('.')) {
+      while (node && (ts.isAsExpression(node) || ts.isSatisfiesExpression(node))) node = node.expression;
+      const found = node && ts.isObjectLiteralExpression(node)
+        ? node.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText().replace(/['"]/g, '') === part)
+        : undefined;
+      if (!found) throw new Error(`no '${key}' in ${file}`);
+      node = found.initializer;
+    }
+    if (!node || !ts.isStringLiteral(node)) throw new Error(`'${key}' is not a plain string in ${file}`);
+    return node.text;
+  }
+
+  /** A literal from the frontend source as a plain value; every id is '<id>', every translated name its English. */
   function literal(node: ts.Expression): unknown {
     if (ts.isParenthesizedExpression(node)) return literal(node.expression);
     if (ts.isObjectLiteralExpression(node)) {
@@ -1169,6 +1190,9 @@ describe('the Basic Flexible sheet and the editor\'s section templates', () => {
     }
     if (ts.isArrayLiteralExpression(node)) return node.elements.map((e) => literal(e));
     if (ts.isStringLiteral(node)) return node.text;
+    if (ts.isCallExpression(node) && node.expression.getText() === 'i18n.t' && node.arguments.length === 1 && ts.isStringLiteral(node.arguments[0])) {
+      return english(node.arguments[0].text);
+    }
     if (ts.isNumericLiteral(node)) return Number(node.text);
     if (node.kind === ts.SyntaxKind.TrueKeyword) return true;
     if (node.kind === ts.SyntaxKind.FalseKeyword) return false;

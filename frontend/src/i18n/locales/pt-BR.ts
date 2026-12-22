@@ -5344,6 +5344,7 @@ const ptBR: Messages = {
     equipmentHint: 'Tabela de equipamento com valores',
     item: 'Item',
     type: 'Tipo',
+    damageAc: 'Dano/CA',
     notes: 'Notas',
     background: 'História',
     backgroundHint: 'Passado e história do personagem',

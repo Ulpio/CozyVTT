@@ -5342,6 +5342,7 @@ const en = {
     equipmentHint: 'Equipment table with stats',
     item: 'Item',
     type: 'Type',
+    damageAc: 'Damage/AC',
     notes: 'Notes',
     background: 'Background',
     backgroundHint: 'Character backstory and history',
