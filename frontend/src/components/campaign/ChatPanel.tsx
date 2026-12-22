@@ -31,7 +31,7 @@ import { errorMessage, errorSummary } from '@/utils/errors';
 import type { ChatSystemBroadcast } from '@/types';
 import { MAX_CHAT_MESSAGE_LENGTH } from '@/constants/chatLimits';
 import { DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
-import { useOnlineUserIds } from '@/stores/gameStore';
+import { useGameStore, useOnlineUserIds } from '@/stores/gameStore';
 import { whisperTargets, readSlashWhisper, isSlashWhisper, slashWhisperRefusal, byLabel } from '@/utils/chatWhisper';
 
 /** Messages per page. The server caps this at MAX_CHAT_HISTORY_PAGE (constants/chatLimits.ts). */
@@ -125,6 +125,18 @@ function withinCap(held: Held, atNewest: boolean): Held {
     return false;
   });
   return kept.length === now.messages.length ? now : { ...now, messages: kept, earlier: { kind: 'find' } };
+}
+
+const sizeOf = (box: Element) => `${box.clientWidth}x${box.clientHeight}`;
+
+/** The first message in sight in the log, and how far its top is from the log's. */
+function firstInSight(log: Element, list: Element | null): { element: Element; offset: number } | null {
+  const top = log.getBoundingClientRect().top;
+  for (const element of Array.from(list?.children ?? [])) {
+    const at = element.getBoundingClientRect();
+    if (at.bottom > top) return { element, offset: at.top - top };
+  }
+  return null;
 }
 
 export default function ChatPanel() {
@@ -227,14 +239,30 @@ export default function ChatPanel() {
   // Refs
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  /** What the log holds, whose height is watched. */
+  const messageListRef = useRef<HTMLDivElement>(null);
   /**
    * Distance from the bottom to restore once an older page has been added,
    * with the page's oldest message, which names the page it belongs to.
    */
   const restoreScrollRef = useRef<{ offsetFromBottom: number; pageOldestId: string } | null>(null);
   const wasAtBottomRef = useRef(true);
-  /** Something arrived below while the reader was scrolled up. */
-  const [newBelow, setNewBelow] = useState(false);
+  /** How many arrived below while the reader was scrolled up. */
+  const [newBelow, setNewBelow] = useState(0);
+  /** The scroll position last read, to tell a reader scrolling up from the log growing or still scrolling down. */
+  const lastTopRef = useRef<number | null>(null);
+  /** The log's size as last laid out: a scroll event at another size is the layout's, not the reader's. */
+  const boxRef = useRef<string | null>(null);
+  /** What a scrolled up reader is on: the first message in sight, and how far its top is from the log's. */
+  const anchorRef = useRef<{ element: Element; offset: number } | null>(null);
+
+  /** Whether new messages are scrolled to: kept in the store too, for the results said elsewhere (ActionResultToasts). */
+  const setFollowing = useCallback((following: boolean) => {
+    wasAtBottomRef.current = following;
+    useGameStore.getState().setChatFollowing(following);
+    if (following) setNewBelow(0);
+  }, []);
+  useEffect(() => () => useGameStore.getState().setChatFollowing(true), []);
 
   /** Change the messages held, adding none newer, and keep what comes before them. */
   const setMessages = useCallback((update: (prev: Message[]) => Message[]) => {
@@ -304,34 +332,52 @@ export default function ChatPanel() {
   };
 
   /**
-   * Update wasAtBottom ref when user scrolls
+   * Only the reader scrolling up stops the following: a tall card, or a
+   * smooth scroll on its way down, leaves the log short of its end too.
    */
   const handleScroll = () => {
-    wasAtBottomRef.current = isAtBottom();
-    if (wasAtBottomRef.current) setNewBelow(false);
+    const container = messagesContainerRef.current;
+    if (!container || (boxRef.current !== null && boxRef.current !== sizeOf(container))) return;
+    const top = container.scrollTop;
+    const last = lastTopRef.current;
+    lastTopRef.current = top;
+    if (isAtBottom()) setFollowing(true);
+    else if (last === null || top < last) setFollowing(false);
+    anchorRef.current = wasAtBottomRef.current ? null : firstInSight(container, messageListRef.current);
   };
 
   const jumpToNewest = () => {
-    wasAtBottomRef.current = true;
-    setNewBelow(false);
+    setFollowing(true);
     scrollToBottom(true);
   };
 
   /**
-   * Keep a reader at the newest message there when the log's box changes
-   * size: the log keeps its scroll position as its box shrinks, which would
-   * leave the newest messages below it (a sheet made half height again, the
-   * panel moved from the desktop's rail into the compact layout's sheet, a
-   * window made shorter).
+   * Keep the reader's place when the log's box changes size (a sheet made half
+   * height again, the panel moved from the desktop's rail into the compact
+   * layout's sheet, a window made shorter): the newest message for one at it,
+   * otherwise the message they were on. What the log holds getting taller, a
+   * tall card or an image that loads late, keeps the first at the newest too.
    */
   useEffect(() => {
     const container = messagesContainerRef.current;
     if (!container || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(() => {
-      if (wasAtBottomRef.current) container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+    const toNewest = () => container.scrollTo({ top: container.scrollHeight, behavior: 'auto' });
+    const box = new ResizeObserver(() => {
+      boxRef.current = sizeOf(container);
+      if (wasAtBottomRef.current) {
+        toNewest();
+        return;
+      }
+      const anchor = anchorRef.current;
+      if (!anchor || !container.contains(anchor.element)) return;
+      const moved = anchor.element.getBoundingClientRect().top - container.getBoundingClientRect().top - anchor.offset;
+      if (moved !== 0) container.scrollTop += moved;
+      lastTopRef.current = container.scrollTop;
     });
-    observer.observe(container);
-    return () => observer.disconnect();
+    box.observe(container);
+    const content = new ResizeObserver(() => { if (wasAtBottomRef.current) toNewest(); });
+    if (messageListRef.current) content.observe(messageListRef.current);
+    return () => { box.disconnect(); content.disconnect(); };
     // The log is drawn once the history has loaded.
   }, [isLoading]);
 
@@ -528,7 +574,7 @@ export default function ChatPanel() {
       if (wasAtBottomRef.current) {
         setTimeout(() => scrollToBottom(true), 50);
       } else if (!ownPendingId) {
-        setNewBelow(true);
+        setNewBelow((n) => n + 1);
       }
     };
 
@@ -552,7 +598,7 @@ export default function ChatPanel() {
       if (wasAtBottomRef.current) {
         setTimeout(() => scrollToBottom(true), 50);
       } else {
-        setNewBelow(true);
+        setNewBelow((n) => n + 1);
       }
     };
 
@@ -564,6 +610,7 @@ export default function ChatPanel() {
           ? prev.map((msg) => (msg.id === data.id ? { ...msg, metadata: (data.metadata ?? null) as Message['metadata'] } : msg))
           : prev
       );
+      if (wasAtBottomRef.current) setTimeout(() => scrollToBottom(false), 50);
     };
 
     socket.onChatMessage(handleChatMessage);
@@ -957,8 +1004,9 @@ export default function ChatPanel() {
         aria-live={historyReads > 0 ? 'off' : 'polite'}
         aria-label={t('chat.log')}
         aria-relevant="additions"
-        className={compact ? 'flex-1 overflow-y-auto px-2 py-1.5 space-y-1.5' : 'flex-1 overflow-y-auto p-4 space-y-3'}
+        className={compact ? 'flex-1 overflow-y-auto px-2 py-1.5' : 'flex-1 overflow-y-auto p-4'}
       >
+        <div ref={messageListRef} className={compact ? 'space-y-1.5' : 'space-y-3'}>
         {/* Load More Button; on the compact layout with the count and the GM's eraser */}
         {compact ? (
           (messages.length > 0 || clearJoinsButton) && (
@@ -1009,8 +1057,9 @@ export default function ChatPanel() {
             <div ref={messagesEndRef} />
           </>
         )}
+        </div>
       </div>
-      {newBelow && <JumpToNewest onClick={jumpToNewest} />}
+      {newBelow > 0 && <JumpToNewest onClick={jumpToNewest} count={newBelow} />}
       </div>
 
       {/* Input Area */}

@@ -173,7 +173,7 @@ it('lets the oldest go as new ones arrive, and Load More brings them back, then 
   scrollLog('top');
   arrive(['Live 401']);
   expect(shown()).toEqual([...range('Old', 71, 120), ...range('Live', 1, 401)]);
-  expect(screen.getByRole('button', { name: 'Jump to newest' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /new message/ })).toBeTruthy();
 
   await pressLoadMore();
   expect(shown()[0]).toBe('Old 21');

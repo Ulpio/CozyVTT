@@ -928,6 +928,7 @@ const en = {
     checkGroups: { abilities: 'Abilities', skills: 'Skills', savingThrows: 'Saving throws' },
     itemsWithoutAction: 'No action ({{count}})',
     noUsableItems: 'None of the items has an action.',
+    idleItem: { equip: 'equip it to use it', useNotYet: 'the table cannot use it yet' },
     swapHands: 'In hand',
     swapBackpack: 'In the backpack',
     swapNone: 'No weapons.',
@@ -1694,6 +1695,8 @@ const en = {
     whisperWriteName: 'Write a name after /w or /whisper, then your message.',
     joinedDay: 'joined {{day}}',
     jumpToNewest: 'Jump to newest',
+    newMessages_one: '{{count}} new message',
+    newMessages_other: '{{count}} new messages',
   },
 
   dice: {

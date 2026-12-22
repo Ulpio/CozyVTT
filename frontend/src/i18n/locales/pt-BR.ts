@@ -930,6 +930,7 @@ const ptBR: Messages = {
     checkGroups: { abilities: 'Atributos', skills: 'Perícias', savingThrows: 'Salvaguardas' },
     itemsWithoutAction: 'Sem ação ({{count}})',
     noUsableItems: 'Nenhum dos itens tem ação.',
+    idleItem: { equip: 'equipe para usar', useNotYet: 'a mesa ainda não usa este item' },
     swapHands: 'Em mãos',
     swapBackpack: 'Na mochila',
     swapNone: 'Nenhuma arma.',
@@ -1696,6 +1697,8 @@ const ptBR: Messages = {
     whisperWriteName: 'Escreva um nome depois de /w ou /whisper e, em seguida, a mensagem.',
     joinedDay: 'entrou em {{day}}',
     jumpToNewest: 'Ir para o mais recente',
+    newMessages_one: '{{count}} nova mensagem',
+    newMessages_other: '{{count}} novas mensagens',
   },
 
   dice: {
