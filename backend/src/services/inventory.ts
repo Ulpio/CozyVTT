@@ -20,7 +20,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { characterInCampaign } from '../utils/characterCampaign';
-import { ammoBundleSize, normalizeInventory, type InventoryHints, type InventorySlot, type Item, type ItemKind, type SheetLike } from '../utils/inventory';
+import { ammoBundleSize, normalizeInventory, wornSlotsForSlug, type InventoryHints, type InventorySlot, type Item, type ItemKind, type SheetLike } from '../utils/inventory';
 import { acAfter, planEquip, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
 import { freshSpend, getState, setState, withCombatLock, type TurnSpend } from '../websocket/initiativeState';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -44,7 +44,7 @@ const NOT_FOUND_CHARACTER = 'Personagem não encontrado.';
 const NOT_FIFTH_EDITION = 'Só fichas de D&D 5e têm inventário com espaços.';
 
 /** The entry types an inventory item can point at, in the order a slug shared by two is read. */
-const ITEM_TYPES = ['weapon', 'armor', 'pack', 'gear', 'tool'] as const;
+const ITEM_TYPES = ['weapon', 'armor', 'pack', 'gear', 'tool', 'magicItem'] as const;
 
 interface Entry {
   bookId: string;
@@ -198,6 +198,8 @@ function entryOf(known: Known, item: Item): Entry | undefined {
   return key ? known.entries.get(key) : undefined;
 }
 
+const needsAttunement = (entry: Pick<Entry, 'type' | 'data'> | undefined): boolean => entry?.type === 'magicItem' && entry.data.attunement === true;
+
 function kindOf(known: Known, item: Item): ItemKind {
   const lib = libraryOf(known, item);
   if (lib) return libraryKind(lib.kind);
@@ -211,6 +213,8 @@ function kindOf(known: Known, item: Item): ItemKind {
       return known.ammo.has(`${entry.bookId}/${entry.slug}`) ? 'ammo' : 'other';
     case 'pack':
       return 'pack';
+    case 'magicItem':
+      return wornSlotsForSlug(entry.slug).length > 0 ? 'worn' : 'other';
     default:
       return 'other';
   }
@@ -224,6 +228,7 @@ function hintsFrom(known: Known): InventoryHints {
       const lib = libraryOf(known, item);
       return lib ? (slotsForKind(lib.kind) as InventorySlot[]) : null;
     },
+    needsAttunement: (item) => !libraryOf(known, item) && needsAttunement(entryOf(known, item)),
   };
 }
 
@@ -237,7 +242,7 @@ function factsFrom(known: Known): (item: Item) => ItemFacts {
       kind: kind === 'pack' ? 'other' : kind,
       twoHanded: kind === 'weapon' && hasProperty(entry, 'duas maos'),
       versatile: kind === 'weapon' && hasProperty(entry, 'versatil'),
-      ...(kind === 'worn' && lib ? { wornSlots: slotsForKind(lib.kind) } : {}),
+      ...(kind === 'worn' ? { wornSlots: lib ? slotsForKind(lib.kind) : wornSlotsForSlug(entry?.slug) } : {}),
     };
     const d = entry?.data;
     if (kind === 'armor' && d && (d.category === 'light' || d.category === 'medium' || d.category === 'heavy') && typeof d.baseAc === 'number') {
@@ -345,7 +350,9 @@ function mayGoInASlot(known: Known, item: Item & { equippable?: boolean }): bool
   if (kind !== 'other') return true;
   // A torch, lamp, lantern or candle is carried in a hand to light the way.
   if (givesLight(item)) return true;
-  return !entryOf(known, item) && item.equippable === true;
+  // A magic item whose name says no slot is as unknown as a hand-typed one.
+  const entry = entryOf(known, item);
+  return (!entry || entry.type === 'magicItem') && item.equippable === true;
 }
 
 type Held = Sheet & SheetLike & EquipSheet;
@@ -441,10 +448,9 @@ export async function attuneItem(
     if (!target) return refuse(ITEM_NOT_FOUND);
     if (attuned) {
       if (target.attuned === true) return { ok: true as const };
-      // A library entry needs it if the library item does now; one whose item is gone, if its copy says so.
-      const lib = libraryOf(known, target);
-      const needs = lib?.requiresAttunement ?? target.requiresAttunement;
-      if (needs !== true) return refuse(NO_ATTUNEMENT);
+      // A library entry needs it if the library item does now; any other, if its compendium entry or its copy says so.
+      const needs = libraryOf(known, target)?.requiresAttunement ?? (target.requiresAttunement === true || needsAttunement(entryOf(known, target)));
+      if (!needs) return refuse(NO_ATTUNEMENT);
       if (inventory.filter((i) => i.id !== itemId && i.attuned === true).length >= MAX_ATTUNED) return refuse(ATTUNE_LIMIT);
     } else if (target.attuned !== true) {
       return { ok: true as const };
@@ -666,7 +672,7 @@ export async function giveItem(
     }
   }
 
-  let entry: { bookId: string; slug: string; name: string; data: Record<string, unknown> } | undefined;
+  let entry: Entry | undefined;
   if (!free && !library) {
     const wanted = (item as { ref: { bookId: unknown; slug: unknown } }).ref;
     const key = keyOf(wanted);
@@ -724,21 +730,29 @@ export async function giveItem(
       const bundle = isAmmo ? ammoBundleSize(entry.name) : null;
       const name = bundle ? entry.name.replace(/\s*\(\d+\)\s*$/, '') : entry.name;
       const units = bundle ? quantity * bundle : quantity;
-      const same = items.find((i) => keyOf(i.compendiumRef) === key && i.slot === undefined) ?? items.find((i) => keyOf(i.compendiumRef) === key && i.slot === 'ammo');
+      const attunement = needsAttunement(entry);
+      // Each one is worn or attuned to on its own, as a library ring is.
+      const apart = attunement || (entry.type === 'magicItem' && wornSlotsForSlug(entry.slug).length > 0);
+      const same = apart ? undefined : items.find((i) => keyOf(i.compendiumRef) === key && i.slot === undefined) ?? items.find((i) => keyOf(i.compendiumRef) === key && i.slot === 'ammo');
       if (same) {
         same.quantity = (same.quantity ?? 1) + units;
         given = { id: same.id as string, name, quantity: units, ref: { bookId: entry.bookId, slug: entry.slug } };
       } else {
-        if (items.length >= SHEET_LIST_MAX) return refuse(BACKPACK_FULL);
+        const added = apart ? units : 1;
+        if (items.length + added > SHEET_LIST_MAX) return refuse(BACKPACK_FULL);
         const kg = entry.data.weight;
-        const id = newId(taken);
-        items.push({
-          id,
-          name,
-          quantity: units,
-          ...(typeof kg === 'number' ? { weight: (kg * 2) / (bundle ?? 1) } : {}),
-          compendiumRef: { bookId: entry.bookId, slug: entry.slug },
-        });
+        let id = '';
+        for (let n = 0; n < added; n++) {
+          id = newId(taken);
+          items.push({
+            id,
+            name,
+            quantity: apart ? 1 : units,
+            ...(typeof kg === 'number' ? { weight: (kg * 2) / (bundle ?? 1) } : {}),
+            ...(attunement ? { requiresAttunement: true } : {}),
+            compendiumRef: { bookId: entry.bookId, slug: entry.slug },
+          });
+        }
         given = { id, name, quantity: units, ref: { bookId: entry.bookId, slug: entry.slug } };
       }
     } else {

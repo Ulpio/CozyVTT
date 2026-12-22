@@ -10,7 +10,9 @@
  * An item given from the campaign library shows the library's icon, rarity,
  * effect sentences and charges left, goes in the body slots its kind allows
  * and, when it needs it, can be attuned. One the library no longer has keeps
- * its stored name and says so.
+ * its stored name and says so. A compendium magic item goes in the body slot
+ * its name says and carries on itself whether it needs attunement, since
+ * players do not read magic item entries.
  */
 
 import { useRef, useState } from 'react';
@@ -23,7 +25,7 @@ import { slotsForKind } from '@/utils/itemEffects';
 import { describeEffect, rarityLabel } from '@/utils/itemEffectText';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { itemCategory } from '@/utils/itemIcons';
-import type { InventorySlot } from '@/utils/inventory';
+import { wornSlotsForSlug, type InventorySlot } from '@/utils/inventory';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency } from '@/types/game-systems';
 import ItemIcon from './ItemIcon';
 
@@ -48,6 +50,8 @@ const BULLSEYE = /furta[\s-]?fogo|bullseye/i;
 
 /** The slots worth offering for an item; the server is the authority and refuses the rest. */
 function slotsFor(item: InventoryItem): InventorySlot[] {
+  const worn = wornSlotsForSlug(item.compendiumRef?.slug);
+  if (worn.length > 0) return worn;
   switch (itemCategory(item)) {
     case 'meleeWeapon':
     case 'rangedWeapon':
@@ -93,7 +97,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
 
   const inSlot = (slot: HandSlot | WornSlot) =>
     inventory.find((i) => i.slot === slot || (i.slot === 'both' && (slot === 'main' || slot === 'off')));
-  const showWorn = inventory.some((i) => i.campaignItemId || (WORN_SLOTS as readonly string[]).includes(i.slot ?? ''));
+  const showWorn = inventory.some((i) => i.campaignItemId || wornSlotsForSlug(i.compendiumRef?.slug).length > 0 || (WORN_SLOTS as readonly string[]).includes(i.slot ?? ''));
   const backpack = inventory.filter((i) => i.slot === undefined);
   const opened = inventory.find((i) => i.id !== undefined && i.id === openId);
 

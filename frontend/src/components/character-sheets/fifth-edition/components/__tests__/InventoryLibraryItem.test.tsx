@@ -188,3 +188,26 @@ describe('a library item on the sheet', () => {
     expect(screen.queryByText('Item removido da biblioteca')).toBeNull();
   });
 });
+
+describe('a compendium magic item on the sheet', () => {
+  const magic = (id: string, name: string, slug: string, over: Partial<FifthEditionInventoryItem> = {}) =>
+    entry({ id, name, compendiumRef: { bookId: 'dmg', slug }, ...over });
+
+  it('offers a ring its two fingers and attunement, and shows the body slots', () => {
+    show([magic('ring', 'Anel de Evasão', 'anel-de-evasao', { requiresAttunement: true })]);
+    expect(screen.getByRole('group', { name: 'Anel 1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Anel de Evasão' }));
+    const actions = screen.getByRole('group', { name: 'Ações do item' });
+    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Anel 1', 'Anel 2', 'Sintonizar']);
+    fireEvent.click(within(actions).getByRole('button', { name: 'Anel 1' }));
+    expect(h.socket.equipItem).toHaveBeenCalledWith({ characterId: 'char-1', itemId: 'ring', slot: 'ring1' });
+  });
+
+  it('offers no slot to one whose name says none, and no body slots for it', () => {
+    show([magic('stone', 'Pedra da Boa Sorte', 'pedra-da-boa-sorte', { requiresAttunement: true })]);
+    expect(screen.queryByRole('group', { name: 'Anel 1' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pedra da Boa Sorte' }));
+    const actions = screen.getByRole('group', { name: 'Ações do item' });
+    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Sintonizar']);
+  });
+});

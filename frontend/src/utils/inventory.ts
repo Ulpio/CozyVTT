@@ -49,12 +49,36 @@ export interface InventoryHints {
   twoHanded(item: Item): boolean;
   /** The only slots the item may be in; null when nothing narrows them. */
   slotsFor?(item: Item): InventorySlot[] | null;
+  /** The compendium says this magic item needs attunement. */
+  needsAttunement?(item: Item): boolean;
 }
 
 const NO_HINTS: InventoryHints = { kindOf: () => 'other', twoHanded: () => false };
 
 const BUNDLE = /^(.*\S)\s*\((\d+)\)\s*$/;
 const EQUIPPABLE: ItemKind[] = ['weapon', 'shield', 'armor', 'ammo', 'worn'];
+
+/**
+ * Where a compendium magic item is worn, by the first word of its slug: the
+ * book only says "Item maravilhoso", so the name is what tells a cloak from a
+ * lamp. A word that does not say one slot for sure (robe, broche, óculos,
+ * talismã) is left out, and the item is worn nowhere.
+ */
+const WORN_WORDS: [InventorySlot[], string[]][] = [
+  [['ring1', 'ring2'], ['anel']],
+  [['neck'], ['amuleto', 'colar', 'medalhao', 'periapto']],
+  [['cloak'], ['capa', 'manto']],
+  [['feet'], ['botas', 'sandalias']],
+  [['hands'], ['luvas', 'manoplas', 'braceletes', 'bracadeiras']],
+  [['head'], ['elmo', 'chapeu', 'diadema', 'tiara']],
+  [['waist'], ['cinto', 'cinturao']],
+];
+
+/** The body slots a magic item goes in by its slug ("anel-de-protecao"); empty when its name says none. */
+export function wornSlotsForSlug(slug: string | undefined): InventorySlot[] {
+  const word = (slug ?? '').split('-')[0];
+  return WORN_WORDS.find(([, words]) => words.includes(word))?.[0] ?? [];
+}
 
 /** "Flechas (20)" -> 20, "Corda" -> null. */
 export function ammoBundleSize(name: string): number | null {
@@ -159,6 +183,8 @@ export function normalizeInventory<T extends SheetLike>(sheet: T, hints: Invento
         if (typeof item.weight === 'number') item.weight = item.weight / size;
       }
     }
+    // Said on the item, for a player's screen: players do not read magic item entries. What the sheet says already stays.
+    if (item.requiresAttunement === undefined && hints.needsAttunement?.(item)) item.requiresAttunement = true;
     return item;
   });
 
