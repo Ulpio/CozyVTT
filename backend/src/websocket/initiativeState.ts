@@ -42,6 +42,8 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** What each combatant has spent this turn, by tokenId. */
   spend: Record<string, TurnSpend>;
+  /** Whose turn has come in this round, the current one included, by tokenId; setState fills it in. */
+  acted?: string[];
 }
 
 /** A state as callers build it: a missing `spend` is filled in as fresh. */
@@ -49,24 +51,46 @@ export type CombatStateInput = Omit<CombatState, 'spend'> & { spend?: Record<str
 
 /**
  * The state with a spend record for every combatant (fresh where there was
- * none) and none for anyone who is not in the order.
+ * none) and none for anyone who is not in the order, and the same for who has
+ * acted: a state that does not say (one stored before it was kept) has every
+ * combatant down to the current one as having acted.
  */
 function withSpend(state: CombatStateInput): CombatState {
   const spend: Record<string, TurnSpend> = {};
   for (const c of state.combatants) spend[c.tokenId] = state.spend?.[c.tokenId] ?? freshSpend();
-  return { ...state, spend };
+  const order = state.combatants.map((c) => c.tokenId);
+  const acted = state.acted
+    ? state.acted.filter((id) => order.includes(id))
+    : order.slice(0, state.currentTokenId === null ? 0 : order.indexOf(state.currentTokenId) + 1);
+  return { ...state, spend, acted };
 }
 
 /**
  * The turn rule: `tokenId` becomes the acting combatant, its own spending is
- * reset, and every combatant's once-per-turn marks are cleared. Pure.
+ * reset, every combatant's once-per-turn marks are cleared, and it counts as
+ * having acted in the round. Pure.
  */
 export function beginTurn(state: CombatStateInput, tokenId: string): CombatState {
   const next = withSpend(state);
   const spend: Record<string, TurnSpend> = {};
   for (const [id, s] of Object.entries(next.spend)) spend[id] = { ...s, oncePerTurn: [] };
   if (next.combatants.some((c) => c.tokenId === tokenId)) spend[tokenId] = freshSpend();
-  return { ...next, currentTokenId: tokenId, spend };
+  return { ...next, currentTokenId: tokenId, spend, acted: [...new Set([...(next.acted ?? []), tokenId])] };
+}
+
+/**
+ * The turn after the current one: the first combatant in the order that has
+ * not acted in this round, or the top of the order in a new round. By who has
+ * acted and not by position, so that when the order changes mid-round (an
+ * initiative rolled after the start) nobody loses a turn or has two. The
+ * order may not be empty. Pure.
+ */
+export function nextTurn(state: CombatState): CombatState {
+  const acted = withSpend(state).acted ?? [];
+  const next = state.combatants.find((c) => !acted.includes(c.tokenId));
+  return next
+    ? beginTurn(state, next.tokenId)
+    : beginTurn({ ...state, round: state.round + 1, acted: [] }, state.combatants[0].tokenId);
 }
 
 const campaignStates = new Map<string, CombatState>();
@@ -295,9 +319,8 @@ export function removeCombatants(campaignId: string, gone: (entry: CombatantEntr
 
 /**
  * The order without the combatants `gone` picks, or null when it picks none.
- * If the acting combatant is among them the turn passes on as Next would: to
- * the first one after them who stays, or round to the top of the order in a
- * new round. With nobody left the fight is over: an active round with no
+ * If the acting combatant is among them the turn passes on as Next would
+ * (nextTurn). With nobody left the fight is over: an active round with no
  * combatants can be neither advanced nor ended, since the tracker draws
  * those controls beside a combatant and the server refuses Next and Start on
  * an empty order. The tracker's Remove and a deleted token both go through
@@ -307,22 +330,10 @@ export function withoutCombatants(state: CombatState, gone: (entry: CombatantEnt
   const kept = state.combatants.filter((c) => !gone(c));
   if (kept.length === state.combatants.length) return null;
   if (kept.length === 0) return defaultState();
-  let { currentTokenId, round } = state;
-  let turnPassed = false;
-  const currentIndex = state.combatants.findIndex((c) => c.tokenId === currentTokenId);
-  if (currentIndex !== -1 && gone(state.combatants[currentIndex])) {
-    const after = state.combatants.slice(currentIndex + 1).find((c) => !gone(c));
-    if (after) {
-      currentTokenId = after.tokenId;
-      turnPassed = true;
-    } else {
-      currentTokenId = kept[0].tokenId;
-      if (state.active) round += 1;
-      turnPassed = true;
-    }
-  }
-  const rest = withSpend({ ...state, combatants: kept, currentTokenId, round });
-  return turnPassed && currentTokenId ? beginTurn(rest, currentTokenId) : rest;
+  // Who has acted is read from the whole order, before anyone leaves it.
+  const rest = withSpend({ ...state, acted: withSpend(state).acted, combatants: kept });
+  const current = state.combatants.find((c) => c.tokenId === state.currentTokenId);
+  return state.active && current && gone(current) ? nextTurn(rest) : rest;
 }
 
 /**
@@ -362,7 +373,8 @@ export interface CombatantSource {
  * it is now, and the copy taken when it joined if the token is gone. The
  * stored state is not changed. What a combatant has spent goes to the GM for
  * every combatant, and to a player for those `viewerControls` says they
- * control, never for anyone else's character or a creature.
+ * control, never for anyone else's character or a creature. Who has acted in
+ * the round names only the combatants the recipient is given.
  */
 export function projectCombatState(
   state: CombatState,
@@ -393,5 +405,6 @@ export function projectCombatState(
     const spent = state.spend[c.tokenId];
     if (spent && (isGM || viewerControls?.(c.tokenId))) spend[c.tokenId] = { ...spent, oncePerTurn: [...spent.oncePerTurn] };
   }
-  return { active: state.active, round: state.round, currentTokenId, combatants, spend };
+  const acted = (state.acted ?? []).filter((id) => combatants.some((c) => c.tokenId === id));
+  return { active: state.active, round: state.round, currentTokenId, combatants, spend, acted };
 }

@@ -375,6 +375,7 @@ export const SOCKET_CEILINGS = {
   'initiative.remove': initiative,
   'initiative.set': initiative,
   'initiative.reorder': initiative,
+  'initiative.roll_missing': initiative,
   'initiative.start': initiative,
   'initiative.next': initiative,
   'initiative.end': initiative,

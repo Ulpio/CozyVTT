@@ -480,6 +480,7 @@ describe("the GM's events", () => {
     ['initiative.remove', {}],
     ['initiative.set', {}],
     ['initiative.reorder', {}],
+    ['initiative.roll_missing', {}],
     ['initiative.start', undefined],
     ['initiative.next', undefined],
     ['initiative.roll', {}],
