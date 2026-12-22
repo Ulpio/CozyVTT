@@ -75,8 +75,8 @@ it('lets the die and bin go to a line of their own, on the right, when the row i
   render(<InitiativeTracker />);
 
   const actions = screen.getByTitle('Remove from initiative').parentElement;
-  expect(classesOf(actions)).toContain('pointer-coarse:ml-auto');
-  expect(classesOf(actions?.parentElement ?? null)).toContain('pointer-coarse:flex-wrap');
+  expect(classesOf(actions)).toContain('ml-auto');
+  expect(classesOf(actions?.parentElement ?? null)).toContain('flex-wrap');
 });
 
 // The name, which opens the combatant's menu, was a line of text.

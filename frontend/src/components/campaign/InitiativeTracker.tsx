@@ -402,12 +402,12 @@ function CombatantRow({
         if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
         onOpenSheet(entry.tokenId);
       } : undefined}
-      // On a touch screen the die and bin are 44 pixels each, too wide to
-      // sit beside everything else in a narrow rail: they go to a line of
-      // their own, on the right.
+      // The buttons do not fit beside everything else in a narrow rail, least
+      // of all on a touch screen, where each is 44 pixels: when they do not,
+      // they go to a line of their own, on the right.
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
-      className={`group/combatant flex items-center gap-2 p-2 rounded-lg transition-colors pointer-coarse:flex-wrap select-none [-webkit-touch-callout:none] [&_input]:select-text ${
+      className={`group/combatant flex items-center gap-2 p-2 rounded-lg transition-colors flex-wrap select-none [-webkit-touch-callout:none] [&_input]:select-text ${
         isDragOver
           ? 'border-t-2 border-moss-green'
           : isActive
@@ -489,9 +489,9 @@ function CombatantRow({
         )}
       </div>
 
-      {/* Name + disposition. On a touch screen the name keeps 80 pixels
-          before the die and bin go to a line of their own. */}
-      <div className="flex-1 min-w-0 pointer-coarse:basis-20">
+      {/* Name + disposition. The name keeps 96 pixels (80 on a touch screen)
+          before the buttons go to a line of their own. */}
+      <div className="flex-1 min-w-0 basis-24 pointer-coarse:basis-20">
         {hasMenu ? (
           // A button, so the menu opens from a click, a tap or the keyboard,
           // under the name. From the keyboard (a click with no mouse button
@@ -516,7 +516,7 @@ function CombatantRow({
           </div>
         )}
         {entry.hp && (
-          <div className="text-xs text-stone-gray">
+          <div className="text-xs text-stone-gray whitespace-nowrap">
             {t('initiative.hp', { current: entry.hp.current, max: entry.hp.max })}
           </div>
         )}
@@ -566,7 +566,7 @@ function CombatantRow({
       {/* Actions. Rolling and removing are gated separately: a player may roll
           for their own combatant, but only the GM decides who is in the fight. */}
       {(canRoll || isGM) && (
-        <div className="flex items-center gap-1 shrink-0 pointer-coarse:ml-auto">
+        <div className="flex items-center gap-1 shrink-0 ml-auto">
           {/* The grip's Up and Down arrow keys, as buttons, where a finger is
               the pointer: a drag by touch may not work in every browser. */}
           {isGM && coarsePointer && (

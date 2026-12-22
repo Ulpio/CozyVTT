@@ -2,7 +2,8 @@
  * Starting a fight and resting between two: the GM rolls for everyone without
  * a value in one click, is asked when a fight would start with some unrolled,
  * and confirms the party's long rest. Also what a row says of a combatant whose
- * turn in this round is still to come above the current one.
+ * turn in this round is still to come above the current one, and that the
+ * GM's row gives the name room before its buttons.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -149,5 +150,17 @@ describe('Rest for the party', () => {
     choose('Short rest');
     await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.any(String), 'error'));
     expect(showToast).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the GM\'s row in a narrow column', () => {
+  // jsdom lays nothing out: these are the classes that send the buttons to a line of their own.
+  it('keeps room for the name and wraps its buttons, with a mouse too', () => {
+    show({ combatants: [{ ...entry('g', 'Goblin', 3), hp: { current: 7, max: 7, temp: 0 } }] });
+    const row = screen.getByText('Goblin').closest('div[class*="group/combatant"]') as HTMLElement;
+    expect(row.className.split(/\s+/)).toContain('flex-wrap');
+    expect(screen.getByText('Goblin').closest('div[class*="min-w-0"]')!.className.split(/\s+/)).toContain('basis-24');
+    expect(screen.getByRole('button', { name: 'Remove Goblin from initiative' }).parentElement!.className.split(/\s+/)).toContain('ml-auto');
+    expect(screen.getByText('HP 7/7').className).toContain('whitespace-nowrap');
   });
 });
