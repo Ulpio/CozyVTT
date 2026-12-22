@@ -1738,6 +1738,8 @@ export interface CombatState {
   combatants: CombatantEntry[];
   /** What each combatant has spent this turn, by tokenId; a player is sent only their own. */
   spend: Record<string, TurnSpend>;
+  /** Whose turn has come in this round, the current one included. */
+  acted?: string[];
 }
 
 export interface InitiativeAddEvent    { tokenId: string; mapId: string; }

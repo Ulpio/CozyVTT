@@ -860,6 +860,11 @@ class SocketClient {
     this.socket?.emit('initiative.reorder', data);
   }
 
+  /** The GM rolls for every combatant without a value; with `start` the fight begins once they all have one. */
+  emitInitiativeRollMissing(data: { start: boolean }) {
+    this.socket?.emit('initiative.roll_missing', data);
+  }
+
   emitInitiativeStart() {
     this.socket?.emit('initiative.start');
   }
