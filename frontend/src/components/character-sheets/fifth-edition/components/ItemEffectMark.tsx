@@ -6,7 +6,8 @@
  * It opens with the mouse over it, and with a click, a tap, Enter or Space,
  * which keep it open until the next press, a press elsewhere, Escape or a
  * scroll. The mark stands inside rows that roll when pressed, so its presses
- * go no further. The panel is drawn on the body (components/ui/FloatingLayer.tsx),
+ * go no further, nor do those on the panel, which React hands to the row too.
+ * The panel is drawn on the body (components/ui/FloatingLayer.tsx),
  * where the sheet's scrolling box does not cut it.
  */
 
@@ -110,6 +111,8 @@ function Mark({ name, change, format = String }: ItemEffectMarkProps & { change:
             ref={panel}
             id={id}
             role="tooltip"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
             className="fixed z-60 max-w-[min(18rem,calc(100vw-1rem))] space-y-1 rounded-lg border border-ink/10 bg-paper px-3 py-2 text-left text-sm text-ink shadow-xl wrap-break-word"
             style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? 'visible' : 'hidden' }}
           >

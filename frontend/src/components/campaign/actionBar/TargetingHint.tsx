@@ -2,8 +2,10 @@
 // What a picked action waits for, with Cancel: "Choose a target", the count
 // of a several-target pick ("2 of 3") and an area's aim, with Confirm for
 // what is not sent by a click alone (several targets, an area aimed by a tap,
-// and a spell with no target whose item effects can be chosen). Shown in the action bar (`variant="bar"`) and over the map while the
-// bar is not on screen (the compact layout, `variant="sheet"`).
+// and a spell with no target whose item effects can be chosen). Shown in the
+// action bar (`variant="bar"`) and over the map while the bar is not on screen
+// (the compact layout, `variant="sheet"`). A bar open over the map there, for
+// its item effects, sends to the map (`onToMap`) for the target.
 // ============================================
 
 import { useTranslation } from 'react-i18next';
@@ -17,9 +19,11 @@ import Button from '@/components/ui/Button';
 interface TargetingHintProps {
   /** In the bar, an area is placed with a click; in the compact layout, a tap aims it and Confirm casts. */
   variant?: 'bar' | 'sheet';
+  /** Given where the bar covers the map: the target is picked after it is left. */
+  onToMap?: () => void;
 }
 
-export default function TargetingHint({ variant = 'sheet' }: TargetingHintProps) {
+export default function TargetingHint({ variant = 'sheet', onToMap }: TargetingHintProps) {
   const { t } = useTranslation();
   const { currentMap } = useCampaign();
   const pending = useActionStore((s) => s.pending);
@@ -51,12 +55,16 @@ export default function TargetingHint({ variant = 'sheet' }: TargetingHintProps)
   }
   const confirms = targeting?.kind === 'multi' || targeting?.kind === 'area' || confirmsOnly(option);
 
+  const toMap = onToMap && !confirmsOnly(option) && !centredOnCaster(option) ? onToMap : undefined;
+  if (toMap) label = t('actionBar.targeting.thenMap', { name: option.name });
+
   const body = (
     <>
       <span>{label}</span>
       {targeting?.kind === 'multi' && <span className="font-semibold tabular-nums">{t('actionBar.targeting.pickCount', { picked: pending.picked.length, count })}</span>}
       {outOfRange && <span className="font-semibold text-danger-ink">{t('actionBar.targeting.outOfRange')}</span>}
-      {confirms && (
+      {toMap && <Button size="sm" onClick={toMap}>{t('actionBar.targeting.toMap')}</Button>}
+      {confirms && !toMap && (
         <Button size="sm" disabled={!ready} onClick={() => void useActionStore.getState().confirmPending()}>{t('actionBar.targeting.confirm')}</Button>
       )}
       <Button size="sm" variant="ghost" onClick={() => useActionStore.getState().cancel()}>{t('actionBar.cancel')}</Button>

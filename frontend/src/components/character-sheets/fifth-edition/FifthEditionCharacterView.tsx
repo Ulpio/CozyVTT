@@ -230,6 +230,10 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const perceptionChange = data.skills && changeOf('skills.perception.bonus', perception);
   const passivePerceptionChange = perceptionChange && { ...perceptionChange, from: passivePerception, to: passiveFrom(perceptionChange.to) };
   const armorClassChange = data.armorClass === undefined ? undefined : changeOf('armorClass', data.armorClass);
+  // The server does not work initiative out: it moves with the Dexterity modifier, whatever else is in it.
+  const initiative = fifthEditionInitiativeModifier(data);
+  const dexterity = data.stats?.dexterity && changeOf('stats.dexterity.modifier', sheetAbilityModifier(data, 'dexterity'));
+  const initiativeChange = dexterity && { ...dexterity, from: initiative, to: initiative + dexterity.to - dexterity.from };
   const speedChange = data.speed === undefined ? undefined : changeOf('speed', data.speed);
   const formatFeet = (feet: number) => t('sheet5e.feet', { feet });
 
@@ -406,8 +410,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 than read from the stored total, so this matches the editor and
                 matches what is actually rolled. */}
             <div className="text-2xl font-bold text-ink">
-              {formatModifier(fifthEditionInitiativeModifier(data))}
+              {formatModifier(initiativeChange?.to ?? initiative)}
             </div>
+            <ItemEffectMark name={t('sheet5e.initiative')} change={initiativeChange} format={formatModifier} />
             {/* Worked out by the same rule the roll uses, so a level of
                 exhaustion or the poisoned condition that cancels the box is
                 shown as it is rolled. */}
@@ -573,6 +578,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           <h3 className="text-lg font-semibold text-ink mb-3">{t('sheet5e.attacks')}</h3>
           <AttacksList
             attacks={data.attacks}
+            changeOf={changeOf}
             onRollAttack={onRoll ? rollTest : undefined}
             onRollDamage={onRoll ? handleRoll : undefined}
           />

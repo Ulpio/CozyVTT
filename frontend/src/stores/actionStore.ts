@@ -40,6 +40,9 @@ export interface PendingAction {
   area: ActionAreaPlacement | null;
 }
 
+/** How many item effects one action takes; the server refuses more. */
+export const MAX_ITEM_EFFECTS = 10;
+
 export interface ResolveResult { ok: boolean; error?: string; code?: string }
 
 interface ActionState {
@@ -54,6 +57,8 @@ interface ActionState {
   setRider: (rider: ActionRiderChoice, on: boolean) => void;
   /** Turn a limited item effect of the pending action on or off. */
   setItemEffect: (key: string, on: boolean) => void;
+  /** The actor's options as listed now: item effects chosen that left the pending one are no longer chosen. */
+  relisted: (options: ActionOption[]) => void;
   cancel: () => void;
   setMode: (m: ActionRollMode) => void;
   resolvePending: (targetTokenId?: string) => Promise<ResolveResult>;
@@ -196,7 +201,17 @@ export const useActionStore = create<ActionState>((set, get) => {
       const pending = get().pending;
       if (!pending) return;
       const others = (pending.itemEffects ?? []).filter((k) => k !== key);
+      if (on && others.length >= MAX_ITEM_EFFECTS) return;
       set({ pending: { ...pending, itemEffects: on ? [...others, key] : others } });
+    },
+
+    relisted: (options) => {
+      const pending = get().pending;
+      const chosen = pending?.itemEffects ?? [];
+      const listed = options.find((o) => o.id === pending?.option.id);
+      if (!pending || !listed || chosen.length === 0) return;
+      const itemEffects = chosen.filter((key) => listed.itemOptions?.some((o) => o.key === key));
+      if (itemEffects.length < chosen.length) set({ pending: { ...pending, itemEffects } });
     },
 
     report: (error) => { refuseLocally(error); },

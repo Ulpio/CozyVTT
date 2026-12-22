@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useGameStore } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
+import { inPortuguese } from '@/test/inPortuguese';
 import { MAP_FOCUS_ID } from '@/utils/focusMap';
 import { h, token, longsword, fireBolt, magicMissile, scimitar, shortbow, fireBreath, rage, healingWord, sneakAttack, divineSmite, combatTurn } from './barHarness';
 
@@ -25,7 +26,7 @@ vi.mock('@/services/actions.service', () => ({
     rechargeReset: (...a: unknown[]) => h.rechargeReset(...a),
   },
 }));
-vi.mock('@/services/api', () => ({ api: { getCharacter: (id: string) => h.getCharacter(id) } }));
+vi.mock('@/services/api', () => ({ api: { getCharacter: (id: string) => h.getCharacter(id), getEffectiveSheet: (id: string) => h.getEffectiveSheet(id) } }));
 vi.mock('@/hooks/useTableRoll', () => ({ useTableRoll: () => h.roll }));
 vi.mock('@/services/socket', () => ({
   default: {
@@ -241,6 +242,7 @@ describe("a player's bar with a recharge on it", () => {
     h.options['tok-fighter'] = [longsword, { ...fireBreath, recharge: { min: 5, spent: false } }];
     render(<ActionBar />);
     await screen.findByRole('button', { name: 'Fire Breath' });
+    await screen.findByText('AC 18'); // the sheet's arrival lists again by itself
     const calls = h.list.mock.calls.length;
     h.options['tok-fighter'] = [longsword, fireBreath];
     act(() => { useGameStore.getState().setTokens([fighter(), goblin()], 'map-1'); });
@@ -251,6 +253,7 @@ describe("a player's bar with a recharge on it", () => {
   it('does not list again on a resend or a move when nothing on the bar recharges', async () => {
     render(<ActionBar />);
     await screen.findByRole('button', { name: 'Longsword' });
+    await screen.findByText('AC 18'); // the sheet's arrival lists again by itself
     const calls = h.list.mock.calls.length;
     act(() => { useGameStore.getState().applyTokenMove('tok-fighter', { x: 3, y: 3 }); });
     act(() => { useGameStore.getState().setTokens([fighter(), goblin()], 'map-1'); });
@@ -296,7 +299,7 @@ describe('the rest of the bar', () => {
 
 describe('the turn on the bar', () => {
   beforeEach(() => { h.userId = 'u2'; });
-  const spent = 'Você já usou a ação neste turno.';
+  const spent = 'You already used your action this turn.';
 
   it('greys an action spell with the refusal as its title and leaves a bonus spell enabled', async () => {
     h.options['tok-wizard'] = [fireBolt, healingWord];
@@ -314,7 +317,7 @@ describe('the turn on the bar', () => {
     h.combat = combatTurn({ yourTurn: false });
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
-    expect(await screen.findByRole('button', { name: /^Fire Bolt/ })).toHaveAttribute('title', 'Não é a sua vez.');
+    expect(await screen.findByRole('button', { name: /^Fire Bolt/ })).toHaveAttribute('title', 'It is not your turn.');
     expect(screen.getByRole('button', { name: /^Healing Word/ })).toBeEnabled();
   });
 
@@ -768,7 +771,7 @@ describe('item effects to choose', () => {
     expect(blade).toBeDisabled();
     expect(blade.closest('label')).toHaveTextContent('No uses left');
     expect(screen.getByRole('checkbox', { name: /Ring/ })).toBeDisabled();
-    expect(screen.getByRole('checkbox', { name: /Ring/ }).closest('label')).toHaveTextContent('Uma vez por turno.');
+    expect(screen.getByRole('checkbox', { name: /Ring/ }).closest('label')).toHaveTextContent('Once per turn.');
   });
 
   it('hold a spell with no target until Confirm, and a click on a token does not cast it', async () => {
@@ -786,5 +789,146 @@ describe('item effects to choose', () => {
     expect(resolve.mock.calls[0][0]).toMatchObject({ actionId: 'spell:shield', itemEffects: ['blade:fire'] });
     expect(resolve.mock.calls[0][0]).not.toHaveProperty('targetTokenId');
     expect(useActionStore.getState().pending).toBeNull();
+  });
+
+  it('give their reason in Portuguese to a Portuguese reader', async () => {
+    h.combat = combatTurn({ spend: { oncePerTurn: ['ring:once'] } });
+    await inPortuguese(async () => {
+      await pickSword({ itemOptions: [once] });
+      expect((await screen.findByRole('checkbox', { name: /Ring/ })).closest('label')).toHaveTextContent('Uma vez por turno.');
+      cleanup();
+    });
+  });
+
+  it('do not hold a spell with no target when the only one was used this turn', async () => {
+    const resolve = await sent();
+    resolve.mockClear();
+    h.combat = combatTurn({ spend: { oncePerTurn: ['ring:once'] } });
+    h.options['tok-fighter'] = [{ id: 'spell:shield', name: 'Shield', group: 'spell', resolution: 'cast', cost: 'reaction', spellLevel: 0, itemOptions: [once] }];
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
+    await act(async () => { fireEvent.click(await screen.findByRole('button', { name: /Shield/ })); });
+    expect(resolve).toHaveBeenCalledTimes(1);
+  });
+
+  it('stop at ten, with the reason in text, and one taken off frees its place', async () => {
+    const many = Array.from({ length: 11 }, (_, i) => ({ ...flame, key: `k${i}`, itemName: `Charm ${i}!` }));
+    await pickSword({ itemOptions: many });
+    for (let i = 0; i < 10; i++) fireEvent.click(await screen.findByRole('checkbox', { name: new RegExp(`Charm ${i}!`) }));
+    const last = screen.getByRole('checkbox', { name: /Charm 10!/ });
+    expect(last).toBeDisabled();
+    expect(last.closest('label')).toHaveTextContent('At most 10 at once');
+    act(() => { useActionStore.getState().setItemEffect('k10', true); });
+    expect(useActionStore.getState().pending?.itemEffects).toHaveLength(10);
+    fireEvent.click(screen.getByRole('checkbox', { name: /Charm 3!/ }));
+    expect(last).toBeEnabled();
+  });
+
+  it('drop what was ticked when it leaves the list', async () => {
+    await pickSword({ itemOptions: [flame, once] });
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Vigil Blade/ }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /Ring/ }));
+    h.options['tok-fighter'] = [{ ...longsword, grips: undefined, itemOptions: [once] }];
+    await act(async () => { h.handlers.get('character.updated')?.forEach((fn) => fn({ characterId: 'c-fighter', character: { ...fighterSheet, updatedAt: '2' } })); });
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: /Vigil Blade/ })).toBeNull());
+    expect(useActionStore.getState().pending?.itemEffects).toEqual(['ring:once']);
+  });
+});
+
+describe('an action picked for another actor', () => {
+  const second = () => {
+    h.characters = [{ id: 'c-fighter', userId: 'u1', name: 'Brienne' }, { id: 'c-wizard', userId: 'u1', name: 'Merlo' }];
+  };
+
+  it('is dropped when the player switches character', async () => {
+    second();
+    h.options['tok-fighter'] = [{ ...longsword, grips: undefined }];
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Longsword' }));
+    expect(useActionStore.getState().pending?.actorTokenId).toBe('tok-fighter');
+    fireEvent.click(screen.getByRole('button', { name: 'Merlo' }));
+    expect(useActionStore.getState().pending).toBeNull();
+  });
+
+  it('is dropped when the GM selects another token, or none', async () => {
+    h.role = 'GM';
+    render(<ActionBar />);
+    for (const next of ['tok-wizard', null]) {
+      act(() => { useGameStore.getState().selectToken('goblin'); });
+      fireEvent.click(await screen.findByRole('button', { name: 'Scimitar' }));
+      expect(useActionStore.getState().pending?.actorTokenId).toBe('goblin');
+      act(() => { useGameStore.getState().selectToken(next); });
+      expect(useActionStore.getState().pending).toBeNull();
+    }
+  });
+});
+
+describe('a character whose worn items change its sheet', () => {
+  const worn = {
+    ...fighterSheet, campaignId: 'camp-1',
+    data: {
+      ...fighterSheet.data,
+      savingThrows: { strength: { proficient: false, bonus: 3 } },
+      attacks: [{ name: 'Longsword', attackBonus: 6, damageRoll: '1d8+3', damageType: 'slashing' }],
+      inventory: [{ id: 'i1', name: 'Belt', slot: 'ring1', campaignItemId: 'ci-belt' }, { id: 'i2', name: 'Rope', campaignItemId: 'ci-rope' }],
+    },
+  };
+  const sources = [{ itemId: 'i1', itemName: 'Belt', effectId: 'e' }];
+  const changed = (...ids: string[]) => act(async () => { for (const id of ids) h.handlers.get('campaign.item.changed')?.forEach((fn) => fn({ campaignItemId: id })); });
+
+  beforeEach(() => {
+    h.sheets['c-fighter'] = worn;
+    h.getEffectiveSheet.mockReset().mockResolvedValue({ changes: [
+      { field: 'armorClass', from: 18, to: 19, sources },
+      { field: 'stats.strength.modifier', from: 3, to: 5, sources },
+      { field: 'savingThrows.strength.bonus', from: 3, to: 6, sources },
+      { field: 'skills.athletics.bonus', from: 6, to: 8, sources },
+      { field: 'attacks.0.attackBonus', from: 6, to: 8, sources },
+      { field: 'attacks.0.damageRoll', from: 3, to: 5, sources },
+    ] });
+  });
+
+  it('shows its armour class and weapon numbers and rolls its checks with them, asked for once', async () => {
+    render(<ActionBar />);
+    expect(await screen.findByText('AC 19')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Longsword.*\+8, 1d8 \+ 5/ })).toBeInTheDocument();
+    for (const [name, expression] of [[/^Strength \+5/, '1d20+5'], [/^Athletics \+8/, '1d20+8'], [/Strength.*\+6|\+6.*Strength/, '1d20+6']] as const) {
+      fireEvent.click(screen.getByRole('button', { name: 'Checks' }));
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(h.roll).toHaveBeenLastCalledWith(expect.objectContaining({ expression }));
+    }
+    expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for nothing more when its effective values arrive or the map comes again', async () => {
+    let answer: (v: unknown) => void = () => {};
+    h.getEffectiveSheet.mockReturnValue(new Promise((r) => { answer = r; }));
+    render(<ActionBar />);
+    await screen.findByText('AC 18');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    const listed = h.list.mock.calls.length;
+    await act(async () => { answer({ changes: [{ field: 'armorClass', from: 18, to: 19, sources }] }); });
+    expect(screen.getByText('AC 19')).toBeInTheDocument();
+    act(() => { useGameStore.getState().setTokens(Object.values(useGameStore.getState().tokens).map((t) => ({ ...t })), 'map-1'); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(h.list).toHaveBeenCalledTimes(listed);
+    expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it('has its options listed again, once, when items it carries change, and not for others', async () => {
+    render(<ActionBar />);
+    await screen.findByText('AC 19');
+    const before = h.list.mock.calls.length;
+    vi.useFakeTimers();
+    try {
+      await changed('ci-other');
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(h.list).toHaveBeenCalledTimes(before);
+      await changed('ci-rope', 'ci-belt', 'ci-belt');
+      await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+      expect(h.list).toHaveBeenCalledTimes(before + 1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

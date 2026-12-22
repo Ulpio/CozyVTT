@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useActionStore } from '@/stores/actionStore';
 import { api } from '@/services/api';
 import socketClient from '@/services/socket';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -65,6 +66,17 @@ export function useBarActorChoice(): { actor: BarActor | null; candidates: Token
   }, [fifthEdition, userRole, selectedTokenId, tokens, currentMap, tokensMapId, candidates, chosen]);
 
   return { actor, candidates, choose };
+}
+
+/**
+ * Drops the picked action when its actor is none of `actorTokenIds`: it would
+ * otherwise wait out of sight and be sent for a character no longer shown.
+ */
+export function useDropForeignPending(actorTokenIds: string[]): void {
+  const foreign = useActionStore((s) => s.pending !== null && !actorTokenIds.includes(s.pending.actorTokenId));
+  useEffect(() => {
+    if (foreign) useActionStore.getState().cancel();
+  }, [foreign]);
 }
 
 export function useBarActor(): BarActor | null {

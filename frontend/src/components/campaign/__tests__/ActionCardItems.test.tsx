@@ -129,4 +129,20 @@ describe('items on an action card', () => {
     expect(container.textContent).toMatch(/15, keeps concentration · advantage · \+1 \(Manto\)$/);
     expect(screen.queryByText(/undefined/)).toBeNull();
   });
+
+  it('tells the GM which modifier, damage label, condition label and healing players do not see', async () => {
+    h.role = 'GM';
+    const lines = await read(card({
+      ...gmTarget,
+      modifiers: [{ label: 'Lâmina', value: 2, on: 'attack', gmOnly: true }, { label: 'Elmo', value: 1, on: 'attack' }],
+      damage: [{ total: 4, type: 'fogo', breakdown: '1d6: 4', label: 'Estaca', labelGmOnly: true }],
+      conditions: [{ name: 'Poisoned', label: 'Adaga', labelGmOnly: true, status: 'applied' }],
+    }, { itemHealing: [{ label: 'Espada Rubra', amount: 3, gained: 3, gmOnly: true }] }));
+    expect(lines).toEqual(expect.arrayContaining([
+      'Só o mestre vê: Ataque: +2 (Lâmina)', 'Ataque: +1 (Elmo)',
+      'Dano: Estaca [só o mestre vê] (1d6): 4 fogo',
+      'Condição: Envenenado (Adaga [só o mestre vê])',
+      'Só o mestre vê: Mara recupera 3 PV (Espada Rubra)',
+    ]));
+  });
 });

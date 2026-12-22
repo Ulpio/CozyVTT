@@ -11,6 +11,8 @@
  * answer is on its way the last one stands, for the fields whose stored value
  * is still the one it started from.
  *
+ * Two views of one character that ask at once share the request.
+ *
  * A condition marked only on a token is not known here: the route reads the
  * sheet alone.
  */
@@ -19,7 +21,7 @@ import { useCallback, useEffect, useReducer, useState } from 'react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
-import type { CampaignItemChanged, EffectiveChange } from '@/types/campaignItems';
+import type { CampaignItemChanged, EffectiveChange, EffectiveSheet } from '@/types/campaignItems';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
 /** The change to `field`, from its `stored` value; undefined when it is as stored. */
@@ -33,33 +35,56 @@ function wornLibraryIds(character: Character): string {
   return [...new Set(ids)].sort().join(',');
 }
 
-export function useEffectiveSheet(character: Character): ChangeOf {
+/** The requests out, by what they were asked for. */
+const inflight = new Map<string, Promise<EffectiveSheet>>();
+
+function ask(id: string, version: string): Promise<EffectiveSheet> {
+  const key = `${id}|${version}`;
+  const out = inflight.get(key);
+  if (out) return out;
+  const asked: Promise<EffectiveSheet> = api.getEffectiveSheet(id).finally(() => {
+    if (inflight.get(key) === asked) inflight.delete(key);
+  });
+  inflight.set(key, asked);
+  return asked;
+}
+
+/** An answer already on its way may be from before an item changed: the next to ask starts anew. */
+function forget(id: string) {
+  for (const key of inflight.keys()) if (key.startsWith(`${id}|`)) inflight.delete(key);
+}
+
+/** For a character, or for none while there is no sheet to read. */
+export function useEffectiveSheet(character: Character | null): ChangeOf {
   const ws = useOptionalWebSocket();
   const socket = ws?.socket;
   const joinedEpoch = ws?.joinedEpoch;
   const [itemChanges, itemChanged] = useReducer((n: number) => n + 1, 0);
   const [answer, setAnswer] = useState<{ id: string; key: string; changes: EffectiveChange[] } | null>(null);
-  const { id } = character;
-  const worn = wornLibraryIds(character);
-  const key = `${id}|${character.updatedAt}|${worn}|${itemChanges}|${joinedEpoch ?? ''}`;
+  const id = character?.id ?? '';
+  const worn = character ? wornLibraryIds(character) : '';
+  const version = `${character?.updatedAt}|${worn}|${joinedEpoch ?? ''}`;
+  const key = `${id}|${version}|${itemChanges}`;
 
   useEffect(() => {
     if (!worn) return;
     let live = true;
-    api.getEffectiveSheet(id)
+    ask(id, version)
       .then(({ changes }) => { if (live) setAnswer({ id, key, changes }); })
       .catch(() => { if (live) setAnswer(null); });
     return () => { live = false; };
-  }, [id, worn, key]);
+  }, [id, worn, version, key]);
 
   useEffect(() => {
     if (!socket || !worn) return;
     const onChanged = ({ campaignItemId }: CampaignItemChanged) => {
-      if (worn.split(',').includes(campaignItemId)) itemChanged();
+      if (!worn.split(',').includes(campaignItemId)) return;
+      forget(id);
+      itemChanged();
     };
     socket.on('campaign.item.changed', onChanged);
     return () => { socket.off('campaign.item.changed', onChanged); };
-  }, [socket, worn]);
+  }, [socket, worn, id]);
 
   return useCallback((field, stored) => {
     if (!worn || answer?.id !== id) return undefined;

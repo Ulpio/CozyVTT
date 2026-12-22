@@ -30,11 +30,14 @@ export function cardHeader(t: TFunction, card: ActionCardView): string {
     : t('actionCard.headerNoTarget', { actor, action: card.actionName });
 }
 
+/** A label only the GM was sent says so. */
+const labelText = (t: TFunction, label: string, gmOnly: true | undefined) => (gmOnly ? t('actionCard.gmOnlyLabel', { label }) : label);
+
 /** One line of damage. Where the target's defenses changed it, the total is what was taken, and what changed it is named. */
-function damagePart(t: TFunction, { total: rolled, type = '', breakdown, label, taken }: ActionDamagePart): string {
+function damagePart(t: TFunction, { total: rolled, type = '', breakdown, label, labelGmOnly, taken }: ActionDamagePart): string {
   const total = taken?.total ?? rolled;
   const line = label
-    ? t('actionCard.riderPart', { label, dice: breakdown.split(':')[0].trim(), total, type })
+    ? t('actionCard.riderPart', { label: labelText(t, label, labelGmOnly), dice: breakdown.split(':')[0].trim(), total, type })
     : t(taken && type ? 'actionCard.damageOfType' : 'actionCard.damagePart', { total, type });
   return taken ? t('actionCard.damageTaken', { damage: line.trim(), how: t(`actionCard.taken.${taken.reason}`), label: taken.label }) : line.trim();
 }
@@ -55,7 +58,8 @@ export function modifierText(t: TFunction, m: ActionCardModifier, on?: 'ac' | 'd
   ].join(', ');
   const modifier = `${brought} (${m.label})`;
   const number = on ?? m.on;
-  return number ? t('actionCard.modifier', { number: t(`actionCard.modifierOn.${number}`), modifier }) : modifier;
+  const text = number ? t('actionCard.modifier', { number: t(`actionCard.modifierOn.${number}`), modifier }) : modifier;
+  return m.gmOnly ? t('actionCard.gmOnly', { text }) : text;
 }
 
 const CONDITION_KEYS = {
@@ -68,13 +72,14 @@ export function conditionText(t: TFunction, c: ActionCardCondition): string {
   const line = c.status === 'immune' && c.immuneBy
     ? t('actionCard.condition.immuneBy', { condition, by: c.immuneBy })
     : t(`actionCard.condition.${CONDITION_KEYS[c.status]}`, { condition });
-  return c.label ? `${line} (${c.label})` : line;
+  return c.label ? `${line} (${labelText(t, c.label, c.labelGmOnly)})` : line;
 }
 
 /** What an item healed the actor, and what was rolled when not all of it counted. */
 export function itemHealingText(t: TFunction, name: string, h: ActionCardItemHealing): string {
   const line = t(h.temporary ? 'actionCard.itemTemporaryHp' : 'actionCard.itemHealing', { name, amount: h.gained, label: h.label });
-  return h.gained === h.amount ? line : `${line} · ${t('actionCard.itemHealingRolled', { amount: h.amount })}`;
+  const text = h.gained === h.amount ? line : `${line} · ${t('actionCard.itemHealingRolled', { amount: h.amount })}`;
+  return h.gmOnly ? t('actionCard.gmOnly', { text }) : text;
 }
 
 export function unusedOptionText(t: TFunction, o: ActionUnusedItemOption): string {

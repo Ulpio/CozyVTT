@@ -21,6 +21,8 @@ import { ChevronRight } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
 import { sentWhenPicked, useActionStore } from '@/stores/actionStore';
+import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
+import { effectiveAttack } from '@/utils/effectiveAttacks';
 import { useTableRoll } from '@/hooks/useTableRoll';
 import socketClient from '@/services/socket';
 import { extractCharacterHp } from '@/utils/characterHp';
@@ -43,8 +45,8 @@ import ActorSummary from './ActorSummary';
 import SpellMenu from './SpellMenu';
 import ChecksMenu from './ChecksMenu';
 import TargetingHint from './TargetingHint';
-import { useBarActorChoice, useActorSheet } from './useBarActor';
-import { useActionList } from './useActionOptions';
+import { useBarActorChoice, useActorSheet, useDropForeignPending } from './useBarActor';
+import { useActionList, useCarriedItemChanges } from './useActionOptions';
 import MissingBarNote from './MissingBarNote';
 import { weaponDetail } from './optionDetail';
 
@@ -52,18 +54,28 @@ type Menu = 'spells' | 'items' | 'swap' | 'checks' | 'features' | 'common';
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-export default function ActionBar() {
+interface ActionBarProps {
+  /** In the compact layout, where the bar covers the map: leave it for the map, to pick the target there. */
+  onToMap?: () => void;
+}
+
+export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const { t } = useTranslation();
   const { campaign, currentMap, userRole } = useCampaign();
   const { actor, candidates, choose } = useBarActorChoice();
   const characterId = actor?.kind === 'character' ? actor.token.characterId : null;
   const sheet = useActorSheet(characterId);
+  // The numbers shown and rolled here are the sheet's, worn items counted, as the sheet itself shows them.
+  const changeOf = useEffectiveSheet(sheet);
+  useDropForeignPending(actor ? [actor.token.id] : []);
+  const carried = ((sheet?.data as Partial<FifthEditionCharacterData> | undefined)?.inventory ?? []).flatMap((i) => i.campaignItemId ?? []).join(',');
+  const itemChanges = useCarriedItemChanges(carried);
   // Listed again when the sheet changes, or the token's spent recharges do (the GM's copy of the map carries them).
   // A player is never sent the spent mark, so a bar with a recharge on it is listed again whenever the token comes again.
   const spentKey = (actor?.token.rechargeSpent ?? []).join(',');
   // The fight's turn and spend come with `initiative.state`: the bar is listed again when they change.
   const combatKey = useGameStore((s) => (s.combat.active ? `${s.combat.currentTokenId}|${s.combat.round}|${JSON.stringify(s.combat.spend)}` : ''));
-  const { options, combat } = useActionList(currentMap?.id, actor?.token.id ?? null, `${sheet?.updatedAt ?? ''}|${spentKey}|${combatKey}`, actor?.token);
+  const { options, combat } = useActionList(currentMap?.id, actor?.token.id ?? null, `${sheet?.updatedAt ?? ''}|${spentKey}|${combatKey}|${itemChanges}`, actor?.token);
   const characterHp = useCharacterHp();
   const mode = useActionStore((s) => s.mode);
   const pending = useActionStore((s) => s.pending);
@@ -80,6 +92,11 @@ export default function ActionBar() {
   // The bar is the page's only reader of the selection here; kept to re-render on it.
   useGameStore((s) => s.selectedTokenId);
 
+  // An item effect no longer offered is no longer chosen.
+  useEffect(() => {
+    useActionStore.getState().relisted(options);
+  }, [options]);
+
   // In the compact layout's sheet the menu opens above the button pressed, which may be out of view.
   useEffect(() => {
     if (menu || gripFor) menuRef.current?.scrollIntoView?.({ block: 'nearest' });
@@ -94,7 +111,7 @@ export default function ActionBar() {
   const hp = actor.kind === 'npc'
     ? token.hp
     : (characterId ? characterHp[characterId] : undefined) ?? (sheet ? extractCharacterHp(sheet.gameSystem, sheet.data as unknown as Record<string, unknown>) : null);
-  const ac = actor.kind === 'npc' ? (token.statBlock?.ac ?? null) : (sheetData?.armorClass ?? null);
+  const ac = actor.kind === 'npc' ? (token.statBlock?.ac ?? null) : (sheetData?.armorClass === undefined ? null : changeOf('armorClass', sheetData.armorClass)?.to ?? sheetData.armorClass);
 
   const attacks = options.filter((o) => o.group === 'attack' || o.group === 'npc');
   const features = options.filter((o) => o.group === 'feature');
@@ -102,7 +119,8 @@ export default function ActionBar() {
   const spells = options.filter((o) => o.group === 'spell');
   const rolls: CharacterRolls | null = actor.kind === 'npc'
     ? buildNpcRolls(token.statBlock, gameSystem)
-    : sheet ? getCharacterRolls(sheet.gameSystem, sheet.data) : null;
+    : sheet ? getCharacterRolls(sheet.gameSystem, sheet.data, changeOf) : null;
+  const sheetAttacks = sheetData?.attacks?.map((row, i) => effectiveAttack(row, i, changeOf).attack);
 
   /** Pick an action: an attack or a heal waits for a target on the map; the rest resolve at once. */
   const run = (option: ActionOption, extra: { slotLevel?: number; grip?: 'one' | 'two'; amount?: number } = {}) => {
@@ -181,13 +199,13 @@ export default function ActionBar() {
   const riders = pending?.option.riders ?? [];
   // As listed now: a use spent since the action was picked shows.
   const itemOptions = (options.find((o) => o.id === pending?.option.id) ?? pending?.option)?.itemOptions ?? [];
-  const numbers = (option: ActionOption) => option.summary ?? weaponDetail(option, sheetData?.attacks, inventory);
+  const numbers = (option: ActionOption) => option.summary ?? weaponDetail(option, sheetAttacks, inventory);
 
   return (
     <section aria-label={t('actionBar.label')} className="shrink-0 space-y-2 border-t border-moss-green/20 bg-parchment/40 px-3 py-2">
       {combat && <TurnStrip combat={combat} />}
       {putAway && putAway.names.length > 0 && putAway.at === now && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.names.join(', ') })}</p>}
-      {pending && <TargetingHint variant="bar" />}
+      {pending && <TargetingHint variant="bar" onToMap={onToMap} />}
       {pending && pending.actorTokenId === token.id && (riders.length > 0 || itemOptions.length > 0) && (
         <RiderToggles riders={riders} itemOptions={itemOptions} slots={sheetData?.spellcasting?.slots} combat={combat} />
       )}

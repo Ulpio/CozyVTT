@@ -3,6 +3,8 @@
 
 import i18n from '@/i18n';
 import type { CharacterData } from '@/types';
+import type { ChangeOf } from '@/hooks/useEffectiveSheet';
+import { effectiveAttack } from './effectiveAttacks';
 import { characteristicMark, characteristicRollName, fantasyD20SkillName, horrorD100SkillText } from './systemWords';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
@@ -11,7 +13,7 @@ import { abilityMark, abilityName, skillName, checkPurpose, savePurpose, saveSho
 
 // Re-exported so the many callers that reach for it here keep working.
 export { isValidDiceExpression };
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES as CUSTOM_ABILITY_NAMES, readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES as CUSTOM_ABILITY_NAMES, readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus, sheetAbilityModifier, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   horrorD100CharacteristicRoll,
@@ -143,7 +145,8 @@ const FIFTH_EDITION_SKILL_NAMES: Record<string, string> = {
   survival:       'Survival',
 };
 
-function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRolls {
+function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: ChangeOf): CharacterRolls {
+  const withItems = (field: string, stored: number) => changeOf?.(field, stored)?.to ?? stored;
   const abilities: RollOption[] = [];
   const skills:    RollOption[] = [];
   const saves:     RollOption[] = [];
@@ -152,7 +155,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
   // Ability checks
   if (data.stats) {
     for (const [key, name] of Object.entries(FIFTH_EDITION_ABILITY_NAMES)) {
-      const mod = data.stats[key as keyof FifthEditionStats]?.modifier ?? 0;
+      const mod = withItems(`stats.${key}.modifier`, data.stats[key as keyof FifthEditionStats]?.modifier ?? 0);
       const expr = `1d20${fmt(mod)}`;
       abilities.push({
         label:             `${abilityMark(name.slice(0, 3))} ${fmt(mod)}`,
@@ -171,7 +174,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
       if (!save) continue;
       // The scores plus the other bonus; a sheet saved before the other bonus
       // existed rolls the total it stores, as it always has.
-      const bonus = fifthEditionSaveBonus(data, key);
+      const bonus = withItems(`savingThrows.${key}.bonus`, fifthEditionSaveBonus(data, key));
       const expr = `1d20${fmt(bonus)}`;
       saves.push({
         label:             saveLabel(abilityName(name), fmt(bonus)),
@@ -188,7 +191,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
     for (const [key, name] of Object.entries(FIFTH_EDITION_SKILL_NAMES)) {
       const skill = data.skills[key as keyof FifthEditionSkills];
       if (!skill) continue;
-      const bonus = fifthEditionSkillBonus(data, key);
+      const bonus = withItems(`skills.${key}.bonus`, fifthEditionSkillBonus(data, key));
       const expr = `1d20${fmt(bonus)}`;
       skills.push({
         label:             `${skillName(name)} ${fmt(bonus)}`,
@@ -204,7 +207,8 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
   // The bonus is derived from the sheet rather than stored, so it follows the
   // character's ability scores and level without being re-entered.
   for (const custom of readCustomSkills(data)) {
-    const bonus = fifthEditionCustomSkillBonus(data, custom);
+    const modifier = sheetAbilityModifier(data, custom.ability);
+    const bonus = fifthEditionCustomSkillBonus(data, custom) + withItems(`stats.${custom.ability}.modifier`, modifier) - modifier;
     skills.push({
       label:             `${custom.name} ${fmt(bonus)}`,
       expression:        `1d20${fmt(bonus)}`,
@@ -217,8 +221,9 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData): CharacterRol
 
   // Attacks / weapons
   if (Array.isArray(data.attacks)) {
-    for (const atk of data.attacks) {
-      if (!atk.name) continue;
+    for (const [index, stored] of data.attacks.entries()) {
+      if (!stored.name) continue;
+      const atk = effectiveAttack(stored, index, changeOf).attack;
       // Attack roll
       const atkBonus = atk.attackBonus ?? 0;
       const atkExpr = `1d20${fmt(atkBonus)}`;
@@ -524,16 +529,17 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
  *
  * @param gameSystem  The character's game system string (e.g. "FIFTH_EDITION")
  * @param data        The raw `character.data` JSON object
+ * @param changeOf    What worn items change of a 5e sheet (hooks/useEffectiveSheet.ts); without it, the stored numbers
  * @returns           Structured roll options grouped by category
  */
-export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined): CharacterRolls {
+export function getCharacterRolls(gameSystem: string | null, data: CharacterData | null | undefined, changeOf?: ChangeOf): CharacterRolls {
   if (!data) return { abilities: [], skills: [], savingThrows: [], combat: [], hitDice: [] };
 
   // The system decides which shape `data` is in, which is exactly what the
   // switch below is establishing — so each branch asserts the one it selected.
   switch (gameSystem) {
     case 'FIFTH_EDITION':
-      return extractFifthEditionRolls(data as FifthEditionCharacterData);
+      return extractFifthEditionRolls(data as FifthEditionCharacterData, changeOf);
     case 'FANTASY_D20':
       return extractFantasyD20Rolls(data as FantasyD20CharacterData);
     case 'HORROR_D100':

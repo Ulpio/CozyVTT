@@ -136,4 +136,47 @@ describe('the sheet while an action waits', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false');
     act(() => { useActionStore.getState().cancel(); });
   });
+
+  it('offers the way to the map, where the target is, while the effects are ticked', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    table();
+    const button = within(screen.getByRole('navigation', { name: 'Table' })).getByRole('button', { name: /^Actions/ });
+    fireEvent.click(button);
+    await screen.findByRole('button', { name: 'Longsword' });
+    const itemOptions = [{ key: 'k', label: 'Blade', itemName: 'Blade', effect, usesLeft: null }];
+    act(() => { useActionStore.getState().begin({ actorTokenId: 't1', option: { ...longsword, itemOptions } }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the map' }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(useActionStore.getState().pending).not.toBeNull();
+    expect(screen.getByText('Choose a target for Longsword')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Go to the map' })).toBeNull();
+    act(() => { useActionStore.getState().cancel(); });
+  });
+
+  it('keeps an action begun for the character just switched to, and one whose sheet is closed', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    h.characters = [{ id: 'c1', userId: 'u1', name: 'B' }, { id: 'c2', userId: 'u1', name: 'M' }];
+    act(() => { useGameStore.getState().setTokens([token({ id: 't1', characterId: 'c1', name: 'Brienne' }), token({ id: 't2', characterId: 'c2', name: 'Merlo' })], 'map-1'); });
+    table();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Table' })).getByRole('button', { name: /^Actions/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Merlo' }));
+    act(() => { useActionStore.getState().begin({ actorTokenId: 't2', option: longsword }); });
+    expect(useActionStore.getState().pending?.actorTokenId).toBe('t2');
+    expect(screen.getByText('Choose a target for Longsword')).toBeInTheDocument();
+    act(() => { useActionStore.getState().cancel(); });
+  });
+
+  it("drops the GM's action when another token is selected with the sheet closed", async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    h.role = 'GM';
+    act(() => {
+      useGameStore.getState().setTokens([token({ id: 't1', name: 'Goblin' }), token({ id: 't2', name: 'Orc' })], 'map-1');
+      useGameStore.getState().selectToken('t1');
+    });
+    table();
+    act(() => { useActionStore.getState().begin({ actorTokenId: 't1', option: longsword }); });
+    expect(useActionStore.getState().pending).not.toBeNull();
+    act(() => { useGameStore.getState().selectToken('t2'); });
+    expect(useActionStore.getState().pending).toBeNull();
+  });
 });

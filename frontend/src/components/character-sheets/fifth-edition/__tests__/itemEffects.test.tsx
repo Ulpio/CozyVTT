@@ -141,4 +141,66 @@ describe('a 5e sheet with worn library items', () => {
     unmount();
     expect(h.handlers.get('campaign.item.changed')?.size).toBe(0);
   });
+
+  it('keeps presses inside the open origin from rolling the row behind it', async () => {
+    const onRoll = vi.fn();
+    const pressed = vi.fn();
+    render(<div onPointerDown={pressed}><FifthEditionCharacterView character={wearer()} onRoll={onRoll} /></div>);
+    fireEvent.click(await mark('Athletics'));
+    const panel = screen.getByRole('tooltip');
+    fireEvent.pointerDown(panel);
+    fireEvent.click(screen.getByText(/Comes from/));
+    expect(onRoll).not.toHaveBeenCalled();
+    expect(pressed).not.toHaveBeenCalled();
+    expect(screen.getByRole('tooltip')).toBe(panel);
+  });
+
+  it('shows and rolls attack rows with the items, damage and two-handed damage too', async () => {
+    const sources = from('Cinturão');
+    h.get.mockResolvedValue({ changes: [
+      { field: 'attacks.1.attackBonus', from: 2, to: 6, sources },
+      { field: 'attacks.1.damageRoll', from: 0, to: 4, sources },
+      { field: 'attacks.1.additionalDamage.1.damageRoll', from: 0, to: 4, sources },
+    ] });
+    const onRoll = vi.fn();
+    const attacks = [
+      { name: 'Dagger', attackBonus: 5, damageRoll: '1d4+3', damageType: 'piercing' },
+      { name: 'Spear', attackBonus: 2, damageRoll: '1d6', damageType: 'piercing', additionalDamage: [{ label: 'Empty', damageRoll: '' }, { label: 'Duas mãos', damageRoll: '1d8' }] },
+    ];
+    render(<FifthEditionCharacterView character={wearer({ attacks })} onRoll={onRoll} />);
+    tab(/Combat/);
+    await mark('Spear, Attack');
+    expect(screen.getAllByRole('button', { name: /changed by items/ })).toHaveLength(3);
+    fireEvent.click(screen.getByText('Spear'));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+6', expect.any(String));
+    fireEvent.click(screen.getByText('1d6+4'));
+    expect(onRoll).toHaveBeenLastCalledWith('1d6+4', expect.any(String));
+    fireEvent.click(screen.getByText('1d8+4'));
+    expect(onRoll).toHaveBeenLastCalledWith('1d8+4', expect.any(String));
+    expect(screen.getByText('1d4+3')).toBeInTheDocument();
+    onRoll.mockClear();
+    const damage = await mark('Spear, Damage');
+    fireEvent.click(damage);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('On the sheet: 1d6. With items: 1d6+4.');
+    expect(onRoll).not.toHaveBeenCalled();
+  });
+
+  it('moves initiative with Dexterity once, on a sheet that stores only the total too', async () => {
+    h.get.mockResolvedValue({ changes: [
+      { field: 'stats.dexterity.score', from: 14, to: 18, sources: from('Luvas') },
+      { field: 'stats.dexterity.modifier', from: 2, to: 4, sources: from('Luvas') },
+    ] });
+    const stats = { ...(wearer().data as { stats: object }).stats, dexterity: { score: 14, modifier: 2 } };
+    render(<FifthEditionCharacterView character={wearer({ stats, initiative: 7, initiativeBonus: undefined })} />);
+    tab(/Combat/);
+    fireEvent.click(await mark('Initiative'));
+    expect(screen.getByRole('tooltip')).toHaveTextContent('On the sheet: +7. With items: +9.');
+    expect(screen.getByText('+9')).toBeInTheDocument();
+  });
+
+  it('asks once for two views of one character opened together', async () => {
+    render(<><FifthEditionCharacterView character={wearer({}, 'both')} /><FifthEditionCharacterView character={wearer({}, 'both')} /></>);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Strength: changed/ })).toHaveLength(2));
+    expect(h.get).toHaveBeenCalledTimes(1);
+  });
 });

@@ -11,6 +11,9 @@ import { sheetWord } from '../sheetWords';
 import type { FifthEditionAttack } from '@/types/game-systems/fifthEdition';
 import { diceExpressionProblem } from '@/utils/diceExpression';
 import { attackPurpose, damagePurpose } from '@/utils/rollPurposes';
+import { effectiveAttack } from '@/utils/effectiveAttacks';
+import type { ChangeOf } from '@/hooks/useEffectiveSheet';
+import { ItemEffectMark } from './ItemEffectMark';
 import { notARoll, rollTarget, sheetRoll } from '../../useSheetRolls';
 
 /**
@@ -22,6 +25,8 @@ type Attack = FifthEditionAttack;
 
 interface AttacksListProps {
   attacks: Attack[];
+  /** What items change of the sheet's numbers: rows are shown and rolled with it. */
+  changeOf?: ChangeOf;
   /**
    * Left-click an attack row to roll the attack, a d20 test the sheet's Roll
    * mode applies to. Omit outside campaign context.
@@ -35,11 +40,16 @@ interface AttacksListProps {
  * AttackRow - Single attack display
  */
 const AttackRow: React.FC<{
-  attack: Attack;
+  /** The row as the sheet stores it, and its place there. */
+  stored: Attack;
+  index: number;
+  changeOf?: ChangeOf;
   onRollAttack?: (expression: string, purpose: string) => void;
   onRollDamage?: (expression: string, purpose: string) => void;
-}> = ({ attack, onRollAttack, onRollDamage }) => {
+}> = ({ stored, index, changeOf, onRollAttack, onRollDamage }) => {
   const { t, i18n } = useTranslation();
+  const effective = effectiveAttack(stored, index, changeOf);
+  const { attack } = effective;
   const formatBonus = (bonus: number): string => {
     return bonus >= 0 ? `+${bonus}` : `${bonus}`;
   };
@@ -99,6 +109,7 @@ const AttackRow: React.FC<{
           <div className="font-semibold text-accent-ink">
             {formatBonus(attack.attackBonus)}
           </div>
+          <ItemEffectMark name={`${attack.name}, ${t('sheet5e.attack')}`} change={effective.attackBonus} format={formatBonus} />
         </div>
 
         {/* Damage — click separately to roll damage only */}
@@ -113,6 +124,7 @@ const AttackRow: React.FC<{
           <div className="font-semibold text-ink-secondary">
             {attack.damageRoll}
           </div>
+          <ItemEffectMark name={`${attack.name}, ${t('sheet5e.damage')}`} change={effective.damageRoll?.change} format={effective.damageRoll?.format} />
         </div>
 
         {/* Damage Type */}
@@ -137,8 +149,9 @@ const AttackRow: React.FC<{
       {(attack.additionalDamage ?? []).some((entry) => entry.damageRoll?.trim()) && (
         <div className="mt-2 space-y-1">
           {(attack.additionalDamage ?? [])
-            .filter((entry) => entry.damageRoll?.trim())
-            .map((entry, idx) => {
+            .map((entry, place) => ({ entry, moved: effective.additionalDamage[place] }))
+            .filter(({ entry }) => entry.damageRoll?.trim())
+            .map(({ entry, moved }, idx) => {
               const roll = (entry.damageRoll ?? '').trim();
               const rollLabel = entry.label?.trim() || t('sheet5e.alternate');
               const label = entry.label?.trim() || t('sheet5e.alternate');
@@ -164,6 +177,7 @@ const AttackRow: React.FC<{
                 >
                   <span className="text-xs text-ink-muted">{label}</span>
                   <span className="font-semibold text-ink-secondary">{roll}</span>
+                  <ItemEffectMark name={`${attack.name}, ${label}`} change={moved?.change} format={moved?.format} />
                   {entry.damageType && (
                     <span className="text-xs text-ink-muted capitalize">{sheetWord(i18n, 'damageTypes', entry.damageType)}</span>
                   )}
@@ -202,7 +216,7 @@ const AttackRow: React.FC<{
 /**
  * AttacksList - Displays all attacks
  */
-export const AttacksList: React.FC<AttacksListProps> = ({ attacks, onRollAttack, onRollDamage }) => {
+export const AttacksList: React.FC<AttacksListProps> = ({ attacks, changeOf, onRollAttack, onRollDamage }) => {
   const { t } = useTranslation();
   if (!attacks || attacks.length === 0) {
     return (
@@ -215,7 +229,7 @@ export const AttacksList: React.FC<AttacksListProps> = ({ attacks, onRollAttack,
   return (
     <div className="space-y-3">
       {attacks.map((attack, index) => (
-        <AttackRow key={index} attack={attack} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
+        <AttackRow key={index} stored={attack} index={index} changeOf={changeOf} onRollAttack={onRollAttack} onRollDamage={onRollDamage} />
       ))}
     </div>
   );

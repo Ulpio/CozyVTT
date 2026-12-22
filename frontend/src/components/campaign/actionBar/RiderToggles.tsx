@@ -7,11 +7,12 @@
 //
 // The limited effects of the actor's items stand in the same group, for a
 // spell too: each as its sentence, with the uses left. One that cannot be used
-// now says why in text.
+// now says why in text, as the others do once as many as an action takes are
+// ticked.
 // ============================================
 
 import { useTranslation } from 'react-i18next';
-import { useActionStore } from '@/stores/actionStore';
+import { MAX_ITEM_EFFECTS, useActionStore } from '@/stores/actionStore';
 import { describeEffect } from '@/utils/itemEffectText';
 import type { ActionCombatTurn, ActionFeatureRider, ActionItemOption } from '@/types/actions';
 import type { FifthEditionSpellSlots } from '@/types/game-systems';
@@ -75,17 +76,19 @@ export default function RiderToggles({ riders, itemOptions = [], slots, combat }
         );
       })}
       {itemOptions.map((option) => (
-        <ItemOptionToggle key={option.key} option={option} picked={chosenItems.includes(option.key)} combat={combat} />
+        <ItemOptionToggle key={option.key} option={option} picked={chosenItems.includes(option.key)} full={chosenItems.length >= MAX_ITEM_EFFECTS} combat={combat} />
       ))}
     </div>
   );
 }
 
-function ItemOptionToggle({ option, picked, combat }: { option: ActionItemOption; picked: boolean; combat?: ActionCombatTurn }) {
+function ItemOptionToggle({ option, picked, full, combat }: { option: ActionItemOption; picked: boolean; full: boolean; combat?: ActionCombatTurn }) {
   const { t } = useTranslation();
   const { key, itemName, effect, usesLeft } = option;
   const max = effect.limit.kind === 'charges' ? effect.limit.max : 1;
-  const why = riderGate({ featureId: key, uses: usesLeft === null ? undefined : { left: usesLeft, max } }, combat, t);
+  // Once a turn is the turn's to refuse, in its own words.
+  const uses = usesLeft === null || effect.limit.kind === 'oncePerTurn' ? undefined : { left: usesLeft, max };
+  const why = riderGate({ featureId: key, uses }, combat, t) ?? (full && !picked ? t('actionBar.itemLimit', { max: MAX_ITEM_EFFECTS }) : undefined);
   return (
     // One that ran out while ticked can still be unticked.
     <label className={`inline-flex min-w-0 items-center gap-2 pointer-coarse:min-h-11 ${why && !picked ? 'cursor-not-allowed text-ink-muted' : ''}`}>

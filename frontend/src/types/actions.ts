@@ -173,6 +173,8 @@ export interface ActionCardCondition {
   name: string;
   /** The item; absent when this reader may not know it. */
   label?: string;
+  /** Only the GM reads the label. */
+  labelGmOnly?: true;
   rounds?: number;
   status: 'applied' | 'pending' | 'saved' | 'immune' | 'other-save' | 'gone';
   /** What keeps it off; sent to the GM and the target's own player. */
@@ -185,6 +187,7 @@ export interface ActionCardItemHealing {
   amount: number;
   gained: number;
   temporary?: true;
+  gmOnly?: true;
 }
 
 /** An item effect chosen that did nothing; `spent` when its use is gone all the same. */
@@ -254,6 +257,8 @@ export interface ActionDamagePart {
   breakdown: string;
   /** The feature or item that added this line to a hit (Sneak Attack, Divine Smite). */
   label?: string;
+  /** Only the GM reads the label. */
+  labelGmOnly?: true;
   /** What the target took of it once its defenses counted; `label` is the item, or a state such as Rage. */
   taken?: { total: number; reason: 'resistance' | 'immunity' | 'vulnerability'; label: string };
 }

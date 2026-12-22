@@ -55,7 +55,7 @@ import GmNoticeCards from '@/components/campaign/GmNoticeCards';
 import ConcentrationDialog from '@/components/campaign/actionBar/ConcentrationDialog';
 import MissingBarNote from '@/components/campaign/actionBar/MissingBarNote';
 import TargetingHint from '@/components/campaign/actionBar/TargetingHint';
-import { useBarActor } from '@/components/campaign/actionBar/useBarActor';
+import { useBarActorChoice, useDropForeignPending } from '@/components/campaign/actionBar/useBarActor';
 import { CampaignStatus } from '@/types';
 import type { Campaign } from '@/types';
 import { type SessionToolKey } from '@/components/campaign/SessionToolbar';
@@ -103,7 +103,11 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
   const { t } = useTranslation();
   const { userRole } = useCampaign();
   // Whether this viewer has an action bar, which the Actions button opens in a sheet.
-  const hasActionBar = useBarActor() !== null;
+  const { actor, candidates } = useBarActorChoice();
+  const hasActionBar = actor !== null;
+  // With the sheet closed no bar watches the picked action. The bar in the sheet has its own pick among a
+  // player's characters, so any of them may be its actor here.
+  useDropForeignPending(candidates.length > 0 ? candidates.map((c) => c.id) : actor ? [actor.token.id] : []);
   // One with item effects to choose keeps the sheet, where they are ticked.
   const targeting = useActionStore((s) => s.pending !== null && !choosesItems(s.pending.option));
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
@@ -248,7 +252,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
         edges={edges}
       >
         {/* The bar's state lives in the stores, so it is drawn only while its sheet is open. */}
-        {sheet === 'actions' && <div className="finger-controls"><ActionBar /></div>}
+        {sheet === 'actions' && <div className="finger-controls"><ActionBar onToMap={() => setSheet(null)} /></div>}
       </BottomSheet>
       )}
 

@@ -17,6 +17,7 @@ export const h = {
   list: vi.fn(),
   roll: vi.fn(),
   getCharacter: vi.fn(),
+  getEffectiveSheet: vi.fn(),
   recharge: vi.fn(),
   rechargeReset: vi.fn(),
   equip: vi.fn(),
