@@ -20,12 +20,14 @@ interface DistanceInputProps {
   placeholder?: string;
   /** Only whole map squares. */
   squares?: boolean;
+  /** What the arrows add, in feet, when not the unit's own step. */
+  step?: number;
   id?: string;
   className?: string;
   'aria-label'?: string;
 }
 
-export default function DistanceInput({ value, onChange, min, max, fallback = min ?? 0, onClear, placeholder, squares = false, id, className, 'aria-label': ariaLabel }: DistanceInputProps) {
+export default function DistanceInput({ value, onChange, min, max, fallback = min ?? 0, onClear, placeholder, squares = false, step, id, className, 'aria-label': ariaLabel }: DistanceInputProps) {
   const { text, type, settle } = useDistanceText(value, onChange, squares);
 
   const leave = () => {
@@ -46,7 +48,7 @@ export default function DistanceInput({ value, onChange, min, max, fallback = mi
       value={text}
       min={min === undefined ? undefined : feetToShown(min)}
       max={max === undefined ? undefined : feetToShown(max)}
-      step={distanceStep(squares)}
+      step={step === undefined ? distanceStep(squares) : feetToShown(step)}
       placeholder={placeholder}
       onChange={(e) => {
         type(e.target.value);

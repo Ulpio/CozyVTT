@@ -11,6 +11,7 @@
  * sends. Canvas drawing is switched off.
  */
 
+import i18n from '@/i18n';
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
@@ -253,6 +254,25 @@ describe("the AoE Shape panel's size", () => {
       expect(classesOf(screen.getByRole('button', { name }))).toContain('touch-target');
     }
     expect(classesOf(screen.getByRole('checkbox', { name: 'Snap to grid' }).closest('label')!)).toContain('touch-target');
+  });
+});
+
+describe('the AoE Shape panel in Portuguese', () => {
+  it('gives its sizes in metres', async () => {
+    await i18n.changeLanguage('pt-BR');
+    try {
+      render(<MapCanvas />);
+      fireEvent.click(screen.getByTitle(i18n.t('mapView.aoe')));
+      for (const name of ['3 m', '4,5 m', '6 m', '9 m', '18 m']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+      const radius = screen.getByRole('spinbutton', { name: 'Raio (m)' });
+      fireEvent.click(screen.getByRole('button', { name: '4,5 m' }));
+      expect(radius).toHaveValue(4.5);
+      fireEvent.change(radius, { target: { value: '7.5' } });
+      expect(radius).toHaveValue(7.5);
+      expect(screen.queryByText(/pés/)).toBeNull();
+    } finally {
+      await i18n.changeLanguage('en');
+    }
   });
 });
 

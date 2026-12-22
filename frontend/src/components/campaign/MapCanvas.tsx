@@ -158,6 +158,7 @@ import { extractAssetId } from '@/utils/assetUrl';
 import { preparingHoldsBack } from '@/components/campaign/PreparingBanner';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
+import DistanceInput from '@/components/ui/DistanceInput';
 import HeldTokenBar from '@/components/campaign/HeldTokenBar';
 import { settleOnMap } from '@/utils/tokenPlacement';
 import { healDoubt } from '@/utils/healDoubt';
@@ -5211,16 +5212,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
           {/* Size input */}
           <div className="space-y-1">
-            <label className="text-xs font-medium text-stone-gray">
+            <label htmlFor="aoe-size" className="text-xs font-medium text-stone-gray">
               {i18n.t('mapView.inFeet', { what: i18n.t(aoeConfig.shape === 'sphere' ? 'mapView.radius' : 'mapView.length') })}
             </label>
-            <input
-              type="number"
+            <DistanceInput
+              id="aoe-size"
               min={5}
               max={500}
               step={5}
               value={aoeConfig.sizeFt}
-              onChange={(e) => setAoEConfig((prev) => ({ ...prev, sizeFt: Math.max(5, parseInt(e.target.value) || 5) }))}
+              onChange={(sizeFt) => setAoEConfig((prev) => ({ ...prev, sizeFt }))}
               className="w-full input-cozy text-sm py-1"
             />
           </div>
@@ -5228,14 +5229,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           {/* Width input (line only) */}
           {aoeConfig.shape === 'line' && (
             <div className="space-y-1">
-              <label className="text-xs font-medium text-stone-gray">{i18n.t('mapView.width')}</label>
-              <input
-                type="number"
+              <label htmlFor="aoe-width" className="text-xs font-medium text-stone-gray">{i18n.t('mapView.width')}</label>
+              <DistanceInput
+                id="aoe-width"
                 min={5}
                 max={100}
                 step={5}
                 value={aoeConfig.widthFt ?? 5}
-                onChange={(e) => setAoEConfig((prev) => ({ ...prev, widthFt: Math.max(5, parseInt(e.target.value) || 5) }))}
+                onChange={(widthFt) => setAoEConfig((prev) => ({ ...prev, widthFt }))}
                 className="w-full input-cozy text-sm py-1"
               />
             </div>
