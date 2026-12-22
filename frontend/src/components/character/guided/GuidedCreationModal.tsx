@@ -166,11 +166,15 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
   // A screen reader and the keyboard land on the step just opened, not on the
   // button that opened it (the first step keeps the dialog's own focus).
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const stepListRef = useRef<HTMLOListElement>(null);
   const shownStep = useRef(current);
   useEffect(() => {
     if (shownStep.current === current) return;
     shownStep.current = current;
     headingRef.current?.focus();
+    // On a narrow screen the steps run across the top in a bar wider than it
+    // is: the current one is brought into sight as the player goes on.
+    stepListRef.current?.children[current]?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
   }, [current]);
 
   // Points left unspent are asked about on every way past the ability scores,
@@ -194,7 +198,7 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)_17rem] lg:gap-6">
       <nav aria-label={t('guidedCreation.stepList')} className="shrink-0 lg:overflow-y-auto lg:overflow-x-hidden">
-        <ol className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+        <ol ref={stepListRef} className="flex gap-1 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
           {steps.map((s, i) => (
             <li key={s.id} className="shrink-0">
               <button
