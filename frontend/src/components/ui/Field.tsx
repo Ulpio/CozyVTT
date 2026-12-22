@@ -13,6 +13,7 @@
 // ============================================
 
 import { useId } from 'react';
+import { useTranslation } from 'react-i18next';
 import { cn } from '@/utils/cn';
 
 /** Props injected into the child control so label/hint/error wire up correctly. */
@@ -36,6 +37,7 @@ export interface FieldProps {
 }
 
 export default function Field({ label, required, hint, error, className, children }: FieldProps) {
+  const { t } = useTranslation();
   const id = useId();
   const hintId = hint ? `${id}-hint` : undefined;
   const errorId = error ? `${id}-error` : undefined;
@@ -48,7 +50,7 @@ export default function Field({ label, required, hint, error, className, childre
         {required && (
           <>
             <span className="text-danger-ink" aria-hidden="true"> *</span>
-            <span className="sr-only">(required)</span>
+            <span className="sr-only">{t('common.required')}</span>
           </>
         )}
       </label>

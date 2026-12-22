@@ -4,6 +4,7 @@
 // ============================================
 
 import { useState, useCallback, useEffect, FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
 import type { Campaign, CompendiumBook, GameSystem } from '@/types';
@@ -25,6 +26,7 @@ export default function CreateCampaignModal({
   onClose,
   onSuccess,
 }: CreateCampaignModalProps) {
+  const { t } = useTranslation();
   const [name, setName] = useState('');
   const [gameSystem, setGameSystem] = useState<GameSystem | null>(null);
   const [description, setDescription] = useState('');
@@ -70,7 +72,7 @@ export default function CreateCampaignModal({
 
     // The box stops at the server's longest name; an empty one is refused here.
     if (!name.trim()) {
-      setError('Campaign name is required');
+      setError(t('createCampaign.nameRequired'));
       return;
     }
 
@@ -95,14 +97,14 @@ export default function CreateCampaignModal({
       // Close modal
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to create campaign');
+      setError(apiErrorMessage(err) || t('createCampaign.failed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Create Campaign" icon={Plus} closeDisabled={loading}>
+    <Modal open={isOpen} onClose={handleClose} title={t('createCampaign.title')} icon={Plus} closeDisabled={loading}>
       {/* Error Alert */}
       {error && (
         <div
@@ -115,14 +117,14 @@ export default function CreateCampaignModal({
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters)`}>
+        <Field label={t('createCampaign.name')} required hint={t('createCampaign.nameHint', { max: CAMPAIGN_LIMITS.maxNameLength })}>
           {(field) => (
             <Input
               {...field}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="The Lantern Road"
+              placeholder={t('createCampaign.namePlaceholder')}
               maxLength={CAMPAIGN_LIMITS.maxNameLength}
               disabled={loading}
               data-autofocus
@@ -131,7 +133,7 @@ export default function CreateCampaignModal({
           )}
         </Field>
 
-        <Field label="Game System" hint="Select the game system for this campaign. This determines character sheet layouts and validation.">
+        <Field label={t('createCampaign.gameSystem')} hint={t('createCampaign.gameSystemHint')}>
           {(field) => (
             <Select
               {...field}
@@ -139,7 +141,7 @@ export default function CreateCampaignModal({
               onChange={(e) => setGameSystem((e.target.value as GameSystem) || null)}
               disabled={loading}
             >
-              <option value="">Flexible (No System)</option>
+              <option value="">{t('createCampaign.flexible')}</option>
               {GAME_SYSTEM_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -157,13 +159,13 @@ export default function CreateCampaignModal({
           />
         )}
 
-        <Field label="Description" hint="Brief overview of your campaign's story and setting">
+        <Field label={t('createCampaign.description')} hint={t('createCampaign.descriptionHint')}>
           {(field) => (
             <Textarea
               {...field}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="A classic fantasy adventure where heroes search for a forgotten temple..."
+              placeholder={t('createCampaign.descriptionPlaceholder')}
               maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
               rows={4}
               disabled={loading}
@@ -174,9 +176,7 @@ export default function CreateCampaignModal({
         {/* Info Box */}
         <div className="rounded-lg p-4 bg-brand/10 border border-brand/30">
           <p className="text-sm text-ink">
-            <strong className="text-brand-ink">Note:</strong> You will be automatically assigned
-            as the game master (GM) for this campaign. You can invite players from the campaign
-            settings page.
+            <strong className="text-brand-ink">{t('createCampaign.noteLabel')}</strong> {t('createCampaign.note')}
           </p>
         </div>
 
@@ -189,7 +189,7 @@ export default function CreateCampaignModal({
             variant="secondary"
             className="flex-1"
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
 
           <Button
@@ -199,7 +199,7 @@ export default function CreateCampaignModal({
             icon={Plus}
             className="flex-1"
           >
-            {loading ? 'Creating...' : 'Create Campaign'}
+            {t(loading ? 'createCampaign.creating' : 'createCampaign.create')}
           </Button>
         </div>
       </form>

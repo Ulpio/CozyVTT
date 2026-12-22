@@ -3,12 +3,11 @@
  */
 
 import { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Check, XCircle, Users } from 'lucide-react';
 import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
-import { CampaignRole } from '@/types';
 import type { CampaignInvitation, CharacterSummary } from '@/types';
-import { CAMPAIGN_ROLE_LABEL } from '@/utils/campaignRoles';
 import { Modal } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
@@ -27,6 +26,7 @@ export default function InvitationModal({
   onAccept,
   onDecline,
 }: InvitationModalProps) {
+  const { t } = useTranslation();
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
   const [selectedCharacterIds, setSelectedCharacterIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -49,7 +49,7 @@ export default function InvitationModal({
 
         setCharacters(compatible);
       } catch (error) {
-        setLoadError(apiErrorMessage(error) || 'Please try again later');
+        setLoadError(apiErrorMessage(error) ?? '');
       } finally {
         setLoading(false);
       }
@@ -74,7 +74,7 @@ export default function InvitationModal({
       await api.acceptInvitation(invitation.id, selectedCharacterIds);
       onAccept();
     } catch (error) {
-      showToast(apiErrorMessage(error) || 'Failed to accept invitation', 'error');
+      showToast(apiErrorMessage(error) || t('invitationModal.acceptFailed'), 'error');
     } finally {
       setProcessing(false);
     }
@@ -87,7 +87,7 @@ export default function InvitationModal({
       await api.declineInvitation(invitation.id);
       onDecline();
     } catch (error) {
-      showToast(apiErrorMessage(error) || 'Failed to decline invitation', 'error');
+      showToast(apiErrorMessage(error) || t('invitationModal.declineFailed'), 'error');
     } finally {
       setProcessing(false);
     }
@@ -95,9 +95,9 @@ export default function InvitationModal({
 
   return (
     <>
-      <Modal open onClose={onClose} title="Campaign Invitation" icon={Users} size="lg" closeDisabled={processing}>
+      <Modal open onClose={onClose} title={t('invitationModal.title')} icon={Users} size="lg" closeDisabled={processing}>
           <p className="text-sm text-ink-muted -mt-4 mb-4">
-            You've been invited to join a campaign
+            {t('invitationModal.subtitle')}
           </p>
 
           {/* Campaign Details */}
@@ -112,14 +112,14 @@ export default function InvitationModal({
             )}
             <div className="flex items-center gap-4 text-sm">
               <div>
-                <span className="text-warm-gray">Game System:</span>{' '}
+                <span className="text-warm-gray">{t('invitationModal.gameSystem')}</span>{' '}
                 <span className="font-medium text-stone-gray">
                   {gameSystemName(invitation.campaign?.gameSystem || null)}
                 </span>
               </div>
               {invitation.campaign?.gm && (
                 <div>
-                  <span className="text-warm-gray">{CAMPAIGN_ROLE_LABEL[CampaignRole.GM]}:</span>{' '}
+                  <span className="text-warm-gray">{t('roles.GM')}:</span>{' '}
                   <span className="font-medium text-stone-gray">
                     {invitation.campaign.gm.displayName}
                   </span>
@@ -131,32 +131,32 @@ export default function InvitationModal({
           {/* Character Selection */}
           <div className="mb-6">
             <h3 className="text-lg font-semibold text-brand-ink mb-3">
-              Select Characters (Optional)
+              {t('invitationModal.charactersTitle')}
             </h3>
             <p className="text-sm text-warm-gray mb-4">
-              Choose which characters you'd like to bring to this campaign. You can also join without characters and add them later.
+              {t('invitationModal.charactersHint')}
             </p>
 
             {loading ? (
               <div className="text-center py-8">
-                <p className="text-sm text-warm-gray">Loading characters...</p>
+                <p className="text-sm text-warm-gray">{t('invitationModal.loading')}</p>
               </div>
-            ) : loadError ? (
+            ) : loadError !== null ? (
               <div className="text-center py-8 px-4 rounded-lg bg-parchment/50">
                 <p className="text-sm text-warm-gray mb-2">
-                  Your characters could not be loaded: {loadError}
+                  {t('invitationModal.loadFailed', { reason: loadError || t('invitationModal.tryLater') })}
                 </p>
                 <p className="text-xs text-warm-gray">
-                  You can still join without characters and add them later.
+                  {t('invitationModal.joinWithout')}
                 </p>
               </div>
             ) : characters.length === 0 ? (
               <div className="text-center py-8 px-4 rounded-lg bg-parchment/50">
                 <p className="text-sm text-warm-gray mb-2">
-                  No compatible characters available
+                  {t('invitationModal.none')}
                 </p>
                 <p className="text-xs text-warm-gray">
-                  Create a new character or unassign one from another campaign to bring it here.
+                  {t('invitationModal.noneHint')}
                 </p>
               </div>
             ) : (
@@ -209,7 +209,7 @@ export default function InvitationModal({
               className="flex items-center gap-2 px-4 py-2 rounded-lg bg-danger/10 text-danger-ink hover:bg-danger/15 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <XCircle className="w-4 h-4" />
-              Decline
+              {t('invitationModal.decline')}
             </button>
             <button
               onClick={handleAccept}
@@ -217,7 +217,7 @@ export default function InvitationModal({
               className="flex items-center gap-2 px-6 py-2 rounded-lg bg-moss-green text-brand-text hover:bg-brand-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Check className="w-4 h-4" />
-              {processing ? 'Processing...' : 'Accept Invitation'}
+              {t(processing ? 'invitationModal.processing' : 'invitationModal.accept')}
             </button>
           </div>
       </Modal>

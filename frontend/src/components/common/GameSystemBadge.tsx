@@ -5,10 +5,9 @@
 
 import type { GameSystem } from '@/types';
 import {
-  FLEXIBLE_SYSTEM_LABEL,
   GAME_SYSTEM_SHORT_LABELS,
   GAME_SYSTEM_TINTS,
-  UNSUPPORTED_SYSTEM_LABEL,
+  gameSystemName,
   getGameSystemLabel,
   isGameSystem,
 } from '@/constants/game-systems';
@@ -33,7 +32,7 @@ export default function GameSystemBadge({
   const colors = known ? GAME_SYSTEM_TINTS[known] : PLAIN_COLORS;
   const label = known
     ? showFull ? getGameSystemLabel(known) : GAME_SYSTEM_SHORT_LABELS[known]
-    : gameSystem ? UNSUPPORTED_SYSTEM_LABEL : FLEXIBLE_SYSTEM_LABEL;
+    : gameSystemName(gameSystem);
 
   return (
     <span

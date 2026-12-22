@@ -4,11 +4,13 @@
 // ============================================
 
 import { memo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { CharacterSummary, Campaign } from '@/types';
 import { User, Calendar, Link2, MoreVertical, Edit, Copy, Trash2, FileDown, Link as LinkIcon } from 'lucide-react';
 import GameSystemBadge from '@/components/common/GameSystemBadge';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
+import { agoText } from '@/utils/agoText';
 
 interface CharacterCardProps {
   character: CharacterSummary;
@@ -35,23 +37,9 @@ function CharacterCardInner({
   onAssign,
   onExport,
 }: CharacterCardProps) {
+  const { t } = useTranslation();
   const [showMenu, setShowMenu] = useState(false);
   const menuExit = useMotionExit({ opacity: 0, scale: 0.95, y: -10 });
-
-  // Format date
-  const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return 'Today';
-    if (diffDays === 1) return 'Yesterday';
-    if (diffDays < 7) return `${diffDays} days ago`;
-    if (diffDays < 30) return `${Math.floor(diffDays / 7)} weeks ago`;
-    if (diffDays < 365) return `${Math.floor(diffDays / 30)} months ago`;
-    return `${Math.floor(diffDays / 365)} years ago`;
-  };
 
   // Handle card click — opens the sheet to read, not to edit. Editing is a
   // deliberate step from the Edit button on the sheet or in this card's menu.
@@ -113,7 +101,7 @@ function CharacterCardInner({
             onClick={handleMenuToggle}
             className="p-2 rounded-lg hover:bg-warm-gray/20 transition-colors
                      focus:outline-hidden focus:ring-2 focus:ring-moss-green/50"
-            aria-label="Character actions"
+            aria-label={t('characterCard.actions')}
             type="button"
           >
             <MoreVertical className="w-5 h-5 text-stone-gray" />
@@ -138,7 +126,7 @@ function CharacterCardInner({
                                flex items-center gap-2 transition-colors"
                     >
                       <Edit className="w-4 h-4" />
-                      Edit Character
+                      {t('characterCard.edit')}
                     </button>
                   )}
 
@@ -148,7 +136,7 @@ function CharacterCardInner({
                              flex items-center gap-2 transition-colors"
                   >
                     <Copy className="w-4 h-4" />
-                    Copy/Duplicate
+                    {t('characterCard.copy')}
                   </button>
 
                   <button
@@ -157,7 +145,7 @@ function CharacterCardInner({
                              flex items-center gap-2 transition-colors"
                   >
                     <LinkIcon className="w-4 h-4" />
-                    {campaign ? 'Reassign Campaign' : 'Assign to Campaign'}
+                    {t(campaign ? 'characterCard.reassign' : 'characterCard.assign')}
                   </button>
 
                   <button
@@ -166,7 +154,7 @@ function CharacterCardInner({
                              flex items-center gap-2 transition-colors"
                   >
                     <FileDown className="w-4 h-4" />
-                    Export as JSON
+                    {t('characterCard.export')}
                   </button>
 
                   <div className="border-t border-moss-green/20 my-1" />
@@ -177,7 +165,7 @@ function CharacterCardInner({
                              flex items-center gap-2 transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
-                    Delete Character
+                    {t('characterCard.delete')}
                   </button>
                 </div>
               </motion.div>
@@ -219,7 +207,7 @@ function CharacterCardInner({
             <div className="flex items-center gap-2">
               <Link2 className="w-4 h-4 text-spirit-ink" />
               <span className="text-sm font-medium text-spirit-ink">
-                Assigned to:
+                {t('characterCard.assignedTo')}
               </span>
               <span className="text-sm text-stone-gray truncate">
                 {campaign.name}
@@ -233,7 +221,7 @@ function CharacterCardInner({
             <div className="flex items-center gap-2">
               <Link2 className="w-4 h-4 text-warm-gray" />
               <span className="text-sm text-warm-gray">
-                Not assigned to any campaign
+                {t('characterCard.unassigned')}
               </span>
             </div>
           </div>
@@ -244,8 +232,8 @@ function CharacterCardInner({
           {/* Last Updated */}
           <div className="flex items-center gap-2 text-stone-gray">
             <Calendar className="w-4 h-4 text-accent-ink" />
-            <span className="text-warm-gray">Updated:</span>
-            <span className="text-stone-gray font-medium">{formatDate(character.updatedAt)}</span>
+            <span className="text-warm-gray">{t('characterCard.updated')}</span>
+            <span className="text-stone-gray font-medium">{agoText(character.updatedAt, t)}</span>
           </div>
         </div>
 

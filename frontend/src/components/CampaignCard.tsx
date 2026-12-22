@@ -11,6 +11,7 @@ import { CampaignRole } from '@/types';
 import type { Campaign, CampaignStatus } from '@/types';
 import { Users, Calendar, Crown, Eye, Gamepad2, KeyRound} from 'lucide-react';
 import GameSystemBadge from './common/GameSystemBadge';
+import { agoText } from '@/utils/agoText';
 
 interface CampaignCardProps {
   campaign: Campaign;
@@ -74,23 +75,6 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
     };
 
     return badges[role] || badges.PLAYER;
-  };
-
-  // Format date
-  const formatDate = (dateString: string | null) => {
-    if (!dateString) return t('campaignCard.when.never');
-
-    const date = new Date(dateString);
-    const now = new Date();
-    const diffMs = now.getTime() - date.getTime();
-    const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-    if (diffDays === 0) return t('campaignCard.when.today');
-    if (diffDays === 1) return t('campaignCard.when.yesterday');
-    if (diffDays < 7) return t('campaignCard.when.daysAgo', { count: diffDays });
-    if (diffDays < 30) return t('campaignCard.when.weeksAgo', { count: Math.floor(diffDays / 7) });
-    if (diffDays < 365) return t('campaignCard.when.monthsAgo', { count: Math.floor(diffDays / 30) });
-    return t('campaignCard.when.yearsAgo', { count: Math.floor(diffDays / 365) });
   };
 
   const statusBadge = getStatusBadge(campaign.status);
@@ -177,7 +161,7 @@ export default function CampaignCard({ campaign, userRole }: CampaignCardProps) 
         <div className="flex items-center gap-2 text-stone-gray">
           <Calendar className="w-4 h-4 text-accent-ink" />
           <span className="text-warm-gray">{t('campaignCard.lastPlayed')}</span>
-          <span className="text-stone-gray font-medium">{formatDate(campaign.lastPlayedAt)}</span>
+          <span className="text-stone-gray font-medium">{agoText(campaign.lastPlayedAt, t)}</span>
         </div>
       </div>
 
