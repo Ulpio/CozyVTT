@@ -26,10 +26,28 @@ beforeEach(() => {
 });
 
 describe('RestControls', () => {
-  it('takes a long rest with one click', async () => {
+  it('asks before a long rest, and says when it is done', async () => {
     render(<RestControls characterId="c1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    expect(takeRest).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: 'Take the long rest' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Long rest done.', 'success'));
     await waitFor(() => expect(takeRest).toHaveBeenCalledWith({ characterIds: ['c1'], kind: 'long' }));
+  });
+
+  it('takes no long rest when the question is cancelled', async () => {
+    render(<RestControls characterId="c1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    expect(takeRest).not.toHaveBeenCalled();
+  });
+
+  it('explains the hit dice in the short rest, and says when it is done', async () => {
+    render(<RestControls characterId="c1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Short rest' }));
+    expect(await screen.findByText(/^Spend hit dice to recover hit points/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Take the short rest' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Short rest done.', 'success'));
   });
 
   it('is off, with the refusal as its text, while a fight is on', () => {
@@ -46,6 +64,7 @@ describe('RestControls', () => {
     takeRest.mockResolvedValue({ ok: false, error: 'Não dá para descansar durante o combate.' });
     render(<RestControls characterId="c1" />);
     fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Take the long rest' }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('You cannot rest during a fight.', 'error'));
   });
 
@@ -74,5 +93,18 @@ describe('ActorSummary', () => {
   it('has none for a creature', () => {
     render(<ActorSummary token={token({ id: 't' })} hp={null} ac={null} />);
     expect(screen.queryByRole('button', { name: 'Long rest' })).toBeNull();
+  });
+
+  it('shows the initial of a token with no picture, and no empty image', () => {
+    const { container } = render(<ActorSummary token={token({ id: 't', name: 'brienne' })} hp={null} ac={null} />);
+    expect(container.querySelector('img')).toBeNull();
+    expect(screen.getByText('B')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('does the same on the portraits to switch by, which keep their names', () => {
+    const two = [token({ id: 'a', name: 'Ana' }), token({ id: 'b', name: 'Beto', imageUrl: '/b.png' })];
+    const { container } = render(<ActorSummary token={two[0]} hp={null} ac={null} candidates={two} />);
+    expect(screen.getByRole('button', { name: 'Ana' })).toHaveTextContent('A');
+    expect(container.querySelectorAll('img')).toHaveLength(1);
   });
 });
