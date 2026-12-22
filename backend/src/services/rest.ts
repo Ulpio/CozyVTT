@@ -199,7 +199,10 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
-      undo.sheets!.push({ characterId: id, before });
+      const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before };
+      if (sheet.hpChanged && sheet.data.hp) entry.hpAfter = { current: sheet.data.hp.current, temp: sheet.data.hp.temporary ?? 0 };
+      else delete before.hp;
+      undo.sheets!.push(entry);
       const eaten = faithful && kind === 'long' ? eatRation(sheet) : undefined;
       if (eaten) {
         came.push('comeu 1 ração');

@@ -96,7 +96,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     }
     restoreRecharge(card, edits);
     restoreFeature(card, held, edits);
-    restoreRest(card, held, edits);
+    const restLeft = restoreRest(card, held, edits);
     restoreAmmunition(undo, held);
     restoreRecovery(undo, held);
     restoreRations(undo, held);
@@ -112,9 +112,10 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
       return next;
     });
     const updated: ActionCard = { ...card, targets, undoneAt: now };
-    if (left.size > 0) updated.undoPartial = true;
+    const partial = left.size > 0 || restLeft;
+    if (partial) updated.undoPartial = true;
     await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(updated) } });
-    return { ok: true as const, card: updated, partial: left.size > 0, after: afterCommit(written, held, edits.changedTokenIds, undo.mapId) };
+    return { ok: true as const, card: updated, partial, after: afterCommit(written, held, edits.changedTokenIds, undo.mapId) };
   });
 
   if (!outcome.ok) return outcome;
@@ -146,12 +147,23 @@ function restoreFeature(card: ActionCard, held: Map<string, HeldSheet>, edits: T
   if (state.mapId === card.undo.mapId) setCondition(edits, state.tokenId, state.stateName, !state.started);
 }
 
-/** Puts a rest's sheet parts back as they were, and the state conditions it took off the tokens. */
-function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: TokenEdits): void {
-  for (const { characterId, before } of card.undo.sheets ?? []) {
+/**
+ * Puts a rest's sheet parts back as they were, and the state conditions it
+ * took off the tokens. Hit points changed since the rest are left, as an
+ * action's are; returns whether any were.
+ */
+function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: TokenEdits): boolean {
+  let left = false;
+  for (const { characterId, before, hpAfter } of card.undo.sheets ?? []) {
     const sheet = held.get(characterId);
     if (!sheet) continue;
     for (const [key, value] of Object.entries(before)) {
+      if (key === 'hp' && hpAfter) {
+        const { current, temporary } = value as { current: number; temporary?: number };
+        const back = { tokenId: '', characterId, before: { current, temp: temporary ?? 0 }, after: hpAfter };
+        if (!restoreHitPoints(back, held, edits)) left = true;
+        continue;
+      }
       if (key === 'spellcasting') {
         const slots = (value as { slots?: unknown }).slots;
         sheet.data.spellcasting = { ...sheet.data.spellcasting, slots } as Sheet['spellcasting'];
@@ -163,6 +175,7 @@ function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: Toke
     sheet.changed = true;
   }
   for (const { tokenId, name } of card.undo.conditions ?? []) setCondition(edits, tokenId, name, true);
+  return left;
 }
 
 /**

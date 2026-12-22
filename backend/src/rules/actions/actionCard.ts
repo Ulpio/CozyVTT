@@ -115,9 +115,11 @@ export interface UndoRecord {
   /**
    * A rest: each character's sheet parts (`hp`, `spellcasting.slots`,
    * `featureUses`, `hitDice`, `activeStates`) as they were before it, and the
-   * state conditions it took off tokens of `mapId`.
+   * state conditions it took off tokens of `mapId`. `hp` is there only when
+   * the rest changed it, with what it left in `hpAfter` (absent on cards from
+   * before it was kept): hit points changed since are left alone.
    */
-  sheets?: { characterId: string; before: Record<string, unknown> }[];
+  sheets?: { characterId: string; before: Record<string, unknown>; hpAfter?: { current: number; temp: number } }[];
   conditions?: { tokenId: string; name: string }[];
   /** A shot's ammunition (Faithful): the stack it came off, and the item to recreate if the stack is gone by the undo. */
   ammo?: { characterId: string; itemId: string; slug: string; amount: number; label?: string; compendiumRef?: { bookId: string; slug: string } };

@@ -237,6 +237,46 @@ describe('undoing a rest', () => {
     const after = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as any[];
     expect(after.find((t) => t.id === 'barb').conditions).toEqual(['Fúria']);
   });
+
+  it('leaves hit points changed since the rest, and says the undo was partial', async () => {
+    await setSheet('fighter', (s) => { s.hp.current = 4; s.hitDice[0].remaining = 0; });
+    const out = ok(await takeRest(campaignId, gm, [ids.fighter], 'long'));
+    const rested = (await data('fighter')).hp.current;
+    await setSheet('fighter', (s) => { s.hp.current = rested - 3; });
+    const undone = ok(await undoAction(campaignId, gm, out.messageId));
+    expect(undone).toMatchObject({ partial: true, card: { undoPartial: true } });
+    const after = await data('fighter');
+    expect(after.hp.current).toBe(rested - 3);
+    expect(after.hitDice[0].remaining).toBe(0);
+  });
+
+  it('gives back temporary hit points with the rest, and keeps a maximum raised since', async () => {
+    await setSheet('fighter', (s) => { s.hp.current = 4; s.hp.temporary = 5; });
+    const out = ok(await takeRest(campaignId, gm, [ids.fighter], 'long'));
+    await setSheet('fighter', (s) => { s.hp.maximum += 6; });
+    const maximum = (await data('fighter')).hp.maximum;
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect((await data('fighter')).hp).toMatchObject({ current: 4, temporary: 5, maximum });
+  });
+
+  it('does not touch the hit points a short rest never changed', async () => {
+    await setSheet('fighter', (s) => { s.hp.current = 9; });
+    const out = ok(await takeRest(campaignId, gm, [ids.fighter], 'short'));
+    await setSheet('fighter', (s) => { s.hp.current = 2; });
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect((await data('fighter')).hp.current).toBe(2);
+  });
+
+  it('undoes a card stored before the rest kept what it left', async () => {
+    await setSheet('fighter', (s) => { s.hp.current = 4; });
+    const out = ok(await takeRest(campaignId, gm, [ids.fighter], 'long'));
+    const row = await prisma.message.findUniqueOrThrow({ where: { id: out.messageId } });
+    const old = row.metadata as any;
+    for (const s of old.undo.sheets) delete s.hpAfter;
+    await prisma.message.update({ where: { id: out.messageId }, data: { metadata: old } });
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect((await data('fighter')).hp.current).toBe(4);
+  });
 });
 
 describe('rations on a long rest', () => {
