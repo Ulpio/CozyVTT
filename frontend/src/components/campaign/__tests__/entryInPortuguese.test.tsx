@@ -49,7 +49,7 @@ beforeEach(() => {
 describe('the way into a campaign, in Portuguese', () => {
   it('the invitation', async () => {
     await inPortuguese(async () => {
-      render(<InvitationModal invitation={invitation} onClose={noop} onAccept={noop} onDecline={noop} />);
+      render(<InvitationModal invitation={invitation} onClose={noop} onAccept={noop} onDecline={noop} onRefused={noop} />);
       expect(await screen.findByText('Nenhum personagem compatível')).toBeInTheDocument();
       expect(screen.getByRole('dialog', { name: 'Convite para campanha' })).toBeInTheDocument();
       expect(screen.getByText('Mestre:')).toBeInTheDocument();

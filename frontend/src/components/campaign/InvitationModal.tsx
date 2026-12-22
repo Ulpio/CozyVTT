@@ -9,7 +9,7 @@ import { api } from '@/services/api';
 import Toast, { useToast } from '@/components/Toast';
 import type { CampaignInvitation, CharacterSummary } from '@/types';
 import { Modal } from '@/components/ui';
-import { apiErrorMessage } from '@/utils/errors';
+import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { gameSystemName, playedGameSystem } from '@/constants/game-systems';
 import { systemsCompatible } from '@/utils/gameSystemCompatibility';
 
@@ -18,6 +18,11 @@ interface InvitationModalProps {
   onClose: () => void;
   onAccept: () => void;
   onDecline: () => void;
+  /**
+   * The server refused the answer (400) or no longer has the invitation (404):
+   * what is on screen is out of date. The page closes this, says why and reads its lists again.
+   */
+  onRefused: (message: string) => void;
 }
 
 export default function InvitationModal({
@@ -25,6 +30,7 @@ export default function InvitationModal({
   onClose,
   onAccept,
   onDecline,
+  onRefused,
 }: InvitationModalProps) {
   const { t } = useTranslation();
   const [characters, setCharacters] = useState<CharacterSummary[]>([]);
@@ -67,6 +73,14 @@ export default function InvitationModal({
     );
   };
 
+  /** Another try can help only when the server failed. */
+  const failed = (error: unknown, fallback: string) => {
+    const message = apiErrorMessage(error) || fallback;
+    const status = apiErrorStatus(error);
+    if (status === 400 || status === 404) onRefused(message);
+    else showToast(message, 'error');
+  };
+
   // Handle accept invitation
   const handleAccept = async () => {
     try {
@@ -74,7 +88,7 @@ export default function InvitationModal({
       await api.acceptInvitation(invitation.id, selectedCharacterIds);
       onAccept();
     } catch (error) {
-      showToast(apiErrorMessage(error) || t('invitationModal.acceptFailed'), 'error');
+      failed(error, t('invitationModal.acceptFailed'));
     } finally {
       setProcessing(false);
     }
@@ -87,7 +101,7 @@ export default function InvitationModal({
       await api.declineInvitation(invitation.id);
       onDecline();
     } catch (error) {
-      showToast(apiErrorMessage(error) || t('invitationModal.declineFailed'), 'error');
+      failed(error, t('invitationModal.declineFailed'));
     } finally {
       setProcessing(false);
     }

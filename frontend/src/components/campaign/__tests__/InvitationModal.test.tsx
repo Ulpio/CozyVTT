@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import InvitationModal from '../InvitationModal';
 import { CampaignStatus, GameSystem, InvitationStatus, type CampaignInvitation, type Character } from '@/types';
 
@@ -34,7 +34,7 @@ const invitationTo = (gameSystem: GameSystem | null): CampaignInvitation => ({
 });
 
 const offered = async (gameSystem: GameSystem | null) => {
-  render(<InvitationModal invitation={invitationTo(gameSystem)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
+  render(<InvitationModal invitation={invitationTo(gameSystem)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} onRefused={vi.fn()} />);
   await screen.findByText('Select Characters (Optional)');
   await vi.waitFor(() => expect(screen.queryByText('Loading characters...')).toBeNull());
   return ['Dwarf', 'Wanderer', 'Oracle', 'Taken'].filter((name) => screen.queryByText(name) !== null);
@@ -71,7 +71,7 @@ describe('InvitationModal', () => {
   // player had none, and wrote the reason to the console alone.
   it('says the characters could not be loaded, and why', async () => {
     listCharacters.mockRejectedValue({ response: { status: 429, data: { message: 'Too many requests, please slow down' } } });
-    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
+    render(<InvitationModal invitation={invitationTo(GameSystem.FIFTH_EDITION)} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} onRefused={vi.fn()} />);
     expect(await screen.findByText('Your characters could not be loaded: Too many requests, please slow down')).toBeTruthy();
     expect(screen.queryByText('No compatible characters available')).toBeNull();
   });
@@ -80,8 +80,31 @@ describe('InvitationModal', () => {
   it('names the member who runs the campaign as its GM', async () => {
     const handedOver = invitationTo(GameSystem.FIFTH_EDITION);
     handedOver.campaign = { ...handedOver.campaign!, owner: { displayName: 'Olwen the Owner' }, gm: { displayName: 'Dara the GM' } };
-    render(<InvitationModal invitation={handedOver} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} />);
+    render(<InvitationModal invitation={handedOver} onClose={vi.fn()} onAccept={vi.fn()} onDecline={vi.fn()} onRefused={vi.fn()} />);
     expect(await screen.findByText('Dara the GM')).toBeTruthy();
     expect(screen.queryByText('Olwen the Owner')).toBeNull();
+  });
+});
+
+describe('an invitation that no longer stands', () => {
+  it.each([[404, 'Accept Invitation'], [400, 'Accept Invitation'], [404, 'Decline']])('a %i to %s goes to the page with the reason', async (status, button) => {
+    const refused = { response: { status, data: { message: 'Este convite expirou.' } } };
+    (api.acceptInvitation as ReturnType<typeof vi.fn>).mockRejectedValue(refused);
+    (api.declineInvitation as ReturnType<typeof vi.fn>).mockRejectedValue(refused);
+    const onRefused = vi.fn();
+    listCharacters.mockResolvedValue({ characters: [] });
+    render(<InvitationModal invitation={invitationTo(null)} onClose={() => {}} onAccept={() => {}} onDecline={() => {}} onRefused={onRefused} />);
+    fireEvent.click(await screen.findByRole('button', { name: button }));
+    await waitFor(() => expect(onRefused).toHaveBeenCalledWith('Este convite expirou.'));
+  });
+
+  it('stays open for another try when the server fails', async () => {
+    (api.acceptInvitation as ReturnType<typeof vi.fn>).mockRejectedValue({ response: { status: 500, data: { message: 'Broken' } } });
+    const onRefused = vi.fn();
+    listCharacters.mockResolvedValue({ characters: [] });
+    render(<InvitationModal invitation={invitationTo(null)} onClose={() => {}} onAccept={() => {}} onDecline={() => {}} onRefused={onRefused} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Accept Invitation' }));
+    expect(await screen.findByText('Broken')).toBeInTheDocument();
+    expect(onRefused).not.toHaveBeenCalled();
   });
 });

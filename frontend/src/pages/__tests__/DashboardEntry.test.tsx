@@ -8,7 +8,7 @@ import { it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { CampaignStatus, InvitationStatus, type CampaignInvitation } from '@/types';
 
-const { navigate, refetch } = vi.hoisted(() => ({ navigate: vi.fn(), refetch: vi.fn() }));
+const { navigate, refetch, showToast } = vi.hoisted(() => ({ navigate: vi.fn(), refetch: vi.fn(), showToast: vi.fn() }));
 
 const invitation: CampaignInvitation = {
   id: 'inv-1', campaignId: 'camp-1', userId: 'me', status: InvitationStatus.PENDING,
@@ -25,7 +25,7 @@ vi.mock('@/hooks/queries', () => ({
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: vi.fn() }) }));
 vi.mock('react-router', () => ({ useNavigate: () => navigate }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Me', platformRole: 'USER' }, logout: vi.fn() }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '' }) }));
 vi.mock('@/components/LeftCampaignNotes', () => ({ default: () => null }));
 vi.mock('@/components/campaign/CampaignImportDialog', () => ({ default: () => null }));
@@ -35,8 +35,8 @@ vi.mock('@/components/CreateCampaignModal', () => ({
   ),
 }));
 vi.mock('@/components/campaign/InvitationModal', () => ({
-  default: ({ onAccept, onDecline }: { onAccept: () => void; onDecline: () => void }) => (
-    <><button onClick={onAccept}>stub accept</button><button onClick={onDecline}>stub decline</button></>
+  default: ({ onAccept, onDecline, onRefused }: { onAccept: () => void; onDecline: () => void; onRefused: (m: string) => void }) => (
+    <><button onClick={() => onRefused('Este convite expirou.')}>stub refused</button><button onClick={onAccept}>stub accept</button><button onClick={onDecline}>stub decline</button></>
   ),
 }));
 
@@ -70,4 +70,16 @@ it('opens a campaign once it is created', () => {
   render(<DashboardPage />);
   fireEvent.click(screen.getByText('stub create'));
   expect(navigate).toHaveBeenCalledWith('/campaigns/camp-new');
+});
+
+it('closes an invitation that no longer stands, says why and reads the lists again', () => {
+  render(<DashboardPage />);
+  fireEvent.click(screen.getByRole('button', { name: /The Old Mill/ }));
+  refetch.mockClear();
+  fireEvent.click(screen.getByText('stub refused'));
+  expect(screen.queryByText('stub refused')).not.toBeInTheDocument();
+  expect(showToast).toHaveBeenCalledWith('Este convite expirou.', 'error');
+  // Campaigns and invitations among them.
+  expect(refetch.mock.calls.length).toBeGreaterThanOrEqual(2);
+  expect(navigate).not.toHaveBeenCalled();
 });

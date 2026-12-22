@@ -580,6 +580,11 @@ export default function DashboardPage() {
             setSelectedInvitation(null);
             loadData(); // Refresh data to remove invitation
           }}
+          onRefused={(message) => {
+            setSelectedInvitation(null);
+            showToast(message, 'error');
+            loadData();
+          }}
         />
       )}
     </div>
