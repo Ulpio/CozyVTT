@@ -1,14 +1,15 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- fixture sheets are JSON read loosely */
 /**
  * Magic items of the compendium on a sheet: attunement as their entry says,
- * the body slot their name says.
+ * the body slot their name says, and a pack that would overfill the backpack.
  * The entries are invented minimal ones under a book of this file's own.
  * Requires PostgreSQL at DATABASE_URL.
  */
 
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
-import { attuneItem, ATTUNE_LIMIT, BACKPACK_FULL, equipItem, giveItem, NO_ATTUNEMENT, normalizedSheet, WRONG_SLOT } from '../inventory';
+import { attuneItem, ATTUNE_LIMIT, BACKPACK_FULL, equipItem, giveItem, NO_ATTUNEMENT, normalizedSheet, openPack, PACK_DOES_NOT_FIT, WRONG_SLOT } from '../inventory';
+import { SHEET_LIST_MAX } from '../../validators/game-systems/sheetLimits';
 import type { Viewer } from '../../rules/actions/actionCard';
 
 const BOOK = `magic-inv-${randomUUID().slice(0, 8)}`;
@@ -23,6 +24,8 @@ const ENTRIES = [
   wonder('manto-elfico', 'Manto Élfico', true),
   wonder('pedra-da-boa-sorte', 'Pedra da Boa Sorte', true),
   wonder('pocao-de-voo', 'Poção de Voo', false, 'Poção'),
+  { type: 'gear', slug: 'tocha', name: 'Tocha', data: { weight: 0.5 } },
+  { type: 'pack', slug: 'pacote-novo', name: 'Pacote Novo', data: { items: [{ ref: { type: 'gear', slug: 'tocha' }, quantity: 3 }, { name: 'Pederneira', quantity: 1 }] } },
 ];
 
 let gmId: string;
@@ -134,5 +137,22 @@ describe('a magic item of the compendium', () => {
     expect(new Set(items.map((i) => i.id)).size).toBe(4);
     expect(await giveItem(campaignId, gm, characterId, { ref: ref('anel-de-protecao') }, 999)).toEqual({ ok: false, error: BACKPACK_FULL });
     expect(await bag()).toEqual(items);
+  });
+});
+
+describe('opening a pack in a nearly full backpack', () => {
+  const filler = (count: number) => Array.from({ length: count }, (_, n) => ({ id: `f${n}`, name: `Item ${n}`, quantity: 1 }));
+
+  it('is refused when the contents would pass the sheet limit, and changes nothing', async () => {
+    const full = [...filler(SHEET_LIST_MAX - 1), old('pack', 'pacote-novo')];
+    await setInventory(full);
+    expect(await openPack(campaignId, player, characterId, 'pack')).toEqual({ ok: false, error: PACK_DOES_NOT_FIT });
+    expect(await bag()).toEqual(full);
+  });
+
+  it('opens when the contents exactly fit', async () => {
+    await setInventory([...filler(SHEET_LIST_MAX - 2), old('pack', 'pacote-novo')]);
+    expect(await openPack(campaignId, player, characterId, 'pack')).toEqual({ ok: true });
+    expect(await bag()).toHaveLength(SHEET_LIST_MAX);
   });
 });

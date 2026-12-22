@@ -39,6 +39,7 @@ import { NOT_YOUR_TOKEN, holdSheets, refuse, writeSheets, type Refusal, type She
 export const ARMOUR_IN_COMBAT = 'Leva minutos para vestir ou tirar armadura.';
 export const NO_PACK_CONTENTS = 'Esse pacote não tem conteúdo conhecido.';
 export const ITEM_NOT_FOUND = 'Item não encontrado.';
+export const PACK_DOES_NOT_FIT = 'O conteúdo do pacote não cabe na mochila.';
 export const WRONG_SLOT = 'Esse item não vai nesse espaço.';
 const NOT_FOUND_CHARACTER = 'Personagem não encontrado.';
 const NOT_FIFTH_EDITION = 'Só fichas de D&D 5e têm inventário com espaços.';
@@ -591,6 +592,8 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
         else items.push({ id: newId(taken), name: content.name, quantity: content.quantity });
       }
     }
+    // A longer list is a sheet no save would take. `items` is a copy: nothing has changed yet.
+    if (items.length > SHEET_LIST_MAX) return refuse(PACK_DOES_NOT_FIT);
 
     h.data = { ...sheet, inventory: items } as Sheet;
     h.changed = true;
