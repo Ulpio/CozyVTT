@@ -47,7 +47,7 @@ export class ItemUse {
   readonly onceKeys: string[] = [];
   private readonly left: Map<string, ActiveEffect>;
   /** The chosen effects spent with nothing to show for it. */
-  private readonly spentInVain: ActiveEffect[] = [];
+  private readonly spentInVain: (ActiveEffect & { unmet?: true })[] = [];
   /** The chosen effects whose being unused tells something players may not know. */
   private readonly unusedInSecret = new Set<string>();
   /** What tells of an effect somewhere other than on its target's entry, with how to keep it from players. */
@@ -91,6 +91,16 @@ export class ItemUse {
   wasted(sources: EffectSource[]): void {
     const keys = new Set(sources.map(effectKey));
     this.spentInVain.push(...this.active.filter((a) => keys.has(effectKey(a.source))));
+  }
+
+  /**
+   * Spends the uses of the chosen effects among these that did not come to
+   * apply, for the card to name; one with no uses to spend stays unused.
+   */
+  spendUnmet(sources: EffectSource[]): void {
+    const unmet = [...this.left.entries()].filter(([key, a]) => a.effect.limit.kind !== 'always' && sources.some((s) => effectKey(s) === key)).map(([, a]) => a);
+    this.spend(unmet.map((a) => a.source));
+    this.spentInVain.push(...unmet.map((a) => ({ ...a, unmet: true as const })));
   }
 
   private effectOf(source: EffectSource): ItemEffect | undefined {
@@ -175,7 +185,7 @@ export class ItemUse {
 
     const option = ({ source, effect, usesLeft }: ActiveEffect): UnusedItemOption => (
       { key: effectKey(source), itemName: source.itemName, effect, ...(usesLeft === 0 ? { noUses: true as const } : {}) });
-    const unused = [...[...this.left.values()].map(option), ...this.spentInVain.map((a) => ({ ...option(a), spent: true as const }))];
+    const unused = [...[...this.left.values()].map(option), ...this.spentInVain.map((a) => ({ ...option(a), spent: true as const, ...(a.unmet ? { unmet: true as const } : {}) }))];
     const hidden = ({ key, effect }: UnusedItemOption) => this.unusedInSecret.has(key) || card.targets.some((t) => offCard(t) || (t.maskedName !== undefined && tellsOfTarget(effect)));
     const [told, kept] = [unused.filter((o) => !hidden(o)), unused.filter(hidden)];
     if (told.length > 0) card.itemOptionsUnused = told;

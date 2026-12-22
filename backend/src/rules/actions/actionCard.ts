@@ -34,6 +34,8 @@ export interface UnusedItemOption {
   itemName: string;
   effect: ItemEffect;
   spent?: true;
+  /** Beside `spent`: it was part of an item's use on a masked target and did not come to apply; not spending it would have told so. */
+  unmet?: true;
   /** Part of an item's use that had no uses left. */
   noUses?: true;
 }
@@ -142,6 +144,12 @@ export interface ActionCardTarget {
   controllerUserIds?: string[];
   /** GM-only: on a masked target, what an item of the actor's that asks about it could change, applied or not; players read no detail of these. */
   keptFromPlayers?: TellingPart[];
+  /**
+   * GM-only: the lines of a masked target only effects that ask about it bring
+   * to an item's use, whether they applied or not. Players other than its own
+   * read none of them, nor what they changed: its state, a concentration check.
+   */
+  linesKept?: KeptLine[];
   /** GM-only: true when the token was masked as 'something-invisible' at resolve time. */
   concealed?: boolean;
   /**
@@ -159,6 +167,9 @@ export interface ActionCardTarget {
   /** GM-only: the undo left this target's hit points, which had changed since. */
   undoSkipped?: boolean;
 }
+
+/** A line of an item's use on a target. */
+export type KeptLine = 'damage' | 'healing' | 'temporaryHealing';
 
 export interface UndoRecord {
   /** The map whose tokens the NPC entries in `hp` are on; GM-only, like the rest of the record. */
@@ -440,18 +451,19 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   else out.name = t.name;
   const kept = keptFrom(t, viewer);
   if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds, kept);
-  if (t.damage) out.damage = kept.length > 0 ? totalOf(t.damage) : t.damage.map((d) => projectDamage(d, own));
+  const unsaid = own ? [] : t.linesKept ?? [];
+  if (t.damage && !unsaid.includes('damage')) out.damage = kept.length > 0 ? totalOf(t.damage) : t.damage.map((d) => projectDamage(d, own));
   const conditions = (t.conditions ?? []).filter((c) => own || !c.labelGmOnly);
   if (conditions.length > 0) {
     out.conditions = conditions.map(({ label, labelGmOnly, immuneBy, ...c }) => (
       { ...c, ...(labelGmOnly ? {} : { label }), ...(immuneBy !== undefined && own ? { immuneBy } : {}) }));
   }
-  if (t.healing !== undefined) out.healing = t.healing;
-  if (t.temporaryHealing !== undefined) out.temporaryHealing = t.temporaryHealing;
+  if (t.healing !== undefined && !unsaid.includes('healing')) out.healing = t.healing;
+  if (t.temporaryHealing !== undefined && !unsaid.includes('temporaryHealing')) out.temporaryHealing = t.temporaryHealing;
   const brought = ownModifiers(t.modifiers, actorUserIds, viewer);
   if (brought) out.modifiers = brought;
-  if (t.concentrationCheckDc !== undefined) out.concentrationCheckDc = t.concentrationCheckDc;
-  if (t.concentrationRolledAt !== undefined) out.concentrationRolledAt = t.concentrationRolledAt;
+  if (t.concentrationCheckDc !== undefined && unsaid.length === 0) out.concentrationCheckDc = t.concentrationCheckDc;
+  if (t.concentrationRolledAt !== undefined && unsaid.length === 0) out.concentrationRolledAt = t.concentrationRolledAt;
   if (t.rays !== undefined) out.rays = t.rays;
   if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds, kept));
   if (t.undoneAt !== undefined) out.undoneAt = t.undoneAt;
@@ -478,7 +490,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   if (canSeeHp(t, viewer)) {
     out.hp = { current: t.hpAfter, max: t.hpMax };
     if (t.temp !== undefined) out.hp.temp = t.temp;
-  } else {
+  } else if (unsaid.length === 0) {
     out.state = monsterState(t.hpAfter, t.hpMax);
   }
   return out;
@@ -538,7 +550,9 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   // "Partial" names a target whose hit points the undo left: only one this
   // viewer sees, or a hidden one would show through. A card from before
   // targets were marked one by one keeps its own flag.
+  // Nor does it tell that hit points this viewer reads nothing of had changed.
   const marked = card.targets.some((t) => t.undoSkipped !== undefined);
-  if (card.undoPartial && (!marked || visible.some((t) => t.undoSkipped))) out.undoPartial = true;
+  const unsaid = (t: ActionCardTarget) => t.linesKept !== undefined && !(viewer.role === 'PLAYER' && t.controllerUserIds?.includes(viewer.userId));
+  if (card.undoPartial && (!marked || visible.some((t) => t.undoSkipped && !unsaid(t)))) out.undoPartial = true;
   return out;
 }

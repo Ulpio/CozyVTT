@@ -1068,6 +1068,7 @@ const en = {
     itemTemporaryHp: '{{name}} gains {{amount}} temporary HP ({{label}})',
     itemHealingRolled: 'rolled {{amount}}',
     itemOptionUnused: 'Not used: {{name}} ({{effect}})',
+    itemOptionUnmet: 'Spent, but it did not apply: {{name}} ({{effect}})',
     itemOptionWasted: 'Spent, but no attack hit: {{name}} ({{effect}})',
     gmMark: '[GM]',
     gmMarkTitle: 'Players do not see this',

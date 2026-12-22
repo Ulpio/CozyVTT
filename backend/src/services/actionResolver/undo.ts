@@ -118,8 +118,8 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     restoreFeature(card, held, edits);
     for (const tokenId of await takeOffConditions(tx, campaignId, undo, edits, (id) => !alreadyUndone.has(id))) left.add(tokenId);
     // Before the uses, which are counted on the entry.
-    restoreConsumed(undo, held);
-    for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), use);
+    const renamed = restoreConsumed(undo, held);
+    for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), { ...use, itemId: renamed.get(use.itemId) ?? use.itemId });
     const restLeft = restoreRest(card, held, edits);
     restoreAmmunition(undo, held);
     restoreRecovery(undo, held);

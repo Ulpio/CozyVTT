@@ -3,8 +3,9 @@
  * it cannot be used now.
  *
  * The use effects of one item under one cost are one use and happen together.
- * An item is used from its slot, attuned when the library asks for it; a
- * consumable from the backpack, and each use takes one away.
+ * An item is used from its slot, one of kind "other", which no slot takes, from
+ * the backpack, either attuned when the library asks for it; a consumable from
+ * the backpack too, and each use takes one away.
  */
 
 import type { Item } from '../../utils/inventory';
@@ -48,11 +49,11 @@ function aimOf(effects: ActiveEffect[]): Pick<ItemUseOption, 'targeting' | 'rang
   return { targeting: effects.some(({ effect }) => effect.do.do === 'heal') ? 'touch' : 'none' };
 }
 
-function whyNot(entry: Item, item: LibraryEffects, consumes: boolean, anyLeft: boolean): ItemUseOption['unavailable'] {
+function whyNot(entry: Item, item: LibraryEffects & { kind: LibraryItemKind }, consumes: boolean, anyLeft: boolean): ItemUseOption['unavailable'] {
   if (consumes) {
     if ((entry.quantity ?? 1) < 1) return 'quantity';
   } else {
-    if (entry.slot === undefined) return 'equip';
+    if (entry.slot === undefined && item.kind !== 'other') return 'equip';
     if (item.requiresAttunement && entry.attuned !== true) return 'attune';
   }
   return anyLeft ? undefined : 'charges';

@@ -199,6 +199,8 @@ export interface ActionUnusedItemOption {
   itemName: string;
   effect: ItemEffect;
   spent?: true;
+  /** Beside `spent`: it was part of an item's use and did not come to apply. */
+  unmet?: true;
 }
 
 /** A target's saving throw on a card, as the GM reads it. */

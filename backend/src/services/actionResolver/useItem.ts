@@ -5,12 +5,14 @@
  * it touches (to the user when the same use hurts someone), a note to nobody.
  *
  * An effect with no uses left, or whose conditions do not hold, does nothing,
- * spends nothing and is named on the card. A consumable is used up one at a
- * time. All of it is read again on the locked sheet and recorded on the card's
- * undo record.
+ * spends nothing and is named on the card. Beside a masked target, one that asks
+ * about it spends its use either way and leaves no line of its own on the
+ * players' card: the uses left, or a line more or less, would tell the answer.
+ * A consumable is used up one at a time. All of it is read again on the locked
+ * sheet and recorded on the card's undo record.
  */
 
-import type { UndoRecord, Viewer, ActionCard, ActionCardTarget } from '../../rules/actions/actionCard';
+import type { UndoRecord, Viewer, ActionCard, ActionCardTarget, KeptLine } from '../../rules/actions/actionCard';
 import type { ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
 import type { Rng } from '../../rules/actions/types';
@@ -18,7 +20,7 @@ import { tellsOfTarget } from '../../rules/effects/aboutTarget';
 import { effectKey } from '../../rules/effects/collect';
 import { conditionsHold } from '../../rules/effects/conditions';
 import { itemUseOptions, type ItemUseOption } from '../../rules/effects/itemActions';
-import type { MomentContext, Sourced } from '../../rules/effects/types';
+import type { ActiveEffect, MomentContext, Sourced } from '../../rules/effects/types';
 import type { Item } from '../../utils/inventory';
 import type { EffectAction } from '../../utils/itemEffects';
 import { withMapsLocked } from '../../utils/mapTokens';
@@ -26,6 +28,7 @@ import { readTokens, toJson } from '../../utils/prisma-json';
 import { getSpiritVisibility, tokensSentTo } from '../../utils/spirit-layer';
 import { REFUSAL_MESSAGES } from '../../utils/turnEconomy';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
+import { freshId } from './ammunition';
 import { markUsed, type Marked } from './attackItems';
 import {
   CANNOT_RESOLVE,
@@ -67,12 +70,9 @@ export const ITEM_NOT_WORN = 'Equipe o item antes de usar.';
 export const ITEM_NOT_ATTUNED = 'Sintonize o item antes de usar.';
 export const ITEM_USED_UP = 'Esse item acabou.';
 
-const WHY_NOT: Record<NonNullable<ItemUseOption['unavailable']>, string> = {
-  charges: NO_USES,
-  equip: ITEM_NOT_WORN,
-  attune: ITEM_NOT_ATTUNED,
-  quantity: ITEM_USED_UP,
-};
+/** Read at the refusal, not at load: common.ts and this file are in one import cycle, and its texts may not be there yet. */
+const whyNot = (reason: NonNullable<ItemUseOption['unavailable']>): string =>
+  ({ charges: NO_USES, equip: ITEM_NOT_WORN, attune: ITEM_NOT_ATTUNED, quantity: ITEM_USED_UP })[reason];
 
 /** Uses up one of a consumable, the entry leaving the inventory with the last. Run it once its effects' uses are spent. */
 function consumeOne(held: HeldSheet, entryId: string, undo: UndoRecord): void {
@@ -85,17 +85,41 @@ function consumeOne(held: HeldSheet, entryId: string, undo: UndoRecord): void {
   held.changed = true;
 }
 
-/** The GM's undo of a use: one goes back on its stack, or the entry comes back when none was left. */
-export function restoreConsumed(undo: UndoRecord, held: Map<string, HeldSheet>): void {
+/**
+ * The GM's undo of a use: one goes back on its stack, or the entry comes back
+ * when the stack is gone. An entry of its id that is no longer that library
+ * item is left alone, and the one coming back takes a new id: returns those, by
+ * the id each had.
+ */
+export function restoreConsumed(undo: UndoRecord, held: Map<string, HeldSheet>): Map<string, string> {
+  const renamed = new Map<string, string>();
   for (const { characterId, entryId, entry } of undo.consumed ?? []) {
     const sheet = held.get(characterId);
     if (!sheet) continue;
     const inventory = sheet.data.inventory ?? [];
-    sheet.data.inventory = inventory.some((i) => i.id === entryId)
-      ? inventory.map((i) => (i.id === entryId ? { ...i, quantity: (i.quantity ?? 1) + 1 } : i))
-      : [...inventory, { ...entry, quantity: 1 }] as typeof inventory;
+    const stack = inventory.find((i) => i.id === entryId && i.campaignItemId === entry.campaignItemId);
+    if (stack) {
+      sheet.data.inventory = inventory.map((i) => (i === stack ? { ...i, quantity: (i.quantity ?? 1) + 1 } : i));
+    } else {
+      const id = inventory.some((i) => i.id === entryId) ? freshId(inventory) : entryId;
+      if (id !== entryId) renamed.set(entryId, id);
+      sheet.data.inventory = [...inventory, { ...entry, id, quantity: 1 }] as typeof inventory;
+    }
     sheet.changed = true;
   }
+  return renamed;
+}
+
+/**
+ * The lines of a masked target that only effects asking about it brought, or
+ * would have: players are told of none of them.
+ */
+function linesKept(effects: ActiveEffect[], happening: ActiveEffect[]): KeptLine[] {
+  const lineOf = ({ effect }: ActiveEffect): KeptLine | undefined =>
+    (effect.do.do === 'extraDamage' ? 'damage' : effect.do.do !== 'heal' ? undefined : effect.do.temporary ? 'temporaryHealing' : 'healing');
+  const open = new Set(happening.filter((a) => !tellsOfTarget(a.effect)).map(lineOf));
+  const asking = new Set(effects.filter((a) => tellsOfTarget(a.effect)).map(lineOf));
+  return (['damage', 'healing', 'temporaryHealing'] as const).filter((line) => asking.has(line) && !open.has(line));
 }
 
 /** Resolves the use of an item, for actionResolver.resolveAction. */
@@ -141,7 +165,7 @@ export async function resolveItemUse(
     const use = itemUseOptions(actorSheet.data.inventory ?? [], await carriedLibrary(campaignId, actorSheet.data, tx))
       .find((u) => u.entryId === listed.entryId && u.cost === listed.cost);
     if (!use) return refuse(listed.consumes ? ITEM_USED_UP : CANNOT_RESOLVE);
-    if (use.unavailable) return refuse(WHY_NOT[use.unavailable]);
+    if (use.unavailable) return refuse(whyNot(use.unavailable));
 
     if (use.targeting === 'none' ? ids.length > 0 : use.targeting === 'creature' && ids.length === 0) return refuse(INVALID_TARGET);
     const target = use.targeting === 'none' ? null : named;
@@ -181,7 +205,10 @@ export async function resolveItemUse(
       const parts = of('extraDamage').map((d) => itemDamage(d, items.named(d.source, entry), false, rng));
       if (parts.length > 0) entry.damage = parts;
       takeDamage(entry, target, targetSheet, parts, edits, undo, { target: self, distanceFeet });
-      items.condition(of('applyCondition'), entry);
+      const conditions = of('applyCondition');
+      // A masked target is asked for one save: that of a condition everyone reads, before one that asks about it.
+      const secret = conditions.filter((c) => items.named(c.source, entry).gmOnly);
+      items.condition([...conditions.filter((c) => !secret.includes(c)), ...secret], entry);
       items.heal(heals, entry, rng);
     } else if (target && entry) {
       const rolled = heals.map(({ value }) => ({ temporary: value.temporary, amount: rollHealing(value.amount, rng) }));
@@ -199,6 +226,7 @@ export async function resolveItemUse(
     // A condition's use is spent when it is known whether it is put on (saves.ts settleItems).
     items.spend([...of('extraDamage'), ...heals, ...notes].map((s) => s.source));
     settleItems(items, card, target && entry ? [{ entry, token: target, sheet: targetSheet }] : [], edits, rng);
+    if (entry?.maskedName) items.spendUnmet(able.filter((a) => tellsOfTarget(a.effect)).map((a) => a.source));
     marked = await markUsed(campaignId, actorToken.id, items.onceKeys, turn.at, undo);
     if (use.consumes) consumeOne(actorSheet, use.entryId, undo);
 
@@ -208,8 +236,12 @@ export async function resolveItemUse(
     const player = actingPlayer(actorToken, character, roles);
     if (player) card.actor.userId = player;
     items.finish(card, {});
-    // Its lines would tell whether an effect that asks about the target applied.
-    if (entry?.maskedName && effects.some((a) => tellsOfTarget(a.effect))) entry.keptFromPlayers = ['damage'];
+    if (entry?.maskedName && effects.some((a) => tellsOfTarget(a.effect))) {
+      entry.keptFromPlayers = ['damage'];
+      // Beside damage or a condition the healing is the user's own, on no line of the target.
+      const kept = linesKept(effects, happening).filter((line) => use.targeting === 'touch' || line === 'damage');
+      if (kept.length > 0) entry.linesKept = kept;
+    }
 
     await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);

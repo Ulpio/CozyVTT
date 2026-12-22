@@ -1070,6 +1070,7 @@ const ptBR: Messages = {
     itemTemporaryHp: '{{name}} ganha {{amount}} PV temporários ({{label}})',
     itemHealingRolled: 'rolou {{amount}}',
     itemOptionUnused: 'Não usado: {{name}} ({{effect}})',
+    itemOptionUnmet: 'Gasto, mas não se aplicou: {{name}} ({{effect}})',
     itemOptionWasted: 'Gasto, mas nenhum ataque acertou: {{name}} ({{effect}})',
     gmMark: '[mestre]',
     gmMarkTitle: 'Os jogadores não veem isto',

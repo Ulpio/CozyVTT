@@ -59,6 +59,16 @@ describe('itemUseOptions', () => {
     expect(optionsOf({ quantity: 0 }, effects, potion)[0].unavailable).toBe('quantity');
   });
 
+  it('an item of kind "other", which no slot takes, is used from the backpack with its charges counted', () => {
+    const effects = [onUse('h', heal, { limit: charges(1) })];
+    const other = { kind: 'other' as LibraryItemKind };
+    expect(optionsOf({}, effects, other)[0]).toMatchObject({ consumes: false, effects: [{ usesLeft: 1 }] });
+    expect(optionsOf({}, effects, other)[0]).not.toHaveProperty('unavailable');
+    expect(optionsOf({ effectUses: { h: 1 } }, effects, other)[0].unavailable).toBe('charges');
+    expect(optionsOf({}, effects, { ...other, requiresAttunement: true })[0].unavailable).toBe('attune');
+    expect(optionsOf({ attuned: true }, effects, { ...other, requiresAttunement: true })[0]).not.toHaveProperty('unavailable');
+  });
+
   it('reaches a creature at the distance of its own effect, else at 60 feet', () => {
     const within = (feet: number) => ({ if: [{ is: 'targetWithin' as const, feet }] });
     expect(optionsOf(worn, [onUse('d', burn), onUse('h', heal)])[0]).toMatchObject({ targeting: 'creature', rangeFeet: 60 });
