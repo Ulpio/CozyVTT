@@ -4,11 +4,13 @@
  * circle and a target still to choose. And what each spell says of itself.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { ActionOption } from '@/types/actions';
 import type { SlotsByCircle } from '../SpellMenu';
 import SpellMenu from '../SpellMenu';
 import { magicMissile } from './barHarness';
+import { PICTURE_GROUND } from '../../itemLibrary/IconPicker';
+import { loadLocalItemIcons, resetLocalItemIcons } from '@/utils/localItemIcons';
 
 const cureWounds: ActionOption = { id: 'spell:cure', name: 'Cure Wounds', group: 'spell', resolution: 'heal', cost: 'action', spellLevel: 1, reach: { kind: 'touch' } };
 const healingWord: ActionOption = { id: 'spell:word', name: 'Healing Word', group: 'spell', resolution: 'heal', cost: 'bonus', spellLevel: 1, reach: { kind: 'feet', normal: 60 } };
@@ -124,5 +126,44 @@ describe('what a spell says of itself', () => {
   it('says nothing the option does not carry', () => {
     render(<SpellMenu spells={[magicMissile]} slots={twoCircles} onCast={vi.fn()} />);
     expect(screen.getByRole('button', { name: 'Magic Missile' })).toBeInTheDocument();
+  });
+});
+
+describe("the table's own spell pictures", () => {
+  afterEach(() => resetLocalItemIcons());
+  const ball: ActionOption = { id: 'spell:book-test/bola-inventada', name: 'Invented Ball', group: 'spell', resolution: 'save', cost: 'action', damageType: 'fogo', school: 'evocação' };
+  const button = () => screen.getByRole('button', { name: /^Invented Ball/ });
+  /** The map arriving; the icons on screen already asked for one and found none. */
+  const load = (map: Record<string, string>) => act(() => {
+    resetLocalItemIcons();
+    return loadLocalItemIcons(vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(map) }));
+  });
+  const src = () => button().querySelector('img')?.getAttribute('src');
+
+  it('shows the picture of the spell on a dark tile, the one of its damage if that fails, then the built-in icon', async () => {
+    render(<SpellMenu spells={[ball]} slots={undefined} onCast={vi.fn()} />);
+    const name = button().textContent;
+    expect(button().querySelector('svg')).not.toBeNull();
+    await load({ 'spell:bola-inventada': 'ball.png', 'spell-damage:fogo': 'flames.png' });
+
+    expect(src()).toBe('/icons/local/ball.png');
+    expect(button().querySelector('svg')).toBeNull();
+    const tile = button().querySelector('img')!.parentElement!;
+    expect(tile).toHaveAttribute('aria-hidden', 'true');
+    expect(tile).toHaveClass(PICTURE_GROUND);
+    expect(button().textContent).toBe(name);
+
+    fireEvent.error(button().querySelector('img')!);
+    expect(src()).toBe('/icons/local/flames.png');
+    fireEvent.error(button().querySelector('img')!);
+    expect(src()).toBeUndefined();
+    expect(button().querySelector('svg')).not.toBeNull();
+  });
+
+  it('keeps the built-in icon when the folder has no picture for the spell', async () => {
+    render(<SpellMenu spells={[ball]} slots={undefined} onCast={vi.fn()} />);
+    const before = button().innerHTML;
+    await load({ 'bola-inventada': 'toy.png', 'spell:outra': 'other.png' });
+    expect(button().innerHTML).toBe(before);
   });
 });

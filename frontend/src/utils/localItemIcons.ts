@@ -1,11 +1,12 @@
 /**
- * Item icons a table keeps for itself, outside the repository.
+ * Item and spell icons a table keeps for itself, outside the repository.
  *
  * When `public/icons/local/map.json` exists (the folder is git-ignored), it
  * names a picture for a compendium slug ("espada-longa": "longsword.png") or
  * for a whole category ("category:ammo": "arrows.png"). The sheet and the bar
- * show that picture instead of the built-in game-icons.net one. Without the
- * folder nothing changes.
+ * show that picture instead of the built-in game-icons.net one. A spell has
+ * keys of its own: its slug ("spell:bola-de-fogo") or what it does
+ * ("spell-damage:fogo", "spell-damage:cura"). Without the folder nothing changes.
  */
 
 import { itemCategory } from './itemIcons';
@@ -22,7 +23,7 @@ const listeners = new Set<() => void>();
 
 /** A plain file name inside the folder: no path, no scheme. */
 const isPlainFile = (name: unknown): name is string =>
-  typeof name === 'string' && /^[\w][\w .()-]*\.(png|webp|jpg|jpeg|svg)$/i.test(name);
+  typeof name === 'string' && /^[\w][\w .()'-]*\.(png|webp|jpg|jpeg|svg)$/i.test(name);
 
 /** Reads the map once; any failure leaves the built-in icons in place. */
 export function loadLocalItemIcons(fetchFn: FetchLike = (url) => fetch(url)): Promise<void> {
@@ -59,6 +60,14 @@ export function localItemIconUrl(item: IconItem, entryType?: string, entryData?:
     || files[`category:${itemCategory(item, entryType, entryData)}`];
   return file ? `${FOLDER}${file}` : undefined;
 }
+
+/** The local pictures for a spell, best first: its own, then the one of what it does (a damage type or "cura"). */
+export function localSpellIconUrls(slug: string | undefined, effect: string | undefined): string[] {
+  return [slug && files[`spell:${slug}`], effect && files[`spell-damage:${effect}`]].flatMap((file) => (file ? [`${FOLDER}${file}`] : []));
+}
+
+/** Whether a key of the map is for a spell, not an item. */
+export const isSpellIconKey = (key: string): boolean => /^spell(-damage)?:/.test(key);
 
 /** The picture a library item names as `local:<file>`; undefined for anything else. */
 export function libraryIconUrl(icon: string | null | undefined): string | undefined {

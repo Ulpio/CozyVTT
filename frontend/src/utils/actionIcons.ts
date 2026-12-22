@@ -44,16 +44,37 @@ const norm = (value: string | undefined) => value?.trim().toLowerCase() ?? '';
 const pick = <T,>(map: Record<string, T>, key: string): T | undefined =>
   Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 
+/** What a spell's picture is chosen by. */
+export type SpellFacts = Pick<ActionOption, 'resolution' | 'damageType' | 'school' | 'icon'>;
+
+/** What the picture of a spell shows it does: "cura" or a damage type; nothing for one known by its school alone. */
+export function spellEffect(spell: SpellFacts): string | undefined {
+  if (spell.resolution === 'heal') return 'cura';
+  return [norm(spell.damageType), norm(spell.icon)].find((e) => e === 'cura' || pick(DAMAGE_ICONS, e));
+}
+
+/** A compendium spell's facts, as the server gives them for its option in the bar (spellSpec in its catalogue). */
+export function spellFactsOf(data: { school?: string; mechanics?: unknown }): SpellFacts {
+  const m = (data.mechanics ?? {}) as {
+    damage?: { type: string }[]; healing?: string; attack?: string; save?: string; autoHit?: boolean; castOnly?: string; icon?: string;
+  };
+  const damageType = m.damage?.[0]?.type;
+  const heals = m.healing && !m.castOnly && !m.save && !m.attack && !(m.autoHit && damageType);
+  return { resolution: heals ? 'heal' : 'cast', damageType, school: data.school, icon: m.icon };
+}
+
+/** The compendium slug in a spell option's id, `spell:<book>/<slug>`; none for a spell typed by hand. */
+export const spellSlugOf = (optionId: string): string | undefined => /^spell:[^/]+\/(.+)$/.exec(optionId)?.[1];
+
 export function actionIconFor(
   option: Pick<ActionOption, 'id' | 'group' | 'resolution' | 'damageType' | 'school' | 'icon'>,
 ): IconType {
   switch (option.group) {
-    case 'spell':
-      if (option.resolution === 'heal') return HEAL_ICON;
-      return pick(DAMAGE_ICONS, norm(option.damageType))
-        ?? (norm(option.icon) === 'cura' ? HEAL_ICON : pick(DAMAGE_ICONS, norm(option.icon)))
-        ?? pick(SCHOOL_ICONS, norm(option.school))
-        ?? SPELL_ICON;
+    case 'spell': {
+      const effect = spellEffect(option);
+      if (effect) return effect === 'cura' ? HEAL_ICON : DAMAGE_ICONS[effect];
+      return pick(SCHOOL_ICONS, norm(option.school)) ?? SPELL_ICON;
+    }
     case 'common':
       return pick(COMMON_ICONS, option.id.replace(/:bonus$/, '')) ?? ACTION_ICON;
     case 'feature':

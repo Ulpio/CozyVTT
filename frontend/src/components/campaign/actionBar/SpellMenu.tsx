@@ -15,10 +15,10 @@ import { useTranslation } from 'react-i18next';
 import type { ActionOption } from '@/types/actions';
 import type { FifthEditionSpellSlots } from '@/types/game-systems';
 import ActionButton from './ActionButton';
-import ActionIcon from './ActionIcon';
+import { SpellIcon } from './ActionIcon';
 import { spellDetail } from './optionDetail';
 import { waitsForTarget } from '@/stores/actionStore';
-import { actionIconFor } from '@/utils/actionIcons';
+import { spellSlugOf } from '@/utils/actionIcons';
 
 export type SlotsByCircle = Partial<FifthEditionSpellSlots> | undefined;
 
@@ -110,7 +110,7 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
           detail={spellDetail(spell, t)}
           onClick={(e) => press(spell, e)}
         >
-          <span className="flex min-w-0 items-center gap-1.5"><ActionIcon icon={actionIconFor(spell)} /><span className="min-w-0 truncate">{spell.name}</span></span>
+          <span className="flex min-w-0 items-center gap-1.5"><SpellIcon spell={spell} slug={spellSlugOf(spell.id)} /><span className="min-w-0 truncate">{spell.name}</span></span>
         </ActionButton>
         {asking?.id === spell.id && (
           <div ref={question} role="group" aria-label={t('actionBar.castAt', { name: spell.name })} className="flex basis-full flex-wrap items-center gap-1.5 rounded-cozy border border-brand/40 bg-brand/10 p-2">

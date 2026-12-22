@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { Sparkles, Circle, CircleDot, BookOpen, Zap } from 'lucide-react';
+import { Sparkles, Circle, CircleDot, BookOpen, Zap, type LucideIcon } from 'lucide-react';
 import { fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus } from '@/utils/rules/fifthEdition';
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,9 @@ import type { ChangeOf } from '@/hooks/useEffectiveSheet';
 import { useCompendiumBySlug } from '@/hooks/useCompendiumBySlug';
 import { ItemEffectMark } from './ItemEffectMark';
 import { SpellRow } from './SpellRow';
+import { SpellIcon } from '@/components/campaign/actionBar/ActionIcon';
+import { spellFactsOf } from '@/utils/actionIcons';
+import type { CompendiumEntry } from '@/types';
 
 import type {
   FifthEditionSpellcasting as Spellcasting,
@@ -71,14 +74,24 @@ function readSlot(value: unknown): SpellSlot | null {
   return { total, expended: typeof expended === 'number' && Number.isFinite(expended) ? expended : 0 };
 }
 
-/** The ritual and concentration marks of a spell. */
+/** The prepared, ritual and concentration marks of a spell. */
 function SpellMarks({ spell }: { spell: Spell }) {
   const { t } = useTranslation();
   return (
     <>
+      {spell.prepared && <span aria-hidden="true" data-prepared title={t('sheet5e.preparedSpell')}><BookOpen className="h-3.5 w-3.5 text-info-ink" /></span>}
       {spell.ritual && <span className="px-1.5 py-0.5 text-xs bg-spirit/15 text-spirit-ink rounded-sm">{t('sheet5e.ritualMark')}</span>}
       {spell.concentration && <span className="px-1.5 py-0.5 text-xs bg-warning/15 text-warning-ink rounded-sm">{t('sheet5e.concentrationMark')}</span>}
     </>
+  );
+}
+
+/** The icon the action bar gives the spell, in the row's colour; `plain` for one the compendium does not have. */
+function RowIcon({ slug, entry, colour, plain: Plain }: { slug?: string; entry?: CompendiumEntry; colour: string; plain: LucideIcon }) {
+  return (
+    <span className={`inline-flex ${colour}`}>
+      <SpellIcon slug={slug} spell={entry && spellFactsOf(entry.data as Parameters<typeof spellFactsOf>[0])} fallback={<Plain className="h-4 w-4" />} />
+    </span>
   );
 }
 
@@ -168,7 +181,7 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
           </div>
           <div className="space-y-1">
             {cantrips.map((cantrip, idx) => (
-              <SpellRow key={idx} name={cantrip} icon={<Zap className="mt-0.5 h-4 w-4 shrink-0 text-warning-ink" />} entry={entries.get(cantripSlug(cantrip) ?? '')} />
+              <SpellRow key={idx} name={cantrip} icon={<RowIcon slug={cantripSlug(cantrip)} entry={entries.get(cantripSlug(cantrip) ?? '')} colour="text-warning-ink" plain={Zap} />} entry={entries.get(cantripSlug(cantrip) ?? '')} />
             ))}
           </div>
         </div>
@@ -207,7 +220,7 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
                       key={idx}
                       name={spell.name}
                       dim={!spell.prepared}
-                      icon={<BookOpen className={`mt-0.5 h-4 w-4 shrink-0 ${spell.prepared ? 'text-info-ink' : 'text-ink-muted'}`} />}
+                      icon={<RowIcon slug={spell.compendiumRef?.slug} entry={entries.get(spell.compendiumRef?.slug ?? '')} colour={spell.prepared ? 'text-info-ink' : 'text-ink-muted'} plain={BookOpen} />}
                       marks={<SpellMarks spell={spell} />}
                       entry={entries.get(spell.compendiumRef?.slug ?? '')}
                     />

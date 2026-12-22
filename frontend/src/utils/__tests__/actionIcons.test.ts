@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ABILITY_ICONS, ACTION_ICON, CHECK_ICON, COMMON_ICONS, DAMAGE_ICONS, FEATURE_ICON, SCHOOL_ICONS,
-  SPELL_ICON, actionIconFor, checkIconFor,
+  SPELL_ICON, actionIconFor, checkIconFor, spellFactsOf, spellSlugOf,
 } from '../actionIcons';
 
 const spell = (extra: object) => ({ id: 's', group: 'spell' as const, resolution: 'cast' as const, ...extra });
@@ -36,6 +36,26 @@ describe('actionIcons', () => {
     expect(actionIconFor(spell({ icon: 'cura', damageType: 'frio' }))).toBe(DAMAGE_ICONS.frio);
     expect(actionIconFor(spell({ resolution: 'heal', icon: 'fogo' }))).toBe(heart);
     expect(actionIconFor(spell({ icon: 'other', school: 'evocação' }))).toBe(SCHOOL_ICONS['evocação']);
+  });
+
+  it('a compendium entry gets the picture its option gets in the bar', () => {
+    const icon = (mechanics?: object) => actionIconFor({ id: 's', group: 'spell', ...spellFactsOf({ school: 'evocação', mechanics }) });
+    const heart = actionIconFor(spell({ resolution: 'heal' }));
+    const fire = [{ dice: '1d6', type: 'fogo' }];
+    expect(icon({ damage: [], healing: '1d8' })).toBe(heart);
+    expect(icon({ damage: fire })).toBe(DAMAGE_ICONS.fogo);
+    expect(icon({ damage: [], icon: 'frio' })).toBe(DAMAGE_ICONS.frio);
+    expect(icon()).toBe(SCHOOL_ICONS['evocação']);
+    // The bar resolves these as something other than healing.
+    expect(icon({ damage: fire, healing: '1d8', attack: 'melee' })).toBe(DAMAGE_ICONS.fogo);
+    expect(icon({ damage: fire, healing: '1d8', save: 'con' })).toBe(DAMAGE_ICONS.fogo);
+    expect(icon({ damage: fire, healing: '1d8', autoHit: true })).toBe(DAMAGE_ICONS.fogo);
+    expect(icon({ damage: [], healing: '1d8', castOnly: 'invented reason' })).toBe(SCHOOL_ICONS['evocação']);
+  });
+
+  it('reads a book spell\'s slug from its option, and none from one typed by hand or granted by an item', () => {
+    expect(spellSlugOf('spell:book-test/bola-inventada')).toBe('bola-inventada');
+    for (const id of ['spell:sheet:1', 'spell:sheet-cantrip:0', 'item-spell:entry/1:effect', 'attack:0']) expect(spellSlugOf(id)).toBeUndefined();
   });
 
   it('a spell without damage shows its school', () => {

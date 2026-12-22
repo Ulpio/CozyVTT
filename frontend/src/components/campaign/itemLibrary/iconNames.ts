@@ -5,6 +5,7 @@
  */
 
 import { comparePt } from '@/utils/comparePt';
+import { isSpellIconKey } from '@/utils/localItemIcons';
 import { readableSlug } from './readableSlug';
 
 export interface LocalIconChoice {
@@ -38,10 +39,10 @@ function labelOf(file: string, keys: string[]): string {
   return fromFileName(file);
 }
 
-/** Each picture once, by name. `files` is the map: what a picture is for → its file. */
+/** Each picture for items once, by name; those of spells are left out. `files` is the map: what a picture is for → its file. */
 export function localIconChoices(files: Record<string, string>): LocalIconChoice[] {
   const keysOf = new Map<string, string[]>();
-  for (const [key, file] of Object.entries(files)) keysOf.set(file, [...(keysOf.get(file) ?? []), key]);
+  for (const [key, file] of Object.entries(files)) if (!isSpellIconKey(key)) keysOf.set(file, [...(keysOf.get(file) ?? []), key]);
   return [...keysOf]
     .map(([file, keys]) => {
       const label = labelOf(file, keys);

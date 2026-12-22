@@ -23,6 +23,11 @@ describe('localIconChoices', () => {
     ]);
   });
 
+  it('leaves the pictures of spells out, but not one an item shares', () => {
+    const files = { ...FILES, 'spell:bola-inventada': 'ball.png', 'spell-damage:fogo': 'flames.png', 'spell:flecha-inventada': 'arrows.png' };
+    expect(localIconChoices(files)).toEqual(localIconChoices(FILES));
+  });
+
   it('is found by any of its names, accents or not', () => {
     const [, sword, , potion] = localIconChoices(FILES);
     expect(matchesSearch(sword.search, 'longsword')).toBe(true);

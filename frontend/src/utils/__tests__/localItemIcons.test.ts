@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadLocalItemIcons, localItemIconUrl, resetLocalItemIcons } from '../localItemIcons';
+import { loadLocalItemIcons, localItemIconUrl, localSpellIconUrls, resetLocalItemIcons } from '../localItemIcons';
 
 const answer = (body: unknown, ok = true) =>
   vi.fn().mockResolvedValue({ ok, json: () => Promise.resolve(body) });
@@ -44,6 +44,15 @@ describe('local item icons', () => {
     expect(localItemIconUrl({ name: 'x', compendiumRef: { bookId: 'phb', slug: 'espada-longa' } })).toBeUndefined();
     await loadLocalItemIcons(vi.fn().mockRejectedValue(new Error('offline')));
     expect(localItemIconUrl({ name: 'Flechas' })).toBeUndefined();
+  });
+
+  it('finds a spell by its own slug, then by what it does', async () => {
+    await loadLocalItemIcons(answer({ 'spell:bola-inventada': 'ball.png', 'spell-damage:fogo': 'flames.png', 'spell-damage:cura': "healer's-hand.png", 'bola-inventada': 'toy.png' }));
+    expect(localSpellIconUrls('bola-inventada', 'fogo')).toEqual(['/icons/local/ball.png', '/icons/local/flames.png']);
+    expect(localSpellIconUrls('outra', 'fogo')).toEqual(['/icons/local/flames.png']);
+    expect(localSpellIconUrls(undefined, 'cura')).toEqual(["/icons/local/healer's-hand.png"]);
+    expect(localSpellIconUrls('outra', 'frio')).toEqual([]);
+    expect(localSpellIconUrls(undefined, undefined)).toEqual([]);
   });
 
   it('asks for the map only once', async () => {
