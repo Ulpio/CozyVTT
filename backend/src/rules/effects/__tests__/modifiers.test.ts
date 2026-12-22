@@ -1,5 +1,5 @@
 import type { EffectAction, ItemEffect } from '../../../utils/itemEffects';
-import { applyDefenses, armourModifiers, attackModifiers, damageDefenses, hitEffects, immuneTo, optionalEffects, saveModifiers } from '../modifiers';
+import { applyDefenses, armourModifiers, attackModifiers, damageDefenses, hitEffects, immuneTo, optionalEffects, saveModifiers, spellEffects } from '../modifiers';
 import type { ActiveEffect, CreatureFacts, MomentContext } from '../types';
 
 const nobody: CreatureFacts = { concentrating: false, conditions: [] };
@@ -60,6 +60,7 @@ describe('attackModifiers', () => {
     ];
     expect(attackModifiers(list, at(), []).critMin).toEqual({ value: 18, source: list[1].source });
     expect(attackModifiers(list, at({ attack: club }), []).critMin?.value).toBe(19);
+    expect(attackModifiers(list, at({ attack: ray }), []).critMin?.value).toBe(19);
     expect(attackModifiers([], at(), []).critMin).toBeNull();
   });
 
@@ -113,8 +114,89 @@ describe('hitEffects', () => {
     expect(values(hitEffects(list, at(), true, ['item:sword:charge']).dice).map((d) => d.dice)).toEqual(['2d6', '1d8']);
   });
 
-  it('does not post a passive note on every hit', () => {
-    expect(hitEffects([active('n', { do: 'note', text: 'Brilha no escuro.' })], at(), false, []).notes).toEqual([]);
+  it.each([['a weapon', sword], ['another weapon', club], ['a spell', ray]])('gives every always effect on a hit with %s', (_name, attack) => {
+    const got = hitEffects(
+      [
+        active('dice', { do: 'extraDamage', dice: '1d4', damageType: 'fire' }),
+        active('cond', { do: 'applyCondition', condition: 'prone' }),
+        active('heal', { do: 'heal', amount: '2', temporary: false }),
+        active('note', { do: 'note', text: 'Brilha.' }),
+      ],
+      at({ attack }), false, [],
+    );
+    expect(values(got.dice)).toEqual([{ dice: '1d4', damageType: 'fire' }]);
+    expect(values(got.conditions)).toEqual([{ do: 'applyCondition', condition: 'prone' }]);
+    expect(values(got.heals)).toEqual([{ amount: '2', temporary: false }]);
+    expect(values(got.notes)).toEqual(['Brilha.']);
+  });
+
+  it('keeps an always effect to its conditions, and to being chosen when it is limited', () => {
+    const fire = { do: 'extraDamage' as const, dice: '1d4', damageType: 'fire' };
+    const list = [
+      active('if', fire, { if: [{ is: 'targetConcentrating' }] }),
+      active('limited', { ...fire, dice: '1d6' }, { limit: charges }, 1),
+    ];
+    expect(hitEffects(list, at(), false, []).dice).toEqual([]);
+    expect(values(hitEffects(list, at({ target: busy }), false, ['item:sword:limited']).dice).map((d) => d.dice)).toEqual(['1d4', '1d6']);
+  });
+});
+
+describe('spellEffects', () => {
+  const fireball = { school: 'evocação', level: 3, damageTypes: ['fogo'] };
+  const cast = (over: Partial<MomentContext> = {}): MomentContext => ({ self: nobody, spell: fireball, ...over });
+  const on = (filters: { school?: string; damageType?: string; minLevel?: number } = {}) => ({ when: { on: 'castSpell' as const, ...filters } });
+
+  it('gives what casting a spell does, with where it came from', () => {
+    const list = [
+      active('flat', bonus('damage', 2), on()),
+      active('dice', { do: 'extraDamage', dice: '1d6', damageType: 'fire' }, on()),
+      active('dc', bonus('spellDc', 1), on()),
+      active('heal', { do: 'heal', amount: '1d4', temporary: true }, on()),
+      active('note', { do: 'note', text: 'Faíscas.' }, on()),
+    ];
+    expect(spellEffects(list, cast(), [])).toEqual({
+      flat: [{ value: 2, source: list[0].source }],
+      dice: [{ value: { dice: '1d6', damageType: 'fire' }, source: list[1].source }],
+      dc: [{ value: 1, source: list[2].source }],
+      heals: [{ value: { amount: '1d4', temporary: true }, source: list[3].source }],
+      notes: [{ value: 'Faíscas.', source: list[4].source }],
+    });
+  });
+
+  it.each([
+    [{ school: 'Evocacao' }, true],
+    [{ school: 'evocation' }, true],
+    [{ school: 'necromancy' }, false],
+    [{ damageType: 'fire' }, true],
+    [{ damageType: 'cold' }, false],
+    [{ minLevel: 3 }, true],
+    [{ minLevel: 4 }, false],
+    [{ school: 'evocation', damageType: 'fire', minLevel: 4 }, false],
+  ])('filters the spell by %j', (filters, applies) => {
+    expect(spellEffects([active('a', bonus('damage', 2), on(filters))], cast(), []).flat).toHaveLength(applies ? 1 : 0);
+  });
+
+  it('does not match a school filter on a spell of no known school', () => {
+    const list = [active('a', bonus('damage', 2), on({ school: 'evocation' }))];
+    expect(spellEffects(list, cast({ spell: { level: 1, damageTypes: [] } }), []).flat).toEqual([]);
+  });
+
+  it('gives a DC bonus of the moment, and leaves the one the effective sheet has', () => {
+    const list = [
+      active('sheet', bonus('spellDc', 1)),
+      active('self', bonus('spellDc', 2), { if: [{ is: 'selfConcentrating' }] }),
+      active('target', bonus('spellDc', 3), { if: [{ is: 'targetConcentrating' }] }),
+    ];
+    expect(values(spellEffects(list, cast({ self: busy, target: busy }), []).dc)).toEqual([3]);
+    expect(spellEffects(list, cast({ self: busy, target: nobody }), []).dc).toEqual([]);
+  });
+
+  it('leaves always damage to the hit, asks for a choice of limited effects, and is empty with no spell', () => {
+    const list = [active('always', bonus('damage', 1)), active('charge', bonus('damage', 2), { ...on(), limit: charges }, 1)];
+    expect(spellEffects(list, cast(), []).flat).toEqual([]);
+    expect(values(spellEffects(list, cast(), ['item:sword:charge']).flat)).toEqual([2]);
+    const target = active('dc', bonus('spellDc', 3), { if: [{ is: 'targetConcentrating' }] });
+    expect(spellEffects([...list, target], { self: nobody, target: busy }, ['item:sword:charge'])).toEqual({ flat: [], dice: [], dc: [], heals: [], notes: [] });
   });
 });
 

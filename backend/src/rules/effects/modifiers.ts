@@ -1,6 +1,6 @@
 /**
  * What the item effects in force do at a moment: an attack roll, a hit, a
- * saving throw, damage taken. Every modifier comes with the item it is from.
+ * spell cast, a saving throw, damage taken. Every modifier comes with the item it is from.
  *
  * An effect with no limit applies by itself; a limited one only when the
  * player chose it (by `effectKey`) and it has uses left.
@@ -8,7 +8,7 @@
 
 import type { AttackScope, EffectAction, EffectTrigger } from '../../utils/itemEffects';
 import { effectKey } from './collect';
-import { conditionsHold, inEffectiveSheet, sameCondition, sameDamageType, scopeMatches } from './conditions';
+import { conditionsHold, inEffectiveSheet, sameCondition, sameDamageType, scopeMatches, spellMatches } from './conditions';
 import type { ActiveEffect, EffectSource, MomentContext, Sourced } from './types';
 
 type AttackTrigger = Extract<EffectTrigger, { scope: AttackScope }>;
@@ -20,12 +20,13 @@ function allowed({ source, effect, usesLeft }: ActiveEffect, chosen: string[]): 
   return effect.limit.kind === 'always' || (usesLeft !== 0 && chosen.includes(effectKey(source)));
 }
 
-/** The effects of these triggers that apply now, those of an attack trigger within their scope. */
+/** The effects of these triggers that apply now, those of an attack trigger within their scope and those of a cast that the spell fits. */
 function applying(active: ActiveEffect[], ctx: MomentContext, triggers: EffectTrigger['on'][], chosen: string[] = []): ActiveEffect[] {
   return active.filter((a) => {
     const { when } = a.effect;
     if (!triggers.includes(when.on) || !allowed(a, chosen)) return false;
     if (isAttackTrigger(when) && !scopeMatches(when.scope, a.source, ctx.attack)) return false;
+    if (when.on === 'castSpell' && !spellMatches(when, ctx.spell)) return false;
     return conditionsHold(a.effect.if, ctx);
   });
 }
@@ -55,8 +56,8 @@ export function attackModifiers(
 
 /**
  * A hit. An attack trigger counts here too: a charge spent on the attack roll
- * for extra damage deals it when the attack hits. A passive (`always`) effect
- * gives its damage bonus alone.
+ * for extra damage deals it when the attack hits. An `always` effect applies on
+ * every hit, with any weapon or spell.
  */
 export function hitEffects(
   active: ActiveEffect[],
@@ -78,9 +79,45 @@ export function hitEffects(
       if (action.to === 'damage') out.flat.push({ value: action.amount, source });
       continue;
     }
-    if (effect.when.on === 'always') continue;
     if (action.do === 'extraDamage') out.dice.push({ value: { dice: action.dice, damageType: action.damageType }, source });
     else if (action.do === 'applyCondition') out.conditions.push({ value: action, source });
+    else if (action.do === 'heal') out.heals.push({ value: { amount: action.amount, temporary: action.temporary }, source });
+    else if (action.do === 'note') out.notes.push({ value: action.text, source });
+  }
+  return out;
+}
+
+/**
+ * A spell the wearer casts (`ctx.spell`; with none, everything is empty).
+ *
+ * `dc` has the bonuses of a `castSpell` trigger and those that hang on the
+ * target or the moment. The effective sheet already covers a `spellDc` bonus
+ * that always applies, has no limit and asks at most about the wearer, so that
+ * one is not here. `always` damage, healing and notes belong to a hit and come
+ * from `hitEffects`, which a spell attack that hits calls as well.
+ */
+export function spellEffects(
+  active: ActiveEffect[],
+  ctx: MomentContext,
+  chosen: string[],
+): {
+  flat: Sourced<number>[];
+  dice: Sourced<{ dice: string; damageType: string }>[];
+  dc: Sourced<number>[];
+  heals: Sourced<{ amount: string; temporary: boolean }>[];
+  notes: Sourced<string>[];
+} {
+  const out: ReturnType<typeof spellEffects> = { flat: [], dice: [], dc: [], heals: [], notes: [] };
+  if (!ctx.spell) return out;
+  for (const { source, effect } of applying(active, ctx, ['always', 'castSpell'], chosen)) {
+    const action = effect.do;
+    if (action.do === 'bonus' && action.to === 'spellDc') {
+      if (!inEffectiveSheet(effect)) out.dc.push({ value: action.amount, source });
+      continue;
+    }
+    if (effect.when.on === 'always') continue;
+    if (action.do === 'bonus' && action.to === 'damage') out.flat.push({ value: action.amount, source });
+    else if (action.do === 'extraDamage') out.dice.push({ value: { dice: action.dice, damageType: action.damageType }, source });
     else if (action.do === 'heal') out.heals.push({ value: { amount: action.amount, temporary: action.temporary }, source });
     else if (action.do === 'note') out.notes.push({ value: action.text, source });
   }

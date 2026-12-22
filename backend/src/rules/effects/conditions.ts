@@ -7,7 +7,7 @@
  * written, without case or accents.
  */
 
-import type { AttackScope, EffectCondition, ItemEffect } from '../../utils/itemEffects';
+import type { AttackScope, EffectCondition, EffectTrigger, ItemEffect } from '../../utils/itemEffects';
 import type { CreatureFacts, EffectSource, MomentContext } from './types';
 
 const CONDITION_WORDS: Record<string, string[]> = {
@@ -61,6 +61,17 @@ const CREATURE_WORDS: Record<string, string[]> = {
   undead: ['morto-vivo', 'mortos-vivos'],
 };
 
+const SCHOOL_WORDS: Record<string, string[]> = {
+  abjuration: ['abjuracao'],
+  conjuration: ['conjuracao'],
+  divination: ['adivinhacao'],
+  enchantment: ['encantamento'],
+  evocation: ['evocacao'],
+  illusion: ['ilusao'],
+  necromancy: ['necromancia'],
+  transmutation: ['transmutacao'],
+};
+
 function plain(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 }
@@ -73,6 +84,7 @@ function index(words: Record<string, string[]>): Map<string, string> {
 const CONDITIONS = index(CONDITION_WORDS);
 const DAMAGE_TYPES = index(DAMAGE_WORDS);
 const CREATURE_TYPES = index(CREATURE_WORDS);
+const SCHOOLS = index(SCHOOL_WORDS);
 
 function conditionKey(name: string): string {
   const word = plain(name);
@@ -86,6 +98,11 @@ export function sameCondition(a: string, b: string): boolean {
 
 export function sameDamageType(a: string, b: string): boolean {
   const key = (type: string) => DAMAGE_TYPES.get(plain(type)) ?? plain(type);
+  return key(a) === key(b);
+}
+
+function sameSchool(a: string, b: string): boolean {
+  const key = (school: string) => SCHOOLS.get(plain(school)) ?? plain(school);
   return key(a) === key(b);
 }
 
@@ -151,6 +168,15 @@ export function scopeMatches(scope: AttackScope, source: EffectSource, attack: M
     case 'any':
       return true;
   }
+}
+
+/** Whether the spell being cast passes a `castSpell` trigger's filters; one left out lets every spell through. */
+export function spellMatches(when: Extract<EffectTrigger, { on: 'castSpell' }>, spell: MomentContext['spell']): boolean {
+  if (!spell) return false;
+  const { school, damageType, minLevel } = when;
+  if (school !== undefined && (spell.school === undefined || !sameSchool(school, spell.school))) return false;
+  if (damageType !== undefined && !spell.damageTypes.some((type) => sameDamageType(type, damageType))) return false;
+  return minLevel === undefined || spell.level >= minLevel;
 }
 
 /**
