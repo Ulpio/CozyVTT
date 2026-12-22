@@ -20,3 +20,12 @@ export function parseRangeText(text: string): ParsedRange | null {
   const normal = metresToFeet(num(m[1]));
   return m[2] ? { kind: 'feet', normal, long: metresToFeet(num(m[2])) } : { kind: 'feet', normal };
 }
+
+/**
+ * The distance a range on the caster gives in brackets ("Pessoal (3 metros)",
+ * "Pessoal (raio de 4,5 metros)"), in feet; undefined when it gives none.
+ */
+export function selfRangeFeet(text: string): number | undefined {
+  const m = text.trim().toLowerCase().match(/^pessoal\s*\([^)]*?(\d+(?:[.,]\d+)?)\s*(?:m|metros?)\b[^)]*\)/);
+  return m ? metresToFeet(parseFloat(m[1].replace(',', '.'))) : undefined;
+}

@@ -191,7 +191,7 @@ export async function resolveTargetedAction(
 ): Promise<ResolveOutcome> {
   const { option } = spec;
   if (option.resolution === 'save' && !spec.save) return refuse(CANNOT_RESOLVE);
-  if (option.resolution === 'attack' && (spec.damage.length === 0 || (!spec.autoHit && typeof spec.attackBonus !== 'number'))) return refuse(CANNOT_RESOLVE);
+  if (option.resolution === 'attack' && ((spec.damage.length === 0 && !spec.noDamage) || (!spec.autoHit && typeof spec.attackBonus !== 'number'))) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'heal' && !spec.healing) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'cast' || option.resolution === 'post') return refuse(CANNOT_RESOLVE);
   const mode: RollMode = req.mode === 'advantage' || req.mode === 'disadvantage' ? req.mode : 'normal';
@@ -243,7 +243,7 @@ export async function resolveTargetedAction(
       picked = [];
       for (const id of ids) {
         const token = id === actorToken.id ? actorToken : sent.some((t) => t?.id === id) ? tokens.find((t) => t?.id === id) : undefined;
-        if (!token) return refuse(INVALID_TARGET);
+        if (!token || (spec.othersOnly && token.id === actorToken.id)) return refuse(INVALID_TARGET);
         const feet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
         let longRange = false;
         if (reach?.kind === 'touch' && feet > 5) return refuse(OUT_OF_RANGE);
@@ -344,7 +344,7 @@ export async function resolveTargetedAction(
           else entry.attack = result;
         }
         if (spec.rays) entry.rays = (entry.rays ?? 0) + 1;
-        if (!hit) continue;
+        if (!hit || lines.length === 0) continue;
         const parts = lines.map((line) => {
           const r = rollDamage(line.dice, critical, rng);
           const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };

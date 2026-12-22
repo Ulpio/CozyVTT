@@ -1,0 +1,206 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- fixture sheets and token lists are JSON read loosely */
+/**
+ * What an action does to the creature it lands on, and what taking it back
+ * returns, against the database: spells of range "Pessoal" that attack or
+ * test someone else, and attacks that deal no damage. The compendium entries
+ * are invented minimal ones (mechanics only, no book text), seeded under a
+ * book of this file's own. Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import { randomUUID } from 'crypto';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
+import { resolveAction, type ActionRequest } from '../actionResolver';
+import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
+import type { Rng } from '../../rules/actions/types';
+
+const SHEETS = resolve(__dirname, '../../../../frontend/src/utils/guidedCreation/__tests__/fixtures/sheets');
+const BOOK = `r1-tgt-${randomUUID().slice(0, 8)}`;
+
+/** Rolls these numbers in order, whatever the die; throws when asked for more. */
+function seq(...values: number[]): Rng {
+  let i = 0;
+  return () => {
+    if (i >= values.length) throw new Error('ran out of seeded rolls');
+    return values[i++];
+  };
+}
+
+/** The spells the wizard knows, by slug: level, range and mechanics, all invented. */
+const SPELLS: Record<string, { level: number; range: string; concentration?: boolean; mechanics: Record<string, unknown> }> = {
+  'lamina-inventada': { level: 1, range: 'Pessoal', mechanics: { attack: 'melee', damage: [{ dice: '2d6', type: 'fogo' }] } },
+  'lamina-longa': { level: 1, range: 'Pessoal (3 metros)', mechanics: { attack: 'melee', damage: [{ dice: '2d6', type: 'fogo' }] } },
+  'chama-inventada': { level: 0, range: 'Pessoal', mechanics: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fogo' }] } },
+  'golpe-inventado': { level: 1, range: 'Pessoal', mechanics: { save: 'str', damage: [{ dice: '2d6', type: 'trovejante' }] } },
+  'dreno-inventado': { level: 1, range: 'Pessoal', mechanics: { attack: 'melee', damage: [{ dice: '3d6', type: 'necrótico' }], selfHeal: 'half-damage' } },
+  'cura-propria': { level: 1, range: 'Pessoal', mechanics: { healing: '1d8', damage: [] } },
+  'raio-fraco': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [] } },
+  'raio-ilegivel': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [{ dice: 'muito', type: 'fogo' }] } },
+};
+
+function wizard(): any {
+  const s = JSON.parse(readFileSync(resolve(SHEETS, 'mago.json'), 'utf8').replace(/"book-test"/g, JSON.stringify(BOOK)));
+  s.level = 5;
+  s.proficiencyBonus = 3;
+  s.hp = { ...s.hp, maximum: 40, current: 20 };
+  s.spellcasting.slots['1'] = { total: 4, expended: 0 };
+  s.spellcasting.cantrips = [];
+  s.spellcasting.cantripRefs = [];
+  s.spellcasting.spells = Object.entries(SPELLS).map(([slug, d]) => (
+    { level: d.level, name: slug, prepared: true, ritual: false, concentration: d.concentration === true, compendiumRef: { bookId: BOOK, slug } }));
+  s.attacks = [
+    { name: 'Rede', attackBonus: 4, damageRoll: '', damageType: '', range: 15, properties: ['arremesso'] },
+    { name: 'Ilegível', attackBonus: 4, damageRoll: 'muito', damageType: '' },
+  ];
+  return s;
+}
+
+const statBlock = {
+  ac: 12,
+  hpMax: 60,
+  abilities: { str: 10, dex: 10, con: 10, int: 10, wis: 10, cha: 10 },
+  actions: [{ name: 'Garra', description: 'Ataque Corpo-a-Corpo com Arma: +5 para atingir, alcance 1,5 m, um alvo. Acerto: 20 (5d6 + 3) de dano cortante.' }],
+};
+const token = (over: Record<string, unknown>): any => ({
+  imageUrl: '', size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, ...over,
+});
+const beast = (id: string, col: number, over: Record<string, unknown> = {}) =>
+  token({ id, name: `Fera ${id}`, position: { x: col, y: 10 }, type: 'npc', hp: { current: 60, max: 60, temp: 0 }, statBlock, ...over });
+
+let gmId: string;
+let p1Id: string;
+let campaignId: string;
+let mapId: string;
+let heroId: string;
+let p1: Viewer;
+
+async function mapToken(id: string): Promise<any> {
+  const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+  return (map.tokens as any[]).find((t) => t.id === id);
+}
+async function hero(): Promise<any> {
+  return (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data;
+}
+const cast = (slug: string, targetTokenId: string | undefined, rng: Rng = seq(), over: Partial<ActionRequest> = {}) =>
+  resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: `spell:${BOOK}/${slug}`, targetTokenId, mode: 'normal', ...over }, rng);
+
+function ok<T extends { ok: boolean }>(out: T): Extract<T, { ok: true }> {
+  if (!out.ok) throw new Error(`expected success, got ${(out as any).error}`);
+  return out as Extract<T, { ok: true }>;
+}
+
+beforeAll(async () => {
+  const users = await Promise.all(['GM', 'P1'].map((n) => createTestUser({ displayName: `R1 targets ${n}` })));
+  [gmId, p1Id] = users.map((u) => u.id);
+  p1 = { role: 'PLAYER', userId: p1Id };
+  campaignId = (await createTestCampaign(gmId, { name: 'R1 targets', gameSystem: 'FIFTH_EDITION' })).id;
+  await prisma.campaignMembership.createMany({
+    data: [
+      { userId: gmId, campaignId, role: 'GM', characterIds: [] },
+      { userId: p1Id, campaignId, role: 'PLAYER', characterIds: [] },
+    ],
+  });
+  await prisma.compendiumBook.create({ data: { id: BOOK, name: 'R1 targets book', gameSystem: 'FIFTH_EDITION' } });
+  await prisma.compendiumEntry.createMany({
+    data: Object.entries(SPELLS).map(([slug, d]) => ({ bookId: BOOK, type: 'spell', slug, name: slug, search: slug, text: '', data: { concentration: false, ...d } as object })),
+  });
+  await prisma.campaignBook.create({ data: { campaignId, bookId: BOOK } });
+  heroId = (await prisma.character.create({ data: { userId: p1Id, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Heroína', data: wizard() } })).id;
+  mapId = (await prisma.map.create({
+    data: {
+      campaignId, name: 'Arena', imageUrl: '', baseLayerUrl: '', width: 100, height: 100, gridSize: 50,
+      feetPerSquare: 5, diagonalRule: 'flat', annotations: [], tokens: [],
+    },
+  })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+});
+
+beforeEach(async () => {
+  await prisma.map.update({
+    where: { id: mapId },
+    data: {
+      tokens: [
+        token({ id: 'hero', name: 'Heroína', position: { x: 10, y: 10 }, characterId: heroId, controlledBy: p1Id, type: 'player' }),
+        beast('near', 11), beast('ten', 12), beast('far', 15),
+      ],
+    },
+  });
+  await prisma.character.update({ where: { id: heroId }, data: { data: wizard() } });
+  await prisma.message.deleteMany({ where: { campaignId } });
+});
+
+afterAll(async () => {
+  await prisma.message.deleteMany({ where: { campaignId } });
+  await cleanupCampaigns([campaignId]);
+  await prisma.compendiumBook.delete({ where: { id: BOOK } });
+  await cleanupUsers([gmId, p1Id]);
+  await prisma.$disconnect();
+});
+
+describe('a spell of range "Pessoal" that attacks or tests someone', () => {
+  it('attacks another creature in melee within 5 feet, never the caster', async () => {
+    expect(await cast('lamina-inventada', 'hero')).toEqual({ ok: false, error: 'Invalid target' });
+    expect(await cast('lamina-inventada', undefined)).toEqual({ ok: false, error: 'Invalid target' });
+    expect(await cast('lamina-inventada', 'ten')).toEqual({ ok: false, error: 'Out of range' });
+    expect((await hero()).spellcasting.slots['1'].expended).toBe(0);
+    const out = ok(await cast('lamina-inventada', 'near', seq(15, 3, 4)));
+    expect(out.card.targets).toMatchObject([{ tokenId: 'near', attack: { hit: true }, hpAfter: 53 }]);
+    expect((await mapToken('near')).hp.current).toBe(53);
+    expect((await hero()).hp.current).toBe(20);
+  });
+
+  it('reaches as far as its range text says', async () => {
+    ok(await cast('lamina-longa', 'ten', seq(15, 3, 4)));
+    expect(await cast('lamina-longa', 'far')).toEqual({ ok: false, error: 'Out of range' });
+  });
+
+  it('attacks at range with no distance refused, the book giving none', async () => {
+    expect(await cast('chama-inventada', 'hero')).toEqual({ ok: false, error: 'Invalid target' });
+    const out = ok(await cast('chama-inventada', 'far', seq(15, 5)));
+    expect(out.card.targets).toMatchObject([{ tokenId: 'far', hpAfter: 55 }]);
+  });
+
+  it('forces the save on another creature, never on the caster', async () => {
+    expect(await cast('golpe-inventado', 'hero')).toEqual({ ok: false, error: 'Invalid target' });
+    const out = ok(await cast('golpe-inventado', 'far', seq(3, 4, 2)));
+    expect(out.card.targets).toMatchObject([{ tokenId: 'far', save: { status: 'rolled', success: false }, hpAfter: 53 }]);
+  });
+
+  it('still heals the caster with a self heal, and drains someone within touch', async () => {
+    expect(await cast('cura-propria', 'near')).toEqual({ ok: false, error: 'Invalid target' });
+    ok(await cast('cura-propria', undefined, seq(5)));
+    expect((await hero()).hp.current).toBe(25);
+    expect(await cast('dreno-inventado', 'ten')).toEqual({ ok: false, error: 'Out of range' });
+    ok(await cast('dreno-inventado', 'near', seq(15, 4, 4, 4)));
+    expect((await hero()).hp.current).toBe(31);
+  });
+});
+
+describe('an attack with no damage', () => {
+  it('rolls to hit and deals nothing, on a hit and on a miss', async () => {
+    const hit = ok(await cast('raio-fraco', 'far', seq(15)));
+    expect(hit.card.targets[0]).toMatchObject({ attack: { hit: true, natural: 15 }, hpBefore: 60, hpAfter: 60 });
+    expect(hit.card.targets[0].damage).toBeUndefined();
+    expect(hit.card.undo.hp).toEqual([]);
+    const seen: any = projectActionCard(hit.card, p1);
+    expect(seen.targets[0].attack).toMatchObject({ hit: true });
+    expect(seen.targets[0]).not.toHaveProperty('ac');
+    expect(seen.targets[0]).not.toHaveProperty('hitChance');
+    expect(ok(await cast('raio-fraco', 'far', seq(1))).card.targets[0].attack).toMatchObject({ hit: false });
+    expect((await hero()).spellcasting.slots['1'].expended).toBe(2);
+  });
+
+  it('is rolled for a sheet attack that lists none (a net)', async () => {
+    const out = ok(await resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: 'attack:0', targetTokenId: 'near', mode: 'normal' }, seq(15)));
+    expect(out.card.targets[0]).toMatchObject({ attack: { hit: true }, hpAfter: 60 });
+    const thrown = ok(await resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: 'attack:0:thrown', targetTokenId: 'ten', mode: 'normal' }, seq(15)));
+    expect(thrown.card.targets[0]).toMatchObject({ attack: { hit: true }, hpAfter: 60 });
+  });
+
+  it('is still refused when the damage written cannot be read', async () => {
+    const refused = { ok: false, error: 'This action cannot be resolved' };
+    expect(await cast('raio-ilegivel', 'far')).toEqual(refused);
+    expect(await resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: 'attack:1', targetTokenId: 'near', mode: 'normal' }, seq())).toEqual(refused);
+  });
+});

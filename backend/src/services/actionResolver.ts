@@ -191,7 +191,7 @@ export async function resolveAction(
     if (req.targetTokenIds.length !== 1 || (req.targetTokenId !== undefined && req.targetTokenId !== req.targetTokenIds[0])) return refuse(INVALID_TARGET);
     req = { ...req, targetTokenId: req.targetTokenIds[0] };
   }
-  if (option.resolution === 'attack' && (typeof spec.attackBonus !== 'number' || (spec.damage.length === 0 && !spec.versatileDamage))) {
+  if (option.resolution === 'attack' && (typeof spec.attackBonus !== 'number' || (spec.damage.length === 0 && !spec.versatileDamage && !spec.noDamage))) {
     return refuse(CANNOT_RESOLVE);
   }
   if (option.resolution === 'heal' && !spec.healing) return refuse(CANNOT_RESOLVE);
@@ -232,7 +232,7 @@ export async function resolveAction(
         const sent = requester.role === 'GM' ? tokens : tokensSentTo(map, requester.role, spiritVisible, requester.userId);
         if (!sent.some((t) => t?.id === req.targetTokenId)) return refuse(INVALID_TARGET);
         target = tokens.find((t) => t?.id === req.targetTokenId) ?? null;
-        if (!target) return refuse(INVALID_TARGET);
+        if (!target || (spec.othersOnly && target.id === actorToken.id)) return refuse(INVALID_TARGET);
         const feet = tokenDistanceFeet(footprint(actorToken), footprint(target), map);
         if (reach?.kind === 'touch') {
           if (feet > 5) return refuse(OUT_OF_RANGE);
@@ -321,8 +321,10 @@ export async function resolveAction(
               if (undo.economy) undo.economy.oncePerTurn = { keys: onceKeys, currentTokenId: turn.at.currentTokenId };
             }
           }
-          entry.damage = damage;
-          delta = -damage.reduce((sum, d) => sum + d.total, 0);
+          if (damage.length > 0) {
+            entry.damage = damage;
+            delta = -damage.reduce((sum, d) => sum + d.total, 0);
+          }
         } else if (riders.length > 0) {
           ridersUnused = riders.map((r) => r.feature.name);
         }

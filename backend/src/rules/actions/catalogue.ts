@@ -5,7 +5,7 @@ import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbil
 import type { AreaSpec } from '../../utils/areaGeometry';
 import { parseAreaText } from './areaText';
 import { parseMonsterAction, parseMonsterSaveAction, type Ability, type SaveEffect } from './monsterActions';
-import { metresToFeet, parseRangeText } from './rangeText';
+import { metresToFeet, parseRangeText, selfRangeFeet } from './rangeText';
 import { cantripTier } from '../../services/actionResolver/dice';
 import type { ActionCost } from '../../utils/turnEconomy';
 import type { ActorFeature } from './features';
@@ -92,6 +92,10 @@ export interface ResolvedActionSpec {
   rays?: { count: number; perSlot?: number; cantripLevels?: boolean };
   autoHit?: boolean;
   selfHeal?: 'half-damage';
+  /** It attacks or tests someone else: the actor is no target of it (a spell of range "Pessoal"). */
+  othersOnly?: true;
+  /** An attack whose source lists no damage: it is rolled to hit and deals none. Absent when a listed damage cannot be read. */
+  noDamage?: true;
   /** Where the action comes from: Magic Resistance helps against spells only. */
   source: 'spell' | 'monster' | 'weapon' | 'feature';
   /** Weapon attacks: the weapon has finesse, so it may use STR or DEX. */
@@ -280,6 +284,7 @@ function spellSpec(
   if (reach) option.reach = reach;
   const spec: ResolvedActionSpec = { option, damage, source: 'spell' };
   if (resolution === 'attack' && mech?.attack) spec.attackBonus = attackBonus;
+  if (resolution === 'attack' && (mech?.damage ?? []).length === 0) spec.noDamage = true;
   if (resolution === 'attack' && mech?.autoHit) spec.autoHit = true;
   const heal = cleanDice(mech?.healing);
   if (resolution === 'heal' && heal) spec.healing = { dice: heal, addModifier: mech?.healingAddsModifier === true };
@@ -308,6 +313,16 @@ function spellSpec(
       option.targeting = { kind: 'multi', count: mech.targets ?? 1, ...(mech.targetsPerSlot ? { perSlot: mech.targetsPerSlot } : {}), distinct: true };
     } else if (resolution === 'save') {
       option.targeting = { kind: 'single' };
+    }
+    // "Pessoal" on a spell that attacks or tests a creature says where it comes
+    // from, not whom it reaches: someone else, within the distance the text
+    // gives, else 5 feet for a melee attack and no limit known for the rest.
+    // (A draining touch keeps its own rule in the resolver.)
+    if (reach?.kind === 'self' && !area && !mech.selfHeal && (resolution === 'attack' || resolution === 'save')) {
+      const feet = selfRangeFeet(entry!.data.range) ?? (mech.attack === 'melee' && resolution === 'attack' ? 5 : undefined);
+      if (feet === undefined) delete option.reach;
+      else option.reach = { kind: 'feet', normal: feet };
+      spec.othersOnly = true;
     }
   }
   // Nothing to roll: the card posts what the spell does.
@@ -408,6 +423,9 @@ export function characterActions(
     if (versatile && !grip) option.grips = ['one', 'two'];
     const spec: ResolvedActionSpec = { option, attackBonus: atk.attackBonus, damage, source: 'weapon' };
     if (versatile) spec.versatileDamage = versatile;
+    // A net: nothing written as damage, on the row or beside it.
+    const written = [atk.damageRoll, ...(atk.additionalDamage ?? []).map((d) => d.damageRoll)];
+    if (written.every((d) => typeof d !== 'string' || d.trim() === '')) spec.noDamage = true;
     if (grip) spec.grip = grip;
     const fires = wpn?.data.ammunition;
     if (atk.compendiumRef && typeof fires === 'string' && fires) {
@@ -430,6 +448,7 @@ export function characterActions(
         damage,
         source: 'weapon',
         ...(finesse ? { finesse: true as const } : {}),
+        ...(spec.noDamage ? { noDamage: true as const } : {}),
       });
     }
   });
