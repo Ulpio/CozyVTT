@@ -31,6 +31,8 @@ interface ItemEditorProps {
   onCancel: () => void;
   /** Told whether there are changes that leaving would lose. */
   onDirtyChange?: (dirty: boolean) => void;
+  /** Told while a save is on the way, when leaving would hide how it ends. */
+  onSavingChange?: (saving: boolean) => void;
 }
 
 /** A number box as a value: empty is none; anything else not a number ≥ 0 is invalid (NaN). */
@@ -43,7 +45,7 @@ function readAmount(text: string): number | undefined {
 
 const refOf = (entry: PickedEntry | null): BookRef | undefined => (entry ? { bookId: entry.bookId, slug: entry.slug } : undefined);
 
-export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirtyChange }: ItemEditorProps) {
+export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirtyChange, onSavingChange }: ItemEditorProps) {
   const { t } = useTranslation();
   const ids = useId();
   const [name, setName] = useState(item?.name ?? '');
@@ -106,6 +108,7 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirt
     e.preventDefault();
     if (!ready || saving) return;
     setSaving(true);
+    onSavingChange?.(true);
     setError(null);
     try {
       const result = item
@@ -116,6 +119,7 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirt
       setError(apiErrorMessage(err) || t('items.editor.saveFailed'));
     } finally {
       setSaving(false);
+      onSavingChange?.(false);
     }
   };
 
@@ -218,7 +222,7 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirt
         <Button type="submit" disabled={!ready || saving} aria-describedby={ready ? undefined : `${ids}-missing`} className="flex-1 text-xs py-2">
           {saving ? <><Loader2 className="w-3 h-3 animate-spin inline mr-1" />{t('items.editor.saving')}</> : t('items.editor.save')}
         </Button>
-        <Button type="button" onClick={onCancel} variant="secondary" className="text-xs py-2 px-4">{t('items.editor.cancel')}</Button>
+        <Button type="button" onClick={onCancel} disabled={saving} variant="secondary" className="text-xs py-2 px-4">{t('items.editor.cancel')}</Button>
       </div>
     </form>
   );

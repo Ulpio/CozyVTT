@@ -1409,10 +1409,10 @@ class ApiClient {
   // Campaign item library (GM)
   // ============================================
 
-  /** The library without archived items, by name; `q` ignores case and accents. */
+  /** The library by name, or with `archived` its archived items alone; `q` ignores case and accents. */
   async listCampaignItems(
     campaignId: string,
-    params: { q?: string; kind?: string; rarity?: string } = {}
+    params: { q?: string; kind?: string; rarity?: string; archived?: boolean } = {}
   ): Promise<{ items: CampaignItem[] }> {
     const response = await this.client.get(`/api/campaigns/${campaignId}/items`, { params });
     return response.data;
@@ -1441,6 +1441,12 @@ class ApiClient {
   /** The server archives it: copies characters already carry keep working. */
   async archiveCampaignItem(campaignId: string, itemId: string): Promise<void> {
     await this.client.delete(`/api/campaigns/${campaignId}/items/${itemId}`);
+  }
+
+  /** Puts an archived item back in the library. */
+  async restoreCampaignItem(campaignId: string, itemId: string): Promise<{ item: CampaignItem }> {
+    const response = await this.client.post(`/api/campaigns/${campaignId}/items/${itemId}/restore`);
+    return response.data;
   }
 
   // ============================================

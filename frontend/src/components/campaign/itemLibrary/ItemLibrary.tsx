@@ -1,14 +1,15 @@
 /**
  * ItemLibrary
  * The GM's slide-over with the campaign's own items: search them by name,
- * create and edit them (ItemEditor), duplicate them, and archive them. An
- * archived item leaves the list; the copies characters carry keep working.
+ * create and edit them (ItemEditor), give them to a character, duplicate them,
+ * and archive them. An archived item leaves the list for a list of its own,
+ * where it can be restored; the copies characters carry keep working.
  * Leaving the editor with unsaved changes asks first, whichever way out is taken.
  */
 
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Copy, Gem, Loader2, Pencil, Search, Archive } from 'lucide-react';
+import { Archive, ArchiveRestore, Copy, Gem, Gift, Loader2, Pencil, Search } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { byNamePt } from '@/utils/comparePt';
@@ -19,6 +20,7 @@ import { kindLabel, rarityLabel } from '@/utils/itemEffectText';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { CampaignItem } from '@/types/campaignItems';
+import GiveToCharacterDialog from './GiveToCharacterDialog';
 import ItemEditor from './ItemEditor';
 import { LUCIDE_ICONS, PICTURE_GROUND } from './IconPicker';
 
@@ -42,28 +44,38 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   // The editor takes the list's place: null when closed, 'new', or the item.
   const [editing, setEditing] = useState<CampaignItem | 'new' | null>(null);
   const [dirty, setDirty] = useState(false);
+  const [saving, setSaving] = useState(false);
   /** What waits for the answer about unsaved changes: back to the list, or out of the library. */
   const [leaving, setLeaving] = useState<'list' | 'library' | null>(null);
+  const [toGive, setToGive] = useState<CampaignItem | null>(null);
+  /** Whether the archived items are the ones listed. */
+  const [archived, setArchived] = useState(false);
   const [toArchive, setToArchive] = useState<CampaignItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const load = useCallback(async (q: string) => {
+  // Each load is numbered and only the newest answer is shown: the two lists can answer out of order.
+  const loadSeq = useRef(0);
+  const load = useCallback(async (q: string, fromArchive: boolean) => {
+    const seq = ++loadSeq.current;
     setIsLoading(true);
     setError(null);
     try {
       const trimmed = q.trim();
-      const result = await api.listCampaignItems(campaignId, trimmed ? { q: trimmed } : {});
-      setItems(result.items);
+      const result = await api.listCampaignItems(campaignId, {
+        ...(trimmed ? { q: trimmed } : {}),
+        ...(fromArchive ? { archived: true } : {}),
+      });
+      if (seq === loadSeq.current) setItems(result.items);
     } catch {
-      setError(t('items.library.loadFailed'));
+      if (seq === loadSeq.current) setError(t('items.library.loadFailed'));
     } finally {
-      setIsLoading(false);
+      if (seq === loadSeq.current) setIsLoading(false);
     }
   }, [campaignId, t]);
 
   useEffect(() => {
     if (!isOpen) return;
-    void load(searchedFor.current);
+    void load(searchedFor.current, archived);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads on opening; typing searches through the debounce below
   }, [isOpen, campaignId]);
 
@@ -71,11 +83,33 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     if (!isOpen || query === searchedFor.current) return;
     const timer = setTimeout(() => {
       searchedFor.current = query;
-      void load(query);
+      void load(query, archived);
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search text changes, after a pause in typing
-  }, [query]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search text changes, after a pause in typing; showing the other list drops a search still waiting
+  }, [query, archived]);
+
+  const showArchived = (next: boolean) => {
+    setArchived(next);
+    setItems([]);
+    searchedFor.current = query;
+    void load(query, next);
+  };
+
+  const restore = async (item: CampaignItem) => {
+    if (busyId) return;
+    setBusyId(item.id);
+    setError(null);
+    try {
+      await api.restoreCampaignItem(campaignId, item.id);
+      setItems((list) => list.filter((i) => i.id !== item.id));
+      showToast(t('items.library.restored', { name: item.name }), 'success');
+    } catch (err) {
+      setError(apiErrorMessage(err) || t('items.library.failed'));
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const duplicate = async (item: CampaignItem) => {
     if (busyId) return;
@@ -125,6 +159,8 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   };
 
   const askToLeave = (to: 'list' | 'library') => {
+    // A save on the way ends here first: it closes the editor, or shows why it failed.
+    if (saving) return;
     if (editing !== null && dirty) setLeaving(to);
     else leave(to);
   };
@@ -153,11 +189,12 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
             onSaved={saved}
             onCancel={() => askToLeave('list')}
             onDirtyChange={setDirty}
+            onSavingChange={setSaving}
           />
         ) : (
           <>
-            <div className="px-4 py-3 border-b border-moss-green/10 flex items-center gap-2">
-              <div className="relative flex-1">
+            <div className="px-4 py-3 border-b border-moss-green/10 flex flex-wrap items-center gap-2">
+              <div className="relative basis-full">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray/50" aria-hidden="true" />
                 <input
                   type="search"
@@ -170,11 +207,25 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
               </div>
               <button
                 type="button"
-                onClick={() => setEditing('new')}
-                className="text-xs text-brand-ink hover:text-brand-ink/80 whitespace-nowrap"
+                aria-pressed={archived}
+                onClick={() => showArchived(!archived)}
+                className={cn(
+                  'flex items-center gap-1 px-2 py-1 text-xs rounded-cozy border transition-colors',
+                  archived ? 'border-brand bg-brand/15 font-semibold text-brand-ink' : 'border-moss-green/20 text-brand-ink hover:bg-moss-green/10'
+                )}
               >
-                {t('items.library.newItem')}
+                <Archive className="w-3 h-3" aria-hidden="true" />
+                {t('items.library.showArchived')}
               </button>
+              {!archived && (
+                <button
+                  type="button"
+                  onClick={() => setEditing('new')}
+                  className="ml-auto text-xs text-brand-ink hover:text-brand-ink/80 whitespace-nowrap"
+                >
+                  {t('items.library.newItem')}
+                </button>
+              )}
             </div>
 
             {error && (
@@ -192,7 +243,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
               ) : items.length === 0 ? (
                 <div className="text-center py-12 px-6">
                   <Gem className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" aria-hidden="true" />
-                  <p className="text-sm text-stone-gray/70">{query.trim() ? t('items.library.noMatch') : t('items.library.empty')}</p>
+                  <p className="text-sm text-stone-gray/70">{query.trim() ? t('items.library.noMatch') : t(archived ? 'items.library.noArchived' : 'items.library.empty')}</p>
                 </div>
               ) : (
                 <ul className="divide-y divide-moss-green/10">
@@ -203,20 +254,32 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                         <div className="text-sm font-medium text-ink-black break-words">{item.name}</div>
                         <div className="text-[10px] text-stone-gray/70">{`${kindLabel(item.kind, t)} · ${rarityLabel(item.rarity, t)}`}</div>
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          <RowButton label={t('items.library.edit')} onClick={() => setEditing(item)} icon={<Pencil className="w-3 h-3" aria-hidden="true" />} />
-                          <RowButton
-                            label={t('items.library.duplicate')}
-                            onClick={() => void duplicate(item)}
-                            disabled={busyId !== null}
-                            icon={<Copy className="w-3 h-3" aria-hidden="true" />}
-                          />
-                          <RowButton
-                            label={t('items.library.archive')}
-                            onClick={() => setToArchive(item)}
-                            disabled={busyId !== null}
-                            danger
-                            icon={<Archive className="w-3 h-3" aria-hidden="true" />}
-                          />
+                          {archived ? (
+                            <RowButton
+                              label={t('items.library.restore')}
+                              onClick={() => void restore(item)}
+                              disabled={busyId !== null}
+                              icon={<ArchiveRestore className="w-3 h-3" aria-hidden="true" />}
+                            />
+                          ) : (
+                            <>
+                              <RowButton label={t('items.library.edit')} onClick={() => setEditing(item)} icon={<Pencil className="w-3 h-3" aria-hidden="true" />} />
+                              <RowButton label={t('items.library.give')} onClick={() => setToGive(item)} icon={<Gift className="w-3 h-3" aria-hidden="true" />} />
+                              <RowButton
+                                label={t('items.library.duplicate')}
+                                onClick={() => void duplicate(item)}
+                                disabled={busyId !== null}
+                                icon={<Copy className="w-3 h-3" aria-hidden="true" />}
+                              />
+                              <RowButton
+                                label={t('items.library.archive')}
+                                onClick={() => setToArchive(item)}
+                                disabled={busyId !== null}
+                                danger
+                                icon={<Archive className="w-3 h-3" aria-hidden="true" />}
+                              />
+                            </>
+                          )}
                         </div>
                       </div>
                     </li>
@@ -227,6 +290,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
           </>
         )}
       </SlideOver>
+      {toGive && <GiveToCharacterDialog item={toGive} onClose={() => setToGive(null)} />}
       <ConfirmDialog
         isOpen={toArchive !== null}
         title={t('items.library.archiveTitle')}
