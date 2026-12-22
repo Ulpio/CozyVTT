@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
+import { settleOnMap } from '@/utils/tokenPlacement';
 import api from '@/services/api';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { byNamePt } from '@/utils/comparePt';
@@ -325,7 +326,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
       const result = await api.addToken(
         campaign.id,
         viewedMap.id,
-        tokenPayload
+        settleOnMap(tokenPayload, viewedMap)
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
     } catch (err) {

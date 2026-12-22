@@ -20,7 +20,8 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
-import { sentWhenPicked, useActionStore } from '@/stores/actionStore';
+import { waitsForTarget, sentWhenPicked, useActionStore } from '@/stores/actionStore';
+import { healDoubt } from '@/utils/healDoubt';
 import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
 import { effectiveAttack } from '@/utils/effectiveAttacks';
 import { useTableRoll } from '@/hooks/useTableRoll';
@@ -49,6 +50,8 @@ import { useBarActorChoice, useActorSheet, useDropForeignPending } from './useBa
 import { useActionList, useCarriedItemChanges } from './useActionOptions';
 import MissingBarNote from './MissingBarNote';
 import { weaponDetail } from './optionDetail';
+import { idleItemReason } from './idleItemReason';
+import { useCampaignItems } from '@/hooks/useCampaignItems';
 
 type Menu = 'spells' | 'items' | 'swap' | 'checks' | 'features' | 'common';
 
@@ -75,7 +78,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const spentKey = (actor?.token.rechargeSpent ?? []).join(',');
   // The fight's turn and spend come with `initiative.state`: the bar is listed again when they change.
   const combatKey = useGameStore((s) => (s.combat.active ? `${s.combat.currentTokenId}|${s.combat.round}|${JSON.stringify(s.combat.spend)}` : ''));
-  const { options, combat } = useActionList(currentMap?.id, actor?.token.id ?? null, `${sheet?.updatedAt ?? ''}|${spentKey}|${combatKey}|${itemChanges}`, actor?.token);
+  const { options, combat, loading } = useActionList(currentMap?.id, actor?.token.id ?? null, `${sheet?.updatedAt ?? ''}|${spentKey}|${combatKey}|${itemChanges}`, actor?.token);
   const characterHp = useCharacterHp();
   const mode = useActionStore((s) => s.mode);
   const pending = useActionStore((s) => s.pending);
@@ -83,6 +86,8 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [gripFor, setGripFor] = useState<ActionOption | null>(null);
   const [showIdle, setShowIdle] = useState(false);
+  // What the library says of the items, read once their list is open.
+  const library = useCampaignItems(campaign?.id, menu === 'items' && showIdle ? carried.split(',') : []);
   const menuRef = useRef<HTMLDivElement>(null);
   const [swapping, setSwapping] = useState(false);
   const swapPending = useRef(false);
@@ -113,7 +118,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
     : (characterId ? characterHp[characterId] : undefined) ?? (sheet ? extractCharacterHp(sheet.gameSystem, sheet.data as unknown as Record<string, unknown>) : null);
   const acChange = sheetData?.armorClass === undefined ? undefined : changeOf('armorClass', sheetData.armorClass);
   const storedCon = sheetData?.stats?.constitution?.modifier ?? 0;
-  const ac = actor.kind === 'npc' ? (token.statBlock?.ac ?? null) : (acChange?.to ?? sheetData?.armorClass ?? null);
+  const ac = actor.kind === 'npc' ? (token.statBlock?.ac ?? null) : changeOf.loading ? null : (acChange?.to ?? sheetData?.armorClass ?? null);
 
   const attacks = options.filter((o) => o.group === 'attack' || o.group === 'npc');
   const features = options.filter((o) => o.group === 'feature');
@@ -128,8 +133,14 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const run = (option: ActionOption, extra: { slotLevel?: number; grip?: 'one' | 'two'; amount?: number } = {}) => {
     const store = useActionStore.getState();
     setPutAway(null);
-    store.begin({ actorTokenId: token.id, option, ...extra });
-    if (sentWhenPicked(option)) void store.resolvePending();
+    const go = () => {
+      store.begin({ actorTokenId: token.id, option, ...extra });
+      if (sentWhenPicked(option)) void store.resolvePending();
+    };
+    // Sent with no step to back out of, a heal of oneself asks here.
+    const why = waitsForTarget(option) ? null : healDoubt(option, token, token, hp);
+    if (why) useActionStore.setState({ healAsk: { name: token.name, why, go } });
+    else go();
     setMenu(null);
     setGripFor(null);
   };
@@ -203,6 +214,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const itemOptions = (options.find((o) => o.id === pending?.option.id) ?? pending?.option)?.itemOptions ?? [];
   const numbers = (option: ActionOption) => {
     if (option.summary) return option.summary;
+    if (changeOf.loading) return undefined;
     const detail = weaponDetail(option, sheetAttacks, inventory);
     // Said to a screen reader; the origin of the change is on the sheet.
     return detail && detail !== weaponDetail(option, sheetData?.attacks, inventory)
@@ -265,7 +277,10 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
                   </button>
                   {showIdle && (
                     <ul className="flex flex-wrap gap-x-4 gap-y-1.5 pl-1 text-sm text-ink-secondary">
-                      {idle.map(({ item }, index) => <li key={index} className="min-w-0"><ItemName item={item} /></li>)}
+                      {idle.map(({ item }, index) => {
+                        const why = idleItemReason(item, item.campaignItemId ? library[item.campaignItemId] : undefined, t);
+                        return <li key={index} className="flex min-w-0 flex-wrap items-center gap-x-1.5"><ItemName item={item} />{why && <span className="text-ink-muted">· {why}</span>}</li>;
+                      })}
                     </ul>
                   )}
                 </div>
@@ -279,7 +294,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
         <ActorSummary token={token} hp={hp ? { current: hp.current, max: hp.max } : null} ac={ac} acWithItems={acChange !== undefined} candidates={candidates} onChoose={choose} restFor={characterId ? { characterId, hitDice: sheetData?.hitDice, con: changeOf('stats.constitution.modifier', storedCon)?.to ?? storedCon } : undefined} />
 
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 lg:flex-1 lg:basis-0">
-          {options.length === 0 && <p className="text-sm text-ink-muted">{t('actionBar.noActions')}</p>}
+          {options.length === 0 && !loading && <p className="text-sm text-ink-muted">{t('actionBar.noActions')}</p>}
           {attacks.map((option) => option.recharge?.spent ? (
             <RechargeButtons key={option.id} option={option} isGm={userRole === 'GM'} onRoll={() => void recharge(option, 'roll')} onReset={() => void recharge(option, 'reset')} />
           ) : (

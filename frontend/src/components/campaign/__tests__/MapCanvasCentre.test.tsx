@@ -194,6 +194,40 @@ function screenCentre(t: Token) {
   };
 }
 
+describe('the map given another size', () => {
+  const resizeTo = (width: number, height: number) => {
+    Object.assign(CANVAS, { width, height });
+    act(() => { window.dispatchEvent(new Event('resize')); });
+  };
+  const middle = () => {
+    const { zoom, panOffset } = controls.current!;
+    return { x: (CANVAS.width / 2 - panOffset.x) / zoom, y: (CANVAS.height / 2 - panOffset.y) / zoom };
+  };
+
+  it('keeps in the middle what was there when the arrangement changes', () => {
+    resizeTo(375, 500);
+    try {
+      render(<MapCanvas />);
+      const t = token('far', { position: { x: 15, y: 4 } });
+      show(t);
+      act(() => { useGameStore.getState().requestCentreOn('far'); });
+      const before = middle();
+      resizeTo(1280, 700);
+      expect(middle().x).toBeCloseTo(before.x, 3);
+      expect(middle().y).toBeCloseTo(before.y, 3);
+    } finally { resizeTo(800, 600); }
+  });
+
+  it('moves nothing when a row under the map comes or goes', () => {
+    render(<MapCanvas />);
+    const before = { ...controls.current!.panOffset };
+    try {
+      resizeTo(800, 550);
+      expect(controls.current!.panOffset).toEqual(before);
+    } finally { resizeTo(800, 600); }
+  });
+});
+
 describe('centring the map on a combatant', () => {
   it('puts a token on the current map at the canvas centre', () => {
     render(<MapCanvas />);

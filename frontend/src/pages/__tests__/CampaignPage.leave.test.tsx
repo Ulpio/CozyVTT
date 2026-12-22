@@ -45,6 +45,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children?: unknown }) => <>{children as never}</>,
   useWebSocket: () => ({ socket: anySocket, joinedEpoch: 1, status: 'connected' }),
+  useOptionalWebSocket: () => ({ socket: anySocket, joinedEpoch: 1, status: 'connected' }),
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
 vi.mock('@/hooks/useOnRejoin', () => ({ useOnRejoin: () => undefined }));

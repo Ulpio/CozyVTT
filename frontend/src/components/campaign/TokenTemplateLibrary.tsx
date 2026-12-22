@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
+import { settleOnMap } from '@/utils/tokenPlacement';
 import api from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { STAT_BLOCK_LIMITS } from '@/constants/statBlockLimits';
@@ -186,7 +187,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       const result = await api.addToken(
         campaign.id,
         viewedMap.id,
-        tokenPayload
+        settleOnMap(tokenPayload, viewedMap)
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
     } catch (err) {

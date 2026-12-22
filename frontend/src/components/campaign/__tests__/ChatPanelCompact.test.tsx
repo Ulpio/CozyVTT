@@ -70,11 +70,12 @@ it('puts the count and the GM\'s eraser at the top of the log on the compact lay
     // No line above the log: the panel's heading is all there is of it.
     expect(screen.getByRole('heading', { name: 'Chat' }).parentElement).toHaveClass('glass-panel');
     const log = screen.getByRole('log', { name: 'Chat messages' });
-    expect(classes(log)).toEqual(expect.arrayContaining(['px-2', 'py-1.5', 'space-y-1.5']));
+    expect(classes(log)).toEqual(expect.arrayContaining(['px-2', 'py-1.5']));
+    expect(classes(log.firstElementChild as HTMLElement)).toContain('space-y-1.5');
     expect(classes(log)).not.toContain('p-4');
     const top = await within(log).findByText('1 shown');
     const row = top.parentElement!;
-    expect(row).toBe(log.firstElementChild);
+    expect(row).toBe(log.firstElementChild!.firstElementChild);
     expect(within(row).getByRole('button', { name: 'Load More' })).toBeTruthy();
     expect(within(row).getByRole('button', { name: 'Clear old join and leave messages' })).toBeTruthy();
   } finally {
@@ -104,6 +105,8 @@ it('is as it was on the desktop', async () => {
   expect(classes(screen.getByText('Press Enter to send, Shift+Enter for new line'))).not.toContain('sr-only');
   expect(box).toHaveAttribute('placeholder', 'Type a message…');
   expect(classes(screen.getByRole('combobox', { name: 'To' }))).not.toContain('min-h-11');
-  expect(classes(screen.getByRole('log', { name: 'Chat messages' }))).toEqual(expect.arrayContaining(['p-4', 'space-y-3']));
+  const log = screen.getByRole('log', { name: 'Chat messages' });
+  expect(classes(log)).toContain('p-4');
+  expect(classes(log.firstElementChild as HTMLElement)).toContain('space-y-3');
   expect(classes(screen.getByRole('heading', { name: 'Chat' }).parentElement!)).toContain('p-4');
 });

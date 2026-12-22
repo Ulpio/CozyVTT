@@ -31,6 +31,7 @@ import GmNoticeCards from '../GmNoticeCards';
 import { useGmNoticeSync } from '@/hooks/useGmNoticeSync';
 import ChatMessage from '../ChatMessage';
 import { useGmNoticeStore } from '@/stores/gmNoticeStore';
+import { useActionStore } from '@/stores/actionStore';
 import { ItemIcon } from '@/components/character-sheets/fifth-edition/components/ItemIcon';
 
 /** The cards, with their store fed as the campaign page does it. */
@@ -49,6 +50,7 @@ beforeEach(() => {
   cleanup();
   ws.handlers.clear();
   useGmNoticeStore.getState().clear();
+  useActionStore.setState({ pending: null });
 });
 
 describe('the GM notice cards', () => {
@@ -60,14 +62,57 @@ describe('the GM notice cards', () => {
     expect(screen.queryByText('Meet me at the inn')).not.toBeInTheDocument();
   });
 
-  it('stacks two notices with the newest on top', () => {
+  it('groups several in one card, counted, the newest on top, which one press closes', () => {
     render(<OnThePage />);
     send(notice('n1', 'First'));
     send(notice('n2', 'Second'));
     const texts = screen.getAllByTestId('gm-notice-text').map((e) => e.textContent);
     expect(texts).toEqual(['Second', 'First']);
-    fireEvent.click(screen.getAllByRole('button', { name: 'Close' })[0]!);
-    expect(screen.getAllByTestId('gm-notice-text').map((e) => e.textContent)).toEqual(['First']);
+    expect(screen.getAllByRole('status')).toHaveLength(1);
+    expect(screen.getByRole('status')).toHaveTextContent('GM notice (2)');
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(screen.queryAllByTestId('gm-notice-text')).toHaveLength(0);
+  });
+
+  it('leaves by itself some seconds after the last one arrived', () => {
+    vi.useFakeTimers();
+    try {
+      render(<OnThePage />);
+      send(notice('n1', 'First'));
+      act(() => { vi.advanceTimersByTime(8000); });
+      send(notice('n2', 'Second'));
+      act(() => { vi.advanceTimersByTime(8000); });
+      expect(screen.getAllByTestId('gm-notice-text')).toHaveLength(2);
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(screen.queryAllByTestId('gm-notice-text')).toHaveLength(0);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('stays while the pointer or the keyboard is on it', () => {
+    vi.useFakeTimers();
+    try {
+      render(<OnThePage />);
+      send(notice('n1', 'A long letter'));
+      fireEvent.pointerEnter(screen.getByRole('status'));
+      act(() => { vi.advanceTimersByTime(60000); });
+      expect(screen.getByText('A long letter')).toBeInTheDocument();
+      fireEvent.pointerLeave(screen.getByRole('status'));
+      act(() => { vi.advanceTimersByTime(13000); });
+      expect(screen.queryByText('A long letter')).not.toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('is out of the way while a target is being picked, and comes back after', () => {
+    vi.useFakeTimers();
+    try {
+      render(<OnThePage />);
+      send(notice('n1', 'You received: Rope'));
+      act(() => { useActionStore.setState({ pending: { actorTokenId: 't' } as never }); });
+      expect(screen.queryByText('You received: Rope')).not.toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(60000); });
+      act(() => { useActionStore.setState({ pending: null }); });
+      expect(screen.getByText('You received: Rope')).toBeInTheDocument();
+    } finally { vi.useRealTimers(); }
   });
 
   it('shows nothing for someone else, a plain whisper, or the GM who sent it', () => {

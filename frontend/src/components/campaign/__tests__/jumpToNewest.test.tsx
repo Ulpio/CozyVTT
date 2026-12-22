@@ -69,16 +69,17 @@ function scrollUp(list: HTMLElement) {
 
 const jump = () => screen.queryByRole('button', { name: 'Jump to newest' });
 
-it('offers Jump to newest in the chat when a message arrives below the reader', async () => {
+it('offers the way down, with the count, when a message arrives in the chat below the reader', async () => {
   render(<ChatPanel />);
   const list = await screen.findByRole('log', { name: 'Chat messages' });
   scrollUp(list);
 
   act(() => onChat!({ id: 'm-1', userId: 'them', userName: 'Them', content: 'Below you', type: 'PLAYER' as ChatMessageBroadcast['type'], timestamp: new Date().toISOString() }));
-  expect(jump()).not.toBeNull();
+  const down = () => screen.queryByRole('button', { name: '1 new message' });
+  expect(down()).not.toBeNull();
 
-  fireEvent.click(jump()!);
-  expect(jump()).toBeNull();
+  fireEvent.click(down()!);
+  expect(down()).toBeNull();
   expect(scrollTo).toHaveBeenCalled();
 });
 

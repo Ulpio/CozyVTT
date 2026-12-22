@@ -159,6 +159,8 @@ import { preparingHoldsBack } from '@/components/campaign/PreparingBanner';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { canDraw, canEraseDrawing, drawingSentTo } from '@/utils/drawingRules';
 import HeldTokenBar from '@/components/campaign/HeldTokenBar';
+import { settleOnMap } from '@/utils/tokenPlacement';
+import { healDoubt } from '@/utils/healDoubt';
 import TokenDetailsCard from '@/components/campaign/TokenDetailsCard';
 import MapMenuRows from '@/components/campaign/MapMenuRows';
 import { flipOntoScreen } from '@/components/ui/menu';
@@ -303,6 +305,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const [gridColor, setGridColor] = useState<'black' | 'white'>('black');
   const [hoverCoords, setHoverCoords] = useState<{ x: number; y: number } | null>(null);
   const [canvasSize, setCanvasSize] = useState({ width: 0, height: 0 });
+  /** The canvas's size the view was last laid out for. */
+  const seenSizeRef = useRef<{ width: number; height: number } | null>(null);
   // The screen's pixel ratio, as the browser reports it. It changes with the
   // browser's zoom and when the window moves to a screen of another density.
   const [deviceRatio, setDeviceRatio] = useState(readDeviceRatio);
@@ -1193,15 +1197,28 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   useEffect(() => {
     // Fit when the picture is ready and the canvas is measured, whichever
-    // comes second, once per map. A resize after that leaves the view alone;
-    // the Reset View button fits again.
+    // comes second, once per map. A resize after that keeps the zoom (the
+    // next effect); the Reset View button fits again.
     if (!mapShown || canvasSize.width === 0 || canvasSize.height === 0 || !currentMap?.id) return;
     if (lastFittedMapIdRef.current === currentMap.id) return;
 
     lastFittedMapIdRef.current = currentMap.id;
+    seenSizeRef.current = canvasSize;
     mapControls.fitToScreen(canvasSize.width, canvasSize.height);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mapControls is a new object each render; lastFittedMapIdRef keeps the fit to once per map
   }, [mapShown, currentMap?.id, canvasSize.width, canvasSize.height]);
+
+  // Another arrangement of the page, a phone turned or a panel opened gives
+  // the map another width: what was in its middle stays there. A row coming or
+  // going under the map changes its height alone, and moves nothing.
+  useEffect(() => {
+    if (canvasSize.width === 0 || canvasSize.height === 0) return;
+    const before = seenSizeRef.current;
+    seenSizeRef.current = canvasSize;
+    if (!before || before.width === canvasSize.width) return;
+    mapControls.panBy((canvasSize.width - before.width) / 2, (canvasSize.height - before.height) / 2);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per size
+  }, [canvasSize]);
 
   // ============================================
   // Centre on a token: a row tapped in the initiative column
@@ -1825,8 +1842,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (e.key === 'Escape') {
       // A picker, a menu or a dialog that closed on this press has used it.
       if (e.defaultPrevented) return;
-      // A bar action waiting for its target is let go of first.
-      if (useActionStore.getState().pending) {
+      // A bar action waiting for its target is let go of first, unless its
+      // token is in hand, moving before the target is picked.
+      if (useActionStore.getState().pending && !(useActionStore.getState().pending?.moving && draggedToken)) {
         useActionStore.getState().cancel();
         return;
       }
@@ -2695,6 +2713,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     useGameStore.getState().applyTokenMove(token.id, square);
     useGameStore.getState().selectToken(token.id);
 
+    // Moved before its action's target was picked: now the target.
+    const waiting = useActionStore.getState().pending;
+    if (waiting?.moving && waiting.actorTokenId === token.id) useActionStore.getState().pickAgain();
+
     // Clear drag state
     if (draggedToken?.id === token.id || carryRef.current?.tokenId === token.id) endHold();
     console.log('✅ Token placed, state cleared');
@@ -2902,7 +2924,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     down({ e, via, gridCoords, mapPx }: PointerAt) {
       const store = useActionStore.getState();
       const pending = store.pending;
-      if (!pending) return false;
+      // Moving first: the click is the token tool's, which picks up and puts down.
+      if (!pending || pending.moving) return false;
       if (via === 'drag') {
         groundPressRef.current = { x: e.clientX, y: e.clientY, panned: false, clears: false };
         mapControls.startDrag(e);
@@ -2922,14 +2945,22 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       }
       const seen = getHoverTokenAt(gridCoords.x, gridCoords.y);
       if (!seen) return true;
-      if (targeting?.kind === 'multi') store.pickTarget(seen.id);
-      else void store.resolvePending(seen.id);
+      const multi = targeting?.kind === 'multi';
+      const aim = () => {
+        if (multi) useActionStore.getState().pickTarget(seen.id);
+        else void useActionStore.getState().resolvePending(seen.id);
+      };
+      // Taking a pick back asks nothing.
+      const actor = tokens.find((t) => t.id === pending.actorTokenId);
+      const why = multi && pending.picked?.includes(seen.id) ? null : healDoubt(pending.option, actor, seen, visibleTokenHp(seen, characterHpCache, isGM));
+      if (why) useActionStore.setState({ healAsk: { name: tokenDisplayName(seen), why, go: aim } });
+      else aim();
       return true;
     },
     // The template follows the mouse, in quarter-square steps.
     move({ via, mapPx }: PointerAt) {
       const pending = useActionStore.getState().pending;
-      if (via !== 'mouse' || pending?.option.targeting?.kind !== 'area' || !currentMap) return false;
+      if (via !== 'mouse' || pending?.moving || pending?.option.targeting?.kind !== 'area' || !currentMap) return false;
       const aim = snapAreaAim(mapPx, currentMap.gridSize);
       const current = pending.area?.aim ?? pending.area?.anchor;
       if (!current || current.x !== aim.x || current.y !== aim.y) useActionStore.getState().setAreaAim(aim);
@@ -3497,7 +3528,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const result = await api.addToken(
         campaign.id,
         currentMap.id,
-        characterTokenRequest(dragData, position, targetLayer),
+        settleOnMap(characterTokenRequest(dragData, position, targetLayer), currentMap),
       );
       useGameStore.getState().addToken(result.token, currentMap.id);
     } catch (err) {
@@ -3573,6 +3604,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    */
   const tokenMenuView = (token: Token): TokenMenuView => ({
     role: userRole,
+    inInitiative: useGameStore.getState().combat.combatants.some((c) => c.tokenId === token.id),
     mayViewSheet: campaignHasTokenCharacter(campaign, token.characterId),
     mayRoll: canRollForToken(token),
     mayGrantTemporaryHp: temporaryHpOf(token) !== null,
@@ -3812,7 +3844,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           token.size,
           currentMap
         );
-        const result = await api.addToken(campaign.id, currentMap.id, {
+        const result = await api.addToken(campaign.id, currentMap.id, settleOnMap({
           ...tokenCopyRequest(token, position),
           // A copy starts fresh and belongs to nobody's character:
           // two tokens on one sheet would follow the same hit
@@ -3821,7 +3853,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           controlledBy: copyController(token.controlledBy, campaign?.memberships),
           hp: token.hp ? { current: token.hp.max, max: token.hp.max, temp: 0 } : null,
           conditions: [],
-        });
+        }, currentMap));
         useGameStore.getState().addToken(result.token, currentMap.id);
       } catch (err) {
         // A copy is a new token, so an older one whose fields predate
@@ -4621,7 +4653,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         <canvas
           ref={canvasRef}
           className={`absolute inset-0 touch-none ${
-            actionPending ? 'cursor-crosshair' :
+            actionPending && !actionPending.moving ? 'cursor-crosshair' :
             pingArmed ? 'cursor-crosshair' :
             draggedToken ? 'cursor-grabbing' :
             paint.on ? 'cursor-crosshair' :
@@ -4885,10 +4917,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         />
       )}
 
-      {/* Put back, while a finger or a pen holds a token still. In Player
+      {/* What is held and how to put it down, with Put back while a finger
+          or a pen holds it still. In Player
           Preview it names only what the preview draws, as the previewed
           player is sent it; a token the preview leaves out goes unnamed. */}
-      {draggedToken && putBackShown && (() => {
+      {draggedToken && !fingerCarrying && (() => {
         const shown = drawnTokens.find((t) => t.id === draggedToken.id);
         const name = previewing ? (shown ? tokenDisplayName(shown) : unknownCreature()) : tokenDisplayName(draggedToken);
         return (
@@ -4896,7 +4929,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             name={name}
             top={underToolbar}
             ref={heldBarRef}
-            onPutBack={() => {
+            // A mouse has Esc and leaving the map; the bar lets its clicks through.
+            onPutBack={!putBackShown ? undefined : () => {
               cancelHold();
               // The button goes with the hold; the keys go back to the map.
               focusMap();

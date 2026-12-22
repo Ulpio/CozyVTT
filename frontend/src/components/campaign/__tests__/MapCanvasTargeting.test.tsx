@@ -286,6 +286,95 @@ describe('targeting mode', () => {
   });
 });
 
+describe('moving before the target is picked', () => {
+  const ticked = { riders: [{ featureId: 'smite', slotLevel: 1 }], itemEffects: ['k'] };
+  const begin = () => act(() => { useActionStore.getState().begin({ actorTokenId: 'tok-mine', option: sword, ...ticked }); });
+  beforeEach(async () => {
+    const real = (await vi.importActual<typeof import('@/stores/actionStore')>('@/stores/actionStore')).useActionStore.getInitialState();
+    act(() => { useActionStore.setState({ ...real, pending: null }); });
+  });
+
+  it('puts the token down elsewhere with the action and what was ticked still there, then picks the target', async () => {
+    const { actionsService } = await import('@/services/actions.service');
+    vi.mocked(actionsService.resolve).mockReset().mockResolvedValue({ ok: true });
+    render(<MapCanvas />);
+    show(mine(), goblin());
+    begin();
+    act(() => { useActionStore.getState().moveFirst(); });
+
+    click(at(2, 10));
+    expect(sentOf('token.move.start')).toHaveLength(1);
+    click(at(1, 18));
+    expect(useGameStore.getState().tokens['tok-mine'].position).toEqual({ x: 1, y: 18 });
+    const pending = useActionStore.getState().pending!;
+    expect(pending).toMatchObject(ticked);
+    expect(pending.moving).toBeUndefined();
+
+    await act(async () => { click(at(0, 19)); });
+    expect(vi.mocked(actionsService.resolve).mock.calls[0][0]).toMatchObject({ targetTokenId: 'tok-goblin', ...ticked });
+  });
+
+  it('Escape with the token in hand puts it back and keeps the action', () => {
+    render(<MapCanvas />);
+    show(mine(), goblin());
+    begin();
+    act(() => { useActionStore.getState().moveFirst(); });
+    click(at(2, 10));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(useActionStore.getState().pending).not.toBeNull();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(useActionStore.getState().pending).toBeNull();
+  });
+});
+
+describe('a heal that looks like a mistake', () => {
+  const cure: ActionOption = { id: 'spell:cure', name: 'Cure', group: 'spell', resolution: 'heal', cost: 'action', spellLevel: 1, reach: { kind: 'feet', normal: 500 } };
+  const armHeal = () => {
+    resolvePending = vi.fn().mockResolvedValue({ ok: true });
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 'tok-mine', option: cure, picked: [], area: null }, healAsk: null, resolvePending } as never); });
+  };
+  const foe = (extra: Partial<Token>) => token('tok-goblin', 'Goblin', 0, 19, { hp: { current: 7, max: 7, temp: 0 }, ...extra } as Partial<Token>);
+  const ask = () => useActionStore.getState().healAsk;
+
+  it('asks before healing someone at full hit points, and sends it on yes', () => {
+    render(<MapCanvas />);
+    show(mine(), foe({ showHpBar: true }));
+    armHeal();
+    click(at(0, 19));
+    expect(resolvePending).not.toHaveBeenCalled();
+    expect(ask()).toMatchObject({ name: 'Goblin', why: 'full' });
+    act(() => { ask()!.go(); });
+    expect(resolvePending).toHaveBeenCalledWith('tok-goblin');
+  });
+
+  it('asks before healing someone hostile', () => {
+    render(<MapCanvas />);
+    show(mine(), foe({ disposition: 'hostile' as never, hp: { current: 1, max: 7, temp: 0 } as never, showHpBar: true }));
+    armHeal();
+    click(at(0, 19));
+    expect(ask()?.why).toBe('hostile');
+  });
+
+  it('does not ask a player about hit points they are not shown, which would tell them', () => {
+    h.set({ userRole: 'PLAYER' });
+    render(<MapCanvas />);
+    show(mine(), foe({ showHpBar: false }));
+    armHeal();
+    click(at(0, 19));
+    expect(ask()).toBeNull();
+    expect(resolvePending).toHaveBeenCalledWith('tok-goblin');
+  });
+
+  it('asks nothing for someone wounded', () => {
+    render(<MapCanvas />);
+    show(mine(), foe({ hp: { current: 3, max: 7, temp: 0 } as never, showHpBar: true }));
+    armHeal();
+    click(at(0, 19));
+    expect(ask()).toBeNull();
+    expect(resolvePending).toHaveBeenCalled();
+  });
+});
+
 describe('several targets and areas', () => {
   const rays: ActionOption = {
     id: 'spell:rays', name: 'Rays', group: 'spell', resolution: 'attack', cost: 'action', spellLevel: 2,

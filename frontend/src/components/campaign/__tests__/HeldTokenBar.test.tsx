@@ -35,6 +35,17 @@ describe('HeldTokenBar', () => {
   });
 });
 
+describe('HeldTokenBar saying what to do', () => {
+  it('tells a finger to tap the square, and a mouse of the click and Esc, letting its clicks through', () => {
+    const { container, rerender } = render(<HeldTokenBar name="Goblin" onPutBack={() => undefined} />);
+    expect(screen.getByText('Tap the square to move it to')).toBeInTheDocument();
+    rerender(<HeldTokenBar name="Goblin" />);
+    expect(screen.getByText('Click the square to put it down. Esc puts it back.')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect((container.firstElementChild as HTMLElement).className).toContain('pointer-events-none');
+  });
+});
+
 describe('HeldTokenBar with a long name', () => {
   // On a narrow tablet the bar ran out of room: the name was cut short, as
   // it should be, but Put back broke onto two lines. The button keeps its

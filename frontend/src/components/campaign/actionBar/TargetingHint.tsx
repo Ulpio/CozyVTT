@@ -5,7 +5,8 @@
 // and a spell with no target whose item effects can be chosen). Shown in the
 // action bar (`variant="bar"`) and over the map while the bar is not on screen
 // (the compact layout, `variant="sheet"`). A bar open over the map there, for
-// its item effects, sends to the map (`onToMap`) for the target.
+// its item effects, sends to the map (`onToMap`) for the target. Move first
+// keeps the action, with what was ticked, while its token walks into range.
 // ============================================
 
 import { useTranslation } from 'react-i18next';
@@ -57,8 +58,15 @@ export default function TargetingHint({ variant = 'sheet', onToMap }: TargetingH
 
   const toMap = onToMap && !confirmsOnly(option) && !centredOnCaster(option) ? onToMap : undefined;
   if (toMap) label = t('actionBar.targeting.thenMap', { name: option.name });
+  const moves = !toMap && !confirmsOnly(option);
 
-  const body = (
+  const body = pending.moving ? (
+    <>
+      <span>{t('actionBar.targeting.moving', { name: option.name })}</span>
+      <Button size="sm" onClick={() => useActionStore.getState().pickAgain()}>{t('actionBar.targeting.pickAgain')}</Button>
+      <Button size="sm" variant="ghost" onClick={() => useActionStore.getState().cancel()}>{t('actionBar.cancel')}</Button>
+    </>
+  ) : (
     <>
       <span>{label}</span>
       {targeting?.kind === 'multi' && <span className="font-semibold tabular-nums">{t('actionBar.targeting.pickCount', { picked: pending.picked.length, count })}</span>}
@@ -67,6 +75,7 @@ export default function TargetingHint({ variant = 'sheet', onToMap }: TargetingH
       {confirms && !toMap && (
         <Button size="sm" disabled={!ready} onClick={() => void useActionStore.getState().confirmPending()}>{t('actionBar.targeting.confirm')}</Button>
       )}
+      {moves && <Button size="sm" variant="ghost" onClick={() => useActionStore.getState().moveFirst()}>{t('actionBar.targeting.moveFirst')}</Button>}
       <Button size="sm" variant="ghost" onClick={() => useActionStore.getState().cancel()}>{t('actionBar.cancel')}</Button>
     </>
   );

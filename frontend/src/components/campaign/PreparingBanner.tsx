@@ -139,16 +139,17 @@ export default function PreparingBanner() {
       aria-label={t('session.preparing.region')}
       className={`flex items-center gap-x-3 gap-y-1 px-3 py-1.5 bg-info/10 border-b border-info/30 text-info-ink ${short ? '' : 'flex-wrap'}`}
     >
-      <p className={`flex items-center gap-1.5 text-xs min-w-0 ${short ? 'flex-1' : 'basis-full sm:basis-auto sm:flex-1'}`}>
+      <p className={`flex items-center gap-1.5 text-xs min-w-0 ${short ? 'flex-1' : 'basis-full sm:basis-64 sm:flex-1'}`}>
         <Eye className="w-4 h-4 shrink-0" aria-hidden="true" />
-        <span className="truncate">
+        <span className={short ? 'truncate' : 'min-w-0 wrap-break-word'}>
           {t('session.preparing.editing')} <strong className="font-semibold">{viewedMap.name}</strong>.{' '}
           {currentMap
             ? <>{t('session.preparing.tableOn')} <strong className="font-semibold">{currentMap.name}</strong>.</>
             : t('session.preparing.tableOnNone')}
         </span>
       </p>
-      <div className="flex items-center gap-2 shrink-0">
+      {/* The column between two open side panels is narrower than the row. */}
+      <div className={`flex items-center gap-2 ${short ? 'shrink-0' : 'flex-wrap min-w-0'}`}>
         <Button
           type="button"
           variant="secondary"

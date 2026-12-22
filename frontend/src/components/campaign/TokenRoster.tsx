@@ -22,6 +22,7 @@ import {
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
+import { settleOnMap } from '@/utils/tokenPlacement';
 import api from '@/services/api';
 import { setTokenFlag } from '@/utils/tokenFlags';
 import type { Token } from '@/types';
@@ -88,14 +89,14 @@ function TokenRow({ token, campaignId, mapId, onEditToken }: TokenRowProps) {
         token.size,
         viewedMap
       );
-      const result = await api.addToken(campaignId, mapId, {
+      const result = await api.addToken(campaignId, mapId, settleOnMap({
         ...tokenCopyRequest(token, position),
         // A copy starts fresh and belongs to nobody's character; see MapCanvas.
         characterId: null,
         controlledBy: copyController(token.controlledBy, memberships),
         hp: token.hp ? { current: token.hp.max, max: token.hp.max, temp: 0 } : null,
         conditions: [],
-      });
+      }, viewedMap));
       useGameStore.getState().addToken(result.token, mapId);
     } catch (err) {
       // A copy is a new token, so an older one whose fields predate validation

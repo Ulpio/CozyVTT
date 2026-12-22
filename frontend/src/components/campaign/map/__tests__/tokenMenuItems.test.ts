@@ -85,6 +85,10 @@ describe("the GM's items", () => {
     ]);
   });
 
+  it('does not offer the initiative to one already in it', () => {
+    expect(ids(tokenMenuItems(token(), context({ inInitiative: true })))).not.toContain('add-to-initiative');
+  });
+
   it("on a character: its sheet and Roll... first, and no creature's Roll..., whatever the token's type", () => {
     for (const type of [TokenType.PLAYER, TokenType.NPC, undefined]) {
       const items = tokenMenuItems(token({ characterId: 'char-1', type }), context({ mayViewSheet: true, mayRoll: true }));

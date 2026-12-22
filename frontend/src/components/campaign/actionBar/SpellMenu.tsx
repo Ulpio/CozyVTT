@@ -55,7 +55,7 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
 
   useEffect(() => {
     if (!asking) return;
-    question.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    question.current?.querySelector<HTMLElement>('button:not(:disabled):not([aria-disabled="true"])')?.focus({ preventScroll: true });
     question.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking]);
 
@@ -98,11 +98,11 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
   const spellButton = (spell: ActionOption) => {
     const level = spell.spellLevel ?? 0;
     const free = level === 0 || castCircles(slots, level).some((circle) => slotsOf(slots, circle).free > 0);
-    const why = gate?.(spell);
+    const why = gate?.(spell) ?? (free ? undefined : t('actionBar.riders.noSlot'));
     return (
       <Fragment key={spell.id}>
         <ActionButton
-          disabled={!free || why !== undefined}
+          disabled={why !== undefined}
           title={why}
           pressed={asking?.id === spell.id}
           detail={spellDetail(spell, t)}
@@ -116,7 +116,7 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
             {castCircles(slots, level).map((circle) => {
               const { total, free: left } = slotsOf(slots, circle);
               return (
-                <ActionButton key={circle} menu disabled={left === 0} onClick={(e) => choose(spell, circle, e)}>
+                <ActionButton key={circle} menu disabled={left === 0} title={left === 0 ? t('actionBar.riders.noSlot') : undefined} onClick={(e) => choose(spell, circle, e)}>
                   {t('actionBar.circleOption', { level: circle, free: left, total })}
                 </ActionButton>
               );

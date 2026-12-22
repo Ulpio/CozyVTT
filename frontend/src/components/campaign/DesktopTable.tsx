@@ -33,6 +33,7 @@ import ActionBar from '@/components/campaign/actionBar/ActionBar';
 import SavePrompt from '@/components/campaign/actionBar/SavePrompt';
 import GmNoticeCards from '@/components/campaign/GmNoticeCards';
 import ConcentrationDialog from '@/components/campaign/actionBar/ConcentrationDialog';
+import HealAskDialog from '@/components/campaign/actionBar/HealAskDialog';
 import GmToolMenus from '@/components/campaign/GmToolMenus';
 import type { SessionToolKey } from '@/components/campaign/SessionToolbar';
 import { useTableSlot } from '@/components/campaign/tableHosts';
@@ -331,6 +332,7 @@ export default function DesktopTable({
       {/* The action bar: the player's own character, or the GM's selected token. */}
       <ActionBar />
       <ConcentrationDialog />
+      <HealAskDialog />
     </>
   );
 }

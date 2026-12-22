@@ -26,7 +26,7 @@ vi.mock('@/services/actions.service', () => ({
     rechargeReset: (...a: unknown[]) => h.rechargeReset(...a),
   },
 }));
-vi.mock('@/services/api', () => ({ api: { getCharacter: (id: string) => h.getCharacter(id), getEffectiveSheet: (id: string) => h.getEffectiveSheet(id) } }));
+vi.mock('@/services/api', () => ({ api: { getCharacter: (id: string) => h.getCharacter(id), getEffectiveSheet: (id: string) => h.getEffectiveSheet(id), getCampaignItem: (c: string, id: string) => h.getCampaignItem(c, id) } }));
 vi.mock('@/hooks/useTableRoll', () => ({ useTableRoll: () => h.roll }));
 vi.mock('@/services/socket', () => ({
   default: {
@@ -99,6 +99,16 @@ describe('the action bar for a player', () => {
     expect(pending?.grip).toBe('two');
   });
 
+  it('says there is nothing to do only once the server has answered', async () => {
+    let answer: (v: unknown) => void = () => {};
+    h.list.mockReturnValue(new Promise((r) => { answer = r; }));
+    render(<ActionBar />);
+    await screen.findByText(/HP 40/);
+    expect(screen.queryByText('Nothing to do with this token.')).toBeNull();
+    await act(async () => { answer({ options: [] }); });
+    expect(screen.getByText('Nothing to do with this token.')).toBeInTheDocument();
+  });
+
   it("shows the actor's own HP and AC on the left", async () => {
     render(<ActionBar />);
     await screen.findByRole('button', { name: 'Longsword' });
@@ -115,6 +125,30 @@ describe('the action bar for a player', () => {
     await waitFor(() => expect(h.roll).toHaveBeenCalled());
     const roll = h.roll.mock.calls[0][0] as { expression: string };
     expect(roll.expression).toMatch(/^2d20kh1/);
+  });
+
+  it('asks before a heal of oneself with nothing to heal, and not when wounded', async () => {
+    const wind = { id: 'feature:second-wind', name: 'Second Wind', group: 'feature', resolution: 'heal', cost: 'bonus', reach: { kind: 'self' } } as never;
+    h.options['tok-fighter'] = [wind];
+    const sent = vi.spyOn(useActionStore.getState(), 'resolvePending');
+    act(() => { useActionStore.setState({ resolvePending: sent as never, healAsk: null }); });
+    const first = render(<ActionBar />);
+    await screen.findByText(/HP 40\/44/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Features' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Second Wind/ }));
+    expect(useActionStore.getState().healAsk).toBeNull();
+    expect(sent).toHaveBeenCalledTimes(1);
+    first.unmount();
+    sent.mockClear();
+    act(() => { useActionStore.setState({ pending: null }); });
+    h.sheets['c-fighter'] = { ...fighterSheet, data: { ...fighterSheet.data, hp: { current: 44, maximum: 44, temporary: 0 } } };
+    render(<ActionBar />);
+    await screen.findByText(/HP 44\/44/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Features' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Second Wind/ }));
+    expect(sent).not.toHaveBeenCalled();
+    expect(useActionStore.getState().healAsk?.why).toBe('full');
+    act(() => { useActionStore.getState().cancel(); });
   });
 
   it('has no bar when the player has no token on this map', () => {
@@ -153,7 +187,8 @@ describe('the spell menu', () => {
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Magic Missile' }));
-    expect(screen.getByRole('button', { name: /Circle 2/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Circle 2/ })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: /Circle 2/ })).toHaveAttribute('title', 'No spell slot left');
     expect(screen.getByRole('button', { name: /Circle 3/ })).toBeEnabled();
   });
 
@@ -161,7 +196,7 @@ describe('the spell menu', () => {
     h.sheets = { ...h.sheets, 'c-wizard': { ...wizardSheet, data: { ...wizardSheet.data, spellcasting: {} } } };
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
-    expect(await screen.findByRole('button', { name: 'Magic Missile' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Magic Missile' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('button', { name: /^Fire Bolt/ })).toBeEnabled();
   });
 
@@ -246,7 +281,7 @@ describe("a player's bar with a recharge on it", () => {
     const calls = h.list.mock.calls.length;
     h.options['tok-fighter'] = [longsword, fireBreath];
     act(() => { useGameStore.getState().setTokens([fighter(), goblin()], 'map-1'); });
-    expect(await screen.findByRole('button', { name: /^Fire Breath\s*Spent until it recharges$/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /^Fire Breath\s*Spent until it recharges$/ })).toHaveAttribute('aria-disabled', 'true');
     expect(h.list.mock.calls.length).toBe(calls + 1);
   });
 
@@ -266,7 +301,7 @@ describe('the rest of the bar', () => {
   it("shows a player a spent recharge as spent, with nothing to roll", async () => {
     h.options['tok-fighter'] = [fireBreath];
     render(<ActionBar />);
-    expect(await screen.findByRole('button', { name: /^Fire Breath\s*Spent until it recharges$/ })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: /^Fire Breath\s*Spent until it recharges$/ })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByRole('button', { name: /Reset the recharge/ })).toBeNull();
   });
 
@@ -307,9 +342,24 @@ describe('the turn on the bar', () => {
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
     const bolt = await screen.findByRole('button', { name: /^Fire Bolt/ });
-    expect(bolt).toBeDisabled();
+    expect(bolt).toHaveAttribute('aria-disabled', 'true');
     expect(bolt).toHaveAttribute('title', spent);
     expect(screen.getByRole('button', { name: /^Healing Word/ })).toBeEnabled();
+  });
+
+  it('says why on a tap and on focus, and casts nothing', async () => {
+    h.options['tok-wizard'] = [fireBolt];
+    h.combat = combatTurn({ spend: { action: true } });
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
+    const bolt = await screen.findByRole('button', { name: /^Fire Bolt/ });
+    fireEvent.click(bolt);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(spent);
+    expect(useActionStore.getState().pending).toBeNull();
+    fireEvent.blur(bolt);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.focus(bolt);
+    expect(screen.getByRole('tooltip')).toHaveTextContent(spent);
   });
 
   it('allows only reactions off turn, and says it is not the turn', async () => {
@@ -327,7 +377,7 @@ describe('the turn on the bar', () => {
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
     const bolt = await screen.findByRole('button', { name: /^Fire Bolt/ });
-    expect(bolt).toBeDisabled();
+    expect(bolt).toHaveAttribute('aria-disabled', 'true');
     expect(bolt).toHaveAttribute('title', 'Takes 1 minute');
   });
 
@@ -336,7 +386,7 @@ describe('the turn on the bar', () => {
     h.combat = combatTurn({ spend: { action: true, attacksLeft: 0 } });
     render(<ActionBar />);
     const sword = await screen.findByRole('button', { name: 'Longsword' });
-    expect(sword).toBeDisabled();
+    expect(sword).toHaveAttribute('aria-disabled', 'true');
     expect(sword).toHaveAttribute('title', spent);
     expect(screen.getByText('Your turn')).toBeInTheDocument();
   });
@@ -378,7 +428,7 @@ describe('class features on the bar', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Features' }));
     const panel = await screen.findByRole('group', { name: 'Features' });
     expect(within(panel).getByRole('button', { name: /^Rage/ })).toHaveAttribute('title', 'No uses left');
-    expect(within(panel).getByRole('button', { name: /^Rage/ })).toBeDisabled();
+    expect(within(panel).getByRole('button', { name: /^Rage/ })).toHaveAttribute('aria-disabled', 'true');
     expect(within(panel).getByRole('button', { name: /End Frenzy/ })).toBeEnabled();
   });
 
@@ -451,7 +501,10 @@ describe('riders on a weapon attack', () => {
     h.options['tok-fighter'] = [{ ...longsword, grips: undefined, riders: [{ ...sneakAttack, uses: { left: 0, max: 1 } }] }];
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Longsword' }));
-    expect(await screen.findByRole('checkbox', { name: 'with Sneak Attack' })).toBeDisabled();
+    const tick = await screen.findByRole('checkbox', { name: 'with Sneak Attack' });
+    expect(tick).toBeDisabled();
+    expect(tick).toHaveAccessibleDescription('No uses left');
+    expect(screen.getByText('No uses left')).toBeInTheDocument();
   });
 });
 
@@ -643,6 +696,26 @@ describe('the items menu', () => {
     fireEvent.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'true');
     expect(within(panel).getByText('Rope')).toBeInTheDocument();
+  });
+
+  it('says what an item with no action waits for: to be equipped, or a use the table does not have yet', async () => {
+    const effects = [{ id: 'e', when: { on: 'use', cost: 'action' }, if: [], do: { do: 'note', text: 'x' }, limit: { kind: 'always' } }];
+    h.getCampaignItem.mockImplementation(async (_c: string, id: string) => ({ item: id === 'wand' ? { id, kind: 'other', effects, archivedAt: null } : { id, kind: 'ring', effects: [], archivedAt: null } }));
+    h.sheets['c-fighter'] = { ...fighterSheet, data: { ...fighterSheet.data, inventory: [
+      { id: 'a', name: 'Axe', compendiumRef: { bookId: 'b', slug: 'machadinha' } },
+      { id: 'b', name: 'Plate', slot: 'armor', equipped: true, compendiumRef: { bookId: 'b', slug: 'placas' } },
+      { id: 'c', name: 'Wand', campaignItemId: 'wand' }, { id: 'd', name: 'Ring', campaignItemId: 'ring' }, { id: 'e', name: 'Rope' },
+    ] } };
+    render(<ActionBar />);
+    await screen.findByRole('button', { name: 'Longsword' });
+    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'No action (5)' }));
+    const says = (name: string) => screen.getByText(name).closest('li')!.textContent;
+    await waitFor(() => expect(says('Wand')).toBe('Wand· the table cannot use it yet'));
+    expect(says('Axe')).toBe('Axe· equip it to use it');
+    expect(says('Ring')).toBe('Ring· equip it to use it');
+    expect(says('Plate')).toBe('Plate');
+    expect(says('Rope')).toBe('Rope');
   });
 
   it('says so when no item has an action', async () => {
@@ -917,7 +990,9 @@ describe('a character whose worn items change its sheet', () => {
     let answer: (v: unknown) => void = () => {};
     h.getEffectiveSheet.mockReturnValue(new Promise((r) => { answer = r; }));
     render(<ActionBar />);
-    await screen.findByText('AC 18');
+    // Not the number without the items, for a moment.
+    await screen.findByText(/^HP 40/);
+    expect(screen.queryByText(/^AC/)).toBeNull();
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     const listed = h.list.mock.calls.length;
     await act(async () => { answer({ changes: [{ field: 'armorClass', from: 18, to: 19, sources }] }); });

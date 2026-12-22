@@ -110,6 +110,7 @@ const ptBR: Messages = {
 
   gmNotice: {
     label: 'Aviso do mestre',
+    several: 'Avisos do mestre ({{count}})',
     labelTo: 'Aviso do mestre para {{name}}',
     close: 'Fechar',
   },
@@ -861,10 +862,20 @@ const ptBR: Messages = {
       thenMap: 'Marque o que vai usar com {{name}} e depois vá ao mapa escolher o alvo',
       toMap: 'Ir para o mapa',
       outOfRange: 'Fora de alcance',
+      moveFirst: 'Mover antes',
+      moving: '{{name}} continua escolhida. Mova o token e depois escolha o alvo.',
+      pickAgain: 'Escolher o alvo',
       confirm: 'Confirmar',
     },
     cancel: 'Cancelar',
     noUses: 'Sem usos restantes',
+    healAsk: {
+      title: 'Curar mesmo assim?',
+      hostile: '{{name}} é hostil. A cura gasta o uso e não dá para desfazer sem o mestre.',
+      full: '{{name}} já está com todos os PV. A cura gasta o uso e não dá para desfazer sem o mestre.',
+      heal: 'Curar',
+      another: 'Voltar',
+    },
     noFeatures: 'Sem características.',
     usesLabel: '{{left}} de {{max}} usos',
     endFeature: 'Encerrar {{name}}',
@@ -930,6 +941,7 @@ const ptBR: Messages = {
     checkGroups: { abilities: 'Atributos', skills: 'Perícias', savingThrows: 'Salvaguardas' },
     itemsWithoutAction: 'Sem ação ({{count}})',
     noUsableItems: 'Nenhum dos itens tem ação.',
+    idleItem: { equip: 'equipe para usar', useNotYet: 'a mesa ainda não usa este item' },
     swapHands: 'Em mãos',
     swapBackpack: 'Na mochila',
     swapNone: 'Nenhuma arma.',
@@ -957,7 +969,7 @@ const ptBR: Messages = {
       generic: 'Não foi possível realizar essa ação.',
       notYourToken: 'Você só pode agir com um token que controla.',
       invalidTarget: 'Esse não é um alvo válido.',
-      outOfRange: 'O alvo está fora de alcance.',
+      outOfRange: 'O alvo está fora de alcance. A ação continua escolhida: toque em Mover antes ou escolha outro alvo.',
       noSpellSlot: 'Você não tem mais espaço de magia desse nível.',
       cannotResolve: 'Esta ação não pode ser rolada aqui.',
       alreadyUndone: 'Essa ação já foi desfeita.',
@@ -1048,8 +1060,10 @@ const ptBR: Messages = {
     itemHealingRolled: 'rolou {{amount}}',
     itemOptionUnused: 'Não usado: {{name}} ({{effect}})',
     itemOptionWasted: 'Gasto, mas nenhum ataque acertou: {{name}} ({{effect}})',
-    gmOnly: 'Só o mestre vê: {{text}}',
-    gmOnlyLabel: '{{label}} [só o mestre vê]',
+    gmMark: '[mestre]',
+    gmMarkTitle: 'Os jogadores não veem isto',
+    gmOnly: '[mestre] {{text}}',
+    gmOnlyLabel: '{{label}} [mestre]',
     rechargeLine: '{{name}}: recarga de {{action}} ({{range}}): {{d6}}, {{result}}',
     recharged: 'recarregou',
     stillSpent: 'ainda gasta',
@@ -1700,6 +1714,8 @@ const ptBR: Messages = {
     whisperWriteName: 'Escreva um nome depois de /w ou /whisper e, em seguida, a mensagem.',
     joinedDay: 'entrou em {{day}}',
     jumpToNewest: 'Ir para o mais recente',
+    newMessages_one: '{{count}} nova mensagem',
+    newMessages_other: '{{count}} novas mensagens',
   },
 
   dice: {
@@ -1994,6 +2010,8 @@ const ptBR: Messages = {
     editLoadFailed: 'Não foi possível carregar o personagem para edição',
     placed: '{{name}} foi colocado no mapa',
     placeFailed: 'Não foi possível colocar esse personagem no mapa',
+    openSheet: 'Abrir a ficha de {{name}}',
+    openSheetHint: 'Toque no nome para abrir a ficha',
     viewSheet: 'Ver a ficha do personagem',
     roll: 'Rolar...',
     temporaryHp: 'PV temporários...',
@@ -2656,6 +2674,10 @@ const ptBR: Messages = {
   },
 
   compact: {
+    yourTurn: 'É a sua vez',
+    yourTurnAs: 'É a sua vez: {{name}}',
+    toActions: 'Ver ações',
+    turnMark: 'Vez',
     table: 'Mesa',
     map: 'Mapa',
     more: 'Mais',
@@ -3581,6 +3603,8 @@ const ptBR: Messages = {
   heldToken: {
     holding: 'Segurando',
     putBack: 'Devolver',
+    howTouch: 'Toque no quadrado de destino',
+    howMouse: 'Clique no destino para soltar. Esc devolve.',
   },
 
   temporaryHp: {

@@ -51,15 +51,35 @@ export const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
 /** What an item brought, "Attack: +2 (Vigil Blade)"; `on` names the number where the modifier does not. */
 export function modifierText(t: TFunction, m: ActionCardModifier, on?: 'ac' | 'dc' | 'save'): string {
+  return modifierLines(t, [m], on)[0];
+}
+
+type ModifierOn = 'ac' | 'dc' | 'save';
+
+function broughtText(t: TFunction, m: ActionCardModifier, on?: ModifierOn): string {
   const brought = [
     ...(m.value !== undefined ? [signed(m.value)] : []),
     ...(m.mode ? [t(`actionCard.${m.mode}`)] : []),
     ...(m.critMin !== undefined ? [t('items.do.critRange', { min: m.critMin })] : []),
   ].join(', ');
-  const modifier = `${brought} (${m.label})`;
   const number = on ?? m.on;
-  const text = number ? t('actionCard.modifier', { number: t(`actionCard.modifierOn.${number}`), modifier }) : modifier;
-  return m.gmOnly ? t('actionCard.gmOnly', { text }) : text;
+  return number ? t('actionCard.modifier', { number: t(`actionCard.modifierOn.${number}`), modifier: brought }) : brought;
+}
+
+/** A line for each item, naming it once: "Attack: +2, Damage: +2 (Vigil Blade)". An armour class is the GM's alone, and marked. */
+export function modifierLines(t: TFunction, list: readonly ActionCardModifier[], on?: ModifierOn): string[] {
+  const items = new Map<string, { label: string; gmOnly: boolean; brought: string[] }>();
+  for (const m of list) {
+    const gmOnly = m.gmOnly === true || on === 'ac';
+    const key = JSON.stringify([m.label, gmOnly]);
+    const item = items.get(key) ?? { label: m.label, gmOnly, brought: [] };
+    item.brought.push(broughtText(t, m, on));
+    items.set(key, item);
+  }
+  return [...items.values()].map(({ label, gmOnly, brought }) => {
+    const text = `${brought.join(', ')} (${label})`;
+    return gmOnly ? t('actionCard.gmOnly', { text }) : text;
+  });
 }
 
 const CONDITION_KEYS = {
