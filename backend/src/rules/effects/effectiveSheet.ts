@@ -26,7 +26,7 @@ import {
   type FifthEditionAbilityName,
 } from '../../utils/rules/fifthEdition';
 import { acContribution, type EquipSheet } from '../inventory/equip';
-import { conditionsHold, inEffectiveSheet } from './conditions';
+import { conditionsHold, inEffectiveSheet, plain } from './conditions';
 import type { ActiveEffect, ArmourFacts, CreatureFacts, EffectSource } from './types';
 
 type Ref = { bookId: string; slug: string };
@@ -60,7 +60,7 @@ export interface EffectiveSheetInput extends Pick<EquipSheet, 'armorClass' | 'cl
   };
 }
 
-/** `field` is the path in the sheet (`stats.strength.score`, `attacks.0.damageRoll`, whose numbers are the fixed modifier). */
+/** `field` is the path in the sheet (`stats.strength.score`, a `damageRoll`'s numbers are its fixed modifier). */
 type Change = { field: string; from: number; to: number; sources: EffectSource[] };
 type SumTarget = 'ac' | 'save' | 'spellDc' | 'spellAttack' | 'speed';
 type Sum = { amount: number; sources: EffectSource[] };
@@ -74,7 +74,6 @@ const VERSATILE_LABEL = 'duas maos';
 const MELEE_FEET = 5;
 const REACH_FEET = 10;
 
-const plain = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 const nameOf = (key: AbilityKey): FifthEditionAbilityName => FIFTH_EDITION_ABILITY_NAMES[ABILITY_KEYS.indexOf(key)];
 
 /** The highest `set` that raises the score, then every `add`, up to the rules' 30. */
@@ -134,6 +133,22 @@ function readDamage(text: string | undefined): { dice: string; flat: number } | 
 function writeDamage(dice: string, flat: number): string {
   if (!dice) return String(Math.max(0, flat));
   return flat === 0 ? dice : `${dice}${flat > 0 ? '+' : '-'}${Math.abs(flat)}`;
+}
+
+/**
+ * A damage roll once its ability modifier goes from `was` to `now`, or null when
+ * it stays as written. Bare dice carry no modifier (a cantrip, an off-hand
+ * weapon) and stay bare, except on a weapon whose modifier was 0 or a penalty
+ * nobody wrote down: those gain the new modifier when it is a bonus.
+ */
+function movedDamage(text: string | undefined, was: number, now: number, spell: boolean): { text: string; from: number; to: number } | null {
+  const damage = readDamage(text);
+  if (!damage) return null;
+  const from = damage.flat;
+  let to = from;
+  if (from !== 0) to = from + now - was;
+  else if (!spell && was <= 0) to = Math.max(0, now);
+  return to === from ? null : { text: writeDamage(damage.dice, to), from, to };
 }
 
 /** Whether an attack row is one of the sheet's spells, by its book entry or its name. */
@@ -247,28 +262,27 @@ export function effectiveSheet<T extends EffectiveSheetInput>(
     note(`attacks.${i}.attackBonus`, row.attackBonus, row.attackBonus + toHit, spell ? [...sources, ...spellAttack.sources] : sources);
     const out: Attack = { ...row, attackBonus: row.attackBonus + toHit };
 
-    const damage = readDamage(row.damageRoll);
-    // Bare dice do not carry the modifier (a cantrip, an off-hand weapon), unless it was nothing to write.
-    const carries = (d: { flat: number } | null): boolean => d !== null && (d.flat !== 0 || (!spell && was <= 0));
-    if (modifier === 0 || !damage || !carries(damage)) return out;
-    out.damageRoll = writeDamage(damage.dice, damage.flat + modifier);
-    note(`attacks.${i}.damageRoll`, damage.flat, damage.flat + modifier, sources);
-    if (!row.additionalDamage) return out;
-    out.additionalDamage = row.additionalDamage.map((line) => {
-      const extra = readDamage(line.damageRoll);
-      if (!extra) return line;
-      // The same weapon held another way; any other line (1d6 of fire) has no modifier of its own.
-      const versatile = plain(line.label ?? '') === VERSATILE_LABEL && carries(extra);
-      const sameModifier = damage.flat !== 0 && extra.flat === damage.flat;
-      return versatile || sameModifier ? { ...line, damageRoll: writeDamage(extra.dice, extra.flat + modifier) } : line;
-    });
+    if (modifier === 0) return out;
+
+    const damageAt = (field: string, text: string | undefined): string | undefined => {
+      const change = movedDamage(text, was, was + modifier, spell);
+      if (!change) return text;
+      note(`attacks.${i}.${field}`, change.from, change.to, sources);
+      return change.text;
+    };
+    if (row.damageRoll !== undefined) out.damageRoll = damageAt('damageRoll', row.damageRoll);
+    // Another line (1d6 of fire) is extra damage, with no ability modifier of its own.
+    if (row.additionalDamage) {
+      out.additionalDamage = row.additionalDamage.map((line, n) =>
+        plain(line.label ?? '') === VERSATILE_LABEL ? { ...line, damageRoll: damageAt(`additionalDamage.${n}.damageRoll`, line.damageRoll) } : line,
+      );
+    }
     return out;
   };
   if (sheet.attacks) next.attacks = sheet.attacks.map(attackRow);
 
   // Armour class: what the armour worn makes of the abilities, and the bonuses
-  const armourOf = (of: EffectiveSheetInput) => acContribution(armour.body, armour.shield, of);
-  const [acWas, acNow] = [armourOf(sheet), armourOf(next)];
+  const [acWas, acNow] = [armourOf(sheet, armour), armourOf(next, armour)];
   const fromAbilities = raisedBy.size > 0 && acWas !== 'unknown' && acNow !== 'unknown' ? acNow - acWas : 0;
   const ac = sumOf(passive, 'ac');
   if (fromAbilities + ac.amount !== 0) {
@@ -292,8 +306,15 @@ export function effectiveSheet<T extends EffectiveSheetInput>(
   return { sheet: next as T, changes };
 }
 
+/** `acContribution` with the modifiers worked out from the scores, as every other number here is. */
+function armourOf(sheet: EffectiveSheetInput, armour: ArmourFacts): number | 'unknown' {
+  const stat = (name: FifthEditionAbilityName) => ({ modifier: sheetAbilityModifier(sheet, name) });
+  const stats = { dexterity: stat('dexterity'), constitution: stat('constitution'), wisdom: stat('wisdom') };
+  return acContribution(armour.body, armour.shield, { class: sheet.class, origin: sheet.origin, stats });
+}
+
 /** Whether an ability's new modifier, alone, moves the armour class. */
 function armourUses(name: FifthEditionAbilityName, sheet: EffectiveSheetInput, next: EffectiveSheetInput, armour: ArmourFacts): boolean {
   const alone = { ...sheet, stats: { ...sheet.stats, [name]: next.stats?.[name] } };
-  return acContribution(armour.body, armour.shield, alone) !== acContribution(armour.body, armour.shield, sheet);
+  return armourOf(alone, armour) !== armourOf(sheet, armour);
 }

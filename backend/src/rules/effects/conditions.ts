@@ -72,7 +72,8 @@ const SCHOOL_WORDS: Record<string, string[]> = {
   transmutation: ['transmutacao'],
 };
 
-function plain(text: string): string {
+/** A word without case, accents or spaces around it, for comparing. */
+export function plain(text: string): string {
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 }
 

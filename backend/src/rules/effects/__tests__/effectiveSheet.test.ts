@@ -42,13 +42,14 @@ describe('effectiveSheet', () => {
 
   it('never changes the sheet it is given', () => {
     const sheet = character({
-      attacks: [{ name: 'Maça', attackBonus: 5, damageRoll: '1d6+2' }],
-      spellcasting: { ability: 'Inteligência', spellSaveDC: 15 },
+      attacks: [{ name: 'Maça', attackBonus: 5, damageRoll: '1d6+2', additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d8+2' }] }],
+      spellcasting: { ability: 'intelligence', spellSaveDC: 15 },
     });
     const before = JSON.parse(JSON.stringify(sheet));
     const result = run(sheet, [ability('str', 'set', 19), ability('int', 'add', 2), bonus('ac', 1), bonus('save', 1), bonus('spellDc', 1), active('s', { do: 'speed', amount: 10 })]);
     expect(sheet).toEqual(before);
-    expect(result.sheet).not.toEqual(before);
+    expect(result.sheet.spellcasting!.spellSaveDC).toBe(17);
+    expect(result.sheet.attacks![0].additionalDamage![0].damageRoll).toBe('1d8+4');
   });
 
   it('sets an ability to a floor: STR 14 becomes 19, STR 20 stays', () => {
@@ -145,10 +146,35 @@ describe('effectiveSheet', () => {
     it('moves the modifier of the two-handed line with the main one, and no other line', () => {
       const additionalDamage = [
         { label: 'Duas mãos', damageRoll: '1d10+2', damageType: 'cortante' },
-        { label: 'Fogo', damageRoll: '1d6', damageType: 'fogo' },
+        { label: 'Fogo', damageRoll: '1d6+2', damageType: 'fogo' },
       ];
-      const got = run(character({ attacks: [attack({ additionalDamage })] }), str19).sheet.attacks![0];
-      expect(got.additionalDamage!.map((d) => d.damageRoll)).toEqual(['1d10+4', '1d6']);
+      const result = run(character({ attacks: [attack({ additionalDamage })] }), str19);
+      expect(result.sheet.attacks![0].additionalDamage!.map((d) => d.damageRoll)).toEqual(['1d10+4', '1d6+2']);
+      expect(change(result, 'attacks.0.additionalDamage.0.damageRoll')).toMatchObject({ from: 2, to: 4 });
+    });
+
+    it.each([
+      ['', '1d10+2', '1d10+4'],
+      ['1d8', '1d10+2', '1d10+4'],
+      ['1d8+2', '1d10', '1d10'],
+    ])('judges the two-handed line by itself: main "%s", two-handed "%s"', (damageRoll, twoHanded, expected) => {
+      const row = attack({ damageRoll, additionalDamage: [{ label: 'Duas mãos', damageRoll: twoHanded }] });
+      expect(run(character({ attacks: [row] }), str19).sheet.attacks![0].additionalDamage![0].damageRoll).toBe(expected);
+    });
+
+    it.each([
+      ['1d6', 19, '1d6+4'],
+      ['1d6-1', 19, '1d6+4'],
+      ['1d6+1', 19, '1d6+6'],
+      ['1d6', 10, '1d6'],
+    ])('from STR 8, "%s" with STR set to %d is "%s"', (damageRoll, value, expected) => {
+      const stats = { ...character().stats, strength: stat(8) };
+      expect(row({ damageRoll }, [ability('str', 'set', value)], { stats })[1]).toBe(expected);
+    });
+
+    it('leaves bare dice alone while the modifier stays negative', () => {
+      const stats = { ...character().stats, strength: stat(4) };
+      expect(row({ damageRoll: '1d6' }, [ability('str', 'set', 8)], { stats })).toEqual([7, '1d6']);
     });
 
     it('reads the damage as written', () => {
@@ -208,6 +234,11 @@ describe('effectiveSheet', () => {
       ['armour nothing is known about', { body: 'unknown', shield: true } as ArmourFacts, 13],
     ])('follows DEX through %s', (_name, worn, ac) => {
       expect(run(character(), [dex20], worn).sheet.armorClass).toBe(ac);
+    });
+
+    it('works from the scores when a stored modifier is out of step', () => {
+      const stats = { ...character().stats, dexterity: { score: 16, modifier: 0 } };
+      expect(run(character({ stats }), [dex20]).sheet.armorClass).toBe(15);
     });
 
     it('adds two items of +1 to 2, naming both', () => {

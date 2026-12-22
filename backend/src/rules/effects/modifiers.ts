@@ -54,6 +54,22 @@ export function attackModifiers(
   return { bonus, modes, critMin };
 }
 
+/** What both a hit and a spell cast can bring. */
+interface Outcomes {
+  flat: Sourced<number>[];
+  dice: Sourced<{ dice: string; damageType: string }>[];
+  heals: Sourced<{ amount: string; temporary: boolean }>[];
+  notes: Sourced<string>[];
+}
+
+/** Puts the action in its list; one that is none of these is left out. */
+function addOutcome(out: Outcomes, action: EffectAction, source: EffectSource): void {
+  if (action.do === 'bonus' && action.to === 'damage') out.flat.push({ value: action.amount, source });
+  else if (action.do === 'extraDamage') out.dice.push({ value: { dice: action.dice, damageType: action.damageType }, source });
+  else if (action.do === 'heal') out.heals.push({ value: { amount: action.amount, temporary: action.temporary }, source });
+  else if (action.do === 'note') out.notes.push({ value: action.text, source });
+}
+
 /**
  * A hit. An attack trigger counts here too: a charge spent on the attack roll
  * for extra damage deals it when the attack hits. An `always` effect applies on
@@ -64,25 +80,13 @@ export function hitEffects(
   ctx: MomentContext,
   critical: boolean,
   chosen: string[],
-): {
-  flat: Sourced<number>[];
-  dice: Sourced<{ dice: string; damageType: string }>[];
-  conditions: Sourced<Extract<EffectAction, { do: 'applyCondition' }>>[];
-  heals: Sourced<{ amount: string; temporary: boolean }>[];
-  notes: Sourced<string>[];
-} {
+): Outcomes & { conditions: Sourced<Extract<EffectAction, { do: 'applyCondition' }>>[] } {
   const out: ReturnType<typeof hitEffects> = { flat: [], dice: [], conditions: [], heals: [], notes: [] };
   const triggers: EffectTrigger['on'][] = ['always', 'attack', 'hit', ...(critical ? (['crit'] as const) : [])];
   for (const { source, effect } of applying(active, ctx, triggers, chosen)) {
     const action = effect.do;
-    if (action.do === 'bonus') {
-      if (action.to === 'damage') out.flat.push({ value: action.amount, source });
-      continue;
-    }
-    if (action.do === 'extraDamage') out.dice.push({ value: { dice: action.dice, damageType: action.damageType }, source });
-    else if (action.do === 'applyCondition') out.conditions.push({ value: action, source });
-    else if (action.do === 'heal') out.heals.push({ value: { amount: action.amount, temporary: action.temporary }, source });
-    else if (action.do === 'note') out.notes.push({ value: action.text, source });
+    if (action.do === 'applyCondition') out.conditions.push({ value: action, source });
+    else addOutcome(out, action, source);
   }
   return out;
 }
@@ -100,13 +104,7 @@ export function spellEffects(
   active: ActiveEffect[],
   ctx: MomentContext,
   chosen: string[],
-): {
-  flat: Sourced<number>[];
-  dice: Sourced<{ dice: string; damageType: string }>[];
-  dc: Sourced<number>[];
-  heals: Sourced<{ amount: string; temporary: boolean }>[];
-  notes: Sourced<string>[];
-} {
+): Outcomes & { dc: Sourced<number>[] } {
   const out: ReturnType<typeof spellEffects> = { flat: [], dice: [], dc: [], heals: [], notes: [] };
   if (!ctx.spell) return out;
   for (const { source, effect } of applying(active, ctx, ['always', 'castSpell'], chosen)) {
@@ -116,10 +114,7 @@ export function spellEffects(
       continue;
     }
     if (effect.when.on === 'always') continue;
-    if (action.do === 'bonus' && action.to === 'damage') out.flat.push({ value: action.amount, source });
-    else if (action.do === 'extraDamage') out.dice.push({ value: { dice: action.dice, damageType: action.damageType }, source });
-    else if (action.do === 'heal') out.heals.push({ value: { amount: action.amount, temporary: action.temporary }, source });
-    else if (action.do === 'note') out.notes.push({ value: action.text, source });
+    addOutcome(out, action, source);
   }
   return out;
 }
