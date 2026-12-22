@@ -1,20 +1,23 @@
-/** "Faz": what the effect does. */
+/** "Faz": what the effect does. The menus offer what can happen at the chosen moment (neverApplies.ts). */
 
 import { useTranslation } from 'react-i18next';
-import { ABILITIES, type AbilityKey, type EffectAction } from '@/utils/itemEffects';
-import { ACTIONS, BONUS_TARGETS, CONDITIONS, DAMAGE_TYPES, SKILLS, defaultAction } from './effectShapes';
+import { ABILITIES, type AbilityKey, type EffectAction, type EffectTrigger } from '@/utils/itemEffects';
+import { ACTIONS, BONUS_TARGETS, CONDITIONS, DAMAGE_TYPES, SKILLS } from './effectShapes';
+import { isDice, isHealAmount } from './effectProblem';
+import { ROLL_ON, offeredActions, offeredBonusTargets, offeredRollOn, startingAction } from './neverApplies';
 import { NumberField, PartLine, SelectField, TextField } from './effectFields';
 import CompendiumPicker from './CompendiumPicker';
 
 interface DoPartProps {
   value: EffectAction;
+  when: EffectTrigger;
   onChange: (value: EffectAction) => void;
   campaignId: string;
 }
 
 type Of<K extends EffectAction['do']> = Extract<EffectAction, { do: K }>;
 
-export default function DoPart({ value, onChange, campaignId }: DoPartProps) {
+export default function DoPart({ value, when, onChange, campaignId }: DoPartProps) {
   const { t } = useTranslation();
   return (
     <div className="space-y-1">
@@ -22,11 +25,12 @@ export default function DoPart({ value, onChange, campaignId }: DoPartProps) {
         <SelectField
           label={t('items.editor.do')}
           value={value.do}
-          options={ACTIONS}
+          options={offeredActions(when)}
+          known={ACTIONS}
           labelOf={(kind) => t(`items.editor.doIs.${kind}`)}
-          onChange={(kind) => onChange(defaultAction(kind))}
+          onChange={(kind) => onChange(startingAction(kind, when))}
         />
-        <ActionFields value={value} onChange={onChange} />
+        <ActionFields value={value} when={when} onChange={onChange} />
       </PartLine>
       {value.do === 'grantSpell' && (
         <GrantSpellFields value={value} onChange={onChange} campaignId={campaignId} />
@@ -66,7 +70,7 @@ function useNarrowing() {
   return { ability, skill };
 }
 
-function ActionFields({ value, onChange }: { value: EffectAction; onChange: (value: EffectAction) => void }) {
+function ActionFields({ value, when, onChange }: { value: EffectAction; when: EffectTrigger; onChange: (value: EffectAction) => void }) {
   const { t } = useTranslation();
   const narrowing = useNarrowing();
   const damageType = (current: string, set: (type: string) => void) => (
@@ -96,7 +100,8 @@ function ActionFields({ value, onChange }: { value: EffectAction; onChange: (val
           <SelectField
             label={t('items.editor.bonusTo')}
             value={bonus.to}
-            options={BONUS_TARGETS}
+            options={offeredBonusTargets(when)}
+            known={BONUS_TARGETS}
             labelOf={(to) => t(`items.editor.bonusToOption.${to}`)}
             onChange={(to) => onChange({ do: 'bonus', to, amount: bonus.amount })}
           />
@@ -111,7 +116,7 @@ function ActionFields({ value, onChange }: { value: EffectAction; onChange: (val
     case 'extraDamage':
       return (
         <>
-          <TextField label={t('items.editor.dice')} value={value.dice} maxLength={12} placeholder="1d4" onChange={(dice) => onChange({ ...value, dice })} />
+          <TextField label={t('items.editor.dice')} value={value.dice} maxLength={12} placeholder="1d4" error={isDice(value.dice) ? undefined : t('items.editor.diceError')} onChange={(dice) => onChange({ ...value, dice })} />
           {damageType(value.damageType, (type) => onChange({ ...value, damageType: type }))}
         </>
       );
@@ -144,7 +149,8 @@ function ActionFields({ value, onChange }: { value: EffectAction; onChange: (val
           <SelectField
             label={t('items.editor.rollOn')}
             value={roll.on}
-            options={['attack', 'save', 'skill'] as const}
+            options={offeredRollOn(when)}
+            known={ROLL_ON}
             labelOf={(on) => t(`items.editor.rollOnOption.${on}`)}
             onChange={(on) => onChange({ do: 'rollMode', mode: roll.mode, on })}
           />
@@ -160,7 +166,7 @@ function ActionFields({ value, onChange }: { value: EffectAction; onChange: (val
     case 'heal':
       return (
         <>
-          <TextField label={t('items.editor.heal')} value={value.amount} maxLength={12} placeholder="1d6+2" onChange={(amount) => onChange({ ...value, amount })} />
+          <TextField label={t('items.editor.heal')} value={value.amount} maxLength={12} placeholder="1d6+2" error={isHealAmount(value.amount) ? undefined : t('items.editor.healError')} onChange={(amount) => onChange({ ...value, amount })} />
           <label className="flex items-center gap-1 text-[10px] text-stone-gray">
             <input type="checkbox" checked={value.temporary} onChange={(e) => onChange({ ...value, temporary: e.target.checked })} />
             {t('items.editor.temporary')}

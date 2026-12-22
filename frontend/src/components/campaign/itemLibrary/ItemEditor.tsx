@@ -1,10 +1,11 @@
 /**
  * The GM's editor for one library item: its fields at the top, then its
  * effects (one EffectRow each), then save and cancel. A new item is created,
- * an existing one replaced whole (PUT), as the server takes it.
+ * an existing one replaced whole (PUT), as the server takes it. While Save is
+ * off, what is missing is written over it.
  */
 
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2 } from 'lucide-react';
 import { api } from '@/services/api';
@@ -16,7 +17,9 @@ import type { BookRef, CampaignItem, CampaignItemInput } from '@/types/campaignI
 import EffectRow from './EffectRow';
 import IconPicker from './IconPicker';
 import CompendiumPicker, { type PickedEntry } from './CompendiumPicker';
-import { effectIncomplete, newEffect } from './effectShapes';
+import { FieldError } from './effectFields';
+import { newEffect } from './effectShapes';
+import { effectProblem } from './effectProblem';
 
 const MAX_EFFECTS = 40;
 
@@ -26,6 +29,8 @@ interface ItemEditorProps {
   item: CampaignItem | null;
   onSaved: (item: CampaignItem) => void;
   onCancel: () => void;
+  /** Told whether there are changes that leaving would lose. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** A number box as a value: empty is none; anything else not a number ≥ 0 is invalid (NaN). */
@@ -38,7 +43,7 @@ function readAmount(text: string): number | undefined {
 
 const refOf = (entry: PickedEntry | null): BookRef | undefined => (entry ? { bookId: entry.bookId, slug: entry.slug } : undefined);
 
-export default function ItemEditor({ campaignId, item, onSaved, onCancel }: ItemEditorProps) {
+export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirtyChange }: ItemEditorProps) {
   const { t } = useTranslation();
   const ids = useId();
   const [name, setName] = useState(item?.name ?? '');
@@ -57,9 +62,27 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel }: Item
 
   const weightValue = readAmount(weight);
   const valueValue = readAmount(value);
-  const numbersOk = !Number.isNaN(weightValue) && !Number.isNaN(valueValue);
-  const incomplete = effects.some(effectIncomplete);
-  const ready = name.trim() !== '' && numbersOk && !incomplete;
+  const weightError = Number.isNaN(weightValue) ? t('items.editor.weightError') : null;
+  const valueError = Number.isNaN(valueValue) ? t('items.editor.valueError') : null;
+  /** Why it cannot be saved, one sentence each. */
+  const missing: string[] = [
+    ...(name.trim() === '' ? [t('items.editor.nameMissing')] : []),
+    ...(weightError ? [weightError] : []),
+    ...(valueError ? [valueError] : []),
+    ...effects.flatMap((effect, index) => {
+      const problem = effectProblem(effect);
+      return problem ? [t('items.editor.effectProblem', { n: index + 1, problem: t(`items.editor.problem.${problem}`) })] : [];
+    }),
+  ];
+  const ready = missing.length === 0;
+
+  // Everything the GM can change, as it stands; the first one is what the item came with.
+  const now = JSON.stringify([
+    name, kind, rarity, requiresAttunement, refOf(baseWeapon), refOf(baseArmor), weight, value, icon, description, effects,
+  ]);
+  const [atFirst] = useState(now);
+  const dirty = now !== atFirst;
+  useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   const input = (): CampaignItemInput => {
     const baseWeaponRef = kind === 'weapon' ? refOf(baseWeapon) : undefined;
@@ -139,11 +162,13 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel }: Item
       <div className="grid grid-cols-2 gap-2">
         <div>
           <label htmlFor={`${ids}-weight`} className={label}>{t('items.editor.weight')}</label>
-          <input id={`${ids}-weight`} type="text" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} className="input-cozy w-full text-xs" />
+          <input id={`${ids}-weight`} type="text" inputMode="decimal" value={weight} onChange={(e) => setWeight(e.target.value)} aria-invalid={weightError ? true : undefined} aria-describedby={weightError ? `${ids}-weight-error` : undefined} className="input-cozy w-full text-xs" />
+          {weightError && <FieldError id={`${ids}-weight-error`}>{weightError}</FieldError>}
         </div>
         <div>
           <label htmlFor={`${ids}-value`} className={label}>{t('items.editor.value')}</label>
-          <input id={`${ids}-value`} type="text" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} className="input-cozy w-full text-xs" />
+          <input id={`${ids}-value`} type="text" inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} aria-invalid={valueError ? true : undefined} aria-describedby={valueError ? `${ids}-value-error` : undefined} className="input-cozy w-full text-xs" />
+          {valueError && <FieldError id={`${ids}-value-error`}>{valueError}</FieldError>}
         </div>
       </div>
 
@@ -176,13 +201,21 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel }: Item
             {t('items.editor.addEffect')}
           </button>
         )}
-        {incomplete && <p className="text-[10px] text-warning-ink">{t('items.editor.incomplete')}</p>}
       </section>
 
       {error && <p role="alert" className="text-xs text-danger-ink bg-danger/10 rounded-sm px-2 py-1">{error}</p>}
 
+      {!ready && (
+        <div id={`${ids}-missing`} className="text-xs text-warning-ink">
+          <p className="font-medium">{t('items.editor.missingTitle')}</p>
+          <ul className="list-disc pl-4">
+            {missing.map((reason) => <li key={reason}>{reason}</li>)}
+          </ul>
+        </div>
+      )}
+
       <div className="flex gap-2 pt-1">
-        <Button type="submit" disabled={!ready || saving} className="flex-1 text-xs py-2">
+        <Button type="submit" disabled={!ready || saving} aria-describedby={ready ? undefined : `${ids}-missing`} className="flex-1 text-xs py-2">
           {saving ? <><Loader2 className="w-3 h-3 animate-spin inline mr-1" />{t('items.editor.saving')}</> : t('items.editor.save')}
         </Button>
         <Button type="button" onClick={onCancel} variant="secondary" className="text-xs py-2 px-4">{t('items.editor.cancel')}</Button>

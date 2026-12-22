@@ -8,16 +8,19 @@ import { NumberField, PartLine, SelectField, TextField } from './effectFields';
 interface WhenPartProps {
   value: EffectTrigger;
   onChange: (value: EffectTrigger) => void;
+  /** The moments the effect's action is read at. */
+  offered: readonly EffectTrigger['on'][];
 }
 
-export default function WhenPart({ value, onChange }: WhenPartProps) {
+export default function WhenPart({ value, onChange, offered }: WhenPartProps) {
   const { t } = useTranslation();
   return (
     <PartLine>
       <SelectField
         label={t('items.editor.when')}
         value={value.on}
-        options={TRIGGERS}
+        options={offered}
+        known={TRIGGERS}
         labelOf={(on) => t(`items.editor.whenOn.${on}`)}
         onChange={(on) => onChange(defaultTrigger(on))}
       />
