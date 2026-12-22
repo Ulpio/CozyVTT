@@ -313,3 +313,12 @@ describe("a GM's card for an action that changed nothing", () => {
     expect(screen.queryByRole('button', { name: /Undo.*Orc/ })).toBeNull();
   });
 });
+
+describe('an attack whose dice are not told', () => {
+  it('shows the total alone, with no empty brackets', () => {
+    const hidden = { ...playerCard, targets: [{ tokenId: 'g1', name: 'Goblin', isCharacter: false, attack: { d20s: [], total: 17, hit: true, critical: false } }] };
+    const { container } = render(<ChatMessage message={msg(hidden)} />);
+    expect(container).toHaveTextContent('Attack 17 · Hit');
+    expect(container.textContent).not.toContain('()');
+  });
+});

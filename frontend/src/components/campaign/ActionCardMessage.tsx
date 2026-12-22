@@ -136,7 +136,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const attackLine = (attack: ActionAttackResult, gm: ActionCardTarget | null, key?: number) => (
     <Fragment key={key}>
       <p>
-        {t('actionCard.attack', { total: attack.total, dice: attack.d20s.join(', ') })}
+        {attack.d20s.length > 0 ? t('actionCard.attack', { total: attack.total, dice: attack.d20s.join(', ') }) : t('actionCard.attackTotal', { total: attack.total })}
         {' · '}
         <span className="font-medium">{attack.critical ? t('actionCard.critical') : attack.hit ? t('actionCard.hit') : t('actionCard.miss')}</span>
         {modeWord && <> · <span>{modeWord}</span></>}
@@ -156,7 +156,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
     if (save.status === 'pending') return <p>{t('actionCard.saveWaiting', { name: label })}</p>;
     const result = save.success ? t('actionCard.saved') : t('actionCard.failed');
     const detail: string[] = [];
-    if (save.d20s) detail.push(save.d20s.join(', '));
+    if (save.d20s?.length) detail.push(save.d20s.join(', '));
     if (save.mode && save.mode !== 'normal') detail.push(t(`actionCard.${save.mode}`));
     if ('bonus' in save) detail.push(signed(save.bonus));
     if (save.total === undefined) return <p>{t('actionCard.saveResult', { name: label, result })}</p>;

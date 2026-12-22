@@ -1004,6 +1004,7 @@ const ptBR: Messages = {
     something: 'Algo',
     somethingInvisible: 'Algo invisível',
     attack: 'Ataque {{total}} ({{dice}})',
+    attackTotal: 'Ataque {{total}}',
     hit: 'Acertou',
     miss: 'Errou',
     critical: 'Crítico!',

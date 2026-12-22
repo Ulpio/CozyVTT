@@ -1002,6 +1002,7 @@ const en = {
     something: 'Something',
     somethingInvisible: 'Something invisible',
     attack: 'Attack {{total}} ({{dice}})',
+    attackTotal: 'Attack {{total}}',
     hit: 'Hit',
     miss: 'Miss',
     critical: 'Critical!',
