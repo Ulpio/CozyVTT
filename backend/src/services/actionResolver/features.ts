@@ -45,6 +45,7 @@ import {
   announce,
   boundCharacterTx,
   changeHitPoints,
+  takeDamage,
   chatName,
   defaultRng,
   footprint,
@@ -65,9 +66,10 @@ import {
   type TokenEdits,
 } from './common';
 import { featuresFor } from './catalogueFor';
-import { abilityOrigin, addModifiers, effectiveOf, holdSheetsWithItems } from './itemEffects';
+import { abilityOrigin, addModifiers, effectiveOf, factsOf, holdSheetsWithItems } from './itemEffects';
 import { AttackItems, withFlat, type Marked } from './attackItems';
 import { ItemUse } from './itemUse';
+import { settleItems } from './saves';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 
 /** How far a touch reaches, and an unarmed strike. */
@@ -307,7 +309,6 @@ export async function resolveFeature(
         const strike = unarmedStrike(effectiveOf(actorSheet, actorToken).sheet, atLevel(action.attacks!.unarmedDice, level) ?? '1');
         const origin = (on: 'attack' | 'damage') => abilityOrigin(actorSheet, actorToken, BEST_STR_DEX, on);
         const items = new AttackItems(use, { kind: 'melee', spell: false }, origin);
-        const dealt = new Map<string, number>();
         for (const token of picked) {
           const entry = entryFor(token);
           const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
@@ -325,16 +326,18 @@ export async function resolveFeature(
           const part: DamagePart = { total: Math.max(0, r.total), type: UNARMED_DAMAGE_TYPE, breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
           const parts = [part, ...brought.roll(rng)];
           entry.damage = [...(entry.damage ?? []), ...parts];
-          dealt.set(token.id, (dealt.get(token.id) ?? 0) + parts.reduce((sum, d) => sum + d.total, 0));
         }
         items.tellApart(entries.values());
         // Each target's hits land together; one every strike missed still shows its hit points.
         for (const entry of entries.values()) {
           const token = picked.find((t) => t.id === entry.tokenId)!;
-          changeHitPoints(entry, token, sheetOf(token), -(dealt.get(entry.tokenId) ?? 0), edits, undo);
+          const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
+          takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: factsOf(actorToken, actorSheet.data), distanceFeet });
         }
       }
       card.targets = [...entries.values()];
+      const tokenById = (id: string) => picked.find((t) => t.id === id)!;
+      settleItems(use, card, card.targets.map((entry) => ({ entry, token: tokenById(entry.tokenId), sheet: sheetOf(tokenById(entry.tokenId)) })), edits, rng);
       markSeenBy(card.targets, map, onlookers);
     }
 

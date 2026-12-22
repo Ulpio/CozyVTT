@@ -38,9 +38,11 @@ import {
 } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
-import { addModifiers, characterSave, effectiveOf, holdSheetsWithItems, originOf, spellcastingOrigin } from './itemEffects';
+import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems, originOf, spellcastingOrigin } from './itemEffects';
 import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, type Aimed, type Marked } from './attackItems';
+import { cardCondition, conditionDc, keptOff, landCondition } from './itemConditions';
 import { ItemUse } from './itemUse';
+import { castItems } from './spellItems';
 import { cantripTier } from './dice';
 import { areaTargets } from './areaTargets';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
@@ -73,6 +75,7 @@ import {
   rolesIn,
   sameCreature,
   spendSlotAndConcentration,
+  takeDamage,
   tokenEdits,
   withCardLocked,
   writeSheets,
@@ -164,7 +167,16 @@ function rollSaveFor(
   Object.assign(save, { status: 'rolled', mode: m, d20s: roll.d20s, total: roll.total, success, rolledBy, rolledAt: new Date().toISOString() });
   const parts = partsTaken(card.damageRoll ?? [], success && !card.save?.fullOnSave, card.save?.halfOnSave ?? false);
   if (parts.length > 0) entry.damage = [...(entry.damage ?? []), ...parts];
-  if (token) changeHitPoints(entry, token, sheet, -parts.reduce((s, d) => s + d.total, 0), edits, card.undo);
+  if (token) {
+    const attacker = edits.tokens.find((t) => t?.id === card.actor.tokenId);
+    takeDamage(entry, token, sheet, parts, edits, card.undo, attacker ? { target: factsOf(attacker, null) } : {});
+  }
+  // The conditions that waited for the save.
+  for (const condition of entry.conditions ?? []) {
+    if (condition.status !== 'pending') continue;
+    if (success) condition.status = 'saved';
+    else landCondition(condition, entry, sheet, edits, card.undo);
+  }
 }
 
 /**
@@ -190,6 +202,43 @@ function startSave(
     return;
   }
   rollSaveFor(entry, token, sheet, 'normal', 'auto', card, edits, rng);
+}
+
+/**
+ * What the items do once the damage of the hits is taken: put their conditions
+ * on the targets, those with a save after it, and heal the actor. A target
+ * makes one save for a hit: conditions that ask for the same one share it, and
+ * one that asks for another is told on the card as not put on.
+ */
+export function settleItems(
+  use: ItemUse,
+  card: ActionCard,
+  targets: { entry: ActionCardTarget; token: Token; sheet: HeldSheet | null }[],
+  edits: TokenEdits,
+  rng: Rng,
+): void {
+  for (const { entry, token, sheet } of targets) {
+    let asked: Pick<SaveEffect, 'ability' | 'dc'> | undefined;
+    for (const { condition: found } of use.conditions.filter((c) => c.entry === entry)) {
+      const condition = cardCondition(found.value, use.named(found.source, entry));
+      entry.conditions = [...(entry.conditions ?? []), condition];
+      const { save } = found.value;
+      if (!save) {
+        landCondition(condition, entry, sheet, edits, card.undo);
+        continue;
+      }
+      if (keptOff(condition, entry, sheet, edits)) continue;
+      const { dc, modifiers } = conditionDc(use, save.dc);
+      if (entry.save || (asked && (asked.ability !== save.ability || asked.dc !== dc))) {
+        condition.status = 'other-save';
+        continue;
+      }
+      asked = { ability: save.ability, dc };
+      card.save ??= { ...asked, halfOnSave: false, ...(modifiers.length > 0 ? { modifiers } : {}) };
+    }
+    if (asked) startSave(entry, token, sheet, { ...asked, damage: [], halfOnSave: false }, false, card, edits, rng);
+  }
+  use.healWearer(card, edits);
 }
 
 /** A target picked by id: sent to the requester (the caster itself always) and within reach. */
@@ -295,7 +344,7 @@ export async function resolveTargetedAction(
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
     // The item effects chosen, read again now that the sheet is held: one gone since the bar listed it is refused.
-    const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec.attack);
+    const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec);
     if (typeof chosen === 'string') return refuse(chosen);
 
     const edits = tokenEdits(tokens);
@@ -330,30 +379,51 @@ export async function resolveTargetedAction(
       }
       return entry;
     };
+    /** The one creature the action is aimed at, when it is one. */
+    const only = () => {
+      if (picked.length === 0 || picked.some((p) => p.token.id !== picked[0].token.id)) return undefined;
+      const [{ token, distanceFeet }] = picked;
+      return { entry: entryFor(token), facts: factsOf(token, sheetOf(token)?.data ?? null), distanceFeet };
+    };
     // The actor's sheet once the slot and the concentration are spent.
     const actorNow = actorSheet ? effectiveOf(actorSheet, actorToken).sheet : null;
+    const tokenById = (id: string) => picked.find((p) => p.token.id === id)!.token;
     const magicResistance = (token: Token) => spec.source === 'spell' && actor.character !== null && !sheetOf(token) && hasMagicResistance(token.statBlock);
 
     if (option.resolution === 'save') {
       const effect = spec.save!;
       const lines = damageLines(spec, undefined, actorNow, slotLevel);
-      if (lines.length > 0) card.damageRoll = rollLines(lines, rng);
-      const added = lines.length > 0 && spec.damageAddsModifier ? spellcastingOrigin(actorSheet, actorToken, 'damage') : [];
+      const cast = castItems(use, spec, slotLevel, only(), rng);
+      if (lines.length > 0) card.damageRoll = [...rollLines(withFlat(lines, cast.flat), rng), ...cast.roll(false, rng)];
+      const added = [...(lines.length > 0 && spec.damageAddsModifier ? spellcastingOrigin(actorSheet, actorToken, 'damage') : []), ...cast.flatModifiers];
       if (added.length > 0) card.modifiers = added;
-      card.save = { ability: effect.ability, dc: effect.dc, halfOnSave: effect.halfOnSave };
+      const dc = effect.dc + cast.dc.reduce((sum, d) => sum + d.value, 0);
+      card.save = { ability: effect.ability, dc, halfOnSave: effect.halfOnSave };
       if (effect.fullOnSave) card.save.fullOnSave = true;
-      const origin = spec.source === 'spell' ? originOf(actor.changes, 'spellcasting.spellSaveDC') : [];
+      const origin = [
+        ...(spec.source === 'spell' ? originOf(actor.changes, 'spellcasting.spellSaveDC') : []),
+        ...cast.dc.map((d) => ({ ...use.named(d.source), value: d.value })),
+      ];
       if (origin.length > 0) card.save.modifiers = origin;
       if (targeting?.kind === 'area') card.area = { ...targeting.area };
-      for (const { token } of picked) {
-        if (entries.has(token.id)) continue;
-        startSave(entryFor(token), token, sheetOf(token), effect, magicResistance(token), card, edits, rng);
+      const seen = new Set<string>();
+      for (const { token, distanceFeet } of picked) {
+        if (seen.has(token.id)) continue;
+        seen.add(token.id);
+        const entry = entryFor(token);
+        const own = cast.dcAgainst({ entry, facts: factsOf(token, sheetOf(token)?.data ?? null), distanceFeet });
+        addModifiers(entry, own);
+        const against = { ...effect, dc: dc + own.reduce((sum, m) => sum + (m.value ?? 0), 0) };
+        startSave(entry, token, sheetOf(token), against, magicResistance(token), card, edits, rng);
       }
     } else if (option.resolution === 'heal') {
+      castItems(use, spec, slotLevel, only(), rng);
       const rolled = rollDice(healingDice(spec, slotLevel) as string, rng).total;
       const healing = Math.max(0, rolled + (spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0));
+      const seen = new Set<string>();
       for (const { token } of picked) {
-        if (entries.has(token.id)) continue;
+        if (seen.has(token.id)) continue;
+        seen.add(token.id);
         const entry = entryFor(token);
         entry.healing = healing;
         if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
@@ -365,6 +435,8 @@ export async function resolveTargetedAction(
       const damageTypes = lines.flatMap((l) => (l.type ? [l.type] : []));
       const origin = specOrigin(spec, actor.changes, undefined, actorSheet, actorToken);
       const items = new AttackItems(use, spec.attack, origin);
+      const cast = castItems(use, spec, slotLevel, only(), rng);
+      let castDealt = false;
       const dealt = new Map<string, number>();
       for (const { token, longRange, distanceFeet } of picked) {
         const entry = entryFor(token);
@@ -389,24 +461,29 @@ export async function resolveTargetedAction(
         const brought = aimed?.hit(critical, lines.length > 0);
         // A dart that never misses has no roll for the items to act on; its damage may still follow an ability.
         if (!brought && lines.length > 0) addModifiers(entry, origin('damage'));
-        const parts = withFlat(lines, brought?.flat ?? 0).map((line) => {
+        // What the cast itself adds to the damage comes once, with the first hit.
+        const first = !castDealt;
+        castDealt = true;
+        if (first && aimed) aimed.bring(cast.flatModifiers);
+        else if (first) addModifiers(entry, cast.flatModifiers);
+        const parts = withFlat(lines, (brought?.flat ?? 0) + (first ? cast.flat : 0)).map((line) => {
           const r = rollDamage(line.dice, critical, rng);
           const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
           if (line.type) part.type = line.type;
           return part;
         });
         if (brought) parts.push(...brought.roll(rng));
+        if (first) parts.push(...cast.roll(critical, rng));
         if (parts.length === 0) continue;
         entry.damage = [...(entry.damage ?? []), ...parts];
-        dealt.set(token.id, (dealt.get(token.id) ?? 0) + parts.reduce((s, d) => s + d.total, 0));
+        dealt.set(token.id, 0);
       }
       items.tellApart(entries.values());
-      marked = await markUsed(campaignId, actorToken.id, use.onceKeys, turn.at, undo);
       // Each target's hits land together; one missed by every ray still shows its hit points.
-      const tokenById = (id: string) => picked.find((p) => p.token.id === id)!.token;
       for (const entry of entries.values()) {
-        const token = tokenById(entry.tokenId);
-        changeHitPoints(entry, token, sheetOf(token), -(dealt.get(entry.tokenId) ?? 0), edits, undo);
+        const { token, distanceFeet } = picked.find((p) => p.token.id === entry.tokenId)!;
+        const taken = takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: factsOf(actorToken, actorSheet?.data ?? null), distanceFeet });
+        if (dealt.has(token.id)) dealt.set(token.id, taken);
       }
       // A hit that forces a save: the save's damage is rolled once, and each hit target saves.
       if (spec.onHitSave && dealt.size > 0) {
@@ -427,6 +504,8 @@ export async function resolveTargetedAction(
       }
     }
     card.targets = [...entries.values()];
+    settleItems(use, card, card.targets.map((entry) => ({ entry, token: tokenById(entry.tokenId), sheet: sheetOf(tokenById(entry.tokenId)) })), edits, rng);
+    marked = await markUsed(campaignId, actorToken.id, use.onceKeys, turn.at, undo);
     // An area catches what the caster cannot see, and any target may be out of another player's sight.
     markSeenBy(card.targets, map, onlookers);
 

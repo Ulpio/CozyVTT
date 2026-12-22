@@ -1,18 +1,21 @@
 /**
  * The actor's items over one action: the effects in force, the limited ones it
  * chose with the uses they spend, and what of theirs goes on the card beside
- * the numbers. attackItems.ts asks it about attacks.
+ * the numbers. attackItems.ts asks it about attacks, spellItems.ts about casts.
  *
  * An effect chosen for one action is used once. One that never came to apply
  * spends nothing and is named on the card as unused.
  */
 
-import { sentTo, type ActionCard, type ActionCardTarget, type CardModifier, type UndoRecord, type UnusedItemOption } from '../../rules/actions/actionCard';
+import { sentTo, type ActionCard, type ActionCardTarget, type CardHealing, type CardModifier, type UndoRecord, type UnusedItemOption } from '../../rules/actions/actionCard';
 import { effectKey } from '../../rules/effects/collect';
+import type { Rng } from '../../rules/actions/types';
 import type { ActiveEffect, EffectSource, Sourced } from '../../rules/effects/types';
+import { rollDice } from '../../utils/dice-parser';
 import type { ItemEffect } from '../../utils/itemEffects';
 import type { Token } from '../../websocket/shared';
-import type { HeldSheet } from './common';
+import { changeHitPoints, raiseTemporaryHitPoints, type HeldSheet, type TokenEdits } from './common';
+import type { ApplyCondition } from './itemConditions';
 import { useEffect } from './itemEffects';
 
 /** The conditions that tell something of the target. */
@@ -25,6 +28,9 @@ export class ItemUse {
   /** Marks to make for the once-a-turn effects used. */
   readonly onceKeys: string[] = [];
   private readonly left: Map<string, ActiveEffect>;
+  /** The conditions the hits put on their targets, each once a target; saves.ts settleItems puts them on. */
+  readonly conditions: { entry: ActionCardTarget; condition: Sourced<ApplyCondition> }[] = [];
+  private readonly heals: (CardHealing & { gained: 0 })[] = [];
   private readonly notes: { text: string; target?: ActionCardTarget; gmOnly?: true }[] = [];
 
   constructor(
@@ -65,6 +71,36 @@ export class ItemUse {
       const { label, gmOnly } = this.named(source, target);
       this.notes.push({ text: `${label}: ${value}`, target, gmOnly });
     }
+  }
+
+  condition(found: Sourced<ApplyCondition>[], entry: ActionCardTarget): void {
+    for (const condition of found) {
+      const key = effectKey(condition.source);
+      if (this.conditions.some((c) => c.entry === entry && effectKey(c.condition.source) === key)) continue;
+      this.conditions.push({ entry, condition });
+    }
+  }
+
+  /** Rolls what the items heal the actor; healWearer gives it. */
+  heal(found: Sourced<{ amount: string; temporary: boolean }>[], target: ActionCardTarget | undefined, rng: Rng): void {
+    for (const { value, source } of found) {
+      const amount = /^\d+$/.test(value.amount) ? Number(value.amount) : Math.max(0, rollDice(value.amount, rng).total);
+      this.heals.push({ ...this.named(source, target), amount, gained: 0, ...(value.temporary ? { temporary: true as const } : {}) });
+    }
+  }
+
+  /** Gives the actor what its items healed, after everything else the action did to hit points. */
+  healWearer(card: ActionCard, edits: TokenEdits): void {
+    if (!this.held || this.heals.length === 0) return;
+    // An actor that is its own target reads the new hit points on its entry.
+    const entry = card.targets.find((t) => t.tokenId === this.token.id) ?? ({ hpBefore: 0, hpAfter: 0, hpMax: 0 } as ActionCardTarget);
+    const current = () => (this.held!.data.hp as { current?: number } | undefined)?.current ?? 0;
+    card.itemHealing = this.heals.map((heal): CardHealing => {
+      if (heal.temporary) return { ...heal, gained: raiseTemporaryHitPoints(entry, this.token, this.held!, heal.amount, this.undo) };
+      const before = current();
+      changeHitPoints(entry, this.token, this.held, heal.amount, edits, this.undo);
+      return { ...heal, gained: current() - before };
+    });
   }
 
   /**

@@ -72,17 +72,19 @@ import {
   rolesIn,
   sameCreature,
   spendSlotAndConcentration,
+  takeDamage,
   tokenEdits,
   writeSheets,
   writeTokens,
   type Sheet,
 } from './actionResolver/common';
-import { addModifiers, characterSave, effectiveOf, holdSheetsWithItems, spellcastingOrigin } from './actionResolver/itemEffects';
+import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems, spellcastingOrigin } from './actionResolver/itemEffects';
 import { endConcentration } from './actionResolver/concentration';
-import { isTargetedAction, resolveTargetedAction } from './actionResolver/saves';
+import { isTargetedAction, resolveTargetedAction, settleItems } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
 import { ItemUse } from './actionResolver/itemUse';
+import { castItems, type CastItems } from './actionResolver/spellItems';
 import { attacksPerActionFor, checkAndSpend, combatFor, giveBack, markOncePerTurn, type CombatTurn, type EconomyUndo } from './actionResolver/economy';
 import { spendAmmunition } from './actionResolver/ammunition';
 import { normalizedSheet } from './inventory';
@@ -159,13 +161,14 @@ export async function listActions(
 ): Promise<ActionList | { error: string }> {
   const actor = await loadActor(campaignId, requester, mapId, actorTokenId);
   if ('ok' in actor) return { error: actor.error };
-  const options = actor.spec.map(({ option, ammunition, attack }) => {
+  const options = actor.spec.map((spec) => {
+    const { option, ammunition } = spec;
     const copy: ActionOption = { ...option };
     if (ammunition) copy.ammunition = { ...ammunition };
     if (option.grips) copy.grips = [...option.grips];
     if (option.reach) copy.reach = { ...option.reach };
     if (requester.role !== 'GM') delete copy.summary;
-    const itemOptions = itemOptionsFor(actor.active, attack);
+    const itemOptions = itemOptionsFor(actor.active, spec);
     if (itemOptions) copy.itemOptions = itemOptions;
     return copy;
   });
@@ -188,8 +191,8 @@ export async function resolveAction(
   const spec = actor.spec.find((s) => s.option.id === req.actionId);
   if (!spec) return refuse(CANNOT_RESOLVE);
   const { option } = spec;
-  // Item effects are chosen for an attack that offers them.
-  if (!mayNameItemEffects(req.itemEffects, spec.attack)) return refuse(CANNOT_RESOLVE);
+  // Item effects are chosen for an attack or a spell that offers them.
+  if (!mayNameItemEffects(req.itemEffects, spec)) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'feature') return spec.feature ? resolveFeature(campaignId, requester, req, actor, spec.feature, rng) : refuse(CANNOT_RESOLVE);
   // Only a feature that heals from a pool takes an amount.
   if (req.amount !== undefined) return refuse(CANNOT_RESOLVE);
@@ -278,7 +281,7 @@ export async function resolveAction(
     const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor.features);
     if (riderRefused) return refuse(riderRefused);
     // The item effects chosen, read again now that the sheet is held: one gone since the bar listed it is refused.
-    const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec.attack);
+    const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec);
     if (typeof chosen === 'string') return refuse(chosen);
     // One shot, one piece of ammunition, taken before the turn is spent so "Sem flechas." costs no action;
     // the sheet is stored only at the end, so a refusal below leaves the arrow where it was.
@@ -310,12 +313,15 @@ export async function resolveAction(
     const cardTargets: ActionCardTarget[] = [];
     const edits = tokenEdits(tokens);
     let ridersUnused: string[] | undefined;
+    let cast: CastItems | undefined;
+    const usedOnce: string[] = [];
     if (target && (option.resolution === 'attack' || option.resolution === 'heal')) {
       const actorNow = actorSheet ? effectiveOf(actorSheet, actorToken).sheet : null;
       // Who answers for the target, and whether players are sent it at all (a hidden one leaves their cards).
       const entry = newEntry(target, targetSheet, targetCharacter, roles);
+      const targetFacts = factsOf(target, targetSheet?.data ?? null);
+      cast = castItems(use, spec, slotLevel, { entry, facts: targetFacts, distanceFeet }, rng);
 
-      let delta = 0;
       if (option.resolution === 'attack') {
         const base = damageLines(spec, grip, actorNow, slotLevel);
         const aimed = items.aim(entry, {
@@ -330,13 +336,13 @@ export async function resolveAction(
         effectiveMode = aimed.mode;
         const roll = rollAttack(aimed.bonus, aimed.mode, rng);
         const { hit, critical } = attackHits(roll, aimed.ac, aimed.critMin);
-        const usedOnce: string[] = [];
         entry.attack = { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical };
         if (hit) {
           const brought = aimed.hit(critical, base.length > 0);
           // A running state's flat bonus (Rage) joins the weapon's first line, never doubled.
           const stateBonus = actorNow ? stateDamageBonus(actor.features, spec, actorNow) : 0;
-          const lines = withFlat(withFlat(base, stateBonus), brought.flat);
+          const lines = withFlat(withFlat(base, stateBonus), brought.flat + cast.flat);
+          aimed.bring(cast.flatModifiers);
           const damage: DamagePart[] = lines.map((line) => {
             const r = rollDamage(line.dice, critical, rng);
             const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
@@ -347,29 +353,28 @@ export async function resolveAction(
             damage.push(...applyRiders(riders, actorSheet, critical, lines[0]?.type, undo, rng));
             usedOnce.push(...onceKeys);
           }
-          damage.push(...brought.roll(rng));
-          if (damage.length > 0) {
-            entry.damage = damage;
-            delta = -damage.reduce((sum, d) => sum + d.total, 0);
-          }
+          damage.push(...brought.roll(rng), ...cast.roll(critical, rng));
+          if (damage.length > 0) entry.damage = damage;
         } else {
           aimed.miss();
           if (riders.length > 0) ridersUnused = riders.map((r) => r.feature.name);
         }
-        marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...use.onceKeys], turn.at, undo);
+        // Hit points: the sheet's for a character, the token's for anything else.
+        const by = { target: factsOf(actorToken, actorSheet?.data ?? null), distanceFeet };
+        takeDamage(entry, target, targetSheet, entry.damage ?? [], edits, undo, by);
       } else {
         const dice = healingDice(spec, slotLevel) as string;
         const rolled = rollDice(dice, rng).total;
         const modifier = spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0;
         entry.healing = Math.max(0, rolled + modifier);
         if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
-        delta = entry.healing;
+        changeHitPoints(entry, target, targetSheet, entry.healing, edits, undo);
       }
-
-      // Hit points: the sheet's for a character, the token's for anything else.
-      changeHitPoints(entry, target, targetSheet, delta, edits, undo);
       cardTargets.push(entry);
     }
+    // A spell with nothing to roll is a cast too.
+    if (!cast) castItems(use, spec, slotLevel, undefined, rng);
+    marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...use.onceKeys], turn.at, undo);
 
     const card: ActionCard = {
       kind: 'action',
@@ -386,6 +391,7 @@ export async function resolveAction(
     if (longRange && option.resolution === 'attack') card.disadvantageReason = 'long-range';
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     if (ridersUnused) card.ridersUnused = ridersUnused;
+    settleItems(use, card, cardTargets.map((entry) => ({ entry, token: target!, sheet: targetSheet })), edits, rng);
     use.finish(card);
     const extra = option.resolution === 'post' || option.resolution === 'cast' ? spec.description : spec.extraText;
     if (extra) card.extraText = extra;

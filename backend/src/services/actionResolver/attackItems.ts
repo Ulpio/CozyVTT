@@ -19,27 +19,31 @@ import { CANNOT_RESOLVE, NO_USES, armourClass, combineModes, sameJson, type Held
 import { markOncePerTurn, type TurnAt } from './economy';
 import { addModifiers, effectiveOf, factsOf, originOf, spellcastingOrigin, type EffectChange } from './itemEffects';
 import type { ItemUse } from './itemUse';
+import { offeredForSpell, spellOf } from './spellItems';
 
 type AttackFacts = MomentContext['attack'];
 
-/** The limited effects a bar offers for an attack; undefined when there are none. */
-export function itemOptionsFor(active: ActiveEffect[], attack: AttackFacts): ActionOption['itemOptions'] {
-  const options = optionalEffects(active, attack).map(({ source, effect, usesLeft }): ItemOption => (
+/** The limited effects that can be chosen for an attack or a spell. */
+const offered = (active: ActiveEffect[], spec: ResolvedActionSpec): ActiveEffect[] => [...optionalEffects(active, spec.attack), ...offeredForSpell(active, spec)];
+
+/** Those the bar offers; undefined when there are none. */
+export function itemOptionsFor(active: ActiveEffect[], spec: ResolvedActionSpec): ActionOption['itemOptions'] {
+  const options = offered(active, spec).map(({ source, effect, usesLeft }): ItemOption => (
     { key: effectKey(source), label: source.itemName, itemName: source.itemName, effect, usesLeft }));
   return options.length > 0 ? options : undefined;
 }
 
-/** Whether a request may name these effects at all: on an attack, each once, not too many. */
-export function mayNameItemEffects(keys: string[] | undefined, attack: AttackFacts): boolean {
+/** Whether a request may name these effects at all: on an attack or a spell, each once, not too many. */
+export function mayNameItemEffects(keys: string[] | undefined, spec: ResolvedActionSpec): boolean {
   if (!keys || keys.length === 0) return true;
-  return attack !== undefined && keys.length <= MAX_ITEM_EFFECTS && new Set(keys).size === keys.length;
+  return (spec.attack !== undefined || spellOf(spec) !== undefined) && keys.length <= MAX_ITEM_EFFECTS && new Set(keys).size === keys.length;
 }
 
 /** The effects the request names, as the held sheet and the library have them now, or why they cannot be used. */
-export function chosenItemEffects(keys: string[] | undefined, held: HeldSheet | null, attack: AttackFacts): ActiveEffect[] | string {
+export function chosenItemEffects(keys: string[] | undefined, held: HeldSheet | null, spec: ResolvedActionSpec): ActiveEffect[] | string {
   if (!keys || keys.length === 0) return [];
-  const offered = new Map(optionalEffects(held?.active ?? [], attack).map((a) => [effectKey(a.source), a]));
-  const chosen = keys.map((key) => offered.get(key));
+  const options = new Map(offered(held?.active ?? [], spec).map((a) => [effectKey(a.source), a]));
+  const chosen = keys.map((key) => options.get(key));
   if (!chosen.every((a): a is ActiveEffect => a !== undefined)) return CANNOT_RESOLVE;
   return chosen.some((a) => a.usesLeft === 0) ? NO_USES : chosen;
 }
@@ -90,9 +94,11 @@ export interface Aimed {
   mode: RollMode;
   ac: number;
   critMin: number;
-  /** What the hit adds: a flat bonus for the first damage line (0 when there is none) and lines of its own, rolled by `roll`. */
+  /** What the hit adds: a flat bonus for the first damage line (0 when there is none) and lines of its own, rolled by `roll` with what the hit heals. */
   hit(critical: boolean, hasDamage: boolean): { flat: number; roll(rng: Rng): DamagePart[] };
   miss(): void;
+  /** Puts on the roll, and on its target, what something else brought to its damage. */
+  bring(modifiers: CardModifier[]): void;
 }
 
 export class AttackItems {
@@ -148,6 +154,7 @@ export class AttackItems {
       mode,
       ac: armour.ac,
       critMin: lowest,
+      bring,
       hit: (critical, hasDamage) => this.hit(entry, ctx, chosen, critical, hasDamage, bring),
       // A note of the attack itself is told though it missed.
       miss: () => use.note(hitEffects(triggered, ctx, false, chosen).notes, entry),
@@ -161,10 +168,15 @@ export class AttackItems {
     const flat = hasDamage ? found.flat : [];
     bring([...(hasDamage ? this.origin('damage') : []), ...flat.map((f) => ({ ...use.named(f.source, entry), value: f.value, on: 'damage' as const }))]);
     use.note(found.notes, entry);
-    use.spend([...flat, ...found.dice, ...found.notes].map((s) => s.source));
+    use.condition(found.conditions, entry);
+    use.spend([...flat, ...found.dice, ...found.notes, ...found.conditions, ...found.heals].map((s) => s.source));
     return {
       flat: flat.reduce((sum, f) => sum + f.value, 0),
-      roll: (rng) => found.dice.map((d) => itemDamage(d, use.named(d.source, entry), critical, rng)),
+      roll: (rng) => {
+        const lines = found.dice.map((d) => itemDamage(d, use.named(d.source, entry), critical, rng));
+        use.heal(found.heals, entry, rng);
+        return lines;
+      },
     };
   }
 
