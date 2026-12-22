@@ -1,9 +1,9 @@
 // ============================================
 // "Descanso curto" and "Descanso longo" for one character: on the bar's
 // actor summary and on the 5E sheet. Both are off while a fight is on, with
-// the server's refusal as their text. A long rest goes at once; a short one
+// the server's refusal as their text. A long rest asks first; a short one
 // opens the hit dice to spend (one die per click, rolled and then taken off
-// the pool) and the button that takes the rest.
+// the pool) and the button that takes the rest. Each says when it is done.
 // ============================================
 
 import { useState } from 'react';
@@ -16,6 +16,8 @@ import { actionErrorKey } from '@/utils/actionTargeting';
 import { hitDieExpression, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import type { FifthEditionHitDice } from '@/types/game-systems/fifthEdition';
 import Modal from '@/components/ui/Modal';
+import { expectOwnRest } from './ownRests';
+import ConfirmDialog from '@/components/common/ConfirmDialog';
 
 interface RestControlsProps {
   characterId: string;
@@ -38,16 +40,24 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
   const tableRoll = useTableRoll(socket);
   const inCombat = useCombatState().active;
   const [shortOpen, setShortOpen] = useState(false);
+  const [longAsked, setLongAsked] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const refusal = inCombat ? t('actionBar.errors.noRestInCombat') : undefined;
 
   const take = async (kind: 'short' | 'long') => {
     setBusy(true);
+    const answered = expectOwnRest();
     const answer = await socket.takeRest({ characterIds: [characterId], kind });
+    answered(answer.ok ? answer.messageId : undefined);
     setBusy(false);
-    if (!answer.ok) showToast(t(actionErrorKey(answer.error)), 'error');
-    else setShortOpen(false);
+    setLongAsked(false);
+    if (!answer.ok) {
+      showToast(t(actionErrorKey(answer.error)), 'error');
+      return;
+    }
+    setShortOpen(false);
+    showToast(t(kind === 'short' ? 'actionBar.rest.shortDone' : 'actionBar.rest.longDone'), 'success');
   };
 
   const spend = async (hd: FifthEditionHitDice, index: number) => {
@@ -63,11 +73,22 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
     <>
       <div className="flex gap-1.5">
         <button type="button" disabled={inCombat} title={refusal} onClick={() => setShortOpen(true)} className={buttonClass}>{t('actionBar.rest.short')}</button>
-        <button type="button" disabled={inCombat || busy} title={refusal} onClick={() => void take('long')} className={buttonClass}>{t('actionBar.rest.long')}</button>
+        <button type="button" disabled={inCombat || busy} title={refusal} onClick={() => setLongAsked(true)} className={buttonClass}>{t('actionBar.rest.long')}</button>
       </div>
+      <ConfirmDialog
+        isOpen={longAsked}
+        title={t('actionBar.rest.longTitle')}
+        message={t('actionBar.rest.longBody')}
+        confirmLabel={t('actionBar.rest.takeLong')}
+        variant="info"
+        isLoading={busy}
+        onConfirm={() => void take('long')}
+        onCancel={() => setLongAsked(false)}
+      />
       <Modal open={shortOpen} onClose={() => setShortOpen(false)} title={t('actionBar.rest.shortTitle')} size="sm">
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-ink">{t('actionBar.rest.hitDice')}</h3>
+          <p className="text-sm text-ink-muted">{t('actionBar.rest.hitDiceHint')}</p>
           {rows.length === 0 ? <p className="text-sm text-ink-muted">{t('actionBar.rest.noHitDice')}</p> : (
             <ul className="space-y-1">
               {rows.map(({ hd, index }) => (

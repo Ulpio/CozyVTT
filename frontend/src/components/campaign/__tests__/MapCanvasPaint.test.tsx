@@ -28,7 +28,7 @@ import { recordDrawing, nextFrame, pictures, type Call } from '@/test/recordingC
 import { contact, mouse } from '@/test/pointer';
 import { usePaintStore } from '@/stores/paintStore';
 import { memoryDraftStore, type MemoryDraftStore } from '@/test/memoryDraftStore';
-import { draftKey, draftTime, DRAFT_INTERVAL_MS, DRAFT_LOOKUP_MS, DRAFTS_FULL, DRAFTS_UNAVAILABLE } from '../map/paint/paintDrafts';
+import { draftKey, draftTime, DRAFT_INTERVAL_MS, DRAFT_LOOKUP_MS, draftsFull, draftsUnavailable } from '../map/paint/paintDrafts';
 import { qoiDecodeInto, qoiEncode } from '../map/paint/qoi';
 import { viewedMapGuards } from '@/test/viewedMapContext';
 import { leavePageWith } from '@/services/pageLeave';
@@ -2536,7 +2536,7 @@ describe('drafts', () => {
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     act(() => { window.dispatchEvent(new Event('pagehide')); });
     await settle();
-    expect(screen.queryByText(DRAFTS_UNAVAILABLE)).toBeNull();
+    expect(screen.queryByText(draftsUnavailable())).toBeNull();
     expect(drafts().writes.map((w) => w.key)).toEqual([key, draftKey('me', 'campaign-1', 'map-b', 'this-tab')]);
   });
 
@@ -2609,7 +2609,7 @@ describe('drafts', () => {
     await showMap();
     await paintOn();
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
-    expect(screen.getByText(DRAFTS_FULL)).toBeInTheDocument();
+    expect(screen.getByText(draftsFull())).toBeInTheDocument();
   });
 
   it('Discard drops the draft and opens Paint on the picture as saved', async () => {
@@ -2808,17 +2808,17 @@ describe('drafts', () => {
     await showMap();
     await paintOn();
     await settle();
-    expect(screen.queryByText(DRAFTS_UNAVAILABLE)).toBeNull();
+    expect(screen.queryByText(draftsUnavailable())).toBeNull();
     drag({ clientX: 100, clientY: 100 }, { clientX: 300, clientY: 200 });
     act(() => { window.dispatchEvent(new Event('pagehide')); });
     await settle();
-    expect(screen.getByText(DRAFTS_UNAVAILABLE)).toBeInTheDocument();
+    expect(screen.getByText(draftsUnavailable())).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close notification' }));
-    await waitFor(() => expect(screen.queryByText(DRAFTS_UNAVAILABLE)).toBeNull());
+    await waitFor(() => expect(screen.queryByText(draftsUnavailable())).toBeNull());
     drag({ clientX: 400, clientY: 400 }, { clientX: 500, clientY: 500 });
     act(() => { window.dispatchEvent(new Event('pagehide')); });
     await settle();
-    expect(screen.queryByText(DRAFTS_UNAVAILABLE)).toBeNull();
+    expect(screen.queryByText(draftsUnavailable())).toBeNull();
     expect(strokesOn(pictureCanvas())).toHaveLength(2);
     expect(usePaintStore.getState().unsaved).toBe(true);
   });

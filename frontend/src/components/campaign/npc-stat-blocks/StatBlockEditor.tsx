@@ -7,6 +7,8 @@
  * all stat block fields. Used inside the NpcQuickEditor panel.
  */
 
+import { useTranslation } from 'react-i18next';
+import { abilityMark } from '@/utils/rollText';
 import { useState, useCallback } from 'react';
 import { Plus, X, ChevronDown, ChevronRight } from 'lucide-react';
 import type { NpcStatBlock } from '@/types';
@@ -43,6 +45,7 @@ export default function StatBlockEditor({
   onChange: onChangeProp,
   gameSystem = 'FIFTH_EDITION',
 }: StatBlockEditorProps) {
+  const { t } = useTranslation();
   const onChange = useCallback(
     (updated: NpcStatBlock) => onChangeProp(withGameSystem(updated, gameSystem)),
     [onChangeProp, gameSystem]
@@ -98,28 +101,28 @@ export default function StatBlockEditor({
   return (
     <div className="space-y-1 text-xs">
       {/* ── Core Stats ── */}
-      <SectionHeader title="Core Stats" section="core" expanded={isExpanded('core')} toggle={toggleSection} />
+      <SectionHeader title={t('statBlock.coreStats')} section="core" expanded={isExpanded('core')} toggle={toggleSection} />
       {isExpanded('core') && (
         <div className="space-y-2 pl-1">
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">Creature Type</label>
+              <label className="text-[10px] text-ink-muted block mb-0.5">{t('statBlock.creatureType')}</label>
               <input
                 type="text"
                 value={statBlock.creatureType || ''}
                 onChange={(e) => update({ creatureType: e.target.value })}
-                placeholder="Medium humanoid"
+                placeholder={t('statBlock.typePlaceholder')}
                 maxLength={STAT_BLOCK_LIMITS.maxCreatureTypeLength}
                 className="input-cozy w-full text-xs"
               />
             </div>
             <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">Alignment</label>
+              <label className="text-[10px] text-ink-muted block mb-0.5">{t('statBlock.alignment')}</label>
               <input
                 type="text"
                 value={statBlock.alignment || ''}
                 onChange={(e) => update({ alignment: e.target.value })}
-                placeholder="neutral evil"
+                placeholder={t('statBlock.alignmentPlaceholder')}
                 maxLength={STAT_BLOCK_LIMITS.maxAlignmentLength}
                 className="input-cozy w-full text-xs"
               />
@@ -127,7 +130,7 @@ export default function StatBlockEditor({
           </div>
           <div className="grid grid-cols-3 gap-2">
             <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">AC</label>
+              <label className="text-[10px] text-ink-muted block mb-0.5">{t('statBlock.ac')}</label>
               <input
                 type="number"
                 value={statBlock.ac}
@@ -138,7 +141,7 @@ export default function StatBlockEditor({
             {isFantasyD20 ? (
               <div>
                 {/* Fantasy d20 rates creatures by Level, not Challenge Rating. */}
-                <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-level">Level</label>
+                <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-level">{t('statBlock.level')}</label>
                 <input
                   id="statblock-level"
                   type="number"
@@ -155,7 +158,7 @@ export default function StatBlockEditor({
               </div>
             ) : model === 'derived' ? (
               <div>
-                <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-cr">CR</label>
+                <label className="text-[10px] text-ink-muted block mb-0.5" htmlFor="statblock-cr">{t('statBlock.cr')}</label>
                 {/* A select, not free text: CR drives the proficiency bonus, so a
                     typo would silently change every derived save and skill. */}
                 <select
@@ -172,7 +175,7 @@ export default function StatBlockEditor({
               </div>
             ) : null}
             <div>
-              <label className="text-[10px] text-ink-muted block mb-0.5">XP</label>
+              <label className="text-[10px] text-ink-muted block mb-0.5">{t('statBlock.xp')}</label>
               <input
                 type="number"
                 value={statBlock.xp ?? ''}
@@ -182,12 +185,12 @@ export default function StatBlockEditor({
             </div>
           </div>
           <div>
-            <label className="text-[10px] text-ink-muted block mb-0.5">Speed</label>
+            <label className="text-[10px] text-ink-muted block mb-0.5">{t('statBlock.speed')}</label>
             <input
               type="text"
               value={statBlock.speed}
               onChange={(e) => update({ speed: e.target.value })}
-              placeholder="30 ft., fly 60 ft."
+              placeholder={t('statBlock.speedPlaceholder')}
               maxLength={STAT_BLOCK_LIMITS.maxSpeedLength}
               className="input-cozy w-full text-xs"
             />
@@ -197,7 +200,7 @@ export default function StatBlockEditor({
 
       {/* ── Ability Scores ── */}
       <SectionHeader
-        title={isFantasyD20 ? 'Attribute Modifiers' : 'Ability Scores'}
+        title={isFantasyD20 ? t('statBlock.attributeModifiers') : t('statBlock.abilityScores')}
         section="abilities"
         expanded={isExpanded('abilities')}
         toggle={toggleSection}
@@ -208,10 +211,10 @@ export default function StatBlockEditor({
         <div className="grid grid-cols-6 gap-1.5 pl-1">
           {ABILITY_KEYS.map((ab) => (
             <div key={ab} className="text-center">
-              <label className="text-[9px] font-bold text-brand-ink uppercase block mb-0.5">{ab}</label>
+              <label className="text-[9px] font-bold text-brand-ink uppercase block mb-0.5">{abilityMark(ab)}</label>
               <input
                 type="number"
-                aria-label={`${ab} modifier`}
+                aria-label={t('statBlock.modifierOf', { label: abilityMark(ab) })}
                 min={-10}
                 max={20}
                 value={fantasyD20Modifiers[ab]}
@@ -249,7 +252,7 @@ export default function StatBlockEditor({
       )}
 
       {/* ── Saves & Skills ── */}
-      <SectionHeader title={model === 'printed' ? 'Skills' : 'Saves & Skills'} section="saves" expanded={isExpanded('saves')} toggle={toggleSection} />
+      <SectionHeader title={model === 'printed' ? t('statBlock.skills') : t('statBlock.savesSkills')} section="saves" expanded={isExpanded('saves')} toggle={toggleSection} />
       {isExpanded('saves') &&
         (model === 'fantasyD20' ? (
           <FantasyD20ProficiencyEditor statBlock={statBlock} onChange={onChange} />
@@ -260,16 +263,16 @@ export default function StatBlockEditor({
         ))}
 
       {/* ── Defenses ── */}
-      <SectionHeader title="Defenses & Senses" section="defenses" expanded={isExpanded('defenses')} toggle={toggleSection} />
+      <SectionHeader title={t('statBlock.defensesSenses')} section="defenses" expanded={isExpanded('defenses')} toggle={toggleSection} />
       {isExpanded('defenses') && (
         <div className="pl-1 space-y-1.5">
           {([
-            ['damageVulnerabilities', 'Damage Vulnerabilities'],
-            ['damageResistances', 'Damage Resistances'],
-            ['damageImmunities', 'Damage Immunities'],
-            ['conditionImmunities', 'Condition Immunities'],
-            ['senses', 'Senses'],
-            ['languages', 'Languages'],
+            ['damageVulnerabilities', t('statBlock.damageVulnerabilities')],
+            ['damageResistances', t('statBlock.damageResistances')],
+            ['damageImmunities', t('statBlock.damageImmunities')],
+            ['conditionImmunities', t('statBlock.conditionImmunities')],
+            ['senses', t('statBlock.senses')],
+            ['languages', t('statBlock.languages')],
           ] as const).map(([field, label]) => (
             <div key={field}>
               <label className="text-[10px] text-ink-muted block mb-0.5">{label}</label>
@@ -288,11 +291,11 @@ export default function StatBlockEditor({
       {/* ── Action Sections ── */}
       {(['traits', 'actions', 'bonusActions', 'reactions', 'legendaryActions'] as const).map((field) => {
         const titles: Record<string, string> = {
-          traits: 'Traits',
-          actions: 'Actions',
-          bonusActions: 'Bonus Actions',
-          reactions: 'Reactions',
-          legendaryActions: 'Legendary Actions',
+          traits: t('statBlock.traits'),
+          actions: t('statBlock.actions'),
+          bonusActions: t('statBlock.bonusActions'),
+          reactions: t('statBlock.reactions'),
+          legendaryActions: t('statBlock.legendaryActions'),
         };
         const items = statBlock[field] || [];
         return (
@@ -309,13 +312,13 @@ export default function StatBlockEditor({
       })}
 
       {/* ── Notes ── */}
-      <SectionHeader title="Notes" section="notes" expanded={isExpanded('notes')} toggle={toggleSection} />
+      <SectionHeader title={t('statBlock.notes')} section="notes" expanded={isExpanded('notes')} toggle={toggleSection} />
       {isExpanded('notes') && (
         <div className="pl-1">
           <textarea
             value={statBlock.notes || ''}
             onChange={(e) => update({ notes: e.target.value || undefined })}
-            placeholder="Additional notes..."
+            placeholder={t('statBlock.notesPlaceholder')}
             maxLength={STAT_BLOCK_LIMITS.maxNotesLength}
             rows={2}
             className="input-cozy w-full text-xs resize-none"
@@ -359,6 +362,7 @@ function ActionListEditor({
   items: ActionEntry[];
   onChange: (updated: ActionEntry[]) => void;
 }) {
+  const { t } = useTranslation();
   const addItem = () => onChange([...items, { name: '', description: '' }]);
 
   const updateItem = (idx: number, changes: Partial<ActionEntry>) => {
@@ -379,14 +383,14 @@ function ActionListEditor({
               type="text"
               value={item.name}
               onChange={(e) => updateItem(i, { name: e.target.value })}
-              placeholder="Ability name"
+              placeholder={t('statBlock.entryName')}
               maxLength={STAT_BLOCK_LIMITS.maxEntryNameLength}
               className="input-cozy w-full text-xs font-semibold"
             />
             <textarea
               value={item.description}
               onChange={(e) => updateItem(i, { description: e.target.value })}
-              placeholder="Description..."
+              placeholder={t('statBlock.entryDescription')}
               maxLength={STAT_BLOCK_LIMITS.maxEntryDescriptionLength}
               rows={2}
               className="input-cozy w-full text-xs resize-none"
@@ -396,7 +400,7 @@ function ActionListEditor({
             type="button"
             onClick={() => removeItem(i)}
             className="p-1 mt-1 text-ink-muted hover:text-danger-ink transition-colors shrink-0"
-            title="Remove"
+            title={t('statBlock.remove')}
           >
             <X className="w-3 h-3" />
           </button>
@@ -408,7 +412,7 @@ function ActionListEditor({
         disabled={items.length >= STAT_BLOCK_LIMITS.maxListEntries}
         className="flex items-center gap-1 text-[10px] text-brand-ink hover:text-brand-ink/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
-        <Plus className="w-3 h-3" /> Add entry
+        <Plus className="w-3 h-3" />{' '}{t('statBlock.addEntry')}
       </button>
     </div>
   );

@@ -6,7 +6,7 @@
 // opens from a button.
 // ============================================
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, ClipboardList, Wand2, X } from 'lucide-react';
 import { Modal } from '@/components/ui';
@@ -18,7 +18,8 @@ import type { CreationChoices } from '@/utils/guidedCreation/types';
 import { cn } from '@/utils/cn';
 import SheetSummary from './SheetSummary';
 import { stepsFor, type StepId } from './steps';
-import { availableMethods, defaultScores, rollTotals } from './stepRules';
+import { missingText } from './missingText';
+import { availableMethods, defaultScores, pointsUnspent, rollTotals } from './stepRules';
 import { useAbilityRoll, type AbilityRollState } from './useAbilityRoll';
 import { useCreationData } from './useCreationData';
 import { emptyChoices, useCreationState } from './useCreationState';
@@ -127,7 +128,8 @@ function anyChosen(choices: CreationChoices, roll: AbilityRollState['roll']): bo
 }
 
 function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const missingId = useId();
   const { choices, dispatch, cleared } = useCreationState(data, () => {
     const method = availableMethods(campaign, null)[0] ?? 'POINT_BUY';
     return { ...emptyChoices(method), baseScores: defaultScores(method) };
@@ -171,10 +173,23 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
     headingRef.current?.focus();
   }, [current]);
 
-  const go = (i: number) => {
-    setCurrentId(steps[i].id);
+  // Points left unspent are asked about on every way past the ability scores,
+  // from their own step or over it from an earlier one.
+  const unspent = pointsUnspent(choices);
+  const [askingUnspent, setAskingUnspent] = useState<StepId | null>(null);
+  const open = (id: StepId) => {
+    setCurrentId(id);
     dispatch({ type: 'dismissCleared' });
   };
+  const go = (i: number) => {
+    const abilities = steps.findIndex((s) => s.id === 'abilities');
+    if (unspent > 0 && current <= abilities && i > abilities) setAskingUnspent(steps[i].id);
+    else open(steps[i].id);
+  };
+  // What holds Next: this step's own lack, or an earlier step left undone.
+  const missing = canGoOn || isLast ? '' : firstOpen === current
+    ? missingText(step.id, check, t, i18n)
+    : t('guidedCreation.missing.earlier', { step: t(`guidedCreation.steps.${steps[firstOpen].id}`) });
 
   return (
     <div className="flex-1 min-h-0 flex flex-col gap-3 lg:grid lg:grid-cols-[12rem_minmax(0,1fr)_17rem] lg:gap-6">
@@ -224,6 +239,7 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-3 shrink-0">
+          {missing && <p id={missingId} className="basis-full text-right text-sm font-medium text-accent-ink">{missing}</p>}
           <Button type="button" variant="secondary" icon={ClipboardList} className="lg:hidden" onClick={() => setSummaryOpen(true)}>
             {t('guidedCreation.summary.open')}
           </Button>
@@ -232,7 +248,7 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
               {t('guidedCreation.back')}
             </Button>
             {!isLast && (
-              <Button type="button" onClick={() => go(current + 1)} disabled={!canGoOn}>
+              <Button type="button" onClick={() => go(current + 1)} disabled={!canGoOn} aria-describedby={missing ? missingId : undefined}>
                 {t('guidedCreation.next')}
               </Button>
             )}
@@ -247,6 +263,23 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
       <Modal open={summaryOpen} onClose={() => setSummaryOpen(false)} title={t('guidedCreation.summary.title')} layer="overlay">
         <SheetSummary data={data} choices={choices} />
       </Modal>
+
+      <ConfirmDialog
+        isOpen={askingUnspent !== null}
+        title={t('guidedCreation.unspent.title')}
+        message={t('guidedCreation.unspent.message', { count: unspent })}
+        confirmLabel={t('guidedCreation.unspent.confirm')}
+        cancelLabel={t('guidedCreation.unspent.cancel')}
+        variant="warning"
+        onConfirm={() => {
+          if (askingUnspent) open(askingUnspent);
+          setAskingUnspent(null);
+        }}
+        onCancel={() => {
+          setAskingUnspent(null);
+          open('abilities');
+        }}
+      />
     </div>
   );
 }

@@ -9,6 +9,8 @@
  * questions before a clear, written once here.
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useState, type ComponentType } from 'react';
 import { ArrowUpRight, Circle, Crosshair, Eraser, Minus, Pencil, Pentagon, Square, Type, X } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
@@ -17,31 +19,33 @@ import { DRAW_TOOL_KINDS, type DrawSettings, type DrawToolKind } from './map/too
 
 /** Each tool's name, as its button is called, and its icon. */
 export const TOOLS: Record<DrawToolKind, { label: string; icon: ComponentType<{ className?: string }> }> = {
-  pen: { label: 'Pen', icon: Pencil },
-  line: { label: 'Line', icon: Minus },
-  arrow: { label: 'Arrow', icon: ArrowUpRight },
-  rect: { label: 'Rectangle', icon: Square },
-  ellipse: { label: 'Ellipse', icon: Circle },
-  polygon: { label: 'Polygon', icon: Pentagon },
-  text: { label: 'Text label', icon: Type },
-  eraser: { label: 'Eraser', icon: Eraser },
-  laser: { label: 'Laser pointer', icon: Crosshair },
+  pen: { get label() { return i18n.t('draw.tools.pen'); }, icon: Pencil },
+  line: { get label() { return i18n.t('draw.tools.line'); }, icon: Minus },
+  arrow: { get label() { return i18n.t('draw.tools.arrow'); }, icon: ArrowUpRight },
+  rect: { get label() { return i18n.t('draw.tools.rect'); }, icon: Square },
+  ellipse: { get label() { return i18n.t('draw.tools.ellipse'); }, icon: Circle },
+  polygon: { get label() { return i18n.t('draw.tools.polygon'); }, icon: Pentagon },
+  text: { get label() { return i18n.t('draw.tools.text'); }, icon: Type },
+  eraser: { get label() { return i18n.t('draw.tools.eraser'); }, icon: Eraser },
+  laser: { get label() { return i18n.t('draw.tools.laser'); }, icon: Crosshair },
 };
 
-/** The named colours, by DRAWING_LIMITS.namedColors' order. */
-export const COLOUR_NAMES = ['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'White', 'Black'] as const;
+const NAMED_COLOURS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'white', 'black'] as const;
+
+/** A named colour's name, by its place in DRAWING_LIMITS.namedColors. */
+export const namedColourLabel = (at: number) => i18n.t(`draw.colours.${NAMED_COLOURS[at]}`);
 
 /** What each tool does, in a line under the tools. */
 export const HINTS: Record<DrawToolKind, string> = {
-  pen: 'Drag to draw.',
-  line: 'Drag from one end to the other.',
-  arrow: 'Drag from the tail to the point.',
-  rect: 'Drag from one corner to the other.',
-  ellipse: 'Drag across the box it fills.',
-  polygon: 'Tap or click each corner, then the first again or Done to close it.',
-  text: 'Tap or click where the label goes, type it, then press Enter.',
-  eraser: 'Tap or click a drawing to erase it.',
-  laser: 'Drag to point. Everyone sees it fade; nothing is kept.',
+  get pen() { return i18n.t('draw.hints.pen'); },
+  get line() { return i18n.t('draw.hints.line'); },
+  get arrow() { return i18n.t('draw.hints.arrow'); },
+  get rect() { return i18n.t('draw.hints.rect'); },
+  get ellipse() { return i18n.t('draw.hints.ellipse'); },
+  get polygon() { return i18n.t('draw.hints.polygon'); },
+  get text() { return i18n.t('draw.hints.text'); },
+  get eraser() { return i18n.t('draw.hints.eraser'); },
+  get laser() { return i18n.t('draw.hints.laser'); },
 };
 
 /** The tools Snap to grid applies to, and of those the ones Fill shapes does. */
@@ -82,8 +86,7 @@ export interface DrawControlsProps {
 }
 
 /** "Mara's drawings", or for someone who has left, saying so. */
-export const drawingsOf = (member: MemberDrawings) => (member.name === null ? 'the drawings of someone who has left' : `${member.name}'s drawings`);
-const howMany = (count: number) => (count === 1 ? '1 drawing' : `${count} drawings`);
+export const drawingsOf = (member: MemberDrawings) => (member.name === null ? i18n.t('draw.ofLeft') : i18n.t('draw.of', { name: member.name }));
 
 /** Whether the colour is one of the named eight, or another one picked. */
 export const isNamedColour = (colour: string) => (DRAWING_LIMITS.namedColors as readonly string[]).includes(colour);
@@ -102,14 +105,15 @@ interface ClearDrawingsDialogsProps {
 
 /** The GM's questions before a clear, which cannot be undone: how many, and whose. */
 export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, onClearMember }: ClearDrawingsDialogsProps) {
+  const { t } = useTranslation();
   const member = asking !== null && asking !== 'all' ? asking : null;
   return (
     <>
       <ConfirmDialog
         isOpen={asking === 'all'}
-        title="Clear every drawing on this map?"
-        message={`This erases all ${clearable === 1 ? '1 drawing' : `${clearable} drawings`} on this map, yours and the players', for everyone. It cannot be undone.`}
-        confirmLabel="Clear drawings"
+        title={t('draw.clearAllTitle')}
+        message={t('draw.clearAllMessage', { count: clearable })}
+        confirmLabel={t('draw.clearDrawings')}
         onConfirm={() => {
           onAnswered();
           onClear();
@@ -118,11 +122,13 @@ export function ClearDrawingsDialogs({ asking, onAnswered, clearable, onClear, o
       />
       <ConfirmDialog
         isOpen={member !== null}
-        title={member ? `Clear ${drawingsOf(member)}?` : ''}
+        title={member ? t('draw.clearQuestion', { whose: drawingsOf(member) }) : ''}
         message={member
-          ? `This erases ${member.name === null ? 'the' : `${member.name}'s`} ${howMany(member.count)}${member.name === null ? ' of someone who has left' : ''} on this map, for everyone. Nobody else's are touched. It cannot be undone.`
+          ? member.name === null
+            ? t('draw.clearLeftMessage', { count: member.count })
+            : t('draw.clearMemberMessage', { count: member.count, name: member.name })
           : ''}
-        confirmLabel={member ? `Clear ${member.name === null ? 'their drawings' : drawingsOf(member)}` : ''}
+        confirmLabel={member ? t('draw.clearWhose', { whose: member.name === null ? t('draw.theirs') : drawingsOf(member) }) : ''}
         onConfirm={() => {
           if (member) onClearMember(member.authorId);
           onAnswered();
@@ -141,21 +147,22 @@ const toolButton = (on: boolean) =>
 export default function DrawControls({
   kind, onKindChange, settings, onSettingsChange, isGM, onlyErase = false, polygonCorners, onPolygonDone, onPolygonCancel, clearable, onClear, members, onClearMember, onClose,
 }: DrawControlsProps) {
+  const { t } = useTranslation();
   const [asking, setAsking] = useState<ClearAsking>(null);
   const custom = !isNamedColour(settings.color);
 
   return (
     <section
-      aria-label="Drawing tools"
+      aria-label={t('draw.toolsAria')}
       className="flex flex-col gap-2 p-2 bg-stone-800/90 rounded-lg border border-amber-400/20 w-full text-stone-300"
     >
       <div className="flex items-center justify-between">
-        <h2 className="text-xs text-amber-400/70 font-medium uppercase tracking-wide">Draw</h2>
+        <h2 className="text-xs text-amber-400/70 font-medium uppercase tracking-wide">{t('draw.title')}</h2>
         <button
           type="button"
           onClick={onClose}
-          aria-label="Put the drawing tools away"
-          title="Put the drawing tools away"
+          aria-label={t('draw.putAway')}
+          title={t('draw.putAway')}
           className="touch-target inline-flex items-center justify-center w-6 h-6 rounded-sm text-stone-400 hover:text-white hover:bg-stone-700"
         >
           <X className="w-3.5 h-3.5" />
@@ -181,9 +188,9 @@ export default function DrawControls({
         })}
       </div>
       <p className="text-[11px] leading-snug text-stone-400">
-        {onlyErase && 'Drawing is off for now. '}
+        {onlyErase && t('draw.off')}
         {HINTS[kind]}
-        {kind === 'eraser' && !isGM && ' You can erase only your own.'}
+        {kind === 'eraser' && !isGM && t('draw.onlyYours')}
       </p>
 
       {kind === 'polygon' && polygonCorners > 0 && (
@@ -194,14 +201,14 @@ export default function DrawControls({
             disabled={polygonCorners < 3}
             className="touch-target flex-1 text-[11px] py-1 rounded border bg-amber-400/20 text-amber-200 border-amber-400/50 disabled:opacity-40"
           >
-            Done
+            {t('draw.done')}
           </button>
           <button
             type="button"
             onClick={onPolygonCancel}
             className="touch-target flex-1 text-[11px] py-1 rounded border bg-stone-700/60 text-stone-300 border-stone-600/50"
           >
-            Cancel
+            {t('common.cancel')}
           </button>
         </div>
       )}
@@ -209,15 +216,15 @@ export default function DrawControls({
       {kind !== 'eraser' && (
         <>
           <div>
-            <span className="text-[10px] text-stone-400 block mb-1">Colour</span>
+            <span className="text-[10px] text-stone-400 block mb-1">{t('draw.colour')}</span>
             <div className="flex flex-wrap gap-1">
               {DRAWING_LIMITS.namedColors.map((colour, i) => (
                 <button
                   key={colour}
                   type="button"
-                  aria-label={COLOUR_NAMES[i]}
+                  aria-label={namedColourLabel(i)}
                   aria-pressed={settings.color === colour}
-                  title={COLOUR_NAMES[i]}
+                  title={namedColourLabel(i)}
                   onClick={() => onSettingsChange({ color: colour })}
                   className="touch-target inline-flex items-center justify-center w-6 h-6"
                 >
@@ -227,10 +234,10 @@ export default function DrawControls({
                   />
                 </button>
               ))}
-              <label className={`touch-target inline-flex items-center justify-center w-6 h-6 rounded-full ${custom ? 'ring-2 ring-amber-300' : ''}`} title="Another colour">
+              <label className={`touch-target inline-flex items-center justify-center w-6 h-6 rounded-full ${custom ? 'ring-2 ring-amber-300' : ''}`} title={t('draw.anotherColour')}>
                 <input
                   type="color"
-                  aria-label="Another colour"
+                  aria-label={t('draw.anotherColour')}
                   value={settings.color}
                   onChange={(e) => {
                     const colour = e.target.value.toLowerCase();
@@ -245,12 +252,12 @@ export default function DrawControls({
           {kind !== 'laser' && (
             <label className="flex flex-col gap-0.5">
               <span className="flex justify-between text-[10px] text-stone-400">
-                <span>Width</span>
-                <span>{settings.width}{kind === 'text' ? ` (letters ${settings.width * 4} px tall)` : ''}</span>
+                <span>{t('draw.width')}</span>
+                <span>{settings.width}{kind === 'text' ? t('paint.letters', { height: settings.width * 4 }) : ''}</span>
               </span>
               <input
                 type="range"
-                aria-label="Width"
+                aria-label={t('draw.width')}
                 min={DRAWING_LIMITS.minWidth}
                 max={DRAWING_LIMITS.maxWidth}
                 step={1}
@@ -268,12 +275,12 @@ export default function DrawControls({
           {FILLABLE.has(kind) && (
             <label className="touch-target flex items-center gap-2 text-[11px] cursor-pointer select-none">
               <input type="checkbox" checked={settings.fill} onChange={(e) => onSettingsChange({ fill: e.target.checked })} className="accent-amber-400" />
-              Fill shapes
+              {t('draw.fillShapes')}
             </label>
           )}
           <label className="touch-target flex items-center gap-2 text-[11px] cursor-pointer select-none">
             <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="accent-amber-400" />
-            Snap to grid
+            {t('draw.snap')}
           </label>
         </div>
       )}
@@ -282,10 +289,10 @@ export default function DrawControls({
       {isGM && kind !== 'eraser' && kind !== 'laser' && (
         <label className="touch-target flex items-center gap-2 text-[11px] cursor-pointer select-none">
           <input type="checkbox" checked={settings.gmOnly} onChange={(e) => onSettingsChange({ gmOnly: e.target.checked })} className="accent-amber-400" />
-          Only I can see this
+          {t('draw.onlyMe')}
         </label>
       )}
-      {isGM && kind === 'laser' && <p className="text-[11px] text-stone-400">Everyone sees the laser pointer.</p>}
+      {isGM && kind === 'laser' && <p className="text-[11px] text-stone-400">{t('draw.laserSeen')}</p>}
 
       <button
         type="button"
@@ -293,11 +300,11 @@ export default function DrawControls({
         disabled={clearable === 0}
         className="touch-target text-[11px] py-1 rounded border bg-red-900/30 text-red-300 border-red-700/40 hover:bg-red-900/50 disabled:opacity-40"
       >
-        {isGM ? 'Clear drawings' : 'Clear mine'}
+        {isGM ? t('draw.clearDrawings') : t('draw.clearMine')}
       </button>
       {isGM && members.length > 0 && (
         <div className="flex flex-col gap-1">
-          <p className="text-[11px] text-stone-400">Or one member's:</p>
+          <p className="text-[11px] text-stone-400">{t('draw.orOne')}</p>
           {members.map((member) => (
             <button
               key={member.authorId}
@@ -305,7 +312,7 @@ export default function DrawControls({
               onClick={() => setAsking(member)}
               className="touch-target text-[11px] text-left px-2 py-1 rounded border bg-red-900/20 text-red-300 border-red-700/30 hover:bg-red-900/40"
             >
-              {`Clear ${drawingsOf(member)} (${member.count})`}
+              {t('draw.clearCount', { whose: drawingsOf(member), count: member.count })}
             </button>
           ))}
         </div>

@@ -28,6 +28,7 @@
 // private window, storage full) says so once, and Paint carries on.
 // ============================================
 
+import i18n from '@/i18n';
 import { PAINT_TILE, type PaintBox, type TileRect } from './paintHistory';
 import { qoiDecodeInto, qoiEncode } from './qoi';
 import { releaseCanvas, type MakeCanvas } from './blankPicture';
@@ -43,9 +44,9 @@ export const DRAFT_CHUNK = 32;
 export const DRAFT_LOOKUP_MS = 3_000;
 
 /** What a browser that keeps no drafts says, once a page. */
-export const DRAFTS_UNAVAILABLE = 'This browser cannot keep a draft of your painting, so save it often: what is not saved is lost if the page closes.';
+export const draftsUnavailable = () => i18n.t('paint.draftsUnavailable');
 /** What a browser out of room for drafts says, once a page. */
-export const DRAFTS_FULL = 'This browser has no room left to keep a draft of your painting, so save it often: what is not saved is lost if the page closes.';
+export const draftsFull = () => i18n.t('paint.draftsFull');
 
 /** A draft, without its tiles. */
 export interface DraftHeader {
@@ -100,7 +101,7 @@ export class DraftsUnavailable extends Error {
 }
 
 /** What the GM is told when drafts cannot be kept. */
-export const draftsFailedMessage = (err: unknown) => (err instanceof DraftsUnavailable && err.full ? DRAFTS_FULL : DRAFTS_UNAVAILABLE);
+export const draftsFailedMessage = (err: unknown) => (err instanceof DraftsUnavailable && err.full ? draftsFull() : draftsUnavailable());
 
 export const draftKey = (userId: string, campaignId: string, mapId: string, tabId: string) => `${userId}|${campaignId}|${mapId}|${tabId}`;
 

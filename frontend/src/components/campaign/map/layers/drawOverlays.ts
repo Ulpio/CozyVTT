@@ -5,8 +5,9 @@
 // callbacks because snapping depends on live tool flags.
 // ============================================
 
+import i18n from '@/i18n';
 import type { FogState, WallSegment, WallType } from '@/types/walls';
-import { gridDistanceLabel, gridMeasure } from '@/utils/geometry';
+import { feetLabel, gridDistanceLabel, gridMeasure } from '@/utils/geometry';
 import type { Viewport } from './types';
 import { mapPxToFogCell } from '../coords';
 import { fogRectFromDrag, fogRectToPx, fogRectSize } from '../fogSelection';
@@ -536,8 +537,8 @@ export function drawAoEOverlay(
 
   // Size label
   const label = state.config.shape === 'line'
-    ? `${state.config.sizeFt} ft × ${state.config.widthFt ?? 5} ft`
-    : `${state.config.sizeFt} ft`;
+    ? i18n.t('mapView.areaLine', { length: feetLabel(state.config.sizeFt), width: feetLabel(state.config.widthFt ?? 5) })
+    : feetLabel(state.config.sizeFt);
   const fontSize = Math.max(10, 12 / zoom);
   ctx.font = `bold ${fontSize}px sans-serif`;
   ctx.fillStyle = 'rgba(0,0,0,0.65)';

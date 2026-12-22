@@ -12,6 +12,8 @@
  * from the server and updates CampaignContext for all clients.
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import {
   Cloud,
@@ -52,12 +54,12 @@ interface EffectOption {
 }
 
 const EFFECT_OPTIONS: EffectOption[] = [
-  { id: 'rain',     label: 'Rain',     icon: <CloudRain className="w-5 h-5" />,  description: 'Falling rain drops' },
-  { id: 'mist',     label: 'Mist',     icon: <Cloud className="w-5 h-5" />,      description: 'Drifting fog banks' },
-  { id: 'leaves',   label: 'Leaves',   icon: <Leaf className="w-5 h-5" />,       description: 'Falling autumn leaves' },
-  { id: 'sparkles', label: 'Sparkles', icon: <Sparkles className="w-5 h-5" />,   description: 'Twinkling magic sparks' },
-  { id: 'snow',     label: 'Snow',     icon: <Snowflake className="w-5 h-5" />,  description: 'Gentle snowfall' },
-  { id: 'wind',     label: 'Wind',     icon: <Wind className="w-5 h-5" />,       description: 'Sweeping gusts of wind' },
+  { id: 'rain',     get label() { return i18n.t('atmosphere.effects.rain'); },     icon: <CloudRain className="w-5 h-5" />,  get description() { return i18n.t('atmosphere.effects.rainHint'); } },
+  { id: 'mist',     get label() { return i18n.t('atmosphere.effects.mist'); },     icon: <Cloud className="w-5 h-5" />,      get description() { return i18n.t('atmosphere.effects.mistHint'); } },
+  { id: 'leaves',   get label() { return i18n.t('atmosphere.effects.leaves'); },   icon: <Leaf className="w-5 h-5" />,       get description() { return i18n.t('atmosphere.effects.leavesHint'); } },
+  { id: 'sparkles', get label() { return i18n.t('atmosphere.effects.sparkles'); }, icon: <Sparkles className="w-5 h-5" />,   get description() { return i18n.t('atmosphere.effects.sparklesHint'); } },
+  { id: 'snow',     get label() { return i18n.t('atmosphere.effects.snow'); },     icon: <Snowflake className="w-5 h-5" />,  get description() { return i18n.t('atmosphere.effects.snowHint'); } },
+  { id: 'wind',     get label() { return i18n.t('atmosphere.effects.wind'); },     icon: <Wind className="w-5 h-5" />,       get description() { return i18n.t('atmosphere.effects.windHint'); } },
 ];
 
 // ============================================
@@ -74,6 +76,7 @@ interface AtmospherePanelProps {
 // ============================================
 
 export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProps) {
+  const { t } = useTranslation();
   const { campaign, currentVibe, activeAtmosphereEffect, activeAtmosphereAudio } = useCampaign();
   const { user } = useAuth();
   const { socket } = useWebSocket();
@@ -104,9 +107,9 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
     setAssetError(null);
     listEveryAsset({ type: 'AUDIO' })
       .then((assets) => setAudioAssets(settableAudioAssets(assets, user?.id, campaign.id)))
-      .catch(() => setAssetError('Failed to load audio assets'))
+      .catch(() => setAssetError(t('atmosphere.loadFailed')))
       .finally(() => setLoadingAssets(false));
-  }, [isOpen, campaign, user?.id]);
+  }, [isOpen, campaign, user?.id, t]);
 
   // ============================================
   // Handlers
@@ -218,8 +221,8 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             <Cloud className="w-5 h-5 text-brand-ink" />
           </div>
           <div>
-            <SlideOverTitle className="text-lg font-bold text-brand-ink">Atmosphere</SlideOverTitle>
-            <p className="text-xs text-warm-gray">Visual effects + ambient audio</p>
+            <SlideOverTitle className="text-lg font-bold text-brand-ink">{t('atmosphere.title')}</SlideOverTitle>
+            <p className="text-xs text-warm-gray">{t('atmosphere.subtitle')}</p>
           </div>
         </div>
         <SlideOverClose
@@ -235,7 +238,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             ============================================ */}
         <section>
           <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">
-            Particle Overlay
+            {t('atmosphere.overlay')}
           </h3>
 
           <div className="grid grid-cols-3 gap-2 mb-2">
@@ -264,7 +267,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             {/* "None" clear button */}
             <button
               onClick={() => handleEffectSelect(null)}
-              title="No overlay"
+              title={t('atmosphere.noOverlay')}
               className={`flex flex-col items-center gap-2 p-3 rounded-lg border-2 transition-all ${
                 !activeAtmosphereEffect
                   ? 'border-stone-gray/40 bg-stone-gray/10 text-stone-gray'
@@ -272,14 +275,14 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
               }`}
             >
               <Square className="w-5 h-5" />
-              <span className="text-xs font-medium">None</span>
+              <span className="text-xs font-medium">{t('atmosphere.none')}</span>
             </button>
           </div>
 
           <p className="text-xs text-warm-gray">
             {activeAtmosphereEffect
-              ? `Active: ${EFFECT_OPTIONS.find((o) => o.id === activeAtmosphereEffect)?.label ?? activeAtmosphereEffect}. Click again to clear.`
-              : 'No overlay active. Click an effect to apply it to all players.'}
+              ? t('atmosphere.active', { effect: EFFECT_OPTIONS.find((o) => o.id === activeAtmosphereEffect)?.label ?? activeAtmosphereEffect })
+              : t('atmosphere.inactive')}
           </p>
         </section>
 
@@ -288,7 +291,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             ============================================ */}
         <section>
           <h3 className="text-sm font-semibold text-brand-ink uppercase tracking-wide mb-3">
-            Ambient Audio
+            {t('atmosphere.audio')}
           </h3>
 
           {/* Now Playing indicator */}
@@ -307,15 +310,15 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
                 ))}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-brand-ink">Now Playing</p>
+                <p className="text-xs font-semibold text-brand-ink">{t('atmosphere.nowPlaying')}</p>
                 <p className="text-xs text-stone-gray truncate">
-                  {audioAssets.find((a) => a.id === activeAtmosphereAudio.assetId)?.name ?? 'Audio Track'}
+                  {audioAssets.find((a) => a.id === activeAtmosphereAudio.assetId)?.name ?? t('atmosphere.track')}
                 </p>
               </div>
               <button
                 onClick={() => handleAudioSelect(null)}
-                title="Stop audio"
-                aria-label="Stop audio"
+                title={t('atmosphere.stop')}
+                aria-label={t('atmosphere.stop')}
                 className="p-1.5 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors shrink-0"
               >
                 <StopCircle className="w-4 h-4" />
@@ -330,8 +333,8 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
               <div className="flex items-center gap-3">
                 <button
                   onClick={handleMuteToggle}
-                  title={isMuted ? 'Unmute' : 'Mute'}
-                  aria-label={isMuted ? 'Unmute' : 'Mute'}
+                  title={isMuted ? t('atmosphere.unmute') : t('atmosphere.mute')}
+                  aria-label={isMuted ? t('atmosphere.unmute') : t('atmosphere.mute')}
                   className="text-stone-gray hover:text-brand-ink transition-colors shrink-0"
                 >
                   {isMuted || volume === 0
@@ -348,8 +351,8 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
                   value={isMuted ? 0 : volume}
                   onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
                   className="flex-1 accent-moss-green"
-                  title="Volume"
-                  aria-label="Volume"
+                  title={t('atmosphere.volume')}
+                  aria-label={t('atmosphere.volume')}
                 />
                 <span className="text-xs text-stone-gray w-8 text-right shrink-0">
                   {Math.round((isMuted ? 0 : volume) * 100)}%
@@ -358,7 +361,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
 
               {/* Loop toggle */}
               <div className="flex items-center justify-between">
-                <span className="text-xs text-stone-gray">Loop track</span>
+                <span className="text-xs text-stone-gray">{t('atmosphere.loop')}</span>
                 <button
                   onClick={handleLoopToggle}
                   className={`relative w-10 h-5 rounded-full transition-colors ${
@@ -380,7 +383,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             {loadingAssets && (
               <div className="flex items-center justify-center py-6 gap-2 text-stone-gray">
                 <Loader2 className="w-4 h-4 animate-spin" />
-                <span className="text-sm">Loading audio library...</span>
+                <span className="text-sm">{t('atmosphere.loadingLibrary')}</span>
               </div>
             )}
 
@@ -391,9 +394,9 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             {!loadingAssets && !assetError && audioAssets.length === 0 && (
               <div className="text-center py-6 text-stone-gray">
                 <Music className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                <p className="text-sm font-medium">No audio assets found</p>
+                <p className="text-sm font-medium">{t('atmosphere.noAudio')}</p>
                 <p className="text-xs mt-1">
-                  Upload audio files in the Asset Library (type: Audio).
+                  {t('atmosphere.uploadHint')}
                 </p>
               </div>
             )}
@@ -401,7 +404,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
             {!loadingAssets && audioAssets.length > 0 && (
               <div className="space-y-1.5">
                 <p className="text-xs font-medium text-stone-gray mb-2">
-                  Select a track to play for all players:
+                  {t('atmosphere.selectTrack')}
                 </p>
                 {audioAssets.map((asset) => {
                   const isPlaying = activeAtmosphereAudio?.assetId === asset.id;
@@ -412,7 +415,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
                   return (
                     <button
                       key={asset.id}
-                      title={isPlaying && onStop ? 'Stop this track and return to the vibe audio' : undefined}
+                      title={isPlaying && onStop ? t('atmosphere.stopReturn') : undefined}
                       onClick={() => handleAudioSelect(isPlaying ? onStop : asset.id)}
                       className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg border transition-all text-left ${
                         isPlaying
@@ -450,7 +453,7 @@ export default function AtmospherePanel({ isOpen, onClose }: AtmospherePanelProp
         {/* Info note */}
         <div className="p-3 rounded-lg bg-moss-green/5 border border-moss-green/15">
           <p className="text-xs text-stone-gray">
-            Effects and audio sync to all players in real time. Players can mute audio locally using their browser tab. Atmosphere state is restored when players rejoin.
+            {t('atmosphere.footer')}
           </p>
         </div>
 

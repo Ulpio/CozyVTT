@@ -6,7 +6,7 @@
 
 import type { ComponentType } from 'react';
 import type { Messages } from '@/i18n/locales/en';
-import { abilityPickErrors, collectEffects } from '@/utils/guidedCreation/collectEffects';
+import { abilityPickErrors, choiceStates, collectEffects } from '@/utils/guidedCreation/collectEffects';
 import { abilitiesComplete, raceComplete, subclassesOf, type StepCheck, type StepProps } from './stepRules';
 import { equipmentComplete, equipmentModel, inSkillsStep, spellModel, spellsComplete } from './stepModels';
 import RaceStep from './RaceStep';
@@ -58,6 +58,8 @@ export const STEPS: StepDefinition[] = [
   {
     id: 'classChoices',
     Component: ClassChoicesStep,
+    // Left out when nothing is chosen here, picked or not (a wizard, a cleric).
+    applies: ({ data, choices }) => choiceStates(choices, data).some((s) => !inSkillsStep(s)),
     // A half-feat's +1 is owed here too.
     isComplete: (check) => noPending(check, false) && abilityPickErrors(check.choices, check.data, true).length === 0,
   },

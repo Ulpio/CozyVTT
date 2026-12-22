@@ -46,3 +46,10 @@ it('counts a whisper to you while the Chat tab is hidden, and not one you sent',
   fireEvent.click(screen.getByRole('tab', { name: /^Chat/ }));
   expect(screen.queryByLabelText(/unread messages/)).toBeNull();
 });
+
+it("counts the card of one's own action, whose result was not typed by anyone", () => {
+  render(<SessionSidebar />);
+  fireEvent.click(screen.getByRole('tab', { name: 'Dice' }));
+  act(() => onMessage!({ ...whisper('a-1', 'me', 'me'), type: MessageType.CHARACTER_ACTION, recipientId: undefined, metadata: { kind: 'action' } }));
+  expect(screen.getByLabelText('1 unread messages')).toBeTruthy();
+});

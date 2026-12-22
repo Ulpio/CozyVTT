@@ -17,6 +17,8 @@
 import type { NpcStatBlock } from '@/types';
 import { isGameSystem } from '@/constants/game-systems';
 import type { AbilityKey } from '@/utils/rules/fifthEdition';
+import { abilityMark } from '@/utils/rollText';
+import { characteristicMark } from '@/utils/systemWords';
 
 export type CreatureModel = 'derived' | 'fantasyD20' | 'printed';
 
@@ -40,9 +42,9 @@ export function creatureModel(gameSystem: string | null | undefined): CreatureMo
  */
 export function scoreLabel(gameSystem: string | null | undefined, ability: AbilityKey): string {
   if (gameSystem === 'HORROR_D100') {
-    if (ability === 'wis') return 'POW';
+    return characteristicMark(ability === 'wis' ? 'POW' : ability.toUpperCase());
   }
-  return ability.toUpperCase();
+  return abilityMark(ability);
 }
 
 /**

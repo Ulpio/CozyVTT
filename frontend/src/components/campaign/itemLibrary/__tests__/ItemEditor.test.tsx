@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '@/i18n';
+import type { CampaignItem } from '@/types/campaignItems';
 import ItemEditor from '../ItemEditor';
 
 const api = vi.hoisted(() => ({
@@ -51,7 +52,15 @@ afterEach(async () => {
 });
 
 const onSaved = vi.fn();
-const editor = () => render(<ItemEditor campaignId="campaign-1" item={null} onSaved={onSaved} onCancel={() => {}} />);
+const onDirtyChange = vi.fn();
+const editor = (item: CampaignItem | null = null) =>
+  render(<ItemEditor campaignId="campaign-1" item={item} onSaved={onSaved} onCancel={() => {}} onDirtyChange={onDirtyChange} />);
+
+const stored = (over: Partial<CampaignItem> = {}): CampaignItem => ({
+  id: 'item-1', campaignId: 'campaign-1', name: 'Lâmina da Vigília', description: '', kind: 'weapon', rarity: 'rare',
+  requiresAttunement: false, icon: null, weight: null, value: null, baseWeaponRef: { bookId: 'phb', slug: 'espada-longa' }, baseArmorRef: null,
+  effects: [], archivedAt: null, createdAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z', ...over,
+});
 
 async function buildFlagship() {
   const user = userEvent.setup();
@@ -134,5 +143,101 @@ describe('ItemEditor', () => {
     await user.click(screen.getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Item inválido.');
     expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('says why it cannot be saved, at the field and by the button', async () => {
+    const user = userEvent.setup();
+    editor();
+    const save = screen.getByRole('button', { name: 'Salvar' });
+    expect(save).toHaveAccessibleDescription(/Dê um nome ao item/);
+    await user.type(screen.getByLabelText('Nome'), 'Anel');
+    await user.type(screen.getByLabelText('Peso (lb)'), 'muito');
+    expect(save).toHaveAccessibleDescription(/O peso precisa ser um número/);
+    await user.clear(screen.getByLabelText('Peso (lb)'));
+    expect(save).not.toHaveAccessibleDescription();
+
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    const row = screen.getByRole('group', { name: 'Efeito 1' });
+    await user.selectOptions(within(row).getByLabelText('Faz'), 'extraDamage');
+    const dice = within(row).getByLabelText('Dados');
+    await user.clear(dice);
+    await user.type(dice, '1d7');
+    expect(dice).toBeInvalid();
+    expect(dice).toHaveAccessibleDescription(/1d6 ou 2d8\+1/);
+    expect(save).toBeDisabled();
+    expect(save).toHaveAccessibleDescription(/Efeito 1: .*dados/);
+    await user.clear(dice);
+    await user.type(dice, '2d6+1');
+    expect(dice).toBeValid();
+    expect(save).toBeEnabled();
+  });
+
+  it('tells when there is something to lose, and when it is undone', async () => {
+    const user = userEvent.setup();
+    editor(stored());
+    await screen.findByText('Escolhida: Espada Longa');
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+    await user.type(screen.getByLabelText('Nome'), '!');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await user.type(screen.getByLabelText('Nome'), '{Backspace}');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("shows the base weapon's name, and a readable one when the books no longer have it", async () => {
+    const first = editor(stored());
+    expect(await screen.findByText('Escolhida: Espada Longa')).toBeInTheDocument();
+    expect(api.searchCompendium).toHaveBeenCalledWith(expect.objectContaining({ q: 'espada longa', type: 'weapon', campaignId: 'campaign-1' }));
+    first.unmount();
+    api.searchCompendium.mockResolvedValue({ items: [], total: 0 });
+    editor(stored({ baseWeaponRef: { bookId: 'phb', slug: 'arco-longo' } }));
+    expect(await screen.findByText('Escolhida: Arco longo')).toBeInTheDocument();
+    expect(screen.queryByText(/phb/)).not.toBeInTheDocument();
+  });
+
+  it('does not offer pairs that never apply', async () => {
+    const user = userEvent.setup();
+    editor();
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    const row = screen.getByRole('group', { name: 'Efeito 1' });
+    const values = (label: string) => within(within(row).getByLabelText(label)).getAllByRole('option').map((o) => o.getAttribute('value'));
+
+    await user.selectOptions(within(row).getByLabelText('Limite'), 'charges');
+    // A resistance is always in force: the limit goes back to "Sempre", the only one left.
+    await user.selectOptions(within(row).getByLabelText('Faz'), 'damageDefense');
+    expect(within(row).getByLabelText('Limite')).toHaveValue('always');
+    expect(values('Limite')).toEqual(['always']);
+    expect(values('Quando')).toEqual(['always']);
+    expect(within(row).getByText(/Combinações que nunca valem não aparecem nos menus\./)).toBeInTheDocument();
+
+    await user.selectOptions(within(row).getByLabelText('Faz'), 'extraDamage');
+    await user.selectOptions(within(row).getByLabelText('Quando'), 'castSpell');
+    expect(values('Faz')).not.toContain('applyCondition');
+  });
+
+  it('opens an item with such a pair, warns on that effect and lets it be saved', async () => {
+    editor(stored({
+      effects: [
+        { id: 'a', when: { on: 'always' }, if: [], do: { do: 'bonus', to: 'ac', amount: 1 }, limit: { kind: 'charges', max: 3, recharge: 'long' } },
+        { id: 'b', when: { on: 'always' }, if: [], do: { do: 'bonus', to: 'ac', amount: 1 }, limit: { kind: 'always' } },
+      ],
+    }));
+    const bad = screen.getByRole('group', { name: 'Efeito 1' });
+    expect(within(bad).getByRole('note')).toHaveTextContent(/nunca vale/);
+    expect(within(bad).getByLabelText('Limite')).toHaveValue('charges');
+    expect(within(screen.getByRole('group', { name: 'Efeito 2' })).queryByRole('note')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled();
+    await screen.findByText('Escolhida: Espada Longa');
+  });
+
+  it('finds an icon by its name and says which one is chosen', async () => {
+    const user = userEvent.setup();
+    editor();
+    const icons = screen.getByRole('group', { name: 'Ícone' });
+    await user.type(within(icons).getByRole('searchbox', { name: 'Buscar ícone' }), 'escu');
+    expect(within(icons).getByRole('button', { name: 'Escudo' })).toBeInTheDocument();
+    expect(within(icons).queryByRole('button', { name: 'Espada' })).not.toBeInTheDocument();
+    await user.click(within(icons).getByRole('button', { name: 'Escudo' }));
+    expect(within(icons).getByRole('button', { name: 'Escudo' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(icons).getByText('Escolhido: Escudo')).toBeInTheDocument();
   });
 });

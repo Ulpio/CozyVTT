@@ -140,13 +140,3 @@ export function newEffectId(): string {
 export function newEffect(): ItemEffect {
   return { id: newEffectId(), when: { on: 'always' }, if: [], do: defaultAction('bonus'), limit: defaultLimit('always') };
 }
-
-/** Fields the menus cannot fill alone, still empty: the server would refuse them. */
-export function effectIncomplete(effect: ItemEffect): boolean {
-  const a = effect.do;
-  if (a.do === 'grantSpell') return a.spell.slug === '';
-  if (a.do === 'note') return a.text.trim() === '';
-  if (a.do === 'extraDamage') return a.dice.trim() === '';
-  if (a.do === 'heal') return a.amount.trim() === '';
-  return false;
-}

@@ -30,7 +30,9 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 
 // Campaign components
 import CampaignInfo from '@/components/campaign/CampaignInfo';
+import NoCharacterPanel from '@/components/campaign/NoCharacterPanel';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
+import ActionResultToasts from '@/components/campaign/actionBar/ActionResultToasts';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
 // Lazy-loaded — MapCanvas is by far the largest component in the app; splitting
 // it into its own chunk keeps the CampaignPage shell fast to load and paints
@@ -257,9 +259,11 @@ function CampaignPageContent() {
   // arrangement remounts none of them.
   const tableParts: Record<TablePart, ReactNode> = {
     map: (
-      // The banner over a map the GM is preparing, then the map below it.
+      // The banner over a map the GM is preparing, or what a player with no
+      // character can do about it, then the map below it.
       <div className="flex h-full w-full flex-col">
         <PreparingBanner />
+        <NoCharacterPanel />
         <div className="relative min-h-0 flex-1">
           <Suspense
             fallback={
@@ -292,6 +296,7 @@ function CampaignPageContent() {
     // which put the bottom of the page under the toolbar. Its top clears a
     // notch or a home-screen app's status bar (index.css pads the other pages).
     <div data-table-page="" className="h-dvh pt-[env(safe-area-inset-top)] flex flex-col bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
+      <ActionResultToasts />
       <TableHosts parts={tableParts}>
         {compact ? (
           <CompactTable

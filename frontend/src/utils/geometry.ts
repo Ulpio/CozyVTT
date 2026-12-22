@@ -7,6 +7,9 @@
 // unit-testable and reusable by the upcoming draw-layer modules.
 // ============================================
 
+import i18n from '@/i18n';
+import { feetToMetresLabel } from './turnEconomy';
+
 export interface Point {
   x: number;
   y: number;
@@ -56,13 +59,18 @@ export function gridMeasure(
   return { squares: Math.max(dx, dy), feet: calcGridDistance(dx, dy, feetPerSquare, diagonalRule) };
 }
 
+/** Feet as the app's language writes a distance: "15 ft", or in metres in Portuguese, "4,5 m". */
+export function feetLabel(feet: number): string {
+  return i18n.t('mapView.distance', { feet, metres: feetToMetresLabel(feet) });
+}
+
 /**
  * A distance as the ruler and the held token's readout write it,
- * "15 ft  (3 sq)". The two spaces part the numbers on the ruler's canvas
+ * "15 ft  (3 sq)", or "4,5 m  (3 quadrados)" in Portuguese. The two spaces part the numbers on the ruler's canvas
  * label; a page shows them as one.
  */
 export function gridDistanceLabel({ squares, feet }: GridMeasure): string {
-  return `${feet} ft  (${squares} sq)`;
+  return i18n.t('mapView.gridDistance', { distance: feetLabel(feet), count: squares });
 }
 
 /**

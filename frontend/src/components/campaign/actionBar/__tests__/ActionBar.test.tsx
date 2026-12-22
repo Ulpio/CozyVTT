@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useGameStore } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
+import { MAP_FOCUS_ID } from '@/utils/focusMap';
 import { h, token, longsword, fireBolt, magicMissile, scimitar, shortbow, fireBreath, rage, healingWord, sneakAttack, divineSmite, combatTurn } from './barHarness';
 
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -104,15 +105,6 @@ describe('the action bar for a player', () => {
     expect(screen.getByText(/HP 40\/44/)).toBeInTheDocument();
   });
 
-  it('lists an inventory item that matches an attack, and the others disabled', async () => {
-    render(<ActionBar />);
-    await screen.findByRole('button', { name: 'Longsword' });
-    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
-    const panel = await screen.findByRole('group', { name: 'Items' });
-    expect(within(panel).getByRole('button', { name: 'Longsword' })).toBeEnabled();
-    expect(within(panel).getByRole('button', { name: /^Rope/ })).toBeDisabled();
-  });
-
   it('sends a check with the bar\'s advantage mode applied', async () => {
     render(<ActionBar />);
     await screen.findByRole('button', { name: 'Longsword' });
@@ -169,7 +161,7 @@ describe('the spell menu', () => {
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
     expect(await screen.findByRole('button', { name: 'Magic Missile' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Fire Bolt' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Fire Bolt/ })).toBeEnabled();
   });
 
   it('casts at once, with no target, in the circle chosen', async () => {
@@ -311,10 +303,10 @@ describe('the turn on the bar', () => {
     h.combat = combatTurn({ spend: { action: true } });
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
-    const bolt = await screen.findByRole('button', { name: 'Fire Bolt' });
+    const bolt = await screen.findByRole('button', { name: /^Fire Bolt/ });
     expect(bolt).toBeDisabled();
     expect(bolt).toHaveAttribute('title', spent);
-    expect(screen.getByRole('button', { name: 'Healing Word' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: /^Healing Word/ })).toBeEnabled();
   });
 
   it('allows only reactions off turn, and says it is not the turn', async () => {
@@ -322,8 +314,8 @@ describe('the turn on the bar', () => {
     h.combat = combatTurn({ yourTurn: false });
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
-    expect(await screen.findByRole('button', { name: 'Fire Bolt' })).toHaveAttribute('title', 'Não é a sua vez.');
-    expect(screen.getByRole('button', { name: 'Healing Word' })).toBeEnabled();
+    expect(await screen.findByRole('button', { name: /^Fire Bolt/ })).toHaveAttribute('title', 'Não é a sua vez.');
+    expect(screen.getByRole('button', { name: /^Healing Word/ })).toBeEnabled();
   });
 
   it('greys a spell that takes too long to cast in a fight', async () => {
@@ -331,7 +323,7 @@ describe('the turn on the bar', () => {
     h.combat = combatTurn();
     render(<ActionBar />);
     fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
-    const bolt = await screen.findByRole('button', { name: 'Fire Bolt' });
+    const bolt = await screen.findByRole('button', { name: /^Fire Bolt/ });
     expect(bolt).toBeDisabled();
     expect(bolt).toHaveAttribute('title', 'Takes 1 minute');
   });
@@ -473,6 +465,7 @@ describe('the bar\'s items, weapon swap and ammunition', () => {
     await screen.findByRole('button', { name: 'Longsword' });
     fireEvent.click(screen.getByRole('button', { name: 'Items' }));
     const panel = await screen.findByRole('group', { name: 'Items' });
+    fireEvent.click(await within(panel).findByRole('button', { name: 'No action (2)' }));
     expect(within(panel).getAllByTestId('item-icon')).toHaveLength(2);
     expect(within(panel).getByText('×20')).toBeInTheDocument();
     expect(within(panel).queryByText('×1')).toBeNull();
@@ -614,5 +607,124 @@ describe('the bar\'s items, weapon swap and ammunition', () => {
     h.sheets['c-fighter'] = archerSheet([arrows({ slot: 'ammo' })]);
     render(<ActionBar />);
     expect(await screen.findByRole('button', { name: 'Longbow' })).toBeInTheDocument();
+  });
+});
+
+describe('a menu opened on the bar', () => {
+  it('is brought into view, as it opens above the button pressed', async () => {
+    const original = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    try {
+      render(<ActionBar />);
+      fireEvent.click(await screen.findByRole('button', { name: 'Checks' }));
+      const panel = await screen.findByRole('group', { name: 'Checks' });
+      expect(scrollIntoView.mock.contexts).toContain(panel);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+});
+
+describe('the items menu', () => {
+  it('shows what can be used, and folds the rest under No action', async () => {
+    render(<ActionBar />);
+    await screen.findByRole('button', { name: 'Longsword' });
+    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    const panel = await screen.findByRole('group', { name: 'Items' });
+    expect(await within(panel).findByRole('button', { name: 'Longsword' })).toBeEnabled();
+    expect(within(panel).queryByText('Rope')).toBeNull();
+
+    const fold = within(panel).getByRole('button', { name: 'No action (1)' });
+    expect(fold).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(fold);
+    expect(fold).toHaveAttribute('aria-expanded', 'true');
+    expect(within(panel).getByText('Rope')).toBeInTheDocument();
+  });
+
+  it('says so when no item has an action', async () => {
+    h.sheets['c-fighter'] = { ...fighterSheet, data: { ...fighterSheet.data, inventory: [{ name: 'Rope' }] } };
+    render(<ActionBar />);
+    await screen.findByText(/AC 18/);
+    fireEvent.click(screen.getByRole('button', { name: 'Items' }));
+    expect(await screen.findByText('None of the items has an action.')).toBeInTheDocument();
+  });
+});
+
+describe("a character's weapon", () => {
+  const withAttack = (inventory: unknown[] = []) => ({
+    ...fighterSheet,
+    data: {
+      ...fighterSheet.data,
+      inventory,
+      attacks: [{
+        name: 'Longsword', itemId: 'ls', attackBonus: 6, damageRoll: '1d8+3', damageType: 'slashing',
+        additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d10+3', damageType: 'slashing' }, { label: 'Flame', damageRoll: '1d4', damageType: 'fire' }],
+      }],
+    },
+  });
+
+  it("shows its bonus and dice, as a creature's does", async () => {
+    h.sheets['c-fighter'] = withAttack();
+    render(<ActionBar />);
+    expect(await screen.findByRole('button', { name: /^Longsword\s*\+6, 1d8 \+ 3 slashing, 1d4 fire$/ })).toBeInTheDocument();
+  });
+
+  it('shows the two-handed dice while it is held in both hands', async () => {
+    h.sheets['c-fighter'] = withAttack([{ id: 'ls', name: 'Longsword', slot: 'both' }]);
+    render(<ActionBar />);
+    expect(await screen.findByRole('button', { name: /\+6, 1d10 \+ 3 slashing, 1d4 fire$/ })).toBeInTheDocument();
+  });
+
+  it('shows no numbers from a row of another name', async () => {
+    h.sheets['c-fighter'] = { ...fighterSheet, data: { ...fighterSheet.data, attacks: [{ name: 'Dagger', attackBonus: 9, damageRoll: '1d4' }] } };
+    render(<ActionBar />);
+    await screen.findByText(/AC 18/);
+    expect(await screen.findByRole('button', { name: 'Longsword' })).toBeInTheDocument();
+  });
+});
+
+describe('where the bar would be, with no token on the map', () => {
+  beforeEach(() => { act(() => { useGameStore.getState().closeMissingBarNote(null); }); });
+
+  it('stays closed for that map after a bar came and went, and leaves the keyboard on the map', () => {
+    const goblin = token({ id: 'goblin', name: 'Goblin' });
+    only(goblin);
+    render(<><div id={MAP_FOCUS_ID} tabIndex={0} /><ActionBar /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Close this note' }));
+    expect(document.getElementById(MAP_FOCUS_ID)).toHaveFocus();
+    only(goblin, token({ id: 'tok-fighter', characterId: 'c-fighter', name: 'Brienne' }));
+    expect(screen.getByRole('region', { name: 'Action bar' })).toBeInTheDocument();
+    only(goblin);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  const only = (...tokens: ReturnType<typeof token>[]) => act(() => { useGameStore.getState().setTokens(tokens, 'map-1'); });
+
+  it('tells a player with a character why, and what to ask the GM; the note can be closed', () => {
+    only(token({ id: 'goblin', name: 'Goblin' }));
+    render(<ActionBar />);
+    const note = screen.getByRole('note');
+    expect(note).toHaveTextContent('Brienne is not on this map');
+    expect(note).toHaveTextContent('Ask your GM');
+    expect(screen.queryByRole('region', { name: 'Action bar' })).toBeNull();
+    fireEvent.click(within(note).getByRole('button', { name: 'Close this note' }));
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('tells the GM how to put a character on the map, only while none is on it', () => {
+    h.role = 'GM';
+    h.userId = 'gm';
+    only(token({ id: 'goblin', name: 'Goblin' }));
+    render(<ActionBar />);
+    expect(screen.getByRole('note')).toHaveTextContent('Add to Map');
+    only(token({ id: 'tok-fighter', characterId: 'c-fighter', name: 'Brienne' }));
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('says nothing until the tokens of this map have arrived', () => {
+    act(() => { useGameStore.getState().setTokens([], 'another-map'); });
+    render(<ActionBar />);
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });

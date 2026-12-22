@@ -8,16 +8,19 @@ import { NumberField, PartLine, SelectField } from './effectFields';
 interface LimitPartProps {
   value: EffectLimit;
   onChange: (value: EffectLimit) => void;
+  /** The limits the effect's action can have. */
+  offered: readonly EffectLimit['kind'][];
 }
 
-export default function LimitPart({ value, onChange }: LimitPartProps) {
+export default function LimitPart({ value, onChange, offered }: LimitPartProps) {
   const { t } = useTranslation();
   return (
     <PartLine>
       <SelectField
         label={t('items.editor.limit')}
         value={value.kind}
-        options={LIMITS}
+        options={offered}
+        known={LIMITS}
         labelOf={(kind) => t(`items.editor.limitKind.${kind}`)}
         onChange={(kind) => onChange(defaultLimit(kind))}
       />

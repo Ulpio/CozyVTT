@@ -59,7 +59,7 @@ export default function ConfirmDialog({
   isOpen,
   title,
   message,
-  confirmLabel = 'Confirm',
+  confirmLabel,
   cancelLabel,
   variant = 'danger',
   isLoading = false,
@@ -105,7 +105,7 @@ export default function ConfirmDialog({
             {isLoading && (
               <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
             )}
-            {confirmLabel}
+            {confirmLabel ?? t('common.confirm')}
           </button>
         </>
       }

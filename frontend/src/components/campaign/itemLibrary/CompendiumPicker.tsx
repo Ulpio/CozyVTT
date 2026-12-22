@@ -8,10 +8,12 @@ import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
 import { api } from '@/services/api';
 import type { CompendiumEntrySummary } from '@/types';
+import { readableSlug } from './readableSlug';
 
 const MIN_LETTERS = 2;
 const SEARCH_DELAY_MS = 250;
 const PAGE_SIZE = 15;
+const LOOK_UP_SIZE = 50;
 
 export interface PickedEntry {
   bookId: string;
@@ -28,12 +30,50 @@ interface CompendiumPickerProps {
   onChange: (entry: (PickedEntry & { name: string }) | null) => void;
 }
 
+/**
+ * The entry's own name, looked up when only its reference is known. Until it
+ * comes, or when the campaign's books do not have it, the slug is made readable.
+ */
+function useEntryName(value: PickedEntry | null, type: CompendiumPickerProps['type'], campaignId: string): string {
+  const [found, setFound] = useState<{ key: string; name: string } | null>(null);
+  const key = value ? `${value.bookId}/${value.slug}` : '';
+  const lookUp = value !== null && value.name === undefined;
+  const bookId = value?.bookId;
+  const slug = value?.slug;
+  useEffect(() => {
+    if (!lookUp || !slug) return;
+    let alive = true;
+    const words = slug.split('-');
+    void (async () => {
+      // The whole slug finds most names; one with punctuation is found by its first word.
+      for (const q of new Set([words.join(' '), words[0]])) {
+        const page = await api.searchCompendium({ q, type, campaignId, pageSize: LOOK_UP_SIZE });
+        const entry = page.items.find((e) => e.bookId === bookId && e.slug === slug);
+        if (!alive) return;
+        if (entry) {
+          setFound({ key: `${bookId}/${slug}`, name: entry.name });
+          return;
+        }
+      }
+    })().catch(() => {
+      // The readable slug stays.
+    });
+    return () => {
+      alive = false;
+    };
+  }, [lookUp, bookId, slug, type, campaignId]);
+  if (!value) return '';
+  return value.name ?? (found?.key === key ? found.name : readableSlug(value.slug));
+}
+
 export default function CompendiumPicker({ label, type, campaignId, value, onChange }: CompendiumPickerProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<CompendiumEntrySummary[] | null>(null);
   const [searching, setSearching] = useState(false);
   const [failed, setFailed] = useState(false);
+
+  const chosenName = useEntryName(value, type, campaignId);
 
   const typed = query.trim();
   useEffect(() => {
@@ -78,7 +118,7 @@ export default function CompendiumPicker({ label, type, campaignId, value, onCha
       />
       {value && (
         <p className="flex items-center gap-1 text-xs font-medium text-brand-ink">
-          {t('items.editor.chosen', { name: value.name ?? `${value.bookId} · ${value.slug}` })}
+          {t('items.editor.chosen', { name: chosenName })}
           <button
             type="button"
             onClick={() => onChange(null)}

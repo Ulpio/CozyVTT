@@ -1,3 +1,4 @@
+import { byNamePt } from '@/utils/comparePt';
 import type { ClassData, SpellData, SpellsBySpellLevel, SubclassData } from './compendiumData';
 import type { RulesEntry } from './collectEffects';
 import type { AbilityKey } from './types';
@@ -128,7 +129,7 @@ export function availableSpells(
       if (!(list === 'any' ? data.classes.length > 0 : data.classes.includes(list)) && !extra.includes(slug)) return false;
       return data.level === 0 || !schools || schools.includes(data.school);
     })
-    .sort((a, b) => a.data.level - b.data.level || a.name.localeCompare(b.name));
+    .sort((a, b) => a.data.level - b.data.level || byNamePt(a, b));
 }
 
 /** Slugs of a by-spell-level list up to `maxLevel`, in level order. */

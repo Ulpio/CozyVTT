@@ -73,7 +73,7 @@ describe('icons on the action bar', () => {
   it('shows an icon beside every spell', async () => {
     render(<ActionBar />);
     const panel = await openMenu('Spells');
-    const button = within(panel).getByRole('button', { name: 'Fire Bolt' });
+    const button = within(panel).getByRole('button', { name: /^Fire Bolt/ });
     expect(within(button).getAllByTestId('action-icon')).toHaveLength(1);
   });
 

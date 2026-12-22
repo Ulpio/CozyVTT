@@ -21,12 +21,23 @@ interface ActorSummaryProps {
   restFor?: { characterId: string; hitDice?: FifthEditionHitDice[]; con?: number };
 }
 
-const portraitSize = 'h-10 w-10 shrink-0 rounded-full object-cover border border-moss-green/30 bg-surface-light';
+const portraitSize = 'h-10 w-10 shrink-0 rounded-full border border-moss-green/30';
+
+/** The token's picture, or its initial where it has none. Its name is said beside it. */
+function Portrait({ token }: { token: Token }) {
+  return token.imageUrl ? (
+    <img src={token.imageUrl} alt="" className={cn(portraitSize, 'object-cover bg-surface-light')} />
+  ) : (
+    <span aria-hidden="true" className={cn(portraitSize, 'flex items-center justify-center bg-soft-cream font-semibold text-brand-ink')}>
+      {token.name.trim().charAt(0).toUpperCase()}
+    </span>
+  );
+}
 
 export default function ActorSummary({ token, hp, ac, candidates = [], onChoose, restFor }: ActorSummaryProps) {
   const { t } = useTranslation();
   return (
-    <div className="flex min-w-0 items-center gap-2">
+    <div className="flex min-w-0 items-center gap-2 max-lg:flex-wrap">
       {candidates.length > 1 ? (
         <div role="group" aria-label={t('actionBar.switchCharacter')} className="flex gap-1">
           {candidates.map((candidate) => (
@@ -38,16 +49,16 @@ export default function ActorSummary({ token, hp, ac, candidates = [], onChoose,
               onClick={() => onChoose?.(candidate.id)}
               className={cn('rounded-full focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand', candidate.id !== token.id && 'opacity-50 hover:opacity-100')}
             >
-              <img src={candidate.imageUrl} alt="" className={portraitSize} />
+              <Portrait token={candidate} />
             </button>
           ))}
         </div>
       ) : (
-        <img src={token.imageUrl} alt="" className={portraitSize} />
+        <Portrait token={token} />
       )}
       <div className="min-w-0">
         <p className="truncate text-sm font-semibold text-ink">{token.name}</p>
-        <p className="flex gap-2 text-xs text-ink-muted">
+        <p className="flex gap-2 whitespace-nowrap text-xs text-ink-muted">
           {hp && <span>{t('actionBar.hp', { current: hp.current, max: hp.max })}</span>}
           {ac !== null && <span>{t('actionBar.ac', { ac })}</span>}
         </p>

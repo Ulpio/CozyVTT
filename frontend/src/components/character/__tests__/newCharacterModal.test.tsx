@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import NewCharacterModal from '../NewCharacterModal';
 import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
-import { GameSystem } from '@/types';
+import { GameSystem, type Campaign } from '@/types';
 
 const listCampaigns = vi.fn();
 const getStarterSheet = vi.fn();
@@ -118,11 +118,10 @@ describe('the Horror d100 starting sheets', () => {
   });
 });
 
-// Each system's first starting sheet is its blank one, chosen as the dialog
-// opens, and Create asks the server for it by the name blank.
+// Where no guided creation exists, the first starting sheet is the blank one,
+// chosen as the dialog opens. Create asks the server for it by the name blank.
 describe('the Blank Character Sheet', () => {
   it.each([
-    ['5E', GameSystem.FIFTH_EDITION],
     ['Fantasy d20', GameSystem.FANTASY_D20],
     ['Horror d100', GameSystem.HORROR_D100],
   ])('is offered first and chosen for %s, and Create makes the character from it', async (_name, system) => {
@@ -142,6 +141,40 @@ describe('the Blank Character Sheet', () => {
     expect(getStarterSheet).toHaveBeenCalledTimes(1);
     expect(getStarterSheet).toHaveBeenCalledWith(system, 'blank');
     expect(createCharacter.mock.calls[0][0]).toMatchObject({ name: 'Aldra', gameSystem: system, data: { from: 'the blank sheet' } });
+  });
+});
+
+// The guided creation is how a 5E sheet gets filled in, so it leads there.
+describe('a 5E character', () => {
+  const lantern = { id: 'camp-lantern', name: 'Lantern Road', gameSystem: 'FIFTH_EDITION' } as Campaign;
+
+  it('starts on the guided creation, offered first, once 5E is chosen', async () => {
+    show();
+    fireEvent.change(screen.getByLabelText(/^Game System/), { target: { value: 'FIFTH_EDITION' } });
+    const [first, second] = screen.getAllByRole('radio');
+    expect(first).toHaveAccessibleName(/^Guided creation/);
+    expect(first).toBeChecked();
+
+    fireEvent.click(second);
+    expect(second).toHaveAccessibleName(/^Blank Character Sheet/);
+    typeName('Aldra');
+    fireEvent.click(screen.getByRole('button', { name: /Create Character/ }));
+    await waitFor(() => expect(getStarterSheet).toHaveBeenCalledWith('FIFTH_EDITION', 'blank'));
+  });
+
+  it("takes the campaign's system, held, when opened from a campaign", () => {
+    render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} campaign={lantern} />);
+    expect(screen.getByLabelText(/^Game System/)).toHaveValue('FIFTH_EDITION');
+    expect(screen.getByLabelText(/^Game System/)).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /^Guided creation/ })).toBeChecked();
+    fireEvent.click(screen.getByRole('radio', { name: /Blank Character Sheet/ }));
+    expect(screen.getByText(/joins this campaign's party/)).toBeInTheDocument();
+    expect(screen.queryByText(/its card's menu/)).toBeNull();
+  });
+
+  it('says which starting sheets come filled in', () => {
+    render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} campaign={lantern} />);
+    expect(screen.getByText('Only the examples come with the sheet filled in.')).toBeInTheDocument();
   });
 });
 

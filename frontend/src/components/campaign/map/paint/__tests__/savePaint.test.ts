@@ -9,7 +9,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { savePaint, PNG_NOT_MADE, type SavePaintSteps } from '../savePaint';
+import { savePaint, pngNotMade, type SavePaintSteps } from '../savePaint';
 import type { Asset, CampaignMap } from '@/types';
 import { DRAWN_MAP_TAG } from '@/constants/assetLimits';
 
@@ -101,7 +101,7 @@ describe('saving a map with no drawn picture', () => {
 describe('a browser that makes no PNG', () => {
   it('sends nothing', async () => {
     steps.makePng = vi.fn(async () => null);
-    await expect(savePaint(steps)).rejects.toThrow(PNG_NOT_MADE);
+    await expect(savePaint(steps)).rejects.toThrow(pngNotMade());
     expect(steps.writeOver).not.toHaveBeenCalled();
     expect(steps.upload).not.toHaveBeenCalled();
   });

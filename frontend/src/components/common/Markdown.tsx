@@ -34,6 +34,7 @@
  * point; check both when you do.
  */
 
+import i18n from '@/i18n';
 import ReactMarkdown from 'react-markdown';
 import type { Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -71,7 +72,7 @@ const components: Components = {
     src && isOwnPicture(src) ? (
       <img src={src} alt={alt ?? ''} />
     ) : (
-      <span className="italic text-warm-gray">{alt || 'image not shown'}</span>
+      <span className="italic text-warm-gray">{alt || i18n.t('common.imageNotShown')}</span>
     ),
   a: ({ href, children }) => (
     <a href={href} target="_blank" rel="noopener noreferrer">

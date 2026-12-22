@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import api from '@/services/api';
 import type { CompendiumEntry } from '@/types';
 import type { CreationData } from '@/utils/guidedCreation/buildSheet';
+import { byNamePt } from '@/utils/comparePt';
 import { errorSummary } from '@/utils/errors';
 import { cleanCompendiumEntry } from '@/utils/guidedCreation/compendiumText';
 
@@ -41,7 +42,8 @@ async function loadType(type: string, campaignId: string | undefined): Promise<C
 /**
  * The entries as the rules read them; `data` is trusted to match its type (the
  * server checks it). The PDFs' private-use glyphs are cleaned out here, so the
- * wizard never shows them and the sheet it saves never holds them.
+ * wizard never shows them and the sheet it saves never holds them. Each list
+ * is put in alphabetical order, which every step shows it in.
  */
 const asCreationEntry = (e: CompendiumEntry) =>
   cleanCompendiumEntry({ bookId: e.bookId, slug: e.slug, name: e.name, text: e.text, data: e.data });
@@ -51,7 +53,7 @@ async function loadAll(campaignId: string | undefined): Promise<CreationData> {
   const lists = await Promise.all(types.map((type) => loadType(type, campaignId)));
   const data: Record<string, unknown> = {};
   types.forEach((type, i) => {
-    data[LISTS[type]] = lists[i].map(asCreationEntry);
+    data[LISTS[type]] = lists[i].map(asCreationEntry).sort(byNamePt);
   });
   return data as unknown as CreationData;
 }

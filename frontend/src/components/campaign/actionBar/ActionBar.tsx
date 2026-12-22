@@ -8,12 +8,16 @@
 // attack puts the map in targeting mode (actionStore); a cast spell or a
 // monster's posted action resolves at once, with no target. No bar for a
 // spectator, for a player with no token on this map, or for the GM with
-// nothing selected (useBarActor). Menus open as a row of the bar itself, so
-// they are never clipped by the sheet the compact layout shows the bar in.
+// nothing selected (useBarActor); where a character's token is what is missing,
+// a note says so (MissingBarNote). Menus open as a row of the bar itself, so
+// they are never clipped by the sheet the compact layout shows the bar in,
+// and are scrolled into view there. Under 1024 px the buttons and the roll
+// mode each take the bar's whole width.
 // ============================================
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ChevronRight } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
@@ -41,6 +45,8 @@ import ChecksMenu from './ChecksMenu';
 import TargetingHint from './TargetingHint';
 import { useBarActorChoice, useActorSheet } from './useBarActor';
 import { useActionList } from './useActionOptions';
+import MissingBarNote from './MissingBarNote';
+import { weaponDetail } from './optionDetail';
 
 type Menu = 'spells' | 'items' | 'swap' | 'checks' | 'features' | 'common';
 
@@ -64,6 +70,8 @@ export default function ActionBar() {
   const tableRoll = useTableRoll(socketClient);
   const [menu, setMenu] = useState<Menu | null>(null);
   const [gripFor, setGripFor] = useState<ActionOption | null>(null);
+  const [showIdle, setShowIdle] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [swapping, setSwapping] = useState(false);
   const swapPending = useRef(false);
   // What the last swap put away, said for the actor and the turn it was made in.
@@ -72,7 +80,12 @@ export default function ActionBar() {
   // The bar is the page's only reader of the selection here; kept to re-render on it.
   useGameStore((s) => s.selectedTokenId);
 
-  if (!actor) return null;
+  // In the compact layout's sheet the menu opens above the button pressed, which may be out of view.
+  useEffect(() => {
+    if (menu || gripFor) menuRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [menu, gripFor]);
+
+  if (!actor) return <MissingBarNote />;
   const { token } = actor;
   const now = `${token.id}|${turnKey}`;
   const gameSystem = campaign?.gameSystem ?? null;
@@ -112,7 +125,7 @@ export default function ActionBar() {
     setMenu(null);
   };
 
-  const toggle = (next: Menu) => { setMenu(menu === next ? null : next); setGripFor(null); setPutAway(null); };
+  const toggle = (next: Menu) => { setMenu(menu === next ? null : next); setGripFor(null); setShowIdle(false); setPutAway(null); };
 
   /** The GM rolls a spent recharge (a d6 posted to the chat) or brings it back by hand; the map sent again lists the bar anew. */
   const recharge = async (option: ActionOption, how: 'roll' | 'reset') => {
@@ -162,8 +175,10 @@ export default function ActionBar() {
     }
   };
 
-  const items = inventory.map((item) => ({ item, action: attacks.find((o) => o.group === 'attack' && sameName(o.name, item.name)) }));
-
+  const allItems = inventory.map((item) => ({ item, action: attacks.find((o) => o.group === 'attack' && sameName(o.name, item.name)) }));
+  const usable = allItems.flatMap(({ item, action }) => (action ? [{ item, action }] : []));
+  const idle = allItems.filter(({ action }) => !action);
+  const numbers = (option: ActionOption) => option.summary ?? weaponDetail(option, sheetData?.attacks, inventory);
 
   return (
     <section aria-label={t('actionBar.label')} className="shrink-0 space-y-2 border-t border-moss-green/20 bg-parchment/40 px-3 py-2">
@@ -175,7 +190,7 @@ export default function ActionBar() {
       )}
 
       {gripFor && (
-        <div role="group" aria-label={t('actionBar.grip')} className="flex flex-wrap items-center gap-1.5">
+        <div ref={menuRef} role="group" aria-label={t('actionBar.grip')} className="flex flex-wrap items-center gap-1.5">
           <span className="text-sm text-ink-muted">{gripFor.name}</span>
           <ActionButton menu onClick={() => run(gripFor, { grip: 'one' })}>{t('actionBar.gripOne')}</ActionButton>
           <ActionButton menu onClick={() => run(gripFor, { grip: 'two' })}>{t('actionBar.gripTwo')}</ActionButton>
@@ -183,7 +198,7 @@ export default function ActionBar() {
       )}
 
       {menu && (
-        <div role="group" aria-label={t(`actionBar.menus.${menu}`)} className="max-h-48 overflow-y-auto rounded-cozy border border-moss-green/20 bg-paper/60 p-2">
+        <div ref={menuRef} role="group" aria-label={t(`actionBar.menus.${menu}`)} className="max-h-48 overflow-y-auto rounded-cozy border border-moss-green/20 bg-paper/60 p-2">
           {menu === 'spells' && <SpellMenu spells={spells} slots={sheetData?.spellcasting?.slots} gate={(o) => gateFor(o, combat, t)} onCast={(option, slotLevel) => run(option, slotLevel !== undefined ? { slotLevel } : {})} />}
           {menu === 'checks' && <ChecksMenu rolls={rolls} onRoll={roll} />}
           {menu === 'features' && <FeatureMenu features={features} combat={combat} onUse={(option, amount) => run(option, amount !== undefined ? { amount } : {})} />}
@@ -198,11 +213,33 @@ export default function ActionBar() {
               {inPack.length > 0 && <SwapRow title={t('actionBar.swapBackpack')} items={inPack} busy={swapping} onPick={(item) => void swap(item, false)} />}
             </div>
           ))}
-          {menu === 'items' && (items.length === 0 ? <p className="text-sm text-ink-muted">{t('actionBar.noItems')}</p> : (
-            <div className="flex flex-wrap gap-1.5">
-              {items.map(({ item, action }, index) => (
-                <ActionButton key={index} menu disabled={!action} detail={action ? undefined : t('actionBar.itemWithoutAction')} onClick={() => action && pick(action)}><span className="flex min-w-0 items-center gap-1.5"><ItemIcon item={item} size={24} /><span className="min-w-0 truncate">{item.name}</span>{(item.quantity ?? 1) > 1 && <span className="text-ink-muted">×{item.quantity}</span>}</span></ActionButton>
-              ))}
+          {menu === 'items' && (allItems.length === 0 ? <p className="text-sm text-ink-muted">{t('actionBar.noItems')}</p> : (
+            <div className="space-y-2">
+              {usable.length === 0 ? <p className="text-sm text-ink-muted">{t('actionBar.noUsableItems')}</p> : (
+                <div className="flex flex-wrap gap-1.5">
+                  {usable.map(({ item, action }, index) => (
+                    <ActionButton key={index} menu disabled={gateFor(action, combat, t) !== undefined} title={gateFor(action, combat, t)} onClick={() => pick(action)}><ItemName item={item} /></ActionButton>
+                  ))}
+                </div>
+              )}
+              {idle.length > 0 && (
+                <div>
+                  <button
+                    type="button"
+                    aria-expanded={showIdle}
+                    onClick={() => setShowIdle(!showIdle)}
+                    className="inline-flex min-h-9 items-center gap-1 rounded-cozy px-1 text-sm text-ink-muted hover:text-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <ChevronRight className={`h-4 w-4 transition-transform ${showIdle ? 'rotate-90' : ''}`} aria-hidden="true" />
+                    {t('actionBar.itemsWithoutAction', { count: idle.length })}
+                  </button>
+                  {showIdle && (
+                    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 pl-1 text-sm text-ink-secondary">
+                      {idle.map(({ item }, index) => <li key={index} className="min-w-0"><ItemName item={item} /></li>)}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -211,12 +248,12 @@ export default function ActionBar() {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <ActorSummary token={token} hp={hp ? { current: hp.current, max: hp.max } : null} ac={ac} candidates={candidates} onChoose={choose} restFor={characterId ? { characterId, hitDice: sheetData?.hitDice, con: sheetData?.stats?.constitution?.modifier ?? 0 } : undefined} />
 
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 lg:flex-1 lg:basis-0">
           {options.length === 0 && <p className="text-sm text-ink-muted">{t('actionBar.noActions')}</p>}
           {attacks.map((option) => option.recharge?.spent ? (
             <RechargeButtons key={option.id} option={option} isGm={userRole === 'GM'} onRoll={() => void recharge(option, 'roll')} onReset={() => void recharge(option, 'reset')} />
           ) : (
-            <ActionButton key={option.id} detail={option.summary} pressed={pending?.option.id === option.id} disabled={gateFor(option, combat, t) !== undefined} title={gateFor(option, combat, t)} onClick={() => pick(option)}>{label(option)}</ActionButton>
+            <ActionButton key={option.id} detail={numbers(option)} pressed={pending?.option.id === option.id} disabled={gateFor(option, combat, t) !== undefined} title={gateFor(option, combat, t)} onClick={() => pick(option)}>{label(option)}</ActionButton>
           ))}
           {features.length > 0 && <ActionButton menu pressed={menu === 'features'} onClick={() => toggle('features')}>{t('actionBar.menus.features')}</ActionButton>}
           {commons.length > 0 && <ActionButton menu pressed={menu === 'common'} onClick={() => toggle('common')}>{t('actionBar.menus.common')}</ActionButton>}
@@ -226,7 +263,7 @@ export default function ActionBar() {
           <ActionButton menu pressed={menu === 'checks'} onClick={() => toggle('checks')}>{t('actionBar.menus.checks')}</ActionButton>
         </div>
 
-        <div role="radiogroup" aria-label={t('actionBar.mode.label')} className="flex overflow-hidden rounded-cozy border border-moss-green/30">
+        <div role="radiogroup" aria-label={t('actionBar.mode.label')} className="flex basis-full overflow-hidden rounded-cozy border border-moss-green/30 lg:basis-auto">
           {ROLL_MODES.map((m) => (
             <button
               key={m}
@@ -234,7 +271,7 @@ export default function ActionBar() {
               role="radio"
               aria-checked={mode === m}
               onClick={() => useActionStore.getState().setMode(m)}
-              className={`min-h-9 px-3 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${mode === m ? 'bg-brand/20 font-semibold text-brand-ink' : 'text-ink-muted hover:bg-moss-green/10'}`}
+              className={`min-h-9 flex-1 px-3 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand ${mode === m ? 'bg-brand/20 font-semibold text-brand-ink' : 'text-ink-muted hover:bg-moss-green/10'}`}
             >
               {t(`actionBar.mode.${m}`)}
             </button>
@@ -245,6 +282,17 @@ export default function ActionBar() {
   );
 }
 
+/** An item's icon and name, with how many where there are several. */
+function ItemName({ item }: { item: FifthEditionInventoryItem }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <ItemIcon item={item} size={24} />
+      <span className="min-w-0 truncate">{item.name}</span>
+      {(item.quantity ?? 1) > 1 && <span className="text-ink-muted">×{item.quantity}</span>}
+    </span>
+  );
+}
+
 /** A row of weapons the swap menu offers: pressing one sends the change; the buttons wait for the answer. */
 function SwapRow({ title, items, hint, busy, onPick }: { title: string; items: FifthEditionInventoryItem[]; hint?: string; busy: boolean; onPick: (item: FifthEditionInventoryItem) => void }) {
   return (
@@ -252,7 +300,7 @@ function SwapRow({ title, items, hint, busy, onPick }: { title: string; items: F
       <span className="text-sm text-ink-muted">{title}</span>
       {items.map((item) => (
         <ActionButton key={item.id} menu disabled={busy} title={hint} onClick={() => onPick(item)}>
-          <span className="flex min-w-0 items-center gap-1.5"><ItemIcon item={item} size={24} /><span className="min-w-0 truncate">{item.name}</span></span>
+          <ItemName item={{ ...item, quantity: 1 }} />
         </ActionButton>
       ))}
     </div>

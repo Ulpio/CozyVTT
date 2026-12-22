@@ -22,6 +22,8 @@
  * It shares the panel's tools, hints and colours, so the two cannot drift.
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Download, Loader2, Redo2, Undo2 } from 'lucide-react';
 import ToolStrip, { CHIP, HEADER_BUTTON, squareButton } from '@/components/campaign/compact/ToolStrip';
@@ -40,13 +42,14 @@ const SLIDER = 'h-11 w-full accent-brand';
 
 /** What the pop-over's button says: the colour and the width, the eraser's width alone, a stamp's size, or the colour alone. */
 function overLabel(tool: PaintTool, colour: string, width: number, stampSize: number): { aria: string; shown: string } {
-  if (tool === 'eraser') return { aria: `Width: ${width} px`, shown: `${width} px` };
-  if (tool === 'stamp') return { aria: `Colour and size: ${colour}, ${squaresLabel(stampSize)}`, shown: `${colour}, ${squaresLabel(stampSize)}` };
-  if (WIDTHLESS_TOOLS.has(tool)) return { aria: `Colour: ${colour}`, shown: colour };
-  return { aria: `Colour and width: ${colour}, ${width} px`, shown: `${colour}, ${width} px` };
+  if (tool === 'eraser') return { aria: i18n.t('paint.over.width', { width }), shown: `${width} px` };
+  if (tool === 'stamp') return { aria: i18n.t('paint.over.colourSize', { colour, size: squaresLabel(stampSize) }), shown: `${colour}, ${squaresLabel(stampSize)}` };
+  if (WIDTHLESS_TOOLS.has(tool)) return { aria: i18n.t('paint.over.colour', { colour }), shown: colour };
+  return { aria: i18n.t('paint.over.colourWidth', { colour, width }), shown: `${colour}, ${width} px` };
 }
 
 export default function PaintStrip({ settings, onSettingsChange, canUndo, canRedo, onUndo, onRedo, unsaved, onSave, saving, onDownload, signedOut = false, onClose, selection }: PaintControlsProps) {
+  const { t } = useTranslation();
   const [overOpen, setOverOpen] = useState(false);
   const overRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -93,10 +96,10 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
 
   const actions = (
     <>
-      <button type="button" onClick={onUndo} disabled={!canUndo} aria-label="Undo" title="Undo" className={squareButton(false)}>
+      <button type="button" onClick={onUndo} disabled={!canUndo} aria-label={t('paint.undo')} title={t('paint.undo')} className={squareButton(false)}>
         <Undo2 className="h-5 w-5" aria-hidden="true" />
       </button>
-      <button type="button" onClick={onRedo} disabled={!canRedo} aria-label="Redo" title="Redo" className={squareButton(false)}>
+      <button type="button" onClick={onRedo} disabled={!canRedo} aria-label={t('paint.redo')} title={t('paint.redo')} className={squareButton(false)}>
         <Redo2 className="h-5 w-5" aria-hidden="true" />
       </button>
       <button
@@ -106,16 +109,16 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         className={cn(HEADER_BUTTON, 'gap-1.5 border border-brand bg-brand/15 text-brand-ink')}
       >
         {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-        {saving ? 'Saving…' : 'Save'}
+        {saving ? t('paint.saving') : t('paint.save')}
       </button>
       <button
         type="button"
         onClick={onClose}
-        aria-label="Done painting"
-        title="Put Mapmaker away; what is not saved stays on the map"
+        aria-label={t('paint.doneAria')}
+        title={t('paint.doneTitle')}
         className={cn(HEADER_BUTTON, 'border border-ink/15 bg-paper text-ink hover:bg-ink/5')}
       >
-        Done
+        {t('paint.done')}
       </button>
     </>
   );
@@ -130,7 +133,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
       ref={overRef}
       id={overId}
       role="group"
-      aria-label="Colour and width"
+      aria-label={t('paint.colourAndWidth')}
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
         e.preventDefault();
@@ -162,12 +165,12 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         {tool === 'stamp' ? (
           <label className="flex flex-col gap-0.5">
             <span className="flex justify-between text-xs text-ink-muted">
-              <span>Size</span>
+              <span>{t('paint.size')}</span>
               <span>{squaresLabel(settings.stampSize)}</span>
             </span>
             <input
               type="range"
-              aria-label="Size"
+              aria-label={t('paint.size')}
               min={STAMP_SIZE.min}
               max={STAMP_SIZE.max}
               step={STAMP_SIZE.step}
@@ -179,12 +182,12 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         ) : !WIDTHLESS_TOOLS.has(tool) && (
           <label className="flex flex-col gap-0.5">
             <span className="flex justify-between text-xs text-ink-muted">
-              <span>Width</span>
-              <span>{settings.width} px{tool === 'text' ? ` (letters ${labelFontSize(settings.width)} px tall)` : ''}</span>
+              <span>{t('paint.width')}</span>
+              <span>{t('paint.widthPx', { width: settings.width, letters: tool === 'text' ? t('paint.letters', { height: labelFontSize(settings.width) }) : '' })}</span>
             </span>
             <input
               type="range"
-              aria-label="Width"
+              aria-label={t('paint.width')}
               min={DRAWING_LIMITS.minWidth}
               max={DRAWING_LIMITS.maxWidth}
               step={1}
@@ -217,7 +220,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
           </button>
         ))}
         <label
-          title="Another colour"
+          title={t('paint.anotherColour')}
           className={cn(
             'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand',
             custom && 'ring-2 ring-brand'
@@ -225,7 +228,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         >
           <input
             type="color"
-            aria-label="Another colour"
+            aria-label={t('paint.anotherColour')}
             value={chosen}
             onChange={(e) => {
               const colour = pickedColour(e.target.value);
@@ -240,8 +243,8 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
 
   return (
     <ToolStrip
-      label="Mapmaker"
-      title="Mapmaker"
+      label={t('paint.mapmaker')}
+      title={t('paint.mapmaker')}
       actions={actions}
       hint={HINTS[tool]}
       tools={tools}
@@ -267,16 +270,16 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
 
       {TEXTURED_TOOLS.has(tool) && (
         <label className={CHIP}>
-          Texture
+          {t('paint.texture')}
           <select value={settings.texture ?? ''} onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })} className="min-h-9 rounded-cozy border border-ink/15 bg-paper px-2 text-sm text-ink">
-            <option value="">None</option>
+            <option value="">{t('paint.none')}</option>
             {PAINT_TEXTURES.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
           </select>
         </label>
       )}
 
       {tool === 'stamp' && (
-        <div role="group" aria-label="Stamp" className="flex flex-wrap gap-2 pr-2">
+        <div role="group" aria-label={t('paint.stampPicker')} className="flex flex-wrap gap-2 pr-2">
           {PAINT_STAMPS.map(({ kind, label }) => (
             <button key={kind} type="button" aria-pressed={settings.stamp === kind} onClick={() => onSettingsChange({ stamp: kind })} className={cn(CHIP, 'aria-pressed:border-brand aria-pressed:bg-brand/15')}>
               {label}
@@ -287,13 +290,13 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
           </button>
           <label className={CHIP}>
             <input type="checkbox" checked={settings.stampSnap} onChange={(e) => onSettingsChange({ stampSnap: e.target.checked })} className="accent-brand" />
-            Snap to grid
+            {t('paint.snap')}
           </label>
         </div>
       )}
 
       {tool === 'select' && selection && (
-        <div role="group" aria-label="Selection" className="flex flex-wrap gap-2 pr-2">
+        <div role="group" aria-label={t('paint.selectionAria')} className="flex flex-wrap gap-2 pr-2">
           {SELECTION_BUTTONS.map(({ label, act, needs }) => (
             <button key={act} type="button" onClick={() => selection[act]()} disabled={needs !== null && !selection[needs]} className={cn(CHIP, 'disabled:opacity-40')}>
               {label}
@@ -303,7 +306,7 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
       )}
 
       {(tool === 'rect' || tool === 'ellipse' || tool === 'polygon') && (
-        <div role="radiogroup" aria-label="Shape" className="flex flex-wrap gap-2 pr-2">
+        <div role="radiogroup" aria-label={t('paint.shape')} className="flex flex-wrap gap-2 pr-2">
           {STYLES.map(({ style, label }) => (
             <label key={style} className={CHIP}>
               <input
@@ -324,12 +327,12 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
           {tool === 'line' && (
             <label className={CHIP}>
               <input type="checkbox" checked={settings.straight} onChange={(e) => onSettingsChange({ straight: e.target.checked })} className="accent-brand" />
-              15 degree steps
+              {t('paint.steps')}
             </label>
           )}
           <label className={CHIP}>
             <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="accent-brand" />
-            Snap to grid
+            {t('paint.snap')}
           </label>
         </div>
       )}
@@ -337,12 +340,12 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
       {tool === 'fill' && (
         <label className="flex flex-col gap-0.5 pr-2">
           <span className="flex justify-between text-xs text-ink-muted">
-            <span>Tolerance</span>
+            <span>{t('paint.tolerance')}</span>
             <span>{settings.tolerance}%</span>
           </span>
           <input
             type="range"
-            aria-label="Tolerance"
+            aria-label={t('paint.tolerance')}
             min={0}
             max={100}
             step={1}
@@ -357,16 +360,16 @@ export default function PaintStrip({ settings, onSettingsChange, canUndo, canRed
         <button
           type="button"
           onClick={onDownload}
-          title="Save the picture as it is now on this device, as a PNG: a way to keep paint that cannot be saved to the map"
+          title={t('paint.downloadTitle')}
           className={cn(HEADER_BUTTON, 'gap-2 border border-ink/15 bg-paper text-ink hover:bg-ink/5')}
         >
           <Download className="h-4 w-4" aria-hidden="true" />
-          Download picture
+          {t('paint.download')}
         </button>
       </div>
 
       {unsaved && !saving && (
-        <p className="pr-2 text-sm leading-snug text-ink-muted">Not saved yet: on your screen only. Done keeps it on the map until you save.</p>
+        <p className="pr-2 text-sm leading-snug text-ink-muted">{t('paint.notSaved')}</p>
       )}
       {signedOut && unsaved && <SignedOutNotice />}
     </ToolStrip>

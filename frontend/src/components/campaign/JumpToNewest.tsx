@@ -2,6 +2,7 @@
 // Jump to newest: the way back down a log that has moved on
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { ArrowDown } from 'lucide-react';
 
 interface JumpToNewestProps {
@@ -14,6 +15,7 @@ interface JumpToNewestProps {
  * scroll to on its own then. A click goes to the newest.
  */
 export default function JumpToNewest({ onClick }: JumpToNewestProps) {
+  const { t } = useTranslation();
   return (
     <button
       type="button"
@@ -21,7 +23,7 @@ export default function JumpToNewest({ onClick }: JumpToNewestProps) {
       className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-ink text-canvas text-xs font-medium shadow-lg hover:opacity-90 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
     >
       <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-      Jump to newest
+      {t('chat.jumpToNewest')}
     </button>
   );
 }

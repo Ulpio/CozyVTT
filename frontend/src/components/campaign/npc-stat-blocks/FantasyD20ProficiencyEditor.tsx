@@ -17,6 +17,7 @@
  * would have, to catch typos without overriding the GM.
  */
 
+import { useTranslation } from 'react-i18next';
 import { AlertTriangle, X } from 'lucide-react';
 import { useState } from 'react';
 import type { NpcStatBlock } from '@/types';
@@ -28,6 +29,7 @@ import {
   isFantasyD20Implausible,
   setFantasyD20Bonus,
 } from './fantasyD20StatBlock';
+import { fantasyD20SkillName } from '@/utils/systemWords';
 
 interface FantasyD20ProficiencyEditorProps {
   statBlock: NpcStatBlock;
@@ -38,6 +40,7 @@ export default function FantasyD20ProficiencyEditor({
   statBlock,
   onChange,
 }: FantasyD20ProficiencyEditorProps) {
+  const { t } = useTranslation();
   const [newSkill, setNewSkill] = useState('');
 
   const saves = statBlock.savingThrows ?? {};
@@ -59,7 +62,7 @@ export default function FantasyD20ProficiencyEditor({
         <span className="flex-1 truncate text-[11px] text-ink">{label}</span>
         <input
           type="number"
-          aria-label={`${label} modifier`}
+          aria-label={t('statBlock.modifierOf', { label })}
           value={value}
           min={STAT_BLOCK_LIMITS.minBonus}
           max={STAT_BLOCK_LIMITS.maxBonus}
@@ -69,7 +72,7 @@ export default function FantasyD20ProficiencyEditor({
           }}
           title={
             implausible
-              ? `Unusual for a level ${level} creature — check against the benchmark tables`
+              ? t('statBlock.unusual', { level })
               : undefined
           }
           className={`input-cozy input-cozy-number w-14 text-center text-[11px] ${
@@ -79,15 +82,15 @@ export default function FantasyD20ProficiencyEditor({
         {implausible && (
           <AlertTriangle
             className="h-3 w-3 shrink-0 text-warning-ink"
-            aria-label={`${label} looks unusual for this level`}
+            aria-label={t('statBlock.looksUnusual', { label })}
           />
         )}
         {kind === 'skills' && (
           <button
             type="button"
             onClick={() => onChange(setFantasyD20Bonus(statBlock, 'skills', key, null))}
-            title="Remove this skill (creatures are untrained in unlisted skills)"
-            aria-label={`Remove ${label}`}
+            title={t('statBlock.removeUntrained')}
+            aria-label={t('statBlock.removeNamed', { label })}
             className="rounded-sm p-1 text-ink-muted hover:bg-danger/10 hover:text-danger-ink"
           >
             <X className="h-3 w-3" />
@@ -100,14 +103,12 @@ export default function FantasyD20ProficiencyEditor({
   return (
     <div className="space-y-3 pl-1">
       <p className="rounded-cozy border border-moss-green/20 bg-parchment/40 px-2 py-1.5 text-[9px] text-ink-muted">
-        Fantasy d20 stat blocks list final modifiers, so these are entered
-        directly rather than derived. Compare against the creature-building
-        benchmarks for the creature&apos;s level.
+        {t('statBlock.d20Hint')}
       </p>
 
       <section>
         <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
-          Saving Throws
+          {t('statBlock.savingThrows')}
         </h4>
         {FANTASY_D20_SAVES.map((save) =>
           bonusInput('savingThrows', save.key, save.label, saves[save.key] ?? 0)
@@ -116,21 +117,20 @@ export default function FantasyD20ProficiencyEditor({
 
       <section>
         <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wide text-stone-gray">
-          Skills
+          {t('statBlock.skills')}
         </h4>
         {listedSkills.length === 0 && (
           <p className="py-1 text-[10px] text-ink-muted">
-            No trained skills. Add one below — creatures are untrained in
-            anything not listed.
+            {t('statBlock.noTrained')}
           </p>
         )}
         {listedSkills.map((key) =>
-          bonusInput('skills', key, key.charAt(0).toUpperCase() + key.slice(1), skills[key])
+          bonusInput('skills', key, fantasyD20SkillName(key.charAt(0).toUpperCase() + key.slice(1)), skills[key])
         )}
 
         <div className="mt-1 flex items-center gap-1">
           <select
-            aria-label="Add a trained skill"
+            aria-label={t('statBlock.addTrained')}
             value={newSkill}
             onChange={(e) => {
               const chosen = e.target.value;
@@ -139,10 +139,10 @@ export default function FantasyD20ProficiencyEditor({
             }}
             className="input-cozy flex-1 text-[11px]"
           >
-            <option value="">Add a trained skill…</option>
+            <option value="">{t('statBlock.addTrainedOption')}</option>
             {availableSkills.map((skill) => (
               <option key={skill} value={skill}>
-                {skill}
+                {fantasyD20SkillName(skill)}
               </option>
             ))}
           </select>
@@ -151,13 +151,13 @@ export default function FantasyD20ProficiencyEditor({
 
       {typeof level !== 'number' && (
         <p className="text-[9px] text-ink-muted">
-          Set a Level above to get plausibility checks on these modifiers.
+          {t('statBlock.setLevel')}
         </p>
       )}
 
       {listedSkills.length > 0 && (
         <p className="text-[9px] text-ink-muted">
-          Printed as: {listedSkills.map((k) => `${k} ${formatModifier(skills[k])}`).join(', ')}
+          {t('statBlock.printedAs', { list: listedSkills.map((k) => `${fantasyD20SkillName(k)} ${formatModifier(skills[k])}`).join(', ') })}
         </p>
       )}
     </div>

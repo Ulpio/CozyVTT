@@ -19,13 +19,14 @@
 // new picture takes it with it: the upload is deleted again.
 // ============================================
 
+import i18n from '@/i18n';
 import type { Asset, CampaignMap } from '@/types';
 import { extractAssetId } from '@/utils/assetUrl';
 import { errorSummary } from '@/utils/errors';
 import { DrawnPictureRefused } from '@/services/drawnPicture';
 
 /** What a browser that made no PNG of the picture is told. */
-export const PNG_NOT_MADE = 'This browser could not make the picture to save. Try again.';
+export const pngNotMade = () => i18n.t('paint.pngNotMade');
 
 /** The steps of a save, each the page's; the tests pass their own. */
 export interface SavePaintSteps {
@@ -55,7 +56,7 @@ const quietly = (what: string) => (err: unknown) => {
 /** Save: the map as pointed at the picture saved, and the picture. Rejects with why it could not. */
 export async function savePaint(steps: SavePaintSteps): Promise<{ map: CampaignMap; asset: Asset }> {
   const png = await steps.makePng();
-  if (!png) throw new DrawnPictureRefused(PNG_NOT_MADE);
+  if (!png) throw new DrawnPictureRefused(pngNotMade());
 
   const previousId = extractAssetId(steps.previous);
   if (previousId && (await steps.previousIsDrawn())) {

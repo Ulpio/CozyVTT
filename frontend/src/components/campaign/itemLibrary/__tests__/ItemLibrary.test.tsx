@@ -14,11 +14,27 @@ const api = vi.hoisted(() => ({
   listCampaignItems: vi.fn(),
   duplicateCampaignItem: vi.fn(),
   archiveCampaignItem: vi.fn(),
+  restoreCampaignItem: vi.fn(),
   createCampaignItem: vi.fn(),
   updateCampaignItem: vi.fn(),
   searchCompendium: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
+const { showToast, giveItem } = vi.hoisted(() => ({ showToast: vi.fn(), giveItem: vi.fn() }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { giveItem } }) }));
+vi.mock('@/contexts/CampaignContext', () => ({
+  useCampaign: () => ({
+    campaign: {
+      id: 'campaign-1',
+      characters: [
+        { id: 'c2', name: 'Zilda', gameSystem: 'FIFTH_EDITION' },
+        { id: 'c1', name: 'Átila', gameSystem: 'FIFTH_EDITION' },
+        { id: 'c3', name: 'De outro sistema', gameSystem: 'HORROR_D100' },
+      ],
+    },
+  }),
+}));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 const item = (over: Partial<CampaignItem> = {}): CampaignItem => ({
   id: 'item-1',
@@ -46,13 +62,16 @@ beforeEach(async () => {
   api.listCampaignItems.mockResolvedValue({ items: [item(), item({ id: 'item-2', name: 'Anel do Sereno', kind: 'ring', rarity: 'uncommon', baseWeaponRef: null })] });
   api.duplicateCampaignItem.mockResolvedValue({ item: item({ id: 'item-3', name: 'Lâmina da Vigília (cópia)' }) });
   api.archiveCampaignItem.mockResolvedValue(undefined);
+  api.searchCompendium.mockResolvedValue({ items: [], total: 0 });
+  api.updateCampaignItem.mockImplementation(async (_c: string, _i: string, input: object) => ({ item: { ...item(), ...input } }));
 });
 
 afterEach(async () => {
   await i18n.changeLanguage('en');
 });
 
-const open = () => render(<ItemLibrary isOpen onClose={() => {}} campaignId="campaign-1" />);
+const onClose = vi.fn();
+const open = () => render(<ItemLibrary isOpen onClose={onClose} campaignId="campaign-1" />);
 const rowOf = (name: string) => screen.getByRole('listitem', { name });
 
 describe('ItemLibrary', () => {
@@ -77,6 +96,7 @@ describe('ItemLibrary', () => {
     await userEvent.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Duplicar' }));
     await waitFor(() => expect(api.duplicateCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-1'));
     expect(await screen.findByText('Lâmina da Vigília (cópia)')).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith('Item duplicado: Lâmina da Vigília (cópia)', 'success');
   });
 
   it('asks before archiving, then archives', async () => {
@@ -91,5 +111,142 @@ describe('ItemLibrary', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Arquivar' }));
     await waitFor(() => expect(api.archiveCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-1'));
     await waitFor(() => expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument());
+    expect(showToast).toHaveBeenCalledWith('Item arquivado: Lâmina da Vigília', 'success');
   });
+
+  it('shows long names whole, with the kind on its own line', async () => {
+    const name = 'Amuleto da Última Sentinela das Montanhas do Norte Esquecido';
+    api.listCampaignItems.mockResolvedValue({ items: [item({ name })] });
+    open();
+    const shown = await screen.findByText(name);
+    expect(shown.className).not.toMatch(/truncate/);
+    expect(shown.nextElementSibling).toHaveTextContent('arma · raro');
+  });
+});
+
+describe('leaving the item editor', () => {
+  const asking = () => screen.queryByRole('dialog', { name: 'Descartar as mudanças?' });
+  async function edit(change = true) {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Editar' }));
+    if (change) await user.type(screen.getByLabelText('Nome'), '!');
+    return user;
+  }
+
+  it('asks from Cancel, the X, the backdrop and Escape, and keeps the changes on a no', async () => {
+    const user = await edit();
+    const ways = [
+      () => user.click(screen.getByRole('button', { name: 'Cancelar' })),
+      () => user.click(screen.getByTitle('Fechar')),
+      () => user.click(screen.getByTestId('slide-over-backdrop')),
+      () => user.keyboard('{Escape}'),
+    ];
+    for (const leave of ways) {
+      await leave();
+      const dialog = await screen.findByRole('dialog', { name: 'Descartar as mudanças?' });
+      await user.click(within(dialog).getByRole('button', { name: 'Continuar editando' }));
+      await waitFor(() => expect(asking()).not.toBeInTheDocument());
+      expect(screen.getByLabelText('Nome')).toHaveValue('Lâmina da Vigília!');
+    }
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('discards on a yes: Cancel goes to the list, the X closes the library', async () => {
+    const user = await edit();
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await user.click(await screen.findByRole('button', { name: 'Descartar' }));
+    expect(await screen.findByRole('searchbox', { name: 'Buscar itens' })).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(asking()).not.toBeInTheDocument());
+
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Editar' }));
+    await user.type(screen.getByLabelText('Nome'), '!');
+    await user.click(screen.getByTitle('Fechar'));
+    await user.click(await screen.findByRole('button', { name: 'Descartar' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask while nothing changed', async () => {
+    const user = await edit(false);
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(asking()).not.toBeInTheDocument();
+    expect(await screen.findByRole('searchbox', { name: 'Buscar itens' })).toBeInTheDocument();
+  });
+
+  it('says the item is saved', async () => {
+    const user = await edit();
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item salvo: Lâmina da Vigília!', 'success'));
+    expect(await screen.findByText('Lâmina da Vigília!')).toBeInTheDocument();
+  });
+});
+
+describe('giving and restoring', () => {
+  it('gives an item to a character from its row, and shows a refusal', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Dar a um personagem' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Dar Lâmina da Vigília' });
+    const who = within(dialog).getByLabelText('Personagem');
+    expect(within(who).getAllByRole('option').map((o) => o.textContent)).toEqual(['Escolha um personagem', 'Átila', 'Zilda']);
+    const give = within(dialog).getByRole('button', { name: 'Dar' });
+    expect(give).toBeDisabled();
+    await user.selectOptions(who, 'c1');
+    const quantity = within(dialog).getByLabelText('Quantidade');
+    await user.clear(quantity);
+    expect(give).toBeDisabled();
+    await user.type(quantity, '2');
+
+    giveItem.mockResolvedValueOnce({ ok: false, error: 'A mochila está cheia.' });
+    await user.click(give);
+    expect(giveItem).toHaveBeenCalledWith({ characterId: 'c1', campaignItemId: 'item-1', quantity: 2 });
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('A mochila está cheia.');
+
+    giveItem.mockResolvedValueOnce({ ok: true, noticeSent: true });
+    await user.click(give);
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item entregue', 'success'));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dar Lâmina da Vigília' })).not.toBeInTheDocument());
+  });
+
+  it('shows the archived items and restores one', async () => {
+    const user = userEvent.setup();
+    const old = item({ id: 'item-9', name: 'Elmo Antigo', archivedAt: '2026-12-21T00:00:00.000Z' });
+    api.listCampaignItems.mockImplementation(async (_c: string, p: { archived?: boolean }) => ({ items: p.archived ? [old] : [item()] }));
+    api.restoreCampaignItem.mockResolvedValue({ item: { ...old, archivedAt: null } });
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    await screen.findByText('Elmo Antigo');
+    expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument();
+    expect(within(rowOf('Elmo Antigo')).queryByRole('button', { name: 'Editar' })).not.toBeInTheDocument();
+    await user.click(within(rowOf('Elmo Antigo')).getByRole('button', { name: 'Restaurar' }));
+    expect(api.restoreCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-9');
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item restaurado: Elmo Antigo', 'success'));
+    expect(screen.queryByText('Elmo Antigo')).not.toBeInTheDocument();
+    expect(screen.getByText('Nenhum item arquivado.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    expect(await screen.findByText('Lâmina da Vigília')).toBeInTheDocument();
+  });
+});
+
+it('stays on the editor while its save is on the way', async () => {
+  const user = userEvent.setup();
+  let answer: (v: unknown) => void = () => {};
+  api.updateCampaignItem.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+  open();
+  await screen.findByText('Lâmina da Vigília');
+  await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Editar' }));
+  await user.type(screen.getByLabelText('Nome'), '!');
+  await user.click(screen.getByRole('button', { name: 'Salvar' }));
+  expect(screen.getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+  await user.click(screen.getByTitle('Fechar'));
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog', { name: 'Descartar as mudanças?' })).not.toBeInTheDocument();
+  expect(onClose).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Nome')).toBeInTheDocument();
+  answer({ item: item({ name: 'Lâmina da Vigília!' }) });
+  expect(await screen.findByText('Lâmina da Vigília!')).toBeInTheDocument();
 });

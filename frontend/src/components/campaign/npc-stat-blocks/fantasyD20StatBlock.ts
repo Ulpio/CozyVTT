@@ -22,14 +22,15 @@
  * from memory.
  */
 
+import i18n from '@/i18n';
 import type { NpcStatBlock } from '@/types';
 import { ABILITY_KEYS, abilityModifier, formatModifier, type AbilityKey } from '@/utils/rules/fifthEdition';
 
 /** The three Fantasy d20 saving throws, in the order stat blocks print them. */
 export const FANTASY_D20_SAVES = [
-  { key: 'fortitude', label: 'Fortitude', short: 'Fort' },
-  { key: 'reflex', label: 'Reflex', short: 'Ref' },
-  { key: 'will', label: 'Will', short: 'Will' },
+  { key: 'fortitude', get label() { return i18n.t('fantasyD20Words.saves.fortitude'); }, get short() { return i18n.t('fantasyD20Words.savesShort.fortitude'); } },
+  { key: 'reflex', get label() { return i18n.t('fantasyD20Words.saves.reflex'); }, get short() { return i18n.t('fantasyD20Words.savesShort.reflex'); } },
+  { key: 'will', get label() { return i18n.t('fantasyD20Words.saves.will'); }, get short() { return i18n.t('fantasyD20Words.savesShort.will'); } },
 ] as const;
 
 /** The sixteen core Fantasy d20 skills. Lore skills are added freely as custom keys. */
@@ -54,12 +55,12 @@ export const FANTASY_D20_SKILLS = [
 
 /** Attribute labels as Fantasy d20 abbreviates them. */
 export const FANTASY_D20_ATTRIBUTE_LABELS: Record<AbilityKey, string> = {
-  str: 'Str',
-  dex: 'Dex',
-  con: 'Con',
-  int: 'Int',
-  wis: 'Wis',
-  cha: 'Cha',
+  get str() { return i18n.t('fantasyD20Words.attributes.str'); },
+  get dex() { return i18n.t('fantasyD20Words.attributes.dex'); },
+  get con() { return i18n.t('fantasyD20Words.attributes.con'); },
+  get int() { return i18n.t('fantasyD20Words.attributes.int'); },
+  get wis() { return i18n.t('fantasyD20Words.attributes.wis'); },
+  get cha() { return i18n.t('fantasyD20Words.attributes.cha'); },
 };
 
 /**

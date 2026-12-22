@@ -4,6 +4,8 @@
  * Tokens saved here can be reused across maps and copied to other campaigns.
  */
 
+import i18n from '@/i18n';
+import { useTranslation } from 'react-i18next';
 import { tokenPlaceholder } from '@/utils/tokenColours';
 import { useState, useEffect, useCallback, useRef, type RefObject } from 'react';
 import {
@@ -61,6 +63,7 @@ interface TokenTemplateLibraryProps {
 // ============================================
 
 export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateLibraryProps) {
+  const { t } = useTranslation();
   const { campaign, viewedMap } = useCampaign();
 
   // ── Data state ──
@@ -115,7 +118,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTemplates(result.templates);
       setTotal(result.total);
     } catch {
-      setError('Failed to load token templates');
+      setError(t('tokenTemplates.loadFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -187,7 +190,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to place token on map');
+      setError(apiErrorMessage(err) || t('tokenTemplates.placeFailed'));
     } finally {
       setPlacingId(null);
     }
@@ -203,7 +206,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setTotal((prev) => prev - 1);
       if (expandedId === id) setExpandedId(null);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete template');
+      setError(apiErrorMessage(err) || t('tokenTemplates.deleteFailed'));
     }
   }, [campaign, expandedId]);
 
@@ -232,9 +235,9 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     setError(null);
     try {
       await api.copyTokenTemplateToCampaign(campaign.id, template.id, target.id);
-      setNotice(`Copied "${template.name}" to ${target.name}.`);
+      setNotice(t('tokenTemplates.copied', { name: template.name, campaign: target.name }));
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to copy template');
+      setError(apiErrorMessage(err) || t('tokenTemplates.copyFailed'));
     } finally {
       setCopyingId(null);
       setCopyMenuId(null);
@@ -253,11 +256,11 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
         <Stamp className="w-5 h-5 text-brand-ink shrink-0" />
-        <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">Token Templates</SlideOverTitle>
+        <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">{t('tokenTemplates.title')}</SlideOverTitle>
         <span className="text-xs text-stone-gray/60">
-          {total} template{total !== 1 ? 's' : ''}
+          {t('tokenTemplates.count', { count: total })}
         </span>
-        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title="Close" />
+        <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title={t('common.close')} />
       </div>
 
       {/* The list, with its search and filters: out of sight while the form
@@ -274,7 +277,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search templates..."
+            placeholder={t('tokenTemplates.search')}
             className="input-cozy w-full pl-8 text-sm"
           />
         </div>
@@ -285,17 +288,17 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
             onChange={(e) => setTypeFilter(e.target.value)}
             className="input-cozy text-xs flex-1"
           >
-            <option value="">All Types</option>
-            <option value="object">Objects</option>
-            <option value="npc">NPCs</option>
-            <option value="player">Players</option>
+            <option value="">{t('tokenTemplates.allTypes')}</option>
+            <option value="object">{t('tokenTemplates.objects')}</option>
+            <option value="npc">{t('tokenTemplates.npcs')}</option>
+            <option value="player">{t('tokenTemplates.players')}</option>
           </select>
           <button
             ref={formCreateButtonRef}
             onClick={(e) => { setEditingTemplate(null); setShowForm(true); formOpened(e.currentTarget); }}
             className="flex items-center gap-1 text-xs text-brand-ink hover:text-brand-ink/80 transition-colors"
           >
-            <Plus className="w-3 h-3" /> New Template
+            <Plus className="w-3 h-3" />{' '}{t('tokenTemplates.newTemplate')}
           </button>
         </div>
       </div>
@@ -317,16 +320,16 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
         {isLoading && templates.length === 0 ? (
           <div className="flex items-center justify-center py-12 text-stone-gray">
             <Loader2 className="w-5 h-5 animate-spin mr-2" />
-            Loading templates...
+            {t('tokenTemplates.loading')}
           </div>
         ) : templates.length === 0 ? (
           <div className="text-center py-12 px-6">
             <Stamp className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" />
             <p className="text-sm text-stone-gray/70">
-              {searchQuery ? 'No templates match your search.' : 'No saved token templates yet.'}
+              {searchQuery ? t('tokenTemplates.noMatch') : t('tokenTemplates.empty')}
             </p>
             <p className="text-xs text-stone-gray/50 mt-1">
-              Save tokens from the map or create a new template to get started.
+              {t('tokenTemplates.emptyHint')}
             </p>
           </div>
         ) : (
@@ -382,9 +385,9 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     </SlideOver>
     <ConfirmDialog
       isOpen={templateToDelete !== null}
-      title="Delete token template"
-      message={`Delete the token template "${templateToDelete?.name ?? ''}"? Tokens already placed from it stay on their maps. This cannot be undone.`}
-      confirmLabel="Delete"
+      title={t('tokenTemplates.deleteTitle')}
+      message={t('tokenTemplates.deleteMessage', { name: templateToDelete?.name ?? '' })}
+      confirmLabel={t('tokenTemplates.delete')}
       variant="danger"
       onConfirm={() => templateToDelete && handleDelete(templateToDelete.id)}
       onCancel={() => setTemplateToDelete(null)}
@@ -428,6 +431,7 @@ function TemplateRow({
   onToggleCopyMenu,
   onCopyToCampaign,
 }: TemplateRowProps) {
+  const { t } = useTranslation();
   const typeColors: Record<string, string> = {
     object: 'bg-warning/10 text-warning-ink',
     npc: 'bg-danger/10 text-danger-ink',
@@ -481,27 +485,27 @@ function TemplateRow({
               className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-cozy bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
             >
               {isPlacing ? <Loader2 className="w-3 h-3 animate-spin" /> : <MapPin className="w-3 h-3" />}
-              {isPlacing ? 'Placing...' : 'Place on Map'}
+              {isPlacing ? t('tokenTemplates.placing') : t('tokenTemplates.place')}
             </button>
             <button
               onClick={(e) => onEdit(e.currentTarget)}
               className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-brand-ink hover:bg-moss-green/10 transition-colors"
-              title="Edit template"
+              title={t('tokenTemplates.editTitle')}
             >
-              <Pencil className="w-3 h-3" /> Edit
+              <Pencil className="w-3 h-3" />{' '}{t('tokenTemplates.edit')}
             </button>
             <div className="relative">
               <button
                 onClick={onToggleCopyMenu}
                 className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-moss-green/20 text-stone-gray hover:border-moss-green/40 transition-colors"
-                title="Copy to another campaign"
+                title={t('tokenTemplates.copyTitle')}
               >
-                <Copy className="w-3 h-3" /> Copy
+                <Copy className="w-3 h-3" />{' '}{t('tokenTemplates.copy')}
               </button>
               {showCopyMenu && gmCampaigns.length > 0 && (
                 <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-cozy shadow-lg py-1 min-w-[180px] max-h-48 overflow-y-auto">
                   <div className="px-2 py-1 text-[9px] text-stone-gray/60 uppercase tracking-wide font-semibold">
-                    Copy to campaign
+                    {t('tokenTemplates.copyTo')}
                   </div>
                   {gmCampaigns.map((c) => (
                     <button
@@ -517,28 +521,28 @@ function TemplateRow({
               )}
               {showCopyMenu && gmCampaigns.length === 0 && (
                 <div className="absolute left-0 top-full mt-1 z-20 bg-paper-white border border-moss-green/20 rounded-cozy shadow-lg p-3 min-w-[180px]">
-                  <p className="text-[10px] text-stone-gray/60">No other campaigns where you are GM.</p>
+                  <p className="text-[10px] text-stone-gray/60">{t('tokenTemplates.noOther')}</p>
                 </div>
               )}
             </div>
             <button
               onClick={onDelete}
-              aria-label={`Delete ${template.name}`}
+              aria-label={t('tokenTemplates.deleteNamed', { name: template.name })}
               className="flex items-center gap-1 px-3 py-1.5 text-xs rounded-cozy border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors"
             >
-              <Trash2 className="w-3 h-3" /> Delete
+              <Trash2 className="w-3 h-3" />{' '}{t('tokenTemplates.delete')}
             </button>
           </div>
 
           {/* Details */}
           {template.statBlock && (
             <div className="glass-panel p-2 text-[10px] text-stone-gray space-y-0.5">
-              <div>AC {(template.statBlock as NpcStatBlock).ac} &middot; Speed {(template.statBlock as NpcStatBlock).speed}</div>
+              <div>{t('tokenTemplates.acSpeed', { ac: (template.statBlock as NpcStatBlock).ac, speed: (template.statBlock as NpcStatBlock).speed })}</div>
             </div>
           )}
           {template.hp && (
             <div className="text-[10px] text-stone-gray/60">
-              HP: {template.hp.current}/{template.hp.max}{template.hp.temp > 0 && ` (+${template.hp.temp} temp)`}
+              {t('tokenTemplates.hp', { current: template.hp.current, max: template.hp.max, temp: template.hp.temp > 0 ? t('tokenTemplates.hpTemp', { temp: template.hp.temp }) : '' })}
             </div>
           )}
         </div>
@@ -628,6 +632,7 @@ interface TemplateFormProps {
 }
 
 function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreated, onEdited, onCancel }: TemplateFormProps) {
+  const { t } = useTranslation();
   const isEdit = !!editingTemplate;
   const { data: serverConfig } = useServerConfigQuery();
   // The stat block editor interprets a template differently per game system,
@@ -663,7 +668,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
     const file = e.target.files?.[0];
     if (!file) return;
     const tokenLimit = getUploadLimit(serverConfig, AssetType.TOKEN);
-    if (file.size > tokenLimit) { setFormError(`Image must be under ${formatUploadLimit(tokenLimit)}`); return; }
+    if (file.size > tokenLimit) { setFormError(t('tokenTemplates.imageTooLarge', { limit: formatUploadLimit(tokenLimit) })); return; }
 
     setIsUploading(true);
     setFormError(null);
@@ -679,7 +684,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       const { asset } = await api.uploadAsset(formData);
       setImageUrl(asset.id);
     } catch (err) {
-      setFormError(apiErrorMessage(err) || 'Failed to upload image');
+      setFormError(apiErrorMessage(err) || t('tokenTemplates.uploadFailed'));
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -687,10 +692,10 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
   };
 
   const handleSubmit = async () => {
-    if (!name.trim()) { setFormError('Name is required'); return; }
+    if (!name.trim()) { setFormError(t('tokenTemplates.nameRequired')); return; }
     const hpMax = readTemplateHpMax(hpMaxText);
     if (hpMax === undefined) {
-      setFormError(`Max HP must be a whole number from 1 to ${MAX_TEMPLATE_HP.toLocaleString()}, or empty for no hit points`);
+      setFormError(t('tokenTemplates.badHp', { max: MAX_TEMPLATE_HP.toLocaleString(i18n.language) }));
       return;
     }
     setIsSubmitting(true);
@@ -724,7 +729,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
         onCreated(created);
       }
     } catch (err) {
-      setFormError(apiErrorMessage(err) || (isEdit ? 'Failed to update template' : 'Failed to create template'));
+      setFormError(apiErrorMessage(err) || (isEdit ? t('tokenTemplates.updateFailed') : t('tokenTemplates.createFailed')));
     } finally {
       setIsSubmitting(false);
     }
@@ -739,11 +744,11 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
     >
       <div className="flex items-center justify-between">
         <h3 ref={headingRef} tabIndex={-1} className="text-xs font-semibold text-brand-ink uppercase tracking-wide">
-          {isEdit ? 'Edit Template' : 'New Token Template'}
+          {isEdit ? t('tokenTemplates.formEdit') : t('tokenTemplates.formNew')}
         </h3>
         {/* As a step, Back to the list above the form does this. */}
         {!asStep && (
-          <button onClick={onCancel} aria-label="Close form" className="text-stone-gray hover:text-stone-gray/80 p-0.5">
+          <button onClick={onCancel} aria-label={t('tokenTemplates.closeForm')} className="text-stone-gray hover:text-stone-gray/80 p-0.5">
             <X className="w-4 h-4" />
           </button>
         )}
@@ -755,18 +760,18 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
 
       {/* Name */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Name *</label>
-        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Treasure Chest" maxLength={STAT_BLOCK_LIMITS.maxNameLength} className="input-cozy w-full text-sm" />
+        <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.name')}</label>
+        <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('tokenTemplates.namePlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxNameLength} className="input-cozy w-full text-sm" />
       </div>
 
       {/* Image */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Image</label>
+        <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.image')}</label>
         <div className="flex items-center gap-2">
           {imageUrl ? (
             <img
               src={api.storedAssetSrc(imageUrl, 'tokens')}
-              alt="Token" className="w-10 h-10 rounded-full object-cover border border-moss-green/20"
+              alt={t('tokenTemplates.tokenAlt')} className="w-10 h-10 rounded-full object-cover border border-moss-green/20"
             />
           ) : (
             <div className="w-10 h-10 rounded-full bg-stone-gray/10 flex items-center justify-center border border-dashed border-stone-gray/30">
@@ -776,28 +781,28 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" onChange={handleImageUpload} className="hidden" />
           <button type="button" onClick={() => fileInputRef.current?.click()} disabled={isUploading} className="text-[10px] text-brand-ink hover:text-brand-ink/80 flex items-center gap-1">
             {isUploading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Upload className="w-3 h-3" />}
-            {imageUrl ? 'Change' : 'Upload'}
+            {imageUrl ? t('tokenTemplates.change') : t('tokenTemplates.upload')}
           </button>
-          {imageUrl && <button type="button" onClick={() => setImageUrl('')} className="text-[10px] text-danger-ink hover:text-danger-ink">Remove</button>}
+          {imageUrl && <button type="button" onClick={() => setImageUrl('')} className="text-[10px] text-danger-ink hover:text-danger-ink">{t('tokenTemplates.remove')}</button>}
         </div>
       </div>
 
       {/* Type & Display Mode */}
       <div className="grid grid-cols-2 gap-2">
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Token Type</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.type')}</label>
           <select value={type} onChange={(e) => setType(e.target.value)} className="input-cozy w-full text-xs">
-            <option value="object">Object</option>
-            <option value="npc">NPC</option>
-            <option value="player">Player</option>
+            <option value="object">{t('tokenTemplates.object')}</option>
+            <option value="npc">{t('tokenTemplates.npc')}</option>
+            <option value="player">{t('tokenTemplates.player')}</option>
           </select>
         </div>
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Display Mode</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.displayMode')}</label>
           <select value={displayMode} onChange={(e) => setDisplayMode(e.target.value as TokenDisplayMode)} className="input-cozy w-full text-xs">
-            <option value="pog">Pog (circular)</option>
-            <option value="top-down">Top-Down</option>
-            <option value="full-art">Full Art</option>
+            <option value="pog">{t('tokenTemplates.pog')}</option>
+            <option value="top-down">{t('tokenTemplates.topDown')}</option>
+            <option value="full-art">{t('tokenTemplates.fullArt')}</option>
           </select>
         </div>
       </div>
@@ -805,27 +810,27 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
       {/* Size & Disposition */}
       <div className="grid grid-cols-3 gap-2">
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Width</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.width')}</label>
           <input type="number" value={width} onChange={(e) => setWidth(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-cozy input-cozy-number w-full text-xs text-center" />
         </div>
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Height</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.height')}</label>
           <input type="number" value={height} onChange={(e) => setHeight(Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1)))} min={1} max={10} className="input-cozy input-cozy-number w-full text-xs text-center" />
         </div>
         <div>
-          <label className="text-[10px] text-stone-gray block mb-0.5">Disposition</label>
+          <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.disposition')}</label>
           <select value={disposition} onChange={(e) => setDisposition(e.target.value)} className="input-cozy w-full text-xs">
-            <option value="">None</option>
-            <option value="friendly">Friendly</option>
-            <option value="neutral">Neutral</option>
-            <option value="hostile">Hostile</option>
+            <option value="">{t('tokenTemplates.noDisposition')}</option>
+            <option value="friendly">{t('tokenTemplates.friendly')}</option>
+            <option value="neutral">{t('tokenTemplates.neutral')}</option>
+            <option value="hostile">{t('tokenTemplates.hostile')}</option>
           </select>
         </div>
       </div>
 
       {/* Hit points, and whether players see them */}
       <div className="flex items-center gap-2">
-        <label htmlFor="template-hp-max" className="text-[10px] text-stone-gray">Max HP</label>
+        <label htmlFor="template-hp-max" className="text-[10px] text-stone-gray">{t('tokenTemplates.maxHp')}</label>
         <input
           id="template-hp-max"
           type="number"
@@ -835,7 +840,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           min={1}
           max={MAX_TEMPLATE_HP}
           className="input-cozy input-cozy-number w-16 text-xs text-center"
-          placeholder="None"
+          placeholder={t('tokenTemplates.noHp')}
         />
         <input
           type="checkbox"
@@ -848,7 +853,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
           }}
           className="rounded-sm border-moss-green/30 ml-2"
         />
-        <label htmlFor="template-hp" className="text-[10px] text-stone-gray">Show HP Bar</label>
+        <label htmlFor="template-hp" className="text-[10px] text-stone-gray">{t('tokenTemplates.showHpBar')}</label>
       </div>
 
       {/* Stat Block (NPC only) */}
@@ -863,8 +868,8 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
             className="flex items-center gap-1 w-full text-left py-1 text-[10px] font-semibold text-brand-ink uppercase tracking-wide hover:text-brand-ink/80 transition-colors"
           >
             {showStatBlock ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-            Stat Block
-            {!statBlock && <span className="ml-1 text-stone-gray/60 normal-case font-normal">(none)</span>}
+            {t('tokenTemplates.statBlock')}
+            {!statBlock && <span className="ml-1 text-stone-gray/60 normal-case font-normal">{t('tokenTemplates.noStatBlock')}</span>}
           </button>
           {showStatBlock && statBlock && (
             <div className="pl-1 pt-1">
@@ -878,7 +883,7 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
                 onClick={() => { setStatBlock(null); setShowStatBlock(false); }}
                 className="mt-2 text-[10px] text-danger-ink hover:text-danger-ink flex items-center gap-1"
               >
-                <Trash2 className="w-3 h-3" /> Clear stat block
+                <Trash2 className="w-3 h-3" />{' '}{t('tokenTemplates.clearStatBlock')}
               </button>
             </div>
           )}
@@ -887,20 +892,20 @@ function TemplateForm({ campaignId, editingTemplate, asStep, headingRef, onCreat
 
       {/* Notes */}
       <div>
-        <label className="text-[10px] text-stone-gray block mb-0.5">Notes</label>
-        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="input-cozy w-full text-xs resize-y" placeholder="Optional description or notes" maxLength={STAT_BLOCK_LIMITS.maxNotesLength} />
+        <label className="text-[10px] text-stone-gray block mb-0.5">{t('tokenTemplates.notes')}</label>
+        <textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={2} className="input-cozy w-full text-xs resize-y" placeholder={t('tokenTemplates.notesPlaceholder')} maxLength={STAT_BLOCK_LIMITS.maxNotesLength} />
       </div>
 
       {/* Submit */}
       <div className="flex gap-2 pt-1">
         <Button onClick={handleSubmit} disabled={isSubmitting || !name.trim()} className="flex-1 text-xs py-2">
           {isSubmitting ? (
-            <><Loader2 className="w-3 h-3 animate-spin inline mr-1" />{isEdit ? 'Saving...' : 'Creating...'}</>
+            <><Loader2 className="w-3 h-3 animate-spin inline mr-1" />{isEdit ? t('tokenTemplates.saving') : t('tokenTemplates.creating')}</>
           ) : (
-            isEdit ? 'Save Changes' : 'Create Template'
+            isEdit ? t('tokenTemplates.saveChanges') : t('tokenTemplates.create')
           )}
         </Button>
-        <Button onClick={onCancel} variant="secondary" className="text-xs py-2 px-4">Cancel</Button>
+        <Button onClick={onCancel} variant="secondary" className="text-xs py-2 px-4">{t('common.cancel')}</Button>
       </div>
     </div>
   );

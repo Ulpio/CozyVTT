@@ -14,7 +14,7 @@
 // ask the page to open them.
 // ============================================
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLeavePage } from '@/hooks/useLeaveGuard';
 import { ArrowLeft, Sun, PauseCircle, PanelRightClose, PanelRightOpen, Settings, BookOpen, Keyboard, Users, Eye } from 'lucide-react';
@@ -27,6 +27,7 @@ import {
   type PanelImperativeHandle,
 } from 'react-resizable-panels';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { useGameStore } from '@/stores/gameStore';
 import SessionSidebar from '@/components/campaign/SessionSidebar';
 import ActionBar from '@/components/campaign/actionBar/ActionBar';
 import SavePrompt from '@/components/campaign/actionBar/SavePrompt';
@@ -87,6 +88,12 @@ export default function DesktopTable({
   const rightPanelRef = usePanelRef();
   const [leftCollapsed, setLeftCollapsed] = useState(true);
   const [rightCollapsed, setRightCollapsed] = useState(false);
+
+  // A folded rail shows no chat: what arrives then counts as unread, and an
+  // action's result is said in a toast.
+  const setSessionShown = useGameStore((s) => s.setSessionShown);
+  useEffect(() => { setSessionShown(!rightCollapsed); }, [rightCollapsed, setSessionShown]);
+  useEffect(() => () => setSessionShown(true), [setSessionShown]);
 
   const togglePanel = (
     panelRef: React.RefObject<PanelImperativeHandle | null>,

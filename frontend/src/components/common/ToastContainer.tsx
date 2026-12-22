@@ -3,6 +3,7 @@
 // Consumes ToastContext to display multiple simultaneous notifications.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -16,6 +17,7 @@ import { TOAST_TONE } from '@/components/Toast';
 // ============================================
 
 function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: string) => void }) {
+  const { t } = useTranslation();
   const cardExit = useMotionExit({ opacity: 0, x: 60, scale: 0.9 });
   // Auto-dismiss timer. `onDismiss` is the provider's stable dismissToast, so
   // the timer runs once from when the card appears: a fresh function on each
@@ -51,7 +53,7 @@ function ToastCard({ toast, onDismiss }: { toast: ToastItem; onDismiss: (id: str
         <button
           onClick={() => onDismiss(toast.id)}
           className="shrink-0 ml-2 touch-target inline-flex items-center justify-center hover:opacity-70 transition-opacity focus:outline-hidden focus:ring-2 focus:ring-current rounded-sm"
-          aria-label="Dismiss notification"
+          aria-label={t('common.dismissNotification')}
         >
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -94,13 +96,14 @@ function getToastAppearance(type: ToastItem['type']) {
 // ============================================
 
 export default function ToastContainer() {
+  const { t } = useTranslation();
   const { toasts, dismissToast } = useToastStack();
 
   return (
     // 16 px inside both edges of a narrow screen, such as a phone's, where a
     // card's own 384 px would reach the left edge.
     <div
-      aria-label="Notifications"
+      aria-label={t('common.notifications')}
       className="fixed top-4 right-4 z-9998 max-w-[calc(100vw-2rem)] flex flex-col gap-2 pointer-events-none"
     >
       <AnimatePresence mode="sync">

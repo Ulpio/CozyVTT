@@ -8,6 +8,7 @@
 // opposite edge takes them up, so the tiles join without seams.
 // ============================================
 
+import i18n from '@/i18n';
 import { hexToRgba, type Rgba } from './pixelColour';
 
 export type TextureKind = 'stone' | 'wood' | 'grass' | 'water' | 'sand' | 'bricks' | 'cobbles' | 'tiles';
@@ -20,14 +21,14 @@ export interface ShadedTexture {
 
 /** The textures Paint offers, in the order its picker shows them. */
 export const PAINT_TEXTURES: ReadonlyArray<{ kind: TextureKind; label: string }> = [
-  { kind: 'stone', label: 'Stone' },
-  { kind: 'bricks', label: 'Bricks' },
-  { kind: 'cobbles', label: 'Cobbles' },
-  { kind: 'tiles', label: 'Tiles' },
-  { kind: 'wood', label: 'Wood' },
-  { kind: 'grass', label: 'Grass' },
-  { kind: 'sand', label: 'Sand' },
-  { kind: 'water', label: 'Water' },
+  { kind: 'stone', get label() { return i18n.t('paint.textures.stone'); } },
+  { kind: 'bricks', get label() { return i18n.t('paint.textures.bricks'); } },
+  { kind: 'cobbles', get label() { return i18n.t('paint.textures.cobbles'); } },
+  { kind: 'tiles', get label() { return i18n.t('paint.textures.tiles'); } },
+  { kind: 'wood', get label() { return i18n.t('paint.textures.wood'); } },
+  { kind: 'grass', get label() { return i18n.t('paint.textures.grass'); } },
+  { kind: 'sand', get label() { return i18n.t('paint.textures.sand'); } },
+  { kind: 'water', get label() { return i18n.t('paint.textures.water'); } },
 ];
 
 /** A texture tile's side, in picture pixels: a square of the grid, kept within reason. */

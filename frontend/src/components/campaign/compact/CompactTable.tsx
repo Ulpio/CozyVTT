@@ -53,6 +53,7 @@ import ActionBar from '@/components/campaign/actionBar/ActionBar';
 import SavePrompt from '@/components/campaign/actionBar/SavePrompt';
 import GmNoticeCards from '@/components/campaign/GmNoticeCards';
 import ConcentrationDialog from '@/components/campaign/actionBar/ConcentrationDialog';
+import MissingBarNote from '@/components/campaign/actionBar/MissingBarNote';
 import TargetingHint from '@/components/campaign/actionBar/TargetingHint';
 import { useBarActor } from '@/components/campaign/actionBar/useBarActor';
 import { CampaignStatus } from '@/types';
@@ -200,6 +201,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
       <main ref={mapSlot.ref} className="finger-controls relative min-h-0 flex-1 overflow-hidden" />
 
       <TargetingHint />
+      {!hasActionBar && <MissingBarNote />}
 
       {/* The saves waiting on this player, the same as on the desktop. */}
       <SavePrompt className="mx-2 my-1 shrink-0" />

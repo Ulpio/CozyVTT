@@ -116,7 +116,8 @@ describe('the wizard, steps 6 and 7', () => {
     fireEvent.click(nextButton());
     pick('Soldado');
     fireEvent.click(nextButton());
-    fireEvent.click(nextButton()); // Point buy at 8 is complete.
+    fireEvent.click(nextButton()); // Point buy at 8 is complete, with points to spend.
+    fireEvent.click(screen.getByRole('button', { name: 'Go on anyway' }));
 
     // Skills both classes share, and the soldier's gaming set.
     fireEvent.click(screen.getByRole('checkbox', { name: 'History' }));
@@ -138,6 +139,7 @@ describe('the wizard, steps 6 and 7', () => {
     goTo('Subclass');
     pick('Sub campeao');
     goTo('Class choices');
+    fireEvent.click(screen.getByRole('button', { name: 'Go on anyway' })); // The points are still unspent.
     expect(screen.getByRole('heading', { name: 'Class choices' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Defesa' })).not.toBeChecked();
   });

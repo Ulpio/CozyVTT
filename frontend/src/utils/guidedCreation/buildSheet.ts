@@ -1,3 +1,4 @@
+import { byNamePt } from '@/utils/comparePt';
 import { abilityModifier, ABILITY_KEYS, FIFTH_EDITION_SKILLS } from '@/utils/rules/fifthEdition';
 import type {
   CompendiumRef,
@@ -526,7 +527,7 @@ function spellcastingFor(
         compendiumRef: refOf(s),
       };
     })
-    .sort((a, b) => a.level - b.level || a.name.localeCompare(b.name));
+    .sort((a, b) => a.level - b.level || byNamePt(a, b));
 
   const sheetAbility = ability ?? optionAbility;
   const abilityMod = sheetAbility ? abilityModifier(scores[sheetAbility]) : 0;

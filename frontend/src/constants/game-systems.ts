@@ -3,6 +3,7 @@
  * Display labels, descriptions, and form options for game systems
  */
 
+import i18n from '@/i18n';
 import { GameSystem } from '../types';
 
 /**
@@ -132,11 +133,12 @@ export const UNSUPPORTED_SYSTEM_TEMPLATE_NOTICE =
 
 /**
  * The name to show for a character's or campaign's game system: its label,
- * Flexible for none, and Unsupported system for a code this build does not know.
+ * Flexible for none, and Unsupported system for a code this build does not
+ * know, the last two in the viewer's language.
  */
 export function gameSystemName(gameSystem: GameSystem | string | null | undefined): string {
-  if (!gameSystem) return FLEXIBLE_SYSTEM_LABEL;
-  return isGameSystem(gameSystem) ? GAME_SYSTEM_LABELS[gameSystem] : UNSUPPORTED_SYSTEM_LABEL;
+  if (!gameSystem) return i18n.t('gameSystems.flexible');
+  return isGameSystem(gameSystem) ? GAME_SYSTEM_LABELS[gameSystem] : i18n.t('gameSystems.unsupported');
 }
 
 /**

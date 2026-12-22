@@ -399,20 +399,15 @@ describe('a pointer at ratio 2', () => {
 describe('each layer at ratio 2', () => {
   const drawing = recordDrawing();
 
-  it('clears every pixel and writes "No map loaded" at the CSS centre at the CSS size', async () => {
+  it('clears every pixel before the picture has loaded, and writes nothing of its own', async () => {
     setRatio(2);
     render(<MapCanvas />);
     await nextFrame();
 
-    const [terrain, tokensLayer, top] = layers();
-    const drawn = drawing.take(terrain);
-    expect(drawn.slice(0, 2)).toEqual(cleared(1600, 1200));
-    const text = drawn.findIndex((c) => c.method === 'fillText');
-    expect(drawn[text].args).toEqual(['No map loaded', 400, 300]);
-    const before = drawn.slice(0, text).filter((c) => c.method === 'setTransform');
-    expect(before[before.length - 1]?.args).toEqual([2, 0, 0, 2, 0, 0]);
-    for (const layer of [tokensLayer, top]) {
-      expect(drawing.take(layer).slice(0, 2)).toEqual(cleared(1600, 1200));
+    for (const layer of layers()) {
+      const drawn = drawing.take(layer);
+      expect(drawn.slice(0, 2)).toEqual(cleared(1600, 1200));
+      expect(drawn.some((c) => c.method === 'fillText')).toBe(false);
     }
   });
 

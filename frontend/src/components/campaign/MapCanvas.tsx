@@ -141,7 +141,9 @@ import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import TokenLightDialog from '@/components/campaign/TokenLightDialog';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName, unknownCreature } from '@/utils/tokenDisplayName';
 import { setTokenFlag } from '@/utils/tokenFlags';
+import { MAP_FOCUS_ID } from '@/utils/focusMap';
 import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
+import FogCoversNotice from '@/components/campaign/FogCoversNotice';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
 import GmLightControls, { type LightToolMode } from '@/components/campaign/GmLightControls';
@@ -230,6 +232,7 @@ interface MapCanvasProps {
 }
 
 export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasProps) {
+  const { t } = useTranslation();
   // Re-renders when the language changes; the texts below are read with i18n.t.
   useTranslation();
   // `currentMap` here is the map this page shows (viewedMap): the table's,
@@ -482,6 +485,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // echo of it can be told from anyone else's change (map/ownEdits.ts).
   const [ownEdits] = useState(() => createOwnEdits());
   const [fogState, setFogState] = useState<FogState | null>(null);
+  /** The map the fog last received is of: until the next one's arrives, the last map's is still held. */
+  const [fogOfMap, setFogOfMap] = useState<string | null>(null);
+  /** The map whose "players see nothing" notice the GM closed. */
+  const [fogNoticeClosedFor, setFogNoticeClosedFor] = useState<string | null>(null);
   // Player view: list of revealed fog cell indices (derived from server fog:cells event).
   // null = fog data not received yet (show everything); Set = fog active (show only revealed cells).
   const [revealedCells, setRevealedCells] = useState<Set<number> | null>(null);
@@ -1578,6 +1585,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     const handleFogUpdated = (data: { mapId: string; fogState: FogState }) => {
       if (!currentMapId || data.mapId !== currentMapId) return;
+      setFogOfMap(data.mapId);
       // Track newly-revealed cells for fade animation
       setFogState((prev) => {
         if (prev) {
@@ -1593,6 +1601,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     const handleFogCells = (data: { mapId: string; revealedCells: number[] }) => {
       if (!currentMapId || data.mapId !== currentMapId) return;
+      setFogOfMap(data.mapId);
       setRevealedCells((prev) => {
         const newSet = new Set<number>(data.revealedCells);
         // Animate newly revealed cells
@@ -1717,7 +1726,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * draws the ping without a label rather than failing.
    */
   const resolvePingerName = useCallback((userId: string): string => {
-    if (userId === user?.id) return user?.displayName ?? 'You';
+    if (userId === user?.id) return user?.displayName ?? t('mapView.you');
     return campaign?.memberships?.find((m) => m.userId === userId)?.user?.displayName ?? '';
   }, [user?.id, user?.displayName, campaign?.memberships]);
 
@@ -1969,18 +1978,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     clearLayer(ctx);
 
-    // If no map, show empty state, in CSS pixels at the centre
-    if (!currentMap || !terrainSource) {
-      ctx.save();
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.fillStyle = '#8b7d6b'; // stone-gray
-      ctx.font = '16px system-ui';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(i18n.t('mapView.noMap'), canvas.width / dpr / 2, canvas.height / dpr / 2);
-      ctx.restore();
-      return;
-    }
+    // With no map the page says so over the canvas (No Map State below).
+    if (!currentMap || !terrainSource) return;
 
     const viewport: Viewport = {
       zoom: mapControls.zoom,
@@ -4461,6 +4460,46 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     ? i18n.t(NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material'])
     : null;
 
+  // The fog panel's switch and Reveal all, which the notice below offers too.
+  const changeFogEnabled = async (enabled: boolean) => {
+    if (!campaign || !currentMap) return;
+    // Shown at once; the settings broadcast confirms it for every
+    // client, this one included. Put back if the save fails.
+    // On the map on screen, which may be one being prepared: the
+    // table stays where it is.
+    const { id: mapId, fogEnabled: before } = currentMap;
+    updateMap(mapId, (latest) => ({ ...latest, fogEnabled: enabled }));
+    if (!enabled) { setFogMode(null); cancelFogDrag(); }
+    try {
+      await mapService.updateMap(campaign.id, mapId, { fogEnabled: enabled });
+    } catch (err) {
+      // Say why: a map stored larger than the size limits is
+      // refused fog, and the box would otherwise just untick.
+      updateMap(mapId, (latest) => ({ ...latest, fogEnabled: before }));
+      showToast(apiErrorMessage(err) || i18n.t('mapView.fogFailed'), 'error');
+    }
+  };
+  const revealAll = () => {
+    const socketInstance = socket?.getSocket();
+    if (socketInstance && currentMap) {
+      socketInstance.emit('fog:operation', { mapId: currentMap.id, operation: { op: 'reveal_all' } });
+    }
+    setFogState((prev) => prev ? { ...prev, revealed: new Array(prev.revealed.length).fill(true) } : prev);
+  };
+  // The table's map wholly under fog, so its players see nothing of it: said
+  // once the fog has arrived, not while previewing, preparing or painting.
+  const fogCoversAll = isGM && !isPreparing && !previewing && !paint.on && fogEnabled && currentMap !== null
+    && fogOfMap === currentMap.id && fogState !== null && fogState.revealed.length > 0 && !fogState.revealed.some(Boolean)
+    && fogNoticeClosedFor !== currentMap.id;
+  const fogNotice = fogCoversAll && (
+    <FogCoversNotice onRevealAll={revealAll} onTurnOff={() => { void changeFogEnabled(false); }} onClose={() => setFogNoticeClosedFor(currentMap.id)} />
+  );
+  // The same map as a player has it, or as the GM previews them.
+  const unrevealedNote = currentMap && fogEnabled && fogOfMap === currentMap.id && viewerRevealed?.size === 0
+    && (previewing ? fogState !== null : userRole !== 'GM' && revealedCells !== null)
+    ? i18n.t('mapView.notRevealed')
+    : null;
+
   // The square under the pointer, shown where the details card goes while
   // no card shows.
   const hoverCoordsShown = hoverCoords !== null && !hoverToken && !selectionDetails;
@@ -4481,7 +4520,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     )
     : null;
   const heldDistanceText = heldDistance && (
-    <span className="text-xs text-stone-gray font-mono font-semibold">Carried {gridDistanceLabel(heldDistance)}</span>
+    <span className="text-xs text-stone-gray font-mono font-semibold">{t('mapView.carried', { distance: gridDistanceLabel(heldDistance) })}</span>
   );
   const heldDistanceCard = heldDistanceText && (
     <div className="glass-panel px-3 py-1.5 bg-parchment/90 backdrop-blur-xs">{heldDistanceText}</div>
@@ -4555,6 +4594,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           over it keep theirs. */}
       <div
         ref={layersRef}
+        id={MAP_FOCUS_ID}
         // The map's focus stop: it takes the token keys, and holds only the
         // canvases, so the panels over the map keep their own roles.
         tabIndex={0}
@@ -4904,29 +4944,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           {/* On a phone the stack is put away while Paint is on, so the map keeps room to paint on. */}
           {userRole === 'GM' && !(compact && paint.on) && (<>
           <GmFogControls
+            mapId={currentMap.id}
             fogMode={fogMode}
             fogEnabled={fogEnabled}
             onResetExploration={(currentMap.lightingEnabled ?? false) && explorationEnabled
               ? () => { socket?.getSocket()?.emit('exploration:reset', { mapId: currentMap.id }); }
               : undefined}
-            onFogEnabledChange={async (enabled) => {
-              if (!campaign || !currentMap) return;
-              // Shown at once; the settings broadcast confirms it for every
-              // client, this one included. Put back if the save fails.
-              // On the map on screen, which may be one being prepared: the
-              // table stays where it is.
-              const { id: mapId, fogEnabled: before } = currentMap;
-              updateMap(mapId, (latest) => ({ ...latest, fogEnabled: enabled }));
-              if (!enabled) { setFogMode(null); cancelFogDrag(); }
-              try {
-                await mapService.updateMap(campaign.id, mapId, { fogEnabled: enabled });
-              } catch (err) {
-                // Say why: a map stored larger than the size limits is
-                // refused fog, and the box would otherwise just untick.
-                updateMap(mapId, (latest) => ({ ...latest, fogEnabled: before }));
-                showToast(apiErrorMessage(err) || i18n.t('mapView.fogFailed'), 'error');
-              }
-            }}
+            onFogEnabledChange={changeFogEnabled}
             onCollapse={() => {
               setFogMode(null);
               cancelFogDrag();
@@ -4942,13 +4966,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
                 setSelectedWallIds(new Set());
               }
             }}
-            onRevealAll={() => {
-              const socketInstance = socket?.getSocket();
-              if (socketInstance && currentMap) {
-                socketInstance.emit('fog:operation', { mapId: currentMap.id, operation: { op: 'reveal_all' } });
-              }
-              setFogState((prev) => prev ? { ...prev, revealed: new Array(prev.revealed.length).fill(true) } : prev);
-            }}
+            onRevealAll={revealAll}
             onHideAll={() => {
               const socketInstance = socket?.getSocket();
               if (socketInstance && currentMap) {
@@ -5111,10 +5129,19 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {/* Why a lit map is dark for a player with no token on it, and the
           ruler's hint for one with no token, stacked up from the foot. In
           Player Preview they sit above Preview's controls (bottom-20). */}
-      {(noTokenNote || rulerNeedsToken) && !compact && (
+      {(noTokenNote || unrevealedNote || rulerNeedsToken) && !compact && (
         <div className={`absolute ${previewing ? 'bottom-32' : 'bottom-16'} left-1/2 -translate-x-1/2 w-max max-w-[calc(100%-2rem)] flex flex-col items-center gap-2 pointer-events-none`}>
           {noTokenNote && <div className={MAP_NOTE}>{noTokenNote}</div>}
+          {unrevealedNote && <div role="status" className={MAP_NOTE}>{unrevealedNote}</div>}
           {rulerNeedsToken && <div className={MAP_NOTE}>{i18n.t(RULER_NEEDS_TOKEN)}</div>}
+        </div>
+      )}
+
+      {/* The fog that hides the whole map from the players, over the map's foot
+          and clear of the tool stack and of Preview's controls. */}
+      {fogNotice && !compact && (
+        <div className="absolute bottom-32 left-1/2 z-20 flex w-[calc(100%-2rem)] -translate-x-1/2 justify-center pointer-events-none">
+          {fogNotice}
         </div>
       )}
 
@@ -5263,6 +5290,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           <div ref={dockContentRef} className="flex min-h-0 flex-col">
             <div className={`${DOCK_ROW} flex flex-col gap-2 pb-2`}>
               {noTokenNote && <div className={`self-center ${MAP_NOTE}`}>{noTokenNote}</div>}
+              {unrevealedNote && <div role="status" className={`self-center ${MAP_NOTE}`}>{unrevealedNote}</div>}
+              {fogNotice && <div className="flex justify-center">{fogNotice}</div>}
               {rulerNeedsToken && <div className={`self-center ${MAP_NOTE}`}>{i18n.t(RULER_NEEDS_TOKEN)}</div>}
               {/* The square under the pointer and the GM's Preview controls share
                   a row, the square at the left: stacked, the controls rose and

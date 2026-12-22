@@ -63,7 +63,7 @@ describe('fog panel in Portuguese', () => {
   it('shows Névoa and the reveal and hide boxes', async () => {
     await inPortuguese(async () => {
       render(
-        <GmFogControls fogMode={null} onFogModeChange={vi.fn()} onRevealAll={vi.fn()} onHideAll={vi.fn()} fogEnabled onFogEnabledChange={vi.fn()} />,
+        <GmFogControls mapId="map-a" fogMode={null} onFogModeChange={vi.fn()} onRevealAll={vi.fn()} onHideAll={vi.fn()} fogEnabled onFogEnabledChange={vi.fn()} />,
       );
       fireEvent.click(screen.getByText('Névoa'));
       expect(screen.getByRole('button', { name: 'Revelar área' })).toBeInTheDocument();

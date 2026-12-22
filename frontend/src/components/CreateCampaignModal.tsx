@@ -3,16 +3,24 @@
 // Modal dialog for creating a new campaign
 // ============================================
 
-import { useState, useCallback, useEffect, FormEvent } from 'react';
-import { Plus } from 'lucide-react';
+import { useState, useCallback, useEffect, useId, FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AlertTriangle, Plus } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
-import type { Campaign, CompendiumBook, GameSystem } from '@/types';
+import { GameSystem, type Campaign, type CompendiumBook } from '@/types';
 import api from '@/services/api';
 import CampaignBooksPicker from '@/components/campaign/CampaignBooksPicker';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { Button, Modal, Field, Input, Textarea, Select } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
+
+/** The system a new campaign starts on: the one the compendium and the guided creation are for. */
+const FIRST_SYSTEM = GameSystem.FIFTH_EDITION;
+
+/** The books a new campaign starts with: its system's, but the English SRD. */
+const firstBooks = (books: CompendiumBook[] | null, system: GameSystem | null): string[] =>
+  (books ?? []).filter((b) => system && b.gameSystem === system && b.id !== 'srd').map((b) => b.id);
 
 interface CreateCampaignModalProps {
   isOpen: boolean;
@@ -25,8 +33,10 @@ export default function CreateCampaignModal({
   onClose,
   onSuccess,
 }: CreateCampaignModalProps) {
+  const { t } = useTranslation();
+  const systemFixedId = useId();
   const [name, setName] = useState('');
-  const [gameSystem, setGameSystem] = useState<GameSystem | null>(null);
+  const [gameSystem, setGameSystem] = useState<GameSystem | null>(FIRST_SYSTEM);
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -49,20 +59,25 @@ export default function CreateCampaignModal({
 
   const systemBooks = allBooks?.filter((b) => gameSystem && b.gameSystem === gameSystem) ?? [];
 
-  // A new campaign starts with its system's books but the English SRD.
   useEffect(() => {
-    setBookIds((allBooks ?? []).filter((b) => gameSystem && b.gameSystem === gameSystem && b.id !== 'srd').map((b) => b.id));
+    setBookIds(firstBooks(allBooks, gameSystem));
   }, [allBooks, gameSystem]);
 
+  // The books are set here too: the system may be the first one already, and
+  // then the effect above has nothing to follow.
+  const reset = useCallback(() => {
+    setName('');
+    setGameSystem(FIRST_SYSTEM);
+    setBookIds(firstBooks(allBooks, FIRST_SYSTEM));
+    setDescription('');
+    setError('');
+  }, [allBooks]);
+
   const handleClose = useCallback(() => {
-    if (!loading) {
-      setName('');
-      setGameSystem(null);
-      setDescription('');
-      setError('');
-      onClose();
-    }
-  }, [loading, onClose]);
+    if (loading) return;
+    reset();
+    onClose();
+  }, [loading, onClose, reset]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -70,7 +85,7 @@ export default function CreateCampaignModal({
 
     // The box stops at the server's longest name; an empty one is refused here.
     if (!name.trim()) {
-      setError('Campaign name is required');
+      setError(t('createCampaign.nameRequired'));
       return;
     }
 
@@ -84,10 +99,7 @@ export default function CreateCampaignModal({
         ...(allBooks && gameSystem ? { bookIds } : {}),
       });
 
-      // Reset form
-      setName('');
-      setGameSystem(null);
-      setDescription('');
+      reset();
 
       // Notify parent
       onSuccess(campaign);
@@ -95,14 +107,14 @@ export default function CreateCampaignModal({
       // Close modal
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to create campaign');
+      setError(apiErrorMessage(err) || t('createCampaign.failed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Create Campaign" icon={Plus} closeDisabled={loading}>
+    <Modal open={isOpen} onClose={handleClose} title={t('createCampaign.title')} icon={Plus} closeDisabled={loading}>
       {/* Error Alert */}
       {error && (
         <div
@@ -115,14 +127,14 @@ export default function CreateCampaignModal({
 
       {/* Form */}
       <form onSubmit={handleSubmit} className="space-y-4">
-        <Field label="Campaign Name" required hint={`Give your campaign a memorable name (up to ${CAMPAIGN_LIMITS.maxNameLength} characters)`}>
+        <Field label={t('createCampaign.name')} required hint={t('createCampaign.nameHint', { max: CAMPAIGN_LIMITS.maxNameLength })}>
           {(field) => (
             <Input
               {...field}
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="The Lantern Road"
+              placeholder={t('createCampaign.namePlaceholder')}
               maxLength={CAMPAIGN_LIMITS.maxNameLength}
               disabled={loading}
               data-autofocus
@@ -131,15 +143,16 @@ export default function CreateCampaignModal({
           )}
         </Field>
 
-        <Field label="Game System" hint="Select the game system for this campaign. This determines character sheet layouts and validation.">
+        <Field label={t('createCampaign.gameSystem')} hint={t('createCampaign.gameSystemHint')}>
           {(field) => (
             <Select
               {...field}
+              aria-describedby={`${field['aria-describedby']} ${systemFixedId}`}
               value={gameSystem || ''}
               onChange={(e) => setGameSystem((e.target.value as GameSystem) || null)}
               disabled={loading}
             >
-              <option value="">Flexible (No System)</option>
+              <option value="">{t('createCampaign.flexible')}</option>
               {GAME_SYSTEM_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
                   {option.label}
@@ -149,6 +162,12 @@ export default function CreateCampaignModal({
           )}
         </Field>
 
+        {/* The campaign's settings have no field for the system. */}
+        <p id={systemFixedId} className="-mt-2 flex items-start gap-1.5 text-xs font-medium text-accent-ink">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {t('createCampaign.systemFixed')}
+        </p>
+
         {gameSystem && allBooks && (
           <CampaignBooksPicker
             books={systemBooks.map((b) => ({ id: b.id, name: b.name, enabled: bookIds.includes(b.id) }))}
@@ -157,13 +176,13 @@ export default function CreateCampaignModal({
           />
         )}
 
-        <Field label="Description" hint="Brief overview of your campaign's story and setting">
+        <Field label={t('createCampaign.description')} hint={t('createCampaign.descriptionHint')}>
           {(field) => (
             <Textarea
               {...field}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="A classic fantasy adventure where heroes search for a forgotten temple..."
+              placeholder={t('createCampaign.descriptionPlaceholder')}
               maxLength={CAMPAIGN_LIMITS.maxDescriptionLength}
               rows={4}
               disabled={loading}
@@ -174,9 +193,7 @@ export default function CreateCampaignModal({
         {/* Info Box */}
         <div className="rounded-lg p-4 bg-brand/10 border border-brand/30">
           <p className="text-sm text-ink">
-            <strong className="text-brand-ink">Note:</strong> You will be automatically assigned
-            as the game master (GM) for this campaign. You can invite players from the campaign
-            settings page.
+            <strong className="text-brand-ink">{t('createCampaign.noteLabel')}</strong> {t('createCampaign.note')}
           </p>
         </div>
 
@@ -189,7 +206,7 @@ export default function CreateCampaignModal({
             variant="secondary"
             className="flex-1"
           >
-            Cancel
+            {t('common.cancel')}
           </Button>
 
           <Button
@@ -199,7 +216,7 @@ export default function CreateCampaignModal({
             icon={Plus}
             className="flex-1"
           >
-            {loading ? 'Creating...' : 'Create Campaign'}
+            {t(loading ? 'createCampaign.creating' : 'createCampaign.create')}
           </Button>
         </div>
       </form>

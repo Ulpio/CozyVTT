@@ -3,6 +3,7 @@
 // Catches unhandled render errors and shows a friendly recovery UI instead of a blank screen.
 // ============================================
 
+import i18n from '@/i18n';
 import React, { Component, ReactNode } from 'react';
 import { AlertTriangle, RefreshCcw, ExternalLink } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -62,10 +63,10 @@ export default class ErrorBoundary extends Component<Props, State> {
           {/* Heading */}
           <div>
             <h1 className="text-2xl font-bold text-brand-ink font-heading mb-2">
-              Something went wrong
+              {i18n.t('errorScreen.title')}
             </h1>
             <p className="text-sm text-warm-gray">
-              QuestForge VTT encountered an unexpected error. Your data is safe — this is a display problem only.
+              {i18n.t('errorScreen.body')}
             </p>
           </div>
 
@@ -73,7 +74,7 @@ export default class ErrorBoundary extends Component<Props, State> {
           {this.state.error && (
             <details className="text-left bg-danger/10 border border-danger/30 rounded-lg p-4">
               <summary className="text-sm font-medium text-danger-ink cursor-pointer select-none">
-                Error details
+                {i18n.t('errorScreen.details')}
               </summary>
               <pre className="mt-2 text-xs text-danger-ink overflow-x-auto whitespace-pre-wrap wrap-break-word">
                 {this.state.error.message}
@@ -91,7 +92,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               variant="secondary" className="flex items-center justify-center gap-2"
             >
               <RefreshCcw className="w-4 h-4" aria-hidden="true" />
-              Try Again
+              {i18n.t('errorScreen.tryAgain')}
             </Button>
 
             <Button
@@ -99,7 +100,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               className="flex items-center justify-center gap-2"
             >
               <RefreshCcw className="w-4 h-4" aria-hidden="true" />
-              Reload Page
+              {i18n.t('errorScreen.reload')}
             </Button>
 
             <a
@@ -107,10 +108,10 @@ export default class ErrorBoundary extends Component<Props, State> {
               target="_blank"
               rel="noopener noreferrer"
               className="btn-secondary flex items-center justify-center gap-2"
-              aria-label="Report this issue on GitHub (opens in new tab)"
+              aria-label={i18n.t('errorScreen.reportAria')}
             >
               <ExternalLink className="w-4 h-4" aria-hidden="true" />
-              Report Issue
+              {i18n.t('errorScreen.report')}
             </a>
           </div>
         </div>

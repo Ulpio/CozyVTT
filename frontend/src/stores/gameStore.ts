@@ -69,7 +69,7 @@ function storedSessionTab(): SessionTab {
 }
 
 /** Whether the chat is on screen, so a message arriving is read as it comes. */
-function chatOnScreen(s: { sessionTab: SessionTab; sessionShown: boolean }): boolean {
+export function chatOnScreen(s: { sessionTab: SessionTab; sessionShown: boolean }): boolean {
   return s.sessionShown && s.sessionTab === 'chat';
 }
 
@@ -160,6 +160,8 @@ interface GameState {
    * since the arrangement on screen keeps it.
    */
   sessionShown: boolean;
+  /** The map whose "no character here" note (MissingBarNote) was closed: kept here, as the note comes and goes with the bar. */
+  missingBarNoteClosedFor: string | null;
 
   // ---- Actions (named after the events that drive them) ----
   /**
@@ -229,6 +231,7 @@ interface GameState {
   countUnreadChat: () => void;
   /** The session panels are shown or put away. Shown on the chat, it reads what arrived meanwhile. */
   setSessionShown: (shown: boolean) => void;
+  closeMissingBarNote: (mapId: string | null) => void;
   /**
    * Session teardown, and a page's start: what a page that opens a campaign
    * begins with. The open tab is read again from this browser's storage, as
@@ -263,6 +266,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   sessionTab: storedSessionTab(),
   unreadChat: 0,
   sessionShown: true,
+  missingBarNoteClosedFor: null,
 
   setTokens: (list, mapId = null) => {
     const expected = mapId !== null && get().loadingTokensOf === mapId;
@@ -401,6 +405,8 @@ export const useGameStore = create<GameState>((set, get) => ({
   setSessionShown: (shown) =>
     set((s) => ({ sessionShown: shown, unreadChat: chatOnScreen({ ...s, sessionShown: shown }) ? 0 : s.unreadChat })),
 
+  closeMissingBarNote: (mapId) => set({ missingBarNoteClosedFor: mapId }),
+
   countUnreadChat: () => set((s) => (chatOnScreen(s) ? s : { unreadChat: s.unreadChat + 1 })),
 
   requestCentreOn: (tokenId) =>
@@ -411,7 +417,7 @@ export const useGameStore = create<GameState>((set, get) => ({
       tokens: {}, tokensMapId: null, loadingTokensOf: null, heldTokenEvents: [],
       tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, peekTokenId: null, peekSource: null, selectedTokenId: null, centreRequest: null,
       characterHp: {}, onlineUserIds: new Set(), drawings: [], drawingsMapId: null,
-      sessionTab: storedSessionTab(), unreadChat: 0,
+      sessionTab: storedSessionTab(), unreadChat: 0, missingBarNoteClosedFor: null,
     }),
 }));
 

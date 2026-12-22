@@ -2,7 +2,8 @@
 // Leave Campaign
 // A player's or a spectator's way out of the campaign, asked first, in the
 // Campaign Info panel. The GM and the owner, whom the server refuses, are
-// shown how to get out instead.
+// shown how to get out instead. A plain link: it is the last thing most
+// people come to the panel for, and nothing else there stands out as much.
 // ============================================
 
 import { useState } from 'react';
@@ -78,9 +79,9 @@ export default function LeaveCampaign({ campaign, userRole, onLeft }: LeaveCampa
       <button
         type="button"
         onClick={() => setAsking(true)}
-        className="touch-target flex items-center gap-2 px-3 py-2 w-full rounded-lg border border-danger/20 text-danger-ink hover:bg-danger/10 transition-colors text-sm font-medium"
+        className="touch-target inline-flex items-center gap-1.5 rounded-sm py-1 text-xs text-ink-muted underline underline-offset-2 hover:text-danger-ink focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
       >
-        <LogOut className="w-4 h-4" aria-hidden="true" />
+        <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
         {t('leaveCampaign.button')}
       </button>
       <ConfirmDialog

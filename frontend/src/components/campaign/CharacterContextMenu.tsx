@@ -9,6 +9,7 @@
  * press anywhere else and its own Escape, are off there.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { MENU_ROW_CLASSES, commandLook, flipOntoScreen, type FlatMenuItem, type MenuAction } from '@/components/ui/menu';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -34,8 +35,9 @@ export default function CharacterContextMenu({
   items,
   onClose,
   autoFocus = false,
-  title = 'Character',
+  title,
 }: CharacterContextMenuProps) {
+  const { t } = useTranslation();
   const compact = useCompactLayout();
   const menuRef = useRef<HTMLDivElement>(null);
   // Start invisible; adjusted position set after measuring
@@ -112,7 +114,7 @@ export default function CharacterContextMenu({
     return null;
   }
 
-  if (compact) return <ActionSheet open title={title} items={items} onClose={onClose} />;
+  if (compact) return <ActionSheet open title={title ?? t('sheet5e.character')} items={items} onClose={onClose} />;
 
   /** A command's colour: its look, less the hover its own classes already hold for the plain tone. */
   const toneClass = (item: MenuAction): string => {

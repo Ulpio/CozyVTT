@@ -8,6 +8,7 @@
  * based on the campaign's gameSystem setting.
  */
 
+import { useTranslation } from 'react-i18next';
 import type { NpcStatBlock } from '@/types';
 import { GameSystem } from '@/types';
 import FifthEditionStatBlock from './FifthEditionStatBlock';
@@ -41,6 +42,7 @@ export default function StatBlockViewer({ statBlock, tokenName, gameSystem }: St
 // modifiers (there is no score behind them) and Fort, Ref and Will. A 5E
 // creature borrowed into the campaign keeps its challenge rating, called CR.
 function FantasyD20StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock; tokenName: string }) {
+  const { t } = useTranslation();
   const modifiers = readAttributeModifiers(statBlock);
 
   return (
@@ -57,18 +59,18 @@ function FantasyD20StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock
       {/* Key stats */}
       <div className="flex gap-4 flex-wrap text-ink">
         {typeof statBlock.level === 'number' ? (
-          <div><span className="font-semibold text-danger-ink">Level</span> {statBlock.level}</div>
+          <div><span className="font-semibold text-danger-ink">{t('statBlock.level')}</span> {statBlock.level}</div>
         ) : statBlock.challengeRating ? (
-          <div><span className="font-semibold text-danger-ink">CR</span> {statBlock.challengeRating}</div>
+          <div><span className="font-semibold text-danger-ink">{t('statBlock.cr')}</span> {statBlock.challengeRating}</div>
         ) : null}
-        <div><span className="font-semibold text-danger-ink">AC</span> {statBlock.ac}</div>
+        <div><span className="font-semibold text-danger-ink">{t('statBlock.ac')}</span> {statBlock.ac}</div>
         {statBlock.hpMax != null && (
           <div>
-            <span className="font-semibold text-danger-ink">HP</span> {statBlock.hpMax}
+            <span className="font-semibold text-danger-ink">{t('statBlock.hp')}</span> {statBlock.hpMax}
             {statBlock.hitDice && ` (${statBlock.hitDice})`}
           </div>
         )}
-        <div><span className="font-semibold text-danger-ink">Speed</span> {statBlock.speed}</div>
+        <div><span className="font-semibold text-danger-ink">{t('statBlock.speed')}</span> {statBlock.speed}</div>
       </div>
 
       {/* Attribute modifiers */}
@@ -92,6 +94,7 @@ function FantasyD20StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock
 
 // ─── Horror d100 ──────────────────────────────────────────
 function HorrorD100StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock; tokenName: string }) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-2 text-xs">
       {/* Header */}
@@ -114,11 +117,11 @@ function HorrorD100StatBlock({ statBlock, tokenName }: { statBlock: NpcStatBlock
 
       {/* Combat stats */}
       <div className="flex gap-4 flex-wrap text-ink">
-        <div><span className="font-semibold text-success-ink">Armor</span> {statBlock.ac}</div>
+        <div><span className="font-semibold text-success-ink">{t('statBlock.armor')}</span> {statBlock.ac}</div>
         {statBlock.hpMax != null && (
-          <div><span className="font-semibold text-success-ink">HP</span> {statBlock.hpMax}</div>
+          <div><span className="font-semibold text-success-ink">{t('statBlock.hp')}</span> {statBlock.hpMax}</div>
         )}
-        <div><span className="font-semibold text-success-ink">Move</span> {statBlock.speed}</div>
+        <div><span className="font-semibold text-success-ink">{t('statBlock.move')}</span> {statBlock.speed}</div>
       </div>
 
       <StatBlockDetailLines statBlock={statBlock} accentColor="success" />
@@ -146,6 +149,7 @@ const ACCENTS = {
 type AccentName = keyof typeof ACCENTS;
 
 function StatBlockDetailLines({ statBlock, accentColor, fantasyD20 = false }: { statBlock: NpcStatBlock; accentColor: AccentName; fantasyD20?: boolean }) {
+  const { t } = useTranslation();
   const accent = ACCENTS[accentColor].text;
   const lines: Array<{ label: string; value: string }> = [];
 
@@ -156,17 +160,17 @@ function StatBlockDetailLines({ statBlock, accentColor, fantasyD20 = false }: { 
     const fantasyD20Keys: string[] = FANTASY_D20_SAVES.map((save) => save.key);
     const others = Object.fromEntries(Object.entries(saves).filter(([key]) => !fantasyD20 || !fantasyD20Keys.includes(key)));
     const value = [fantasyD20 ? formatFantasyD20Saves(saves) : '', formatSaveList(others)].filter(Boolean).join(', ');
-    if (value) lines.push({ label: 'Saving Throws', value });
+    if (value) lines.push({ label: t('statBlock.savingThrows'), value });
   }
   if (statBlock.skills && Object.keys(statBlock.skills).length > 0) {
-    lines.push({ label: 'Skills', value: formatSkillList(statBlock.skills) });
+    lines.push({ label: t('statBlock.skills'), value: formatSkillList(statBlock.skills) });
   }
-  if (statBlock.damageVulnerabilities) lines.push({ label: 'Vulnerabilities', value: statBlock.damageVulnerabilities });
-  if (statBlock.damageResistances) lines.push({ label: 'Resistances', value: statBlock.damageResistances });
-  if (statBlock.damageImmunities) lines.push({ label: 'Immunities', value: statBlock.damageImmunities });
-  if (statBlock.conditionImmunities) lines.push({ label: 'Condition Immunities', value: statBlock.conditionImmunities });
-  if (statBlock.senses) lines.push({ label: 'Senses', value: statBlock.senses });
-  if (statBlock.languages) lines.push({ label: 'Languages', value: statBlock.languages });
+  if (statBlock.damageVulnerabilities) lines.push({ label: t('statBlock.vulnerabilities'), value: statBlock.damageVulnerabilities });
+  if (statBlock.damageResistances) lines.push({ label: t('statBlock.resistances'), value: statBlock.damageResistances });
+  if (statBlock.damageImmunities) lines.push({ label: t('statBlock.immunities'), value: statBlock.damageImmunities });
+  if (statBlock.conditionImmunities) lines.push({ label: t('statBlock.conditionImmunities'), value: statBlock.conditionImmunities });
+  if (statBlock.senses) lines.push({ label: t('statBlock.senses'), value: statBlock.senses });
+  if (statBlock.languages) lines.push({ label: t('statBlock.languages'), value: statBlock.languages });
 
   if (lines.length === 0) return null;
 
@@ -182,13 +186,14 @@ function StatBlockDetailLines({ statBlock, accentColor, fantasyD20 = false }: { 
 }
 
 function StatBlockActionSections({ statBlock, accentColor }: { statBlock: NpcStatBlock; accentColor: AccentName }) {
+  const { t } = useTranslation();
   const sections: Array<{ title: string; items: Array<{ name: string; description: string }> }> = [];
 
-  if (statBlock.traits?.length) sections.push({ title: 'Traits', items: statBlock.traits });
-  if (statBlock.actions?.length) sections.push({ title: 'Actions', items: statBlock.actions });
-  if (statBlock.bonusActions?.length) sections.push({ title: 'Bonus Actions', items: statBlock.bonusActions });
-  if (statBlock.reactions?.length) sections.push({ title: 'Reactions', items: statBlock.reactions });
-  if (statBlock.legendaryActions?.length) sections.push({ title: 'Legendary Actions', items: statBlock.legendaryActions });
+  if (statBlock.traits?.length) sections.push({ title: t('statBlock.traits'), items: statBlock.traits });
+  if (statBlock.actions?.length) sections.push({ title: t('statBlock.actions'), items: statBlock.actions });
+  if (statBlock.bonusActions?.length) sections.push({ title: t('statBlock.bonusActions'), items: statBlock.bonusActions });
+  if (statBlock.reactions?.length) sections.push({ title: t('statBlock.reactions'), items: statBlock.reactions });
+  if (statBlock.legendaryActions?.length) sections.push({ title: t('statBlock.legendaryActions'), items: statBlock.legendaryActions });
 
   if (sections.length === 0) return null;
 
