@@ -44,6 +44,7 @@ import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems,
 import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, wornOrigin, type Aimed, type Marked } from './attackItems';
 import { cardCondition, conditionDc, keptOff, landCondition } from './itemConditions';
 import { ItemUse } from './itemUse';
+import { applyRiders, riderRefusal, type ChosenRider } from './riders';
 import { castItems, spellOf } from './spellItems';
 import { holdGrant } from './grantedSpell';
 import { cantripTier } from './dice';
@@ -280,6 +281,7 @@ export async function resolveTargetedAction(
   req: ActionRequest,
   actor: Actor,
   spec: ResolvedActionSpec,
+  riders: ChosenRider[],
   rng: Rng = defaultRng,
 ): Promise<ResolveOutcome> {
   const { option } = spec;
@@ -376,6 +378,8 @@ export async function resolveTargetedAction(
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
+    const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor);
+    if (riderRefused) return refuse(riderRefused);
     // The item effects chosen, read again now that the sheet is held: one gone since the bar listed it is refused.
     const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec);
     if (typeof chosen === 'string') return refuse(chosen);
@@ -482,6 +486,9 @@ export async function resolveTargetedAction(
       const items = new AttackItems(use, spec.attack, origin);
       const cast = castItems(use, spec, slotLevel, only(), rng);
       let castDealt = false;
+      // Rays may go to several creatures and the mark is on one: the first chosen.
+      const cursed = picked[0]?.token.id;
+      let rode = false;
       // Beside a masked target whose part tells something, what comes once waits for one players see: where it went would tell too.
       const waits = grant?.tells === true && picked.some((p) => !maskFor(p.token)) ? (token: Token) => maskFor(token) !== undefined : () => false;
       const dealt = new Map<string, number>();
@@ -522,6 +529,10 @@ export async function resolveTargetedAction(
           if (line.type) part.type = line.type;
           return part;
         });
+        if (token.id === cursed && riders.length > 0 && actorSheet) {
+          parts.push(...applyRiders(riders, actorSheet, critical, lines[0]?.type, undo, rng));
+          rode = true;
+        }
         if (brought) parts.push(...brought.roll(rng));
         if (first) parts.push(...cast.roll(critical, rng));
         if (parts.length === 0) continue;
@@ -530,6 +541,7 @@ export async function resolveTargetedAction(
       }
       items.tellApart(entries.values());
       if (!castDealt) cast.missed();
+      if (!rode && riders.length > 0) card.ridersUnused = riders.map((r) => r.feature.name);
       // Each target's hits land together; one missed by every ray still shows its hit points.
       for (const entry of entries.values()) {
         const { token, distanceFeet } = picked.find((p) => p.token.id === entry.tokenId)!;

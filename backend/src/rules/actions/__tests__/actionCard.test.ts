@@ -252,5 +252,8 @@ describe('projectActionCard saving throws', () => {
 
   it('passes the self-healing of a draining touch to players', () => {
     expect((projectActionCard(card([goblin()], { selfHealing: 5 }), bob) as any).selfHealing).toBe(5);
+    // A rider left unused would tell that the attack missed a target the cast is kept from them on.
+    expect(projectActionCard(card([goblin()], { ridersUnused: ['Marca'] }), bob)).toMatchObject({ ridersUnused: ['Marca'] });
+    expect(projectActionCard(card([goblin({ castKept: true })], { ridersUnused: ['Marca'] }), bob)).not.toHaveProperty('ridersUnused');
   });
 });

@@ -84,12 +84,15 @@ it('accepts damage with the casting modifier, a die per two slot levels, and ful
   // Kept by the import: a field the schema does not know would be dropped.
   const mark = { damage: [], weaponHit: { dice: '1d6', type: 'necrótico', marked: true } };
   expect(stored(mark)).toEqual(mark);
+  const anyAttack = { damage: [], weaponHit: { ...mark.weaponHit, spellAttacks: true } };
+  expect(stored(anyAttack)).toEqual(anyAttack);
 });
 
 it.each([
   ['full and half damage on a save', { save: 'con', damage: [], fullOnSave: true, halfOnSave: true }],
   ['full damage on a save it does not ask', { attack: 'melee', damage: [], fullOnSave: true }],
   ['weapon hit damage with no dice', { damage: [], weaponHit: { dice: 'muito' } }],
+  ['spell attacks on a spell that marks no creature', { damage: [], weaponHit: { dice: '1d4', spellAttacks: true } }],
   ['dice every 0 slot levels', { damage: [], scaling: { perSlot: '1d8', perSlotEvery: 0 } }],
 ])('rejects %s', (_what, mechanics) => {
   expect(validateEntries([spell({ mechanics })], known)).not.toEqual([]);

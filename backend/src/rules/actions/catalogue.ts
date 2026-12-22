@@ -79,7 +79,7 @@ export interface ActionOption {
   chosenAmount?: true;
   /** Class feature states: running now. */
   active?: true;
-  /** Weapon attacks: the features that can add to the hit (Sneak Attack, Divine Smite). */
+  /** Attacks: the features that can add to the hit (Sneak Attack, Divine Smite), and the marking spell held (Hex). */
   riders?: FeatureRider[];
   /** Attacks: the limited effects of the actor's items that can be chosen for it, spent ones included. */
   itemOptions?: ItemOption[];
@@ -103,7 +103,7 @@ export interface ItemOption {
   usesLeft: number | null;
 }
 
-/** A feature that adds to a weapon attack's hit; `slot` when it spends a spell slot. */
+/** A feature or a held spell that adds to an attack's hit; `slot` when it spends a spell slot. */
 export interface FeatureRider {
   featureId: string;
   name: string;
@@ -310,6 +310,9 @@ const key = (ref: { bookId: string; slug: string }) => `${ref.bookId}/${ref.slug
 
 /** What the card of a cast tells the table to do itself: tick the mark on the attack, or roll dice nothing here rolls. */
 function tableRolls(name: string, mech: CompendiumSpell['data']['mechanics']): string[] {
+  if (mech?.weaponHit?.spellAttacks) {
+    return [`Ao atacar a criatura marcada, com arma ou magia, marque ${name} para somar ${mech.weaponHit.dice}. Com raios em mais de um alvo, escolha primeiro a criatura marcada.`];
+  }
   if (mech?.weaponHit) return mech.weaponHit.marked ? [`Ao atacar com arma a criatura marcada, marque ${name} para somar ${mech.weaponHit.dice}.`] : [];
   const dice = mech?.castOnly ? [] : (mech?.damage ?? []).map((d) => [d.dice, d.type].filter(Boolean).join(' '));
   return dice.length > 0 ? [`O dano desta magia (${dice.join(', ')}) não entra sozinho: role à parte.`] : [];

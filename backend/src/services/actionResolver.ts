@@ -208,14 +208,14 @@ export async function resolveAction(
   if (option.resolution === 'feature') return spec.feature ? resolveFeature(campaignId, requester, req, actor, spec.feature, rng) : refuse(CANNOT_RESOLVE);
   // Only a feature that heals from a pool takes an amount.
   if (req.amount !== undefined || req.end !== undefined) return refuse(CANNOT_RESOLVE);
-  // Riders only on a weapon attack that lists them.
+  // Riders only on an attack that lists them.
   const riders = chosenRiders(req.riders, spec, [...actor.features, ...concentrationRiders(actor.spec, actor.sheet)]);
   if (!riders) return refuse(CANNOT_RESOLVE);
   // An area is aimed, never given targets; anything else is never aimed.
   const isArea = option.targeting?.kind === 'area';
   if (isArea ? req.targetTokenIds !== undefined || req.targetTokenId !== undefined : req.area !== undefined) return refuse(INVALID_TARGET);
   if (option.resolution === 'item') return resolveItemUse(campaignId, requester, req, actor, spec, rng);
-  if (isTargetedAction(spec)) return resolveTargetedAction(campaignId, requester, req, actor, spec, rng);
+  if (isTargetedAction(spec)) return resolveTargetedAction(campaignId, requester, req, actor, spec, riders, rng);
   if (req.targetTokenIds !== undefined) {
     // A single-target action names its one target either way.
     if (req.targetTokenIds.length !== 1 || (req.targetTokenId !== undefined && req.targetTokenId !== req.targetTokenIds[0])) return refuse(INVALID_TARGET);
@@ -295,11 +295,8 @@ export async function resolveAction(
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
-    // A marking spell rides only while the held sheet still concentrates on it.
-    const heldRiders = concentrationRiders(actor.spec, actorSheet?.data ?? null);
-    if (riders.some(({ feature }) => feature.id.startsWith('spell:') && !heldRiders.some((r) => r.id === feature.id))) return refuse(CANNOT_RESOLVE);
-    // The riders' pools and slots, before anything is rolled.
-    const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor.features);
+    // The mark still held, the riders' pools and slots, before anything is rolled.
+    const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor);
     if (riderRefused) return refuse(riderRefused);
     // The item effects chosen, read again now that the sheet is held: one gone since the bar listed it is refused.
     const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec);
@@ -355,6 +352,7 @@ export async function resolveAction(
       };
       if (grant && !grant.affects(targetFacts, distanceFeet, () => items.modeAgainst(aim))) {
         cast.missed();
+        if (riders.length > 0) ridersUnused = riders.map((r) => r.feature.name);
         changeHitPoints(entry, target, targetSheet, 0, edits, undo);
       } else if (option.resolution === 'attack') {
         const aimed = items.aim(entry, aim);

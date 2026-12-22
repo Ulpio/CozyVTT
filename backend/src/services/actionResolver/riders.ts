@@ -1,6 +1,7 @@
 /**
- * What rides on a character's weapon attack: the features the player ticks
- * for it (Sneak Attack, Divine Smite), named in the request as `riders`.
+ * What rides on a character's attack: the features the player ticks for a
+ * weapon's (Sneak Attack, Divine Smite), and the marking spell it concentrates
+ * on (Hunter's Mark; Hex on a spell's too), named in the request as `riders`.
  * They are checked before anything is rolled (the option lists them, the
  * pool has a use left, the slot is there) and add their dice, and spend
  * their use and slot, only when the attack hits. A running state's flat
@@ -9,11 +10,12 @@
 
 import { rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel, type ResolvedActionSpec } from '../../rules/actions/catalogue';
+import { concentrationRiders } from '../../rules/actions/concentrationDamage';
 import { resourcePools, riderDamageType, riderDice, type ActorFeature } from '../../rules/actions/features';
 import type { DamagePart, UndoRecord } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 import type { Token } from '../../websocket/shared';
-import { CANNOT_RESOLVE, NO_SLOT, NO_USES, hasSlot, spendSlot, type HeldSheet } from './common';
+import { CANNOT_RESOLVE, NO_SLOT, NO_USES, hasSlot, spendSlot, type Actor, type HeldSheet } from './common';
 import { changeUses } from './features';
 import { effectiveOf } from './itemEffects';
 
@@ -24,9 +26,9 @@ export interface ChosenRider {
 }
 
 /**
- * The riders the request names, or null when it may not name them: only on a
- * weapon attack option that lists each one, each once, with a slot level
- * exactly when the rider spends a slot.
+ * The riders the request names, or null when it may not name them: only on an
+ * option that lists each one, each once, with a slot level exactly when the
+ * rider spends a slot.
  */
 export function chosenRiders(
   requested: { featureId: string; slotLevel?: number }[] | undefined,
@@ -35,7 +37,6 @@ export function chosenRiders(
 ): ChosenRider[] | null {
   if (!requested || requested.length === 0) return [];
   const listed = spec.option.riders ?? [];
-  if (spec.source !== 'weapon' || spec.option.group !== 'attack') return null;
   const chosen: ChosenRider[] = [];
   for (const { featureId, slotLevel } of requested) {
     if (!listed.some((r) => r.featureId === featureId) || chosen.some((c) => c.feature.id === featureId)) return null;
@@ -47,13 +48,16 @@ export function chosenRiders(
 }
 
 /**
- * Why the riders cannot ride on this attack, checked before the roll: a pool
- * with too little left, no slot of the level named, no dice at the actor's
- * level. Null when they all can.
+ * Why the riders cannot ride on this attack, checked before the roll: a mark
+ * whose spell the held sheet no longer concentrates on, a pool with too little
+ * left, no slot of the level named, no dice at the actor's level. Null when they
+ * all can.
  */
-export function riderRefusal(riders: ChosenRider[], sheet: HeldSheet | null, token: Token, features: ActorFeature[]): string | null {
+export function riderRefusal(riders: ChosenRider[], sheet: HeldSheet | null, token: Token, { spec, features }: Pick<Actor, 'spec' | 'features'>): string | null {
   if (riders.length === 0) return null;
   if (!sheet) return CANNOT_RESOLVE;
+  const marks = concentrationRiders(spec, sheet.data);
+  if (riders.some(({ feature }) => feature.id.startsWith('spell:') && !marks.some((m) => m.id === feature.id))) return CANNOT_RESOLVE;
   const level = characterLevel(sheet.data);
   const pools = resourcePools(features, effectiveOf(sheet, token).sheet);
   const wanted: Record<string, number> = {};

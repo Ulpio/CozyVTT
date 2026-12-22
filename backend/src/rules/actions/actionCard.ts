@@ -635,8 +635,10 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   if (card.rest) Object.assign(out, projectRest(card.rest, viewer));
   else if (card.extraText !== undefined && card.actor.userId !== undefined) out.extraText = card.extraText;
   if (card.undoneAt !== undefined) out.undoneAt = card.undoneAt;
-  if (card.selfHealing !== undefined && !card.targets.some((t) => t.castKept && !controls(t, viewer))) out.selfHealing = card.selfHealing;
-  if (card.ridersUnused) out.ridersUnused = [...card.ridersUnused];
+  // Neither tells what became of a target the cast is kept from this viewer on.
+  const castKept = card.targets.some((t) => t.castKept && !controls(t, viewer));
+  if (card.selfHealing !== undefined && !castKept) out.selfHealing = card.selfHealing;
+  if (card.ridersUnused && !castKept) out.ridersUnused = [...card.ridersUnused];
   if (viewer.role === 'PLAYER' && actorUserIds.includes(viewer.userId)) {
     if (card.itemOptionsUnused) out.itemOptionsUnused = card.itemOptionsUnused.map((o) => ({ ...o }));
     if (card.notes) out.notes = [...card.notes];

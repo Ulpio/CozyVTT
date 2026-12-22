@@ -173,7 +173,9 @@ const WeaponHitSchema = z.object({
   dice: z.string().regex(DICE, 'dice such as 1d4'),
   type: z.enum(DAMAGE_TYPES).optional(),
   marked: z.boolean().optional(),
-});
+  // It counts every attack roll of the caster's, spell attacks included (Hex); weapon attacks alone when absent.
+  spellAttacks: z.boolean().optional(),
+}).refine((hit) => !hit.spellAttacks || hit.marked, { message: 'spellAttacks needs marked' });
 export type WeaponHit = z.infer<typeof WeaponHitSchema>;
 
 const SpellMechanics = z.object({
