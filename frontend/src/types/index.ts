@@ -529,6 +529,9 @@ export interface OrphanedFilesDeletion {
   failed: string[];
 }
 
+/** What `POST /api/auth/register` answers: a user only for the first account on a server, which it signs in. */
+export type RegisterResponse = Omit<AuthResponse, 'user'> & { user?: User };
+
 export interface AuthResponse {
   message: string;
   user: User;

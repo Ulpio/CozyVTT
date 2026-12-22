@@ -9,6 +9,7 @@ import type {
   User,
   LoginRequest,
   RegisterRequest,
+  RegisterResponse,
   AuthResponse,
   MFARequiredResponse,
   MFASetupResponse,
@@ -52,7 +53,7 @@ class AuthService {
     email: string,
     password: string,
     displayName: string
-  ): Promise<AuthResponse> {
+  ): Promise<RegisterResponse> {
     const registerData: RegisterRequest = { email, password, displayName };
     return await api.register(registerData);
   }

@@ -16,6 +16,7 @@ import type {
   MFALoginResponse,
   LoginRequest,
   RegisterRequest,
+  RegisterResponse,
   MFAVerifyRequest,
   MFALoginVerifyRequest,
   ForgotPasswordRequest,
@@ -206,8 +207,8 @@ class ApiClient {
   // Authentication
   // ============================================
 
-  async register(data: RegisterRequest): Promise<AuthResponse> {
-    const response = await this.client.post<AuthResponse>('/api/auth/register', data);
+  async register(data: RegisterRequest): Promise<RegisterResponse> {
+    const response = await this.client.post<RegisterResponse>('/api/auth/register', data);
     return response.data;
   }
 

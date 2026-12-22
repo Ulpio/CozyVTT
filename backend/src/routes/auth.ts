@@ -1,7 +1,7 @@
 import type {} from '../types/express';
 import { Router, Request, Response } from 'express';
 import qrcode from 'qrcode';
-import { registerUser, authenticateUser, sanitizeUser, hashPassword, verifyPassword, RegistrationError, answeredBusy } from '../services/auth';
+import { registerUser, authenticateUser, sanitizeUser, hashPassword, verifyPassword, RegistrationError, EmailTakenError, answeredBusy } from '../services/auth';
 import { rememberMeMaxAge } from '../config/sessionDurations';
 import { validatePasswordStrength } from '../utils/validation';
 import { isSmtpConfigured, sendPasswordResetEmail } from '../services/email';
@@ -210,8 +210,9 @@ function sendsBackupCode(req: Request): boolean {
 
 /**
  * POST /api/auth/register
- * Register a new user account
- * First user automatically becomes ADMIN
+ * Register a new user account. The answer never says whether the address
+ * already has one.
+ * First user automatically becomes ADMIN, and is signed in
  */
 router.post('/register', hashingPerAddress, accountCreationLimiter, async (req: Request, res: Response) => {
   const body = parseBody(RegisterBodySchema, req.body);
@@ -235,32 +236,22 @@ router.post('/register', hashingPerAddress, accountCreationLimiter, async (req: 
         });
       }
 
-      // Register user with approval status based on settings
-      const user = await registerUser({
-        email,
-        password,
-        displayName,
-        isApproved: !settings.requireAdminApproval,
-      });
-
-      if (settings.requireAdminApproval) {
-        // Pending approval — do NOT create a session
-        return res.status(201).json({
-          message: 'Registration submitted. Your account is pending admin approval.',
-          pendingApproval: true,
-        });
+      // One answer for a new address and for one that has an account, so
+      // registering does not tell which addresses do. The password was hashed
+      // either way, so the time taken does not tell either. For the same
+      // reason nobody is signed in here: the page signs in next, with what
+      // was typed (AuthContext.register), as anyone could.
+      try {
+        await registerUser({ email, password, displayName, isApproved: !settings.requireAdminApproval });
+      } catch (error) {
+        if (!(error instanceof EmailTakenError)) throw error;
       }
 
-      // Auto-approved registration — create session and log in, on a fresh id.
-      await regenerateSession(req);
-      req.session.userId = user.id;
-      req.session.platformRole = user.platformRole;
-      await recordSignIn(req, user.id);
-
-      return res.status(201).json({
-        message: 'User registered successfully',
-        user: sanitizeUser(user),
-      });
+      return res.status(201).json(
+        settings.requireAdminApproval
+          ? { message: 'Registration submitted. New accounts wait for admin approval.', pendingApproval: true }
+          : { message: 'Registration received. Sign in with this email and password.' }
+      );
     }
 
     // First user — no restrictions, register as normal

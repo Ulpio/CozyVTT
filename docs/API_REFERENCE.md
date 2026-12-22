@@ -189,17 +189,16 @@ Create a new user account. Only available when `allowRegistration` is enabled in
 
 **Response (success):**
 ```json
-{
-  "message": "User registered successfully",
-  "user": { ... }
-}
+{ "message": "Registration received. Sign in with this email and password." }
 ```
+
+The answer is the same for an address that already has an account, which is left as it is, so it does not tell which addresses do. It signs nobody in: `POST /api/auth/login` does. Only the first account on a new server is answered with its `user` and signed in.
 
 **Response (pending approval):**
 ```json
 {
   "pendingApproval": true,
-  "message": "Registration submitted. Your account is pending admin approval."
+  "message": "Registration submitted. New accounts wait for admin approval."
 }
 ```
 

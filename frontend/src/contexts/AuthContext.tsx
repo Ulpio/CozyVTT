@@ -260,12 +260,22 @@ export function AuthProvider({ children }: AuthProviderProps) {
     email: string,
     password: string,
     displayName: string
-  ): Promise<{ pendingApproval?: boolean }> => {
+  ): Promise<{ pendingApproval?: boolean; signIn?: boolean }> => {
     try {
       const response = await authService.register(email, password, displayName);
       if (response.pendingApproval) {
-        // Account created but pending admin approval — do not authenticate
+        // Waiting for admin approval — do not authenticate
         return { pendingApproval: true };
+      }
+      if (!response.user) {
+        // The server answers every address alike and signs nobody in. A sign-in
+        // it refuses is not explained: why would tell of someone's account.
+        try {
+          await login(email, password);
+          return {};
+        } catch {
+          return { signIn: true };
+        }
       }
       endAuthCheck();
       takeUser(response.user);
@@ -278,7 +288,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
       setAuthenticated(false);
       throw error;
     }
-  }, [endAuthCheck, takeUser]);
+  }, [endAuthCheck, login, takeUser]);
 
   // ============================================
   // MFA Verification (during login)

@@ -30,7 +30,8 @@ const ARGON2_OPTIONS = {
 /**
  * A registration refused for what was sent: an invalid address, a weak
  * password, a bad display name or an address already in use. The register
- * and setup routes answer these with 400 and the message; any other error is
+ * and setup routes answer these with 400 and the message (but EmailTakenError,
+ * below); any other error is
  * the server's and is answered with a fixed message, so database text never
  * reaches someone who is not signed in.
  */
@@ -38,6 +39,18 @@ export class RegistrationError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'RegistrationError';
+  }
+}
+
+/**
+ * The address already has an account. The register route answers it as it
+ * answers a new one, so nobody learns from it which addresses have accounts;
+ * the message is for the server's own log.
+ */
+export class EmailTakenError extends RegistrationError {
+  constructor() {
+    super('Email already registered');
+    this.name = 'EmailTakenError';
   }
 }
 
@@ -262,7 +275,7 @@ export async function createRegisteredUser(
 
   const existingUser = await tx.user.findUnique({ where: { email: prepared.email } });
   if (existingUser) {
-    throw new RegistrationError('Email already registered');
+    throw new EmailTakenError();
   }
 
   const platformRole: PlatformRole = userCount === 0 ? 'ADMIN' : 'USER';

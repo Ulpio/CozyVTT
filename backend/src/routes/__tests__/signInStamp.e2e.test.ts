@@ -47,7 +47,7 @@ function registrationOpen(requireAdminApproval: boolean): void {
   }));
 }
 
-/** Register through the route, and return the account it made. */
+/** Register through the route and, unless it waits for approval, sign in as the page then does; return the account. */
 async function register(label: string, requireAdminApproval = false) {
   registrationOpen(requireAdminApproval);
   const email = testEmail(label);
@@ -55,7 +55,9 @@ async function register(label: string, requireAdminApproval = false) {
   const row = await prisma.user.findUniqueOrThrow({ where: { email } });
   created.push(row.id);
   expect(res.status).toBe(201);
-  return row;
+  if (requireAdminApproval) return row;
+  expect((await request(app).post('/api/auth/login').send({ email, password: TEST_PASSWORD })).status).toBe(200);
+  return prisma.user.findUniqueOrThrow({ where: { email } });
 }
 
 beforeAll(async () => {
