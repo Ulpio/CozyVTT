@@ -114,7 +114,7 @@ function sumOf(passive: ActiveEffect[], to: SumTarget, ability?: AbilityKey): Su
 }
 
 /** A save or skill with its ability's modifier moved by `modifier` and an item's `bonus` added. */
-function movedTotal<E extends Total>(entry: E, modifier: number, bonus: number): E {
+export function movedTotal<E extends Total>(entry: E, modifier: number, bonus: number): E {
   const out = { ...entry };
   if (typeof entry.bonus === 'number') out.bonus = entry.bonus + modifier + bonus;
   if (typeof entry.otherBonus === 'number') out.otherBonus = entry.otherBonus + bonus;

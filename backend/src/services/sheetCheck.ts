@@ -1,0 +1,111 @@
+/**
+ * Checks rolled from a 5e sheet. The client says which check of which
+ * character; the bonus, the mode and where each part came from are worked out
+ * here, from the sheet as its items and running states leave it.
+ */
+
+import type { Server } from 'socket.io';
+import type { z } from 'zod';
+import { prisma } from '../config/database';
+import type { Viewer } from '../rules/actions/actionCard';
+import { checkExpression, sheetCheck, type CheckParts, type SheetCheck } from '../rules/effects/sheetChecks';
+import type { RollMode } from '../rules/actions/types';
+import { rollDice } from '../utils/dice-parser';
+import { readTokens } from '../utils/prisma-json';
+import { canActOnTokenPlane } from '../utils/spirit-layer';
+import type { CheckRollSchema } from '../validators/sheetCheck';
+import type { AuthenticatedSocket } from '../websocket/auth';
+import { breakdownOf, logRoll } from '../websocket/rollLog';
+import type { Token } from '../websocket/shared';
+import { refuse, type Refusal } from './actionResolver/common';
+import { effectiveOf, factsOf, holdSheetsWithItems } from './actionResolver/itemEffects';
+import { NO_CHARACTER } from './gmNotice';
+
+export const NOT_FIFTH_EDITION = 'Só fichas de D&D 5e rolam testes por aqui.';
+export const NO_SUCH_CHECK = 'Essa ficha não tem esse teste.';
+
+/** One secret check may read 20 sheets, each waiting for an action that holds it. */
+const READ_LIMITS = { timeout: 15_000, maxWait: 10_000 };
+
+export interface CheckRequest {
+  characterId: string;
+  check: SheetCheck;
+  mode: RollMode;
+}
+
+/** A check worked out and ready to roll. */
+export interface PlannedCheck {
+  characterId: string;
+  characterName: string;
+  expression: string;
+  modifiers: CheckParts['modifiers'];
+}
+
+/** Whether a player controls this token and may act on its plane, as an action through it asks. */
+async function controls(campaignId: string, { role, userId }: Viewer, token: Token): Promise<boolean> {
+  return token.controlledBy === userId && canActOnTokenPlane(role, token, campaignId, userId);
+}
+
+/**
+ * Works out each check, or says why one cannot be rolled; nothing is rolled or
+ * stored. The GM may roll for any character of the campaign, a player for
+ * their own and for one whose token on the map on screen they control. One
+ * they may not roll for is refused as if it were not there.
+ */
+export async function planSheetChecks(campaignId: string, requester: Viewer, requests: CheckRequest[]): Promise<{ ok: true; planned: PlannedCheck[] } | Refusal> {
+  const ids = [...new Set(requests.map((r) => r.characterId))];
+  const [characters, campaign] = await Promise.all([
+    // A character whose owner has left is not the campaign's (utils/characterCampaign.ts).
+    prisma.character.findMany({
+      where: { id: { in: ids }, campaignId, user: { campaignMemberships: { some: { campaignId } } } },
+      select: { id: true, userId: true, gameSystem: true },
+    }),
+    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
+  ]);
+  if (characters.length !== ids.length) return refuse(NO_CHARACTER);
+  const map = campaign?.currentMapId ? await prisma.map.findUnique({ where: { id: campaign.currentMapId }, select: { tokens: true } }) : null;
+  const onMap = map ? readTokens(map.tokens) : [];
+
+  /** Whose conditions count for each character: the token the requester controls, else its first. */
+  const tokens = new Map<string, Token | undefined>();
+  for (const { id, userId } of characters) {
+    const bound = onMap.filter((t) => t.characterId === id);
+    let own: Token | undefined;
+    for (const token of bound) if (!own && (await controls(campaignId, requester, token))) own = token;
+    const allowed = requester.role === 'GM' || (requester.role === 'PLAYER' && (userId === requester.userId || own !== undefined));
+    if (!allowed) return refuse(NO_CHARACTER);
+    tokens.set(id, own ?? bound[0]);
+  }
+  if (characters.some((c) => c.gameSystem !== 'FIFTH_EDITION')) return refuse(NOT_FIFTH_EDITION);
+
+  const held = await prisma.$transaction((tx) => holdSheetsWithItems(tx, ids), READ_LIMITS);
+  const planned: PlannedCheck[] = [];
+  for (const { characterId, check, mode } of requests) {
+    const sheet = held.get(characterId);
+    if (!sheet) return refuse(NO_CHARACTER);
+    const token = tokens.get(characterId);
+    const { sheet: effective, changes } = effectiveOf(sheet, token);
+    const parts = sheetCheck(effective, sheet.active ?? [], sheet.states ?? [], check, mode, factsOf(token, sheet.data), changes);
+    if (!parts) return refuse(NO_SUCH_CHECK);
+    planned.push({ characterId, characterName: sheet.character.name, expression: checkExpression(parts), modifiers: parts.modifiers });
+  }
+  return { ok: true, planned };
+}
+
+/** Rolls one check for whoever asked, stores it and sends it as `dice.roll` does. */
+export async function rollSheetCheck(
+  io: Server,
+  socket: AuthenticatedSocket,
+  input: z.output<typeof CheckRollSchema>,
+): Promise<{ ok: true; id: string; total: number } | Refusal> {
+  const { campaignId, userId, role } = socket;
+  if (!campaignId || !userId) return refuse('Você não está em uma campanha.');
+  const plan = await planSheetChecks(campaignId, { role: (role ?? 'SPECTATOR') as Viewer['role'], userId }, [input]);
+  if (!plan.ok) return plan;
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } });
+  if (!user) return refuse('Usuário não encontrado.');
+  const [{ expression, modifiers, characterName }] = plan.planned;
+  const breakdown = breakdownOf(rollDice(expression), modifiers);
+  const id = await logRoll(io, socket, campaignId, user.displayName, { expression, breakdown, characterName, purpose: input.purpose || null, secret: input.secret });
+  return { ok: true, id, total: breakdown.total };
+}

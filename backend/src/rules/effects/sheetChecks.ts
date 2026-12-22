@@ -15,6 +15,7 @@ import {
   fifthEditionSaveBonus,
   fifthEditionSkillBonus,
   findSkill,
+  formatModifier,
   normalizeSkillKey,
   readCustomSkills,
   sheetAbilityModifier,
@@ -118,7 +119,8 @@ function saveBonusesInSheet(active: ActiveEffect[], self: CreatureFacts, ability
   });
 }
 
-function initiativeBonuses(active: ActiveEffect[], ctx: MomentContext): Sourced<number>[] {
+/** The items' initiative bonuses that apply now. */
+export function initiativeBonuses(active: ActiveEffect[], ctx: MomentContext): Sourced<number>[] {
   return inForce(active, ctx).flatMap(({ source, effect }) =>
     effect.do.do === 'bonus' && effect.do.to === 'initiative' ? [{ value: effect.do.amount, source }] : [],
   );
@@ -205,4 +207,11 @@ export function sheetCheck(
     states,
     extra: (rollMode) => extra({ self, rollMode }),
   });
+}
+
+const DICE: Record<RollMode, string> = { normal: '1d20', advantage: '2d20kh1', disadvantage: '2d20kl1' };
+
+/** The dice expression a check rolls ("2d20kh1+7"). */
+export function checkExpression({ bonus, mode }: Pick<CheckParts, 'bonus' | 'mode'>): string {
+  return `${DICE[mode]}${formatModifier(bonus)}`;
 }

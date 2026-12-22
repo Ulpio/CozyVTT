@@ -9,10 +9,13 @@
 
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
+import { collectEffects } from '../rules/effects/collect';
+import { effectiveSheet } from '../rules/effects/effectiveSheet';
+import { checkExpression, sheetCheck, type CheckParts } from '../rules/effects/sheetChecks';
 import { resolveCharacterInitiative, type InitiativeResolution } from '../utils/rules/initiative';
 import type { Token } from '../websocket/shared';
 import type { Sheet } from './actionResolver/common';
-import { libraryFor, statsWithItems } from './actionResolver/itemEffects';
+import { factsOf, libraryFor } from './actionResolver/itemEffects';
 
 export interface InitiativeSheets {
   /** The campaign's characters among those asked for, by id. */
@@ -38,10 +41,22 @@ export async function readInitiativeSheets(campaignId: string, characterIds: str
   return { characters, library: await libraryFor(campaignId, fifthEdition) };
 }
 
-/** The initiative of the token's character, or null when it has none there or its sheet says nothing. */
-export function characterInitiative({ characters, library }: InitiativeSheets, token: Token): InitiativeResolution | null {
+/**
+ * The initiative of the token's character, with what its items brought to it, or null when it has none there or its
+ * sheet says nothing. Its running states are not read: no state of the book touches initiative.
+ */
+export function characterInitiative({ characters, library }: InitiativeSheets, token: Token): (InitiativeResolution & { modifiers?: CheckParts['modifiers'] }) | null {
   const character = token.characterId ? characters.get(token.characterId) : undefined;
   if (!character) return null;
   const { gameSystem, sheet } = character;
-  return resolveCharacterInitiative(gameSystem, gameSystem === 'FIFTH_EDITION' ? statsWithItems(sheet as Sheet, library, token) : sheet);
+  if (gameSystem !== 'FIFTH_EDITION' || !sheet) return resolveCharacterInitiative(gameSystem, sheet);
+  const stored = sheet as Sheet;
+  const active = collectEffects(Array.isArray(stored.inventory) ? stored.inventory : [], library);
+  const self = factsOf(token, stored);
+  // Initiative depends on nothing the armour changes.
+  const { sheet: effective, changes } = effectiveSheet(stored, active, { body: undefined, shield: false }, self);
+  const parts = sheetCheck(effective, active, [], { kind: 'initiative' }, 'normal', self, changes);
+  if (!parts) return null;
+  const expression = checkExpression(parts);
+  return { kind: 'roll', expression, label: expression, modifiers: parts.modifiers };
 }
