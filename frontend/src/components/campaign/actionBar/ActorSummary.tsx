@@ -14,6 +14,8 @@ interface ActorSummaryProps {
   token: Token;
   hp: { current: number; max: number } | null;
   ac: number | null;
+  /** Worn items changed the armor class: said to a screen reader and on hover, with no room taken. */
+  acWithItems?: boolean;
   /** The player's own tokens, when there is more than one to switch between. */
   candidates?: Token[];
   onChoose?: (tokenId: string) => void;
@@ -34,7 +36,7 @@ function Portrait({ token }: { token: Token }) {
   );
 }
 
-export default function ActorSummary({ token, hp, ac, candidates = [], onChoose, restFor }: ActorSummaryProps) {
+export default function ActorSummary({ token, hp, ac, acWithItems = false, candidates = [], onChoose, restFor }: ActorSummaryProps) {
   const { t } = useTranslation();
   return (
     <div className="flex min-w-0 items-center gap-2 max-lg:flex-wrap">
@@ -60,7 +62,12 @@ export default function ActorSummary({ token, hp, ac, candidates = [], onChoose,
         <p className="truncate text-sm font-semibold text-ink">{token.name}</p>
         <p className="flex gap-2 whitespace-nowrap text-xs text-ink-muted">
           {hp && <span>{t('actionBar.hp', { current: hp.current, max: hp.max })}</span>}
-          {ac !== null && <span>{t('actionBar.ac', { ac })}</span>}
+          {ac !== null && (
+            <span title={acWithItems ? t('actionBar.withItems') : undefined}>
+              <span>{t('actionBar.ac', { ac })}</span>
+              {acWithItems && <> <span className="sr-only">{t('actionBar.withItems')}</span></>}
+            </span>
+          )}
         </p>
       </div>
       {restFor && <RestControls characterId={restFor.characterId} hitDice={restFor.hitDice} con={restFor.con} />}

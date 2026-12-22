@@ -49,7 +49,7 @@ import {
   expandedSpellsFor,
   spellcastingAt3,
 } from './spellRules';
-import { backgroundToolCategory, isClassToolPick } from './toolRules';
+import { backgroundToolCategory, isClassToolPick, toolPickOf } from './toolRules';
 import { SKILL_KEYS, type AbilityKey, type CreationChoices, type Effect, type SkillKey } from './types';
 
 /** A compendium entry as the creation reads it: a `CompendiumEntry` with typed `data`. */
@@ -302,7 +302,7 @@ function raceName(race: CreationEntry<RaceData> | undefined, subrace: CreationEn
 /**
  * Tool proficiencies: fixed and picked ones as tool slugs, and the prose lines
  * of the class, background and race that name no single tool ("Veículos
- * (terrestres)"), kept as written. A class or background line that is a pick
+ * (terrestres)"), kept as written. A class, background or race line that is a pick
  * is left out: its pick is a tool effect.
  */
 function toolProficiencies(
@@ -323,7 +323,7 @@ function toolProficiencies(
   (backgroundData?.proficiencies.tools ?? []).filter((l) => !backgroundToolCategory(l)).forEach(read);
   const weaponNames = new Set(data.weapons.map((w) => normalizeName(w.name)));
   raceLines
-    .filter((l) => !isSkill(l) && !weaponNames.has(normalizeName(l)) && !normalizeName(l).includes('armadura'))
+    .filter((l) => !isSkill(l) && !toolPickOf(l, data.tools) && !weaponNames.has(normalizeName(l)) && !normalizeName(l).includes('armadura'))
     .forEach(read);
   slugs.push(...of(effects, 'tool').map((e) => e.tool));
   const owned = unique(slugs);

@@ -6,7 +6,8 @@ import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { GripVertical, Trash2 } from 'lucide-react';
 import type { FlexibleSection } from '../../../../types/flexible-character-sheet';
-import { SHEET_NAME_MAX } from '@/constants/sheetLimits';
+import { shownSectionTitle } from '../utils/stock-names';
+import { NameInput } from './NameInput';
 import type { DragGrip } from './DragEntry';
 
 interface SectionEditorProps {
@@ -42,11 +43,10 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({
           <GripVertical className="w-5 h-5 text-stone-gray" />
         </div>
 
-        <input
-          type="text"
+        <NameInput
           value={section.title}
-          onChange={(e) => updateTitle(e.target.value)}
-          maxLength={SHEET_NAME_MAX}
+          shown={shownSectionTitle(section)}
+          onChange={updateTitle}
           className="min-w-0 flex-1 text-lg font-semibold bg-transparent border-b border-transparent focus:border-moss-green focus:outline-hidden text-brand-ink"
           placeholder={t('flexSheet.sectionTitle')}
         />

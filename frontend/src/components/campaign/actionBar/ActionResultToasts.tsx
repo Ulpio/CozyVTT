@@ -1,7 +1,7 @@
 // ============================================
-// An action's result in a toast, while the chat that holds its card is not on
-// screen (another tab open, the rail folded, the compact layout's sheet
-// closed). A card waiting for saves is said as waiting, and once more when
+// An action's result in a toast, while its card is not seen as it lands: the
+// chat is not on screen (another tab open, the rail folded, the compact
+// layout's sheet closed) or is scrolled up to older messages. A card waiting for saves is said as waiting, and once more when
 // its last save is rolled. Draws nothing itself.
 // ============================================
 
@@ -34,7 +34,8 @@ export default function ActionResultToasts() {
     /** The cards said to be waiting for saves, by message. */
     const waiting = new Set<string>();
     const say = (card: ActionCardView) => {
-      if (!chatOnScreen(useGameStore.getState())) showToast(cardSummary(t, card), 'info');
+      const table = useGameStore.getState();
+      if (!chatOnScreen(table) || !table.chatFollowing) showToast(cardSummary(t, card), 'info');
     };
     const onMessage = (data: ChatMessageBroadcast) => {
       const card = actionCardOf(data.metadata);

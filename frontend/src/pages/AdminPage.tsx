@@ -93,9 +93,18 @@ import { assetScopeLabel } from '@/utils/assetUrl';
 import DeletionBlockers from '@/components/admin/DeletionBlockers';
 import OrphanedFilesPanel from '@/components/admin/OrphanedFilesPanel';
 import CompendiumPanel from '@/components/admin/CompendiumPanel';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { LogActor, LogChanges } from '@/components/admin/AdminLogDetails';
-import { formatDuration, formatFileSize, formatRelativeTime, type FileSizeOptions } from '@/utils/format';
+import {
+  formatDate as formatDay,
+  formatDuration,
+  formatFileSize,
+  formatRelativeTime,
+  formatTimeOfDay,
+  type FileSizeOptions,
+} from '@/utils/format';
+import { serverText } from '@/utils/serverText';
 import { tabKeyTarget } from '@/utils/tabKeys';
 
 /** The four colours the appearance form edits. */
@@ -126,12 +135,7 @@ function requiredProxyBodyMB(uploadLimits: ServerUploadLimits): number {
 }
 
 function formatDate(dateStr: string | null): string {
-  if (!dateStr) return '\u2014';
-  return new Date(dateStr).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
+  return dateStr ? formatDay(dateStr) : '\u2014';
 }
 
 /**
@@ -151,18 +155,18 @@ function keepInStrip(strip: HTMLElement, item: HTMLElement) {
 
 /** The time of day a sign-in lock ends, as the user list shows it. */
 function formatLockTime(dateStr: string): string {
-  return new Date(dateStr).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  return formatTimeOfDay(dateStr);
 }
 
 function formatExpiry(dateStr: string | null): string {
   if (!dateStr) return '\u2014';
   const diff = new Date(dateStr).getTime() - Date.now();
-  if (diff <= 0) return 'expired';
+  if (diff <= 0) return i18n.t('admin.expiry.expired');
   const minutes = Math.floor(diff / 60000);
-  if (minutes < 60) return `in ${minutes}m`;
+  if (minutes < 60) return i18n.t('admin.expiry.minutes', { minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 48) return `in ${hours}h ${minutes % 60}m`;
-  return new Date(dateStr).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  if (hours < 48) return i18n.t('admin.expiry.hours', { hours, minutes: minutes % 60 });
+  return formatTimeOfDay(dateStr);
 }
 
 const LOG_LEVEL_COLORS: Record<string, string> = {
@@ -381,11 +385,11 @@ export default function AdminPage() {
     try {
       setStats(await adminService.getStats());
     } catch (err: unknown) {
-      setStatsError(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'Failed to load stats'));
+      setStatsError(apiErrorMessage(err) ?? (err instanceof Error ? serverText(err.message) : t('admin.fail.stats')));
     } finally {
       setStatsLoading(false);
     }
-  }, [loadHealth]);
+  }, [loadHealth, t]);
 
   const loadUsers = useCallback(async () => {
     setUsersLoading(true);
@@ -393,11 +397,11 @@ export default function AdminPage() {
     try {
       setUsers(await adminService.getUsers());
     } catch (err: unknown) {
-      setUsersError(err instanceof Error ? err.message : 'Failed to load users');
+      setUsersError(err instanceof Error ? serverText(err.message) : t('admin.fail.users'));
     } finally {
       setUsersLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadSettings = useCallback(async () => {
     setSettingsLoading(true);
@@ -405,11 +409,11 @@ export default function AdminPage() {
     try {
       setSettings(await adminService.getSettings());
     } catch (err: unknown) {
-      setSettingsLoadError(apiErrorMessage(err) ?? 'The settings could not be loaded.');
+      setSettingsLoadError(apiErrorMessage(err) ?? t('admin.fail.settings'));
     } finally {
       setSettingsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadServerConfig = useCallback(async () => {
     setConfigLoading(true);
@@ -428,11 +432,11 @@ export default function AdminPage() {
     try {
       setBackups(await adminService.listBackups());
     } catch (err: unknown) {
-      setBackupsError(apiErrorMessage(err) ?? 'Failed to load backups');
+      setBackupsError(apiErrorMessage(err) ?? t('admin.fail.backups'));
     } finally {
       setBackupsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadActivity = useCallback(async () => {
     setActivityLoading(true);
@@ -440,11 +444,11 @@ export default function AdminPage() {
     try {
       setActivity(await adminService.getActivity());
     } catch (err: unknown) {
-      setActivityError(err instanceof Error ? err.message : 'Failed to load activity');
+      setActivityError(err instanceof Error ? serverText(err.message) : t('admin.fail.activity'));
     } finally {
       setActivityLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadAdminAssets = useCallback(async (
     page: number,
@@ -471,11 +475,11 @@ export default function AdminPage() {
       setAdminAssetsTotalPages(resp.pagination.totalPages);
     } catch (err: unknown) {
       if (request !== adminAssetsRequestRef.current) return;
-      setAdminAssetsError(apiErrorMessage(err) ?? (err instanceof Error ? err.message : 'Failed to load assets'));
+      setAdminAssetsError(apiErrorMessage(err) ?? (err instanceof Error ? serverText(err.message) : t('admin.fail.assets')));
     } finally {
       if (request === adminAssetsRequestRef.current) setAdminAssetsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   const loadAdminCampaigns = useCallback(async () => {
     try {
@@ -551,12 +555,12 @@ export default function AdminPage() {
     try {
       const updated = await adminService.updateUser(u.id, { templateEditor: next });
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, ...updated } : x));
-      showToast(`Template editing ${next ? 'enabled' : 'disabled'} for ${u.displayName}`, 'success');
+      showToast(t(next ? 'admin.templatesOn' : 'admin.templatesOff', { name: u.displayName }), 'success');
     } catch (err: unknown) {
       // Revert on error
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, templateEditor: !next } : x));
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to update permission', 'error');
+      showToast(apiErrorMessage(e) ?? t('admin.fail.permission'), 'error');
     } finally {
       setTogglingTemplateEditor(null);
     }
@@ -570,12 +574,12 @@ export default function AdminPage() {
     try {
       const updated = await adminService.updateUser(u.id, { globalAssetManager: next });
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, ...updated } : x));
-      showToast(`Global Assets ${next ? 'enabled' : 'disabled'} for ${u.displayName}`, 'success');
+      showToast(t(next ? 'admin.globalAssetsOn' : 'admin.globalAssetsOff', { name: u.displayName }), 'success');
     } catch (err: unknown) {
       // Revert on error
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, globalAssetManager: !next } : x));
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to update permission', 'error');
+      showToast(apiErrorMessage(e) ?? t('admin.fail.permission'), 'error');
     } finally {
       setTogglingGlobalAssets(null);
     }
@@ -590,10 +594,10 @@ export default function AdminPage() {
         : PlatformRole.ADMIN;
       const updated = await adminService.updateUser(u.id, { platformRole: newRole });
       setUsers(prev => prev.map(x => x.id === u.id ? { ...x, ...updated } : x));
-      showToast(`Role updated to ${newRole}`, 'success');
+      showToast(t('admin.roleUpdated', { role: t(`admin.role.${newRole}`) }), 'success');
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to change role', 'error');
+      showToast(apiErrorMessage(e) ?? t('admin.fail.role'), 'error');
     } finally {
       setRoleChangingId(null);
     }
@@ -608,7 +612,7 @@ export default function AdminPage() {
       setTempPassword(pwd);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setResetError(apiErrorMessage(e) ?? 'Failed to reset password');
+      setResetError(apiErrorMessage(e) ?? t('admin.fail.resetPassword'));
     } finally {
       setIsResetting(false);
     }
@@ -623,7 +627,7 @@ export default function AdminPage() {
       setResetLinkSent(true);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setResetLinkError(apiErrorMessage(e) ?? 'Failed to send reset link');
+      setResetLinkError(apiErrorMessage(e) ?? t('admin.fail.resetLink'));
     } finally {
       setIsSendingResetLink(false);
     }
@@ -639,9 +643,9 @@ export default function AdminPage() {
       setUsers(prev => prev.filter(u => u.id !== deletingUser.id));
       setDeletingUser(null);
       setDeleteEmail('');
-      showToast(`User "${deletedName}" deleted`, 'success');
+      showToast(t('admin.userDeleted', { name: deletedName }), 'success');
     } catch (err: unknown) {
-      setDeleteError(apiErrorMessage(err) ?? 'Failed to delete user');
+      setDeleteError(apiErrorMessage(err) ?? t('admin.fail.deleteUser'));
       setDeleteBlockers(apiDeletionBlockers(err) ?? []);
     } finally {
       setIsDeleting(false);
@@ -660,7 +664,7 @@ export default function AdminPage() {
       setCopiedFn(true);
       setTimeout(() => setCopiedFn(false), 2000);
     } else {
-      showToast('Could not copy the password. Select it and copy it yourself.', 'warning');
+      showToast(t('admin.copyPasswordFailed'), 'warning');
     }
   };
 
@@ -716,14 +720,14 @@ export default function AdminPage() {
       if (createUserMode === 'invite') {
         const { user: newUser, expiresInDays } = await adminService.inviteUser(payload);
         setCreateUserSuccess(
-          `Invitation sent to ${newUser.email}. The link expires in ${expiresInDays} days.`
+          t('admin.inviteSent', { email: newUser.email, count: expiresInDays })
         );
         setUsers(prev => [newUser, ...prev]);
       } else {
         const { user: newUser, emailSent, temporaryPassword } = await adminService.createUser(payload);
         if (emailSent) {
           // The user has their password by email; the admin doesn't need it
-          setCreateUserSuccess(`User created. Sign-in details were emailed to ${newUser.email}.`);
+          setCreateUserSuccess(t('admin.createdEmailed', { email: newUser.email }));
         } else {
           setNewUserPassword(temporaryPassword ?? '');
         }
@@ -733,7 +737,7 @@ export default function AdminPage() {
       const e = err as { response?: { data?: { message?: string } } };
       setCreateUserError(
         apiErrorMessage(e) ??
-          (createUserMode === 'invite' ? 'Failed to send invitation' : 'Failed to create user')
+          (createUserMode === 'invite' ? t('admin.fail.invite') : t('admin.fail.createUser'))
       );
     } finally {
       setCreatingUser(false);
@@ -745,12 +749,12 @@ export default function AdminPage() {
     setResendInviteResult(null);
     try {
       const { message } = await adminService.resendInvite(userId);
-      setResendInviteResult({ id: userId, message });
+      setResendInviteResult({ id: userId, message: serverText(message) });
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
       setResendInviteResult({
         id: userId,
-        message: apiErrorMessage(e) ?? 'Failed to resend invitation',
+        message: apiErrorMessage(e) ?? t('admin.fail.resendInvite'),
       });
     } finally {
       setResendingInviteId(null);
@@ -775,7 +779,7 @@ export default function AdminPage() {
       setResetMfaConfirmId(null);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setResetMfaError(apiErrorMessage(e) ?? 'Failed to reset MFA');
+      setResetMfaError(apiErrorMessage(e) ?? t('admin.fail.resetMfa'));
     } finally {
       setIsResettingMfa(false);
     }
@@ -786,9 +790,9 @@ export default function AdminPage() {
     try {
       await adminService.clearSignInLock(target.id);
       setUsers(prev => prev.map(u => u.id === target.id ? { ...u, signInLockedUntil: null } : u));
-      showToast(`Sign-in lock cleared for ${target.displayName}`, 'success');
+      showToast(t('admin.lockCleared', { name: target.displayName }), 'success');
     } catch (err: unknown) {
-      showToast(apiErrorMessage(err) ?? 'Failed to clear the sign-in lock', 'error');
+      showToast(apiErrorMessage(err) ?? t('admin.fail.clearLock'), 'error');
     } finally {
       setClearingLock(false);
       setLockToClear(null);
@@ -800,10 +804,10 @@ export default function AdminPage() {
     try {
       await adminService.approveUser(userId);
       setUsers(prev => prev.map(u => u.id === userId ? { ...u, isApproved: true } : u));
-      showToast('User approved!', 'success');
+      showToast(t('admin.approved'), 'success');
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to approve user', 'error');
+      showToast(apiErrorMessage(e) ?? t('admin.fail.approve'), 'error');
     } finally {
       setApprovingUserId(null);
     }
@@ -820,9 +824,9 @@ export default function AdminPage() {
       const result = await api.patchAssetScope(asset.id, newScope, campaignId);
       setAdminAssets(prev => prev.map(a => a.id === asset.id ? result.asset : a));
       setAssetScopePicker(null);
-      showToast('Asset scope updated', 'success');
+      showToast(t('admin.scopeUpdated'), 'success');
     } catch (err: unknown) {
-      showToast(apiErrorMessage(err) ?? 'Failed to update scope', 'error');
+      showToast(apiErrorMessage(err) ?? t('admin.fail.scope'), 'error');
     } finally {
       setAssetScopeChanging(null);
     }
@@ -860,10 +864,10 @@ export default function AdminPage() {
     setSmtpTestResult(null);
     try {
       const message = await adminService.testSmtp();
-      setSmtpTestResult({ ok: true, message });
+      setSmtpTestResult({ ok: true, message: serverText(message) });
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setSmtpTestResult({ ok: false, message: apiErrorMessage(e) ?? 'Test failed' });
+      setSmtpTestResult({ ok: false, message: apiErrorMessage(e) ?? t('admin.fail.smtpTest') });
     } finally {
       setSmtpTesting(false);
     }
@@ -881,10 +885,10 @@ export default function AdminPage() {
       setBackups(prev => [backup, ...prev]);
       // Made and kept, but past what the restore takes: said now, not on the
       // day it is needed.
-      if (warning) showToast(warning, 'warning', BACKUP_WARNING_MS);
+      if (warning) showToast(serverText(warning), 'warning', BACKUP_WARNING_MS);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setBackupCreateError(apiErrorMessage(e) ?? 'Failed to create backup');
+      setBackupCreateError(apiErrorMessage(e) ?? t('admin.fail.createBackup'));
     } finally {
       setCreatingBackup(false);
     }
@@ -898,7 +902,7 @@ export default function AdminPage() {
       setBackups(prev => prev.filter(b => b.filename !== filename));
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      showToast(apiErrorMessage(e) ?? 'Failed to delete backup', 'error');
+      showToast(apiErrorMessage(e) ?? t('admin.fail.deleteBackup'), 'error');
     } finally {
       setDeletingBackupFile(null);
     }
@@ -919,7 +923,7 @@ export default function AdminPage() {
       setRestoreFile(null);
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setRestoreError(apiErrorMessage(e) ?? 'Restore failed. Check server logs for details.');
+      setRestoreError(apiErrorMessage(e) ?? t('admin.fail.restore'));
     } finally {
       setRestoring(false);
     }
@@ -935,12 +939,12 @@ export default function AdminPage() {
     try {
       const updated = await adminService.updateSettings(settingsForm);
       setSettings(updated);
-      showToast('Settings saved!', 'success');
+      showToast(t('admin.settingsSaved'), 'success');
       // The instance name is the browser tab's title.
       void refreshAppearance();
     } catch (err: unknown) {
       const e = err as { response?: { data?: { message?: string } } };
-      setSettingsError(apiErrorMessage(e) ?? 'Failed to save settings');
+      setSettingsError(apiErrorMessage(e) ?? t('admin.fail.saveSettings'));
     } finally {
       setSettingsSaving(false);
     }
@@ -964,13 +968,13 @@ export default function AdminPage() {
   // ============================================
 
   const tabs: { id: Tab; label: string; icon: React.ReactNode }[] = [
-    { id: 'dashboard', label: 'Dashboard', icon: <BarChart3 className="w-4 h-4" /> },
-    { id: 'users',     label: 'Users',     icon: <Users className="w-4 h-4" /> },
-    { id: 'assets',    label: 'Assets',    icon: <Layers className="w-4 h-4" /> },
-    { id: 'settings',  label: 'Settings',  icon: <Settings className="w-4 h-4" /> },
-    { id: 'appearance', label: 'Appearance', icon: <Palette className="w-4 h-4" /> },
-    { id: 'backups',   label: 'Backups',   icon: <HardDrive className="w-4 h-4" /> },
-    { id: 'activity',  label: 'Activity',  icon: <Activity className="w-4 h-4" /> },
+    { id: 'dashboard', label: t('admin.tab.dashboard'), icon: <BarChart3 className="w-4 h-4" /> },
+    { id: 'users',     label: t('admin.tab.users'),     icon: <Users className="w-4 h-4" /> },
+    { id: 'assets',    label: t('admin.tab.assets'),    icon: <Layers className="w-4 h-4" /> },
+    { id: 'settings',  label: t('admin.tab.settings'),  icon: <Settings className="w-4 h-4" /> },
+    { id: 'appearance', label: t('admin.tab.appearance'), icon: <Palette className="w-4 h-4" /> },
+    { id: 'backups',   label: t('admin.tab.backups'),   icon: <HardDrive className="w-4 h-4" /> },
+    { id: 'activity',  label: t('admin.tab.activity'),  icon: <Activity className="w-4 h-4" /> },
     { id: 'compendium', label: t('compendium.tab'), icon: <BookMarked className="w-4 h-4" /> },
   ];
 
@@ -994,34 +998,36 @@ export default function AdminPage() {
       {/* ---- Header ---- */}
       <header className="bg-moss-green/10 border-b border-moss-green/20">
         <div className="max-w-7xl mx-auto px-4 py-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-4">
               <button
                 onClick={() => navigate('/dashboard')}
-                aria-label="Back to Dashboard"
+                aria-label={t('admin.backToDashboard')}
                 className="flex items-center gap-1 text-sm text-warm-gray hover:text-brand-ink transition-colors"
               >
                 <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                Dashboard
+                {t('admin.tab.dashboard')}
               </button>
               <div>
                 <h1 className="text-2xl font-bold text-brand-ink font-heading flex items-center gap-2">
                   <Shield className="w-6 h-6" aria-hidden="true" />
-                  Admin Panel
+                  {t('admin.title')}
                 </h1>
-                <p className="text-xs text-warm-gray mt-0.5">Platform administration</p>
+                <p className="text-xs text-warm-gray mt-0.5">{t('admin.subtitle')}</p>
               </div>
             </div>
             {/* A name of one long word breaks where it must, so on a phone
                 it never pushes the header past the screen's edge. */}
             <span className="min-w-0 wrap-anywhere text-sm text-warm-gray">
-              Signed in as{' '}
-              <span className="font-medium text-brand-ink">{user?.displayName}</span>
+              <Trans
+                i18nKey="admin.signedInAs"
+                components={{ name: <span className="font-medium text-brand-ink">{user?.displayName}</span> }}
+              />
             </span>
           </div>
 
           {/* Tab Navigation */}
-          <nav aria-label="Admin panel sections" className={tabStripMore === 'none' ? undefined : 'relative'}>
+          <nav aria-label={t('admin.sectionsAria')} className={tabStripMore === 'none' ? undefined : 'relative'}>
             {/* The seven tabs need about 820 px. Below 1024 px they scroll
                 sideways in their own strip, which runs to the screen's
                 edges, so the page never does; its padding keeps a focus
@@ -1031,7 +1037,7 @@ export default function AdminPage() {
             <div
               ref={tabStripCue}
               role="tablist"
-              aria-label="Admin tabs"
+              aria-label={t('admin.tabsAria')}
               className={cn(
                 'flex gap-1 mt-4 max-lg:-mx-4 max-lg:px-4 max-lg:py-1 max-lg:overflow-x-auto max-lg:overscroll-x-contain',
                 scrollFade(tabStripMore, { belowLg: true })
@@ -1073,14 +1079,14 @@ export default function AdminPage() {
         {activeTab === 'dashboard' && (
           <div role="tabpanel" id="tabpanel-dashboard" aria-labelledby="tab-dashboard">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold text-brand-ink">System Overview</h2>
+              <h2 className="text-xl font-semibold text-brand-ink">{t('admin.overview')}</h2>
               <Button
                 onClick={loadStats}
                 disabled={statsLoading}
                 variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${statsLoading ? 'animate-spin' : ''}`} />
-                Refresh
+                {t('admin.refresh')}
               </Button>
             </div>
 
@@ -1111,17 +1117,16 @@ export default function AdminPage() {
                 {stats?.uploadsDisk?.warning && (
                   <div
                     role="alert"
-                    aria-label="Disk nearly full"
+                    aria-label={t('admin.disk.aria')}
                     className="bg-danger/10 border border-danger/30 text-danger-ink rounded-lg p-4 text-sm flex items-start gap-3"
                   >
                     <HardDrive className="w-5 h-5 shrink-0 mt-0.5" aria-hidden="true" />
                     <div>
                       <p className="font-semibold">
-                        The disk that holds your uploads is {stats.uploadsDisk.usedPercent}% full ({formatFileSize(stats.uploadsDisk.freeBytes, ADMIN_SIZES)} free).
+                        {t('admin.disk.full', { percent: stats.uploadsDisk.usedPercent, free: formatFileSize(stats.uploadsDisk.freeBytes, ADMIN_SIZES) })}
                       </p>
                       <p className="mt-1">
-                        When it fills, uploads fail, and backups and the database stop working too if they are on the same disk.
-                        Delete files nobody needs from the Assets tab, delete old backups, or move the uploads folder to a larger disk.
+                        {t('admin.disk.advice')}
                       </p>
                     </div>
                   </div>
@@ -1132,37 +1137,37 @@ export default function AdminPage() {
                   <div className="glass-panel p-5 flex flex-col items-center text-center">
                     <Users className="w-7 h-7 text-brand-ink mb-2" />
                     <p className="text-3xl font-bold text-brand-ink">{stats?.userCount ?? '\u2014'}</p>
-                    <p className="text-xs text-warm-gray mt-1">Users</p>
+                    <p className="text-xs text-warm-gray mt-1">{t('admin.tab.users')}</p>
                   </div>
 
                   <div className="glass-panel p-5 flex flex-col items-center text-center">
                     <FolderOpen className="w-7 h-7 text-accent-ink mb-2" />
                     <p className="text-3xl font-bold text-brand-ink">{stats?.campaignCount ?? '\u2014'}</p>
-                    <p className="text-xs text-warm-gray mt-1">Campaigns</p>
+                    <p className="text-xs text-warm-gray mt-1">{t('admin.stat.campaigns')}</p>
                     {stats && (
-                      <p className="text-xs text-success-ink mt-0.5">{stats.activeCampaignCount} active</p>
+                      <p className="text-xs text-success-ink mt-0.5">{t('admin.stat.active', { count: stats.activeCampaignCount })}</p>
                     )}
                   </div>
 
                   <div className="glass-panel p-5 flex flex-col items-center text-center">
                     <CalendarDays className="w-7 h-7 text-info-ink mb-2" />
                     <p className="text-3xl font-bold text-brand-ink">{stats?.sessionCount ?? '\u2014'}</p>
-                    <p className="text-xs text-warm-gray mt-1">Sessions</p>
+                    <p className="text-xs text-warm-gray mt-1">{t('admin.stat.sessions')}</p>
                     {stats && (
-                      <p className="text-xs text-success-ink mt-0.5">{stats.activeSessionCount} live</p>
+                      <p className="text-xs text-success-ink mt-0.5">{t('admin.stat.live', { count: stats.activeSessionCount })}</p>
                     )}
                   </div>
 
                   <div className="glass-panel p-5 flex flex-col items-center text-center">
                     <BookUser className="w-7 h-7 text-info-ink mb-2" />
                     <p className="text-3xl font-bold text-brand-ink">{stats?.characterCount ?? '\u2014'}</p>
-                    <p className="text-xs text-warm-gray mt-1">Characters</p>
+                    <p className="text-xs text-warm-gray mt-1">{t('admin.stat.characters')}</p>
                   </div>
 
                   <div className="glass-panel p-5 flex flex-col items-center text-center">
                     <Database className="w-7 h-7 text-token-friendly-ink mb-2" />
                     <p className="text-3xl font-bold text-brand-ink">{stats?.mapCount ?? '\u2014'}</p>
-                    <p className="text-xs text-warm-gray mt-1">Maps</p>
+                    <p className="text-xs text-warm-gray mt-1">{t('admin.stat.maps')}</p>
                   </div>
 
                   <div className="glass-panel p-5 flex flex-col items-center text-center">
@@ -1170,10 +1175,10 @@ export default function AdminPage() {
                     <p className="text-2xl font-bold text-brand-ink break-all">
                       {stats ? formatFileSize(stats.totalStorageBytes, ADMIN_SIZES) : '\u2014'}
                     </p>
-                    <p className="text-xs text-warm-gray mt-1">Storage</p>
+                    <p className="text-xs text-warm-gray mt-1">{t('admin.storage')}</p>
                     {stats?.uploadsDisk && (
                       <p className={`text-xs mt-0.5 ${stats.uploadsDisk.warning ? 'text-danger-ink' : 'text-success-ink'}`}>
-                        {formatFileSize(stats.uploadsDisk.freeBytes, ADMIN_SIZES)} free on disk
+                        {t('admin.stat.diskFree', { free: formatFileSize(stats.uploadsDisk.freeBytes, ADMIN_SIZES) })}
                       </p>
                     )}
                   </div>
@@ -1186,21 +1191,21 @@ export default function AdminPage() {
                   <section className="glass-panel overflow-hidden">
                     <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
                       <FolderOpen className="w-4 h-4 text-accent-ink" />
-                      <h3 className="font-semibold text-brand-ink text-sm">Asset Breakdown</h3>
+                      <h3 className="font-semibold text-brand-ink text-sm">{t('admin.breakdown')}</h3>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
                           <tr className="border-b border-warm-gray/10 bg-moss-green/5">
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Type</th>
-                            <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Count</th>
-                            <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Storage</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.type')}</th>
+                            <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.countHeading')}</th>
+                            <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.storage')}</th>
                           </tr>
                         </thead>
                         <tbody>
                           {stats.assetBreakdown.map(row => (
                             <tr key={row.type} className="border-b border-warm-gray/10 hover:bg-moss-green/5">
-                              <td className="px-4 py-2 font-medium text-stone-gray">{row.type}</td>
+                              <td className="px-4 py-2 font-medium text-stone-gray">{t(`admin.typeTag.${row.type as AssetType}`, { defaultValue: row.type })}</td>
                               <td className="px-4 py-2 text-right text-warm-gray">{row.count}</td>
                               <td className="px-4 py-2 text-right text-warm-gray">{formatFileSize(row.sizeBytes, ADMIN_SIZES)}</td>
                             </tr>
@@ -1208,7 +1213,7 @@ export default function AdminPage() {
                         </tbody>
                         <tfoot>
                           <tr className="bg-moss-green/5 font-medium">
-                            <td className="px-4 py-2 text-stone-gray">Total</td>
+                            <td className="px-4 py-2 text-stone-gray">{t('admin.total')}</td>
                             <td className="px-4 py-2 text-right text-stone-gray">
                               {stats.assetBreakdown.reduce((s, r) => s + r.count, 0)}
                             </td>
@@ -1230,7 +1235,7 @@ export default function AdminPage() {
         {activeTab === 'users' && (
           <div role="tabpanel" id="tabpanel-users" aria-labelledby="tab-users">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold text-brand-ink">User Management</h2>
+              <h2 className="text-xl font-semibold text-brand-ink">{t('admin.users.title')}</h2>
               <div className="flex items-center gap-2">
                 {/* Only offered when email can actually be delivered — the
                     invitation link is the sole way into an invited account */}
@@ -1240,7 +1245,7 @@ export default function AdminPage() {
                     className="flex items-center gap-2 text-sm py-1.5 px-3"
                   >
                     <Mail className="w-3.5 h-3.5" />
-                    Invite User
+                    {t('admin.inviteUser')}
                   </Button>
                 )}
                 <Button
@@ -1249,7 +1254,7 @@ export default function AdminPage() {
                   className="flex items-center gap-2 text-sm py-1.5 px-3"
                 >
                   <UserPlus className="w-3.5 h-3.5" />
-                  Create User
+                  {t('admin.createUser')}
                 </Button>
                 <Button
                   onClick={loadUsers}
@@ -1257,7 +1262,7 @@ export default function AdminPage() {
                   variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${usersLoading ? 'animate-spin' : ''}`} />
-                  Refresh
+                  {t('admin.refresh')}
                 </Button>
               </div>
             </div>
@@ -1273,7 +1278,7 @@ export default function AdminPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-warm-gray" />
               <input
                 type="text"
-                placeholder="Search by name or email..."
+                placeholder={t('admin.users.search')}
                 value={userSearch}
                 onChange={e => setUserSearch(e.target.value)}
                 className="input-cozy pl-9 w-full max-w-sm"
@@ -1290,20 +1295,20 @@ export default function AdminPage() {
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-warm-gray/20 bg-moss-green/5">
-                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">User</th>
-                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Email</th>
-                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Role</th>
-                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">MFA</th>
-                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Joined</th>
-                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Last Login</th>
-                        <th className="text-right px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Actions</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.user')}</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.email')}</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.roleHeading')}</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.mfa')}</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.joined')}</th>
+                        <th className="text-left px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.lastLogin')}</th>
+                        <th className="text-right px-4 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredUsers.length === 0 ? (
                         <tr>
                           <td colSpan={7} className="text-center py-10 text-warm-gray">
-                            {userSearch ? 'No users match your search.' : 'No users found.'}
+                            {userSearch ? t('admin.users.noMatch') : t('admin.users.none')}
                           </td>
                         </tr>
                       ) : (
@@ -1327,17 +1332,17 @@ export default function AdminPage() {
                                     </div>
                                     <span className="font-medium text-stone-gray">{u.displayName}</span>
                                     {isSelf && (
-                                      <span className="text-xs text-warm-gray">(you)</span>
+                                      <span className="text-xs text-warm-gray">{t('admin.you')}</span>
                                     )}
                                     {isPending && (
-                                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-warning/10 text-warning-ink font-medium">Pending</span>
+                                      <span className="text-xs px-1.5 py-0.5 rounded-full bg-warning/10 text-warning-ink font-medium">{t('admin.pending')}</span>
                                     )}
                                     {u.signInLockedUntil && (
                                       <span
                                         className="text-xs px-1.5 py-0.5 rounded-full bg-danger/10 text-danger-ink font-medium whitespace-nowrap"
-                                        title="Too many wrong passwords or sign-in codes. The account cannot sign in until then, or until the lock is cleared."
+                                        title={t('admin.lock.hint')}
                                       >
-                                        Locked until {formatLockTime(u.signInLockedUntil)}
+                                        {t('admin.lock.until', { time: formatLockTime(u.signInLockedUntil) })}
                                       </span>
                                     )}
                                   </div>
@@ -1350,8 +1355,8 @@ export default function AdminPage() {
                                     <button
                                       onClick={() => !isSelf && !isRoleChanging && setRoleChangeTarget(u)}
                                       disabled={isSelf || isRoleChanging}
-                                      aria-label={`Change role of ${u.displayName} (currently ${u.platformRole})`}
-                                      title={isSelf ? 'Cannot change your own role' : 'Change role (asks to confirm)'}
+                                      aria-label={t('admin.changeRoleAria', { name: u.displayName, role: t(`admin.role.${u.platformRole}`) })}
+                                      title={isSelf ? t('admin.ownRole') : t('admin.changeRole')}
                                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
                                         u.platformRole === PlatformRole.ADMIN
                                           ? 'bg-moss-green/15 text-brand-ink hover:bg-moss-green/30'
@@ -1359,14 +1364,14 @@ export default function AdminPage() {
                                       } ${isSelf ? 'opacity-60 cursor-default' : 'cursor-pointer'}`}
                                     >
                                       {isRoleChanging && <Loader2 className="w-3 h-3 animate-spin" />}
-                                      {u.platformRole}
+                                      {t(`admin.role.${u.platformRole}`)}
                                     </button>
                                     {/* Global Assets toggle — only for non-admin users */}
                                     {u.platformRole !== PlatformRole.ADMIN && (
                                       <button
                                         onClick={() => !isSelf && togglingGlobalAssets !== u.id && handleToggleGlobalAssets(u)}
                                         disabled={isSelf || togglingGlobalAssets === u.id}
-                                        title="Can upload and delete global assets"
+                                        title={t('admin.globalAssetsHint')}
                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
                                           u.globalAssetManager
                                             ? 'bg-warm-amber/15 text-accent-ink hover:bg-warm-amber/30'
@@ -1377,7 +1382,7 @@ export default function AdminPage() {
                                           ? <Loader2 className="w-3 h-3 animate-spin" />
                                           : <Globe className="w-3 h-3" />
                                         }
-                                        Global Assets
+                                        {t('admin.globalAssets')}
                                       </button>
                                     )}
                                     {/* Template editor toggle — only for non-admin users */}
@@ -1385,7 +1390,7 @@ export default function AdminPage() {
                                       <button
                                         onClick={() => !isSelf && togglingTemplateEditor !== u.id && handleToggleTemplateEditor(u)}
                                         disabled={isSelf || togglingTemplateEditor === u.id}
-                                        title="Can edit and delete anyone's character template"
+                                        title={t('admin.templatesHint')}
                                         className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium transition-colors ${
                                           u.templateEditor
                                             ? 'bg-spirit-purple/15 text-spirit-ink hover:bg-spirit-purple/30'
@@ -1396,7 +1401,7 @@ export default function AdminPage() {
                                           ? <Loader2 className="w-3 h-3 animate-spin" />
                                           : <FileText className="w-3 h-3" />
                                         }
-                                        Templates
+                                        {t('admin.templates')}
                                       </button>
                                     )}
                                   </div>
@@ -1404,7 +1409,7 @@ export default function AdminPage() {
                                 {/* MFA */}
                                 <td className="px-4 py-3">
                                   <span className={`text-xs font-medium ${u.mfaEnabled ? 'text-success-ink' : 'text-warm-gray'}`}>
-                                    {u.mfaEnabled ? 'Enabled' : 'Off'}
+                                    {u.mfaEnabled ? t('admin.enabled') : t('admin.off')}
                                   </span>
                                 </td>
                                 {/* Joined */}
@@ -1415,7 +1420,7 @@ export default function AdminPage() {
                                     formatDate(u.lastLoginAt)
                                   ) : (
                                     <span className="inline-flex items-center rounded-full bg-warm-amber/15 text-accent-ink px-2 py-0.5 text-[10px] font-medium">
-                                      Never signed in
+                                      {t('admin.neverSignedIn')}
                                     </span>
                                   )}
                                 </td>
@@ -1427,24 +1432,24 @@ export default function AdminPage() {
                                       <button
                                         onClick={() => handleResendInvite(u.id)}
                                         disabled={resendingInviteId === u.id}
-                                        title="Email a fresh invitation link (invalidates any previous one)"
+                                        title={t('admin.resendHint')}
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-moss-green/30 text-brand-ink hover:bg-moss-green/5 transition-colors disabled:opacity-50"
                                       >
                                         {resendingInviteId === u.id
                                           ? <Loader2 className="w-3 h-3 animate-spin" />
                                           : <Mail className="w-3 h-3" />}
-                                        Invite
+                                        {t('admin.resend')}
                                       </button>
                                     )}
                                     {/* Clear lock: only while the account's sign-in is locked */}
                                     {u.signInLockedUntil && (
                                       <button
                                         onClick={() => setLockToClear(u)}
-                                        title="Let this account sign in again at once (asks to confirm)"
+                                        title={t('admin.lock.clearHint')}
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors whitespace-nowrap"
                                       >
                                         <LockOpen className="w-3 h-3" />
-                                        Clear lock
+                                        {t('admin.lock.clear')}
                                       </button>
                                     )}
                                     {/* Approve — only when pending */}
@@ -1452,11 +1457,11 @@ export default function AdminPage() {
                                       <button
                                         onClick={() => handleApproveUser(u.id)}
                                         disabled={isApproving}
-                                        title="Approve this account"
+                                        title={t('admin.approveHint')}
                                         className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-success/30 text-success-ink hover:bg-success/10 transition-colors disabled:opacity-50"
                                       >
                                         {isApproving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-                                        Approve
+                                        {t('admin.approve')}
                                       </button>
                                     )}
                                     {/* Reset MFA — only when MFA enabled */}
@@ -1474,7 +1479,7 @@ export default function AdminPage() {
                                           }
                                         }}
                                         disabled={isSelf}
-                                        title={isSelf ? 'Cannot reset your own MFA here' : 'Reset MFA'}
+                                        title={isSelf ? t('admin.ownMfa') : t('admin.resetMfa')}
                                         className={`text-xs py-1 px-2 flex items-center gap-1 rounded border transition-colors ${
                                           isSelf
                                             ? 'opacity-40 cursor-not-allowed border-warm-gray/20 text-warm-gray'
@@ -1482,7 +1487,7 @@ export default function AdminPage() {
                                         }`}
                                       >
                                         <Shield className="w-3 h-3" />
-                                        MFA
+                                        {t('admin.mfa')}
                                       </button>
                                     )}
                                     {/* Reset Password */}
@@ -1499,11 +1504,11 @@ export default function AdminPage() {
                                       }
                                       }}
                                       disabled={isSelf}
-                                      title={isSelf ? 'Cannot reset your own password here' : 'Reset password'}
+                                      title={isSelf ? t('admin.ownPassword') : t('admin.resetPassword')}
                                       variant="secondary" className={`text-xs py-1 px-2 flex items-center gap-1 ${isSelf ? 'opacity-40 cursor-not-allowed' : ''}`}
                                     >
                                       <RefreshCw className="w-3 h-3" />
-                                      Pwd
+                                      {t('admin.pwd')}
                                     </Button>
                                     {/* Delete */}
                                     <button
@@ -1515,7 +1520,7 @@ export default function AdminPage() {
                                         }
                                       }}
                                       disabled={isSelf || loadingDeleteWarning === u.id}
-                                      title={isSelf ? 'Cannot delete your own account' : 'Delete user'}
+                                      title={isSelf ? t('admin.ownAccount') : t('admin.deleteUser')}
                                       className={`text-xs py-1 px-2 flex items-center gap-1 rounded border transition-colors ${
                                         isSelf
                                           ? 'opacity-40 cursor-not-allowed border-warm-gray/20 text-warm-gray'
@@ -1537,10 +1542,10 @@ export default function AdminPage() {
                                   <td colSpan={7} className="px-6 py-4">
                                     <div className="max-w-md">
                                       <p className="text-sm font-medium text-warning-ink mb-1">
-                                        Reset MFA for <strong>{u.displayName}</strong>?
+                                        <Trans i18nKey="admin.resetMfaFor" components={{ name: <strong>{u.displayName}</strong> }} />
                                       </p>
                                       <p className="text-xs text-warning-ink mb-3">
-                                        This clears their authenticator app enrollment. They sign in with their password alone until they set it up again; an administrator is asked to set it up within 7 days.
+                                        {t('admin.mfaBody')}
                                       </p>
                                       {resetMfaError && (
                                         <p className="text-xs text-danger-ink mb-2">{resetMfaError}</p>
@@ -1552,13 +1557,13 @@ export default function AdminPage() {
                                           className="flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-medium bg-warning/15 border border-warning/30 text-warning-ink hover:bg-warning/25 disabled:opacity-50 transition-colors"
                                         >
                                           {isResettingMfa && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                          Confirm Reset
+                                          {t('admin.confirmReset')}
                                         </button>
                                         <Button
                                           onClick={() => { setResetMfaConfirmId(null); setResetMfaError(''); }}
                                           variant="secondary" className="text-sm py-1.5 px-4"
                                         >
-                                          Cancel
+                                          {t('admin.cancel')}
                                         </Button>
                                       </div>
                                     </div>
@@ -1580,12 +1585,12 @@ export default function AdminPage() {
                                   <td colSpan={7} className="px-6 py-4">
                                     <div className="max-w-md">
                                       <p className="text-sm font-medium text-stone-gray mb-3">
-                                        Reset password for <strong>{u.displayName}</strong>
+                                        <Trans i18nKey="admin.resetPasswordFor" components={{ name: <strong>{u.displayName}</strong> }} />
                                       </p>
                                       {tempPassword ? (
                                         <div>
                                           <p className="text-xs text-warm-gray mb-2">
-                                            Temporary password generated. Share it securely — the user must change it on next login.
+                                            {t('admin.tempPassword.shown')}
                                           </p>
                                           <div className="flex items-center gap-2">
                                             <code className="flex-1 bg-paper border border-warm-gray/30 rounded-sm px-3 py-2 text-sm font-mono text-ink-secondary select-all">
@@ -1596,21 +1601,21 @@ export default function AdminPage() {
                                               variant="secondary" className="flex items-center gap-1 text-xs py-2 px-3"
                                             >
                                               {copied ? <Check className="w-3.5 h-3.5 text-success-ink" /> : <Copy className="w-3.5 h-3.5" />}
-                                              {copied ? 'Copied' : 'Copy'}
+                                              {copied ? t('admin.copied') : t('admin.copy')}
                                             </Button>
                                           </div>
                                           <button
                                             onClick={closeResetModal}
                                             className="mt-3 text-xs text-warm-gray hover:text-stone-gray"
                                           >
-                                            Close
+                                            {t('admin.close')}
                                           </button>
                                         </div>
                                       ) : (
                                         <div className="space-y-3">
                                           {/* Option 1: Generate temporary password */}
                                           <div>
-                                            <p className="text-xs text-warm-gray mb-1.5">Generate a temporary password to share with the user directly:</p>
+                                            <p className="text-xs text-warm-gray mb-1.5">{t('admin.tempPassword.intro')}</p>
                                             {resetError && (
                                               <p className="text-xs text-danger-ink mb-1.5">{resetError}</p>
                                             )}
@@ -1620,16 +1625,16 @@ export default function AdminPage() {
                                               className="flex items-center gap-2 text-sm py-1.5 px-4"
                                             >
                                               {isResetting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                              Generate Temporary Password
+                                              {t('admin.tempPassword.generate')}
                                             </Button>
                                           </div>
 
                                           {/* Option 2: Send reset link via email */}
                                           <div>
-                                            <p className="text-xs text-warm-gray mb-1.5">Or send a password reset link to their email address:</p>
+                                            <p className="text-xs text-warm-gray mb-1.5">{t('admin.resetLink.intro')}</p>
                                             {resetLinkSent ? (
                                               <p className="text-xs text-success-ink flex items-center gap-1">
-                                                <Check className="w-3.5 h-3.5" /> Reset link sent to {resetTarget?.email}
+                                                <Check className="w-3.5 h-3.5" /> {t('admin.resetLink.sent', { email: resetTarget?.email })}
                                               </p>
                                             ) : (
                                               <>
@@ -1642,7 +1647,7 @@ export default function AdminPage() {
                                                   variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-4"
                                                 >
                                                   {isSendingResetLink ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Mail className="w-3.5 h-3.5" />}
-                                                  Send Reset Link
+                                                  {t('admin.resetLink.send')}
                                                 </Button>
                                               </>
                                             )}
@@ -1652,7 +1657,7 @@ export default function AdminPage() {
                                             onClick={closeResetModal}
                                             className="text-xs text-warm-gray hover:text-stone-gray"
                                           >
-                                            Cancel
+                                            {t('admin.cancel')}
                                           </button>
                                         </div>
                                       )}
@@ -1667,18 +1672,23 @@ export default function AdminPage() {
                                   <td colSpan={7} className="px-6 py-4">
                                     <div className="max-w-md">
                                       <p className="text-sm font-medium text-danger-ink mb-1">
-                                        Delete <strong>{u.displayName}</strong>?
+                                        <Trans i18nKey="admin.deleteUserFor" components={{ name: <strong>{u.displayName}</strong> }} />
                                       </p>
                                       <p className="text-xs text-warm-gray mb-3">
-                                        This action is permanent. Type their email address to confirm.
+                                        {t('admin.deleteUserBody')}
                                       </p>
                                       {deletingUserAssetCount > 0 && (
                                         <div className="flex items-start gap-2 mb-3 p-2.5 bg-warning/10 border border-warning/30 rounded-lg text-xs text-warning-ink">
                                           <AlertCircle className="w-3.5 h-3.5 mt-0.5 shrink-0 text-warning-ink" />
                                           <span>
-                                            This user has <strong>{deletingUserAssetCount}</strong> personal file{deletingUserAssetCount !== 1 ? 's' : ''}. Their avatar, and any of them nothing uses and no campaign shares, are deleted with the account.
-                                            The rest stay, owned by no one, and a file a campaign uses can then be seen by admins alone.
-                                            To keep one usable, move it to Global or into the campaign from the <button onClick={() => { closeDeleteModal(); setActiveTab('assets'); }} className="underline hover:no-underline">Assets tab</button> first.
+                                            <Trans
+                                              i18nKey="admin.deleteUserFiles"
+                                              count={deletingUserAssetCount}
+                                              components={{
+                                                strong: <strong />,
+                                                tab: <button onClick={() => { closeDeleteModal(); setActiveTab('assets'); }} className="underline hover:no-underline" />,
+                                              }}
+                                            />
                                           </span>
                                         </div>
                                       )}
@@ -1702,13 +1712,13 @@ export default function AdminPage() {
                                           className="flex items-center gap-1 px-4 py-2 rounded-lg text-sm font-medium bg-danger-fill text-white hover:bg-danger-fill disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                         >
                                           {isDeleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                                          Delete
+                                          {t('admin.delete')}
                                         </button>
                                         <Button
                                           onClick={closeDeleteModal}
                                           variant="secondary" className="text-sm py-2 px-4"
                                         >
-                                          Cancel
+                                          {t('admin.cancel')}
                                         </Button>
                                       </div>
                                     </div>
@@ -1724,7 +1734,7 @@ export default function AdminPage() {
                 </div>
                 {users.length > 0 && (
                   <div className="px-4 py-2 border-t border-warm-gray/10 text-xs text-warm-gray">
-                    {filteredUsers.length} of {users.length} users
+                    {t('admin.users.shown', { shown: filteredUsers.length, count: users.length })}
                   </div>
                 )}
               </div>
@@ -1736,14 +1746,14 @@ export default function AdminPage() {
         {activeTab === 'assets' && (
           <div role="tabpanel" id="tabpanel-assets" aria-labelledby="tab-assets">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold text-brand-ink">Asset Management</h2>
+              <h2 className="text-xl font-semibold text-brand-ink">{t('admin.assets.title')}</h2>
               <Button
                 onClick={() => loadAdminAssets(adminAssetsPage, adminAssetsScope, adminAssetsType, debouncedAdminAssetsSearch, adminAssetsOwner)}
                 disabled={adminAssetsLoading}
                 variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${adminAssetsLoading ? 'animate-spin' : ''}`} />
-                Refresh
+                {t('admin.refresh')}
               </Button>
             </div>
 
@@ -1754,7 +1764,7 @@ export default function AdminPage() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-warm-gray" />
                 <input
                   type="text"
-                  placeholder="Search by name…"
+                  placeholder={t('admin.assets.search')}
                   value={adminAssetsSearch}
                   onChange={e => setAdminAssetsSearch(e.target.value)}
                   className="input-cozy pl-9 w-full"
@@ -1775,10 +1785,10 @@ export default function AdminPage() {
                 onChange={e => setAdminAssetsScope(e.target.value)}
                 className="input-cozy text-sm"
               >
-                <option value="">All Scopes</option>
-                <option value="GLOBAL">Global</option>
-                <option value="USER">Personal</option>
-                <option value="CAMPAIGN">Campaign</option>
+                <option value="">{t('admin.assets.allScopes')}</option>
+                <option value="GLOBAL">{t('assetScope.GLOBAL')}</option>
+                <option value="USER">{t('assetScope.USER')}</option>
+                <option value="CAMPAIGN">{t('assetScope.CAMPAIGN')}</option>
               </select>
 
               {/* Type filter */}
@@ -1786,14 +1796,14 @@ export default function AdminPage() {
                 value={adminAssetsType}
                 onChange={e => setAdminAssetsType(e.target.value)}
                 className="input-cozy text-sm"
-                aria-label="Type"
+                aria-label={t('admin.type')}
               >
-                <option value="">All Types</option>
-                <option value="MAP">Map</option>
-                <option value="TOKEN">Token</option>
-                <option value="AUDIO">Audio</option>
-                <option value="AVATAR">Avatar</option>
-                <option value="DOCUMENT">Document</option>
+                <option value="">{t('admin.assets.allTypes')}</option>
+                <option value="MAP">{t('admin.types.MAP')}</option>
+                <option value="TOKEN">{t('admin.types.TOKEN')}</option>
+                <option value="AUDIO">{t('admin.types.AUDIO')}</option>
+                <option value="AVATAR">{t('admin.types.AVATAR')}</option>
+                <option value="DOCUMENT">{t('admin.types.DOCUMENT')}</option>
               </select>
 
               {/* Uploader filter: an asset whose uploader was deleted, in no
@@ -1802,10 +1812,10 @@ export default function AdminPage() {
                 value={adminAssetsOwner}
                 onChange={e => setAdminAssetsOwner(e.target.value)}
                 className="input-cozy text-sm"
-                aria-label="Uploader"
+                aria-label={t('admin.uploader')}
               >
-                <option value="">Any Uploader</option>
-                <option value="none">No Uploader (account deleted)</option>
+                <option value="">{t('admin.assets.anyUploader')}</option>
+                <option value="none">{t('admin.assets.noUploader')}</option>
               </select>
             </div>
 
@@ -1821,21 +1831,21 @@ export default function AdminPage() {
               ) : adminAssets.length === 0 ? (
                 <div className="text-center py-12 text-warm-gray">
                   <Layers className="w-10 h-10 mx-auto mb-3 opacity-30" />
-                  <p className="text-sm">No assets found.</p>
+                  <p className="text-sm">{t('admin.assets.none')}</p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-warm-gray/20 bg-moss-green/5">
-                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide w-14">Preview</th>
-                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Name</th>
-                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Type</th>
-                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Scope</th>
-                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Uploader</th>
-                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Campaign</th>
-                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Size</th>
-                        <th className="text-right px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">Actions</th>
+                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide w-14">{t('admin.assets.preview')}</th>
+                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.name')}</th>
+                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.type')}</th>
+                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.assets.scope')}</th>
+                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.uploader')}</th>
+                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.campaign')}</th>
+                        <th className="text-left px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.size')}</th>
+                        <th className="text-right px-3 py-3 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1887,7 +1897,7 @@ export default function AdminPage() {
                                   {asset.type === AssetType.AUDIO && <FileAudio className="w-3 h-3 text-spirit-ink" />}
                                   {asset.type === AssetType.AVATAR && <UserIcon className="w-3 h-3 text-accent-ink" />}
                                   {asset.type === AssetType.DOCUMENT && <FileText className="w-3 h-3 text-stone-gray" />}
-                                  {asset.type}
+                                  {t(`admin.typeTag.${asset.type}`)}
                                 </span>
                               </td>
                               {/* Scope */}
@@ -1907,7 +1917,7 @@ export default function AdminPage() {
                               </td>
                               {/* Uploader */}
                               <td className="px-3 py-2 text-warm-gray text-xs">
-                                {asset.uploadedBy?.displayName ?? 'No one'}
+                                {asset.uploadedBy?.displayName ?? t('admin.assets.noOne')}
                               </td>
                               {/* Campaign */}
                               <td className="px-3 py-2 text-warm-gray text-xs">
@@ -1934,11 +1944,11 @@ export default function AdminPage() {
                                         }
                                       }}
                                       className="text-xs py-1 px-2 pr-6 rounded-sm border border-moss-green/30 text-stone-gray bg-paper-white hover:border-moss-green/60 cursor-pointer disabled:opacity-50 appearance-none"
-                                      title="Change scope"
+                                      title={t('admin.assets.changeScope')}
                                     >
-                                      <option value={AssetScope.GLOBAL}>Global</option>
-                                      <option value={AssetScope.USER}>Personal</option>
-                                      <option value={AssetScope.CAMPAIGN}>Campaign…</option>
+                                      <option value={AssetScope.GLOBAL}>{t('assetScope.GLOBAL')}</option>
+                                      <option value={AssetScope.USER}>{t('assetScope.USER')}</option>
+                                      <option value={AssetScope.CAMPAIGN}>{t('admin.assets.campaignOption')}</option>
                                     </select>
                                     {isChangingScope && (
                                       <Loader2 className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 animate-spin text-brand-ink pointer-events-none" />
@@ -1952,8 +1962,8 @@ export default function AdminPage() {
                                     onClick={() => setAssetToDelete(asset)}
                                     disabled={isDeleting || isChangingScope}
                                     className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-50"
-                                    title="Delete asset"
-                                    aria-label={`Delete asset ${asset.name}`}
+                                    title={t('admin.assets.delete')}
+                                    aria-label={t('admin.assets.deleteAria', { name: asset.name })}
                                   >
                                     {isDeleting
                                       ? <Loader2 className="w-3 h-3 animate-spin" />
@@ -1970,14 +1980,14 @@ export default function AdminPage() {
                                 <td colSpan={8} className="px-6 py-3">
                                   <div className="flex items-center gap-3 max-w-lg">
                                     <Users className="w-4 h-4 text-accent-ink shrink-0" />
-                                    <p className="text-xs text-stone-gray font-medium whitespace-nowrap">Move to campaign:</p>
+                                    <p className="text-xs text-stone-gray font-medium whitespace-nowrap">{t('admin.assets.moveTo')}</p>
                                     <select
                                       value={assetScopePicker?.campaignId ?? ''}
                                       onChange={e => setAssetScopePicker(p => p ? { ...p, campaignId: e.target.value } : null)}
                                       className="input-cozy text-xs flex-1"
                                       autoFocus
                                     >
-                                      <option value="">— select campaign —</option>
+                                      <option value="">{t('admin.assets.select')}</option>
                                       {adminCampaigns.map(c => (
                                         <option key={c.id} value={c.id}>{c.name}</option>
                                       ))}
@@ -1992,13 +2002,13 @@ export default function AdminPage() {
                                       className="text-xs py-1 px-3 flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
                                     >
                                       {isChangingScope && <Loader2 className="w-3 h-3 animate-spin" />}
-                                      Move
+                                      {t('admin.assets.move')}
                                     </Button>
                                     <Button
                                       onClick={() => setAssetScopePicker(null)}
                                       variant="secondary" className="text-xs py-1 px-3"
                                     >
-                                      Cancel
+                                      {t('admin.cancel')}
                                     </Button>
                                   </div>
                                 </td>
@@ -2016,8 +2026,8 @@ export default function AdminPage() {
               {adminAssetsTotal > 0 && (
                 <div className="px-4 py-3 border-t border-warm-gray/10 flex items-center justify-between text-xs text-warm-gray">
                   <span>
-                    {adminAssetsTotal} asset{adminAssetsTotal !== 1 ? 's' : ''} total
-                    {(adminAssetsScope || adminAssetsType || adminAssetsSearch || adminAssetsOwner) ? ' (filtered)' : ''}
+                    {t('admin.assets.total', { count: adminAssetsTotal })}
+                    {(adminAssetsScope || adminAssetsType || adminAssetsSearch || adminAssetsOwner) ? ` ${t('admin.assets.filtered')}` : ''}
                   </span>
                   {adminAssetsTotalPages > 1 && (
                     <div className="flex items-center gap-2">
@@ -2028,7 +2038,7 @@ export default function AdminPage() {
                       >
                         <ChevronLeft className="w-4 h-4" />
                       </button>
-                      <span>Page {adminAssetsPage} of {adminAssetsTotalPages}</span>
+                      <span>{t('admin.page', { page: adminAssetsPage, total: adminAssetsTotalPages })}</span>
                       <button
                         onClick={() => setAdminAssetsPage(p => Math.min(adminAssetsTotalPages, p + 1))}
                         disabled={adminAssetsPage >= adminAssetsTotalPages || adminAssetsLoading}
@@ -2049,7 +2059,7 @@ export default function AdminPage() {
         {/* ===== SETTINGS TAB ===== */}
         {activeTab === 'settings' && (
           <div role="tabpanel" id="tabpanel-settings" aria-labelledby="tab-settings" className="max-w-2xl space-y-6">
-            <h2 className="text-xl font-semibold text-brand-ink">System Settings</h2>
+            <h2 className="text-xl font-semibold text-brand-ink">{t('admin.settings.title')}</h2>
 
             {settingsLoading && !settings ? (
               <div className="flex items-center justify-center py-20">
@@ -2062,7 +2072,7 @@ export default function AdminPage() {
                 {/* Instance Name */}
                 <div>
                   <label htmlFor="admin-instance-name" className="block text-sm font-medium text-stone-gray mb-1">
-                    Instance Name
+                    {t('admin.settings.instanceName')}
                   </label>
                   <input
                     id="admin-instance-name"
@@ -2074,21 +2084,21 @@ export default function AdminPage() {
                     placeholder="QuestForge VTT"
                   />
                   <p className="text-xs text-warm-gray mt-1">
-                    Shown in the browser tab and in the emails the instance sends.
+                    {t('admin.settings.instanceNameHint')}
                   </p>
                 </div>
 
                 {/* Allow Registration */}
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-stone-gray">Allow Public Registration</p>
+                    <p className="text-sm font-medium text-stone-gray">{t('admin.settings.registration')}</p>
                     <p className="text-xs text-warm-gray mt-0.5">
-                      When enabled, anyone can create an account via the registration page.
+                      {t('admin.settings.registrationHint')}
                     </p>
                   </div>
                   <button
                     onClick={() => setSettingsForm(f => ({ ...f, allowRegistration: !f.allowRegistration }))}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                       settingsForm.allowRegistration ? 'bg-moss-green' : 'bg-warm-gray/40'
                     }`}
                     role="switch"
@@ -2105,14 +2115,14 @@ export default function AdminPage() {
                 {/* Require Admin Approval */}
                 <div className="flex items-center justify-between">
                   <div>
-                    <p className="text-sm font-medium text-stone-gray">Require Admin Approval</p>
+                    <p className="text-sm font-medium text-stone-gray">{t('admin.settings.approval')}</p>
                     <p className="text-xs text-warm-gray mt-0.5">
-                      New accounts must be approved by an admin before they can log in.
+                      {t('admin.settings.approvalHint')}
                     </p>
                   </div>
                   <button
                     onClick={() => setSettingsForm(f => ({ ...f, requireAdminApproval: !f.requireAdminApproval }))}
-                    className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                       settingsForm.requireAdminApproval ? 'bg-moss-green' : 'bg-warm-gray/40'
                     }`}
                     role="switch"
@@ -2136,7 +2146,7 @@ export default function AdminPage() {
                     className="flex items-center gap-2 ml-auto"
                   >
                     {settingsSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                    Save Settings
+                    {t('admin.settings.save')}
                   </Button>
                 </div>
 
@@ -2147,14 +2157,14 @@ export default function AdminPage() {
             <section className="glass-panel p-6 space-y-4">
               <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
                 <Mail className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">SMTP Configuration</h3>
-                <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
+                <h3 className="font-semibold text-brand-ink text-sm">{t('admin.smtp.title')}</h3>
+                <span className="ml-auto text-xs text-warm-gray">{t('admin.readOnly')}</span>
               </div>
 
               {configLoading ? (
                 <div className="flex items-center gap-2 text-sm text-warm-gray">
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Loading...
+                  {t('admin.loading')}
                 </div>
               ) : serverConfig ? (
                 <div className="space-y-3">
@@ -2165,7 +2175,7 @@ export default function AdminPage() {
                         : 'bg-warning/10 text-warning-ink'
                     }`}>
                       <span className={`w-1.5 h-1.5 rounded-full ${serverConfig.smtp.configured ? 'bg-success' : 'bg-warning'}`} />
-                      {serverConfig.smtp.configured ? 'Configured' : 'Not configured'}
+                      {serverConfig.smtp.configured ? t('admin.smtp.on') : t('admin.smtp.off')}
                     </span>
                     {serverConfig.smtp.configured && (
                       <span className="text-xs text-warm-gray">
@@ -2187,7 +2197,7 @@ export default function AdminPage() {
                           ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           : <Mail className="w-3.5 h-3.5" />
                         }
-                        Send Test Email
+                        {t('admin.smtp.test')}
                       </button>
                       {smtpTestResult && (
                         <span className={`text-xs ${smtpTestResult.ok ? 'text-success-ink' : 'text-danger-ink'}`}>
@@ -2199,15 +2209,15 @@ export default function AdminPage() {
 
                   {!serverConfig.smtp.configured && (
                     <p className="text-xs text-warm-gray">
-                      Set <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">SMTP_HOST</code>,{' '}
-                      <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">SMTP_USER</code>, and{' '}
-                      <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">SMTP_PASS</code>{' '}
-                      in your <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">.env</code> to enable email delivery.
+                      <Trans
+                        i18nKey="admin.smtp.howTo"
+                        components={{ code: <code className="font-mono bg-warm-gray/10 px-1 rounded-sm" /> }}
+                      />
                     </p>
                   )}
                 </div>
               ) : (
-                <p className="text-xs text-warm-gray">Could not load SMTP configuration.</p>
+                <p className="text-xs text-warm-gray">{t('admin.smtp.loadFailed')}</p>
               )}
             </section>
 
@@ -2215,22 +2225,22 @@ export default function AdminPage() {
             <section className="glass-panel p-6 space-y-4">
               <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
                 <FolderOpen className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">Upload Size Limits</h3>
-                <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
+                <h3 className="font-semibold text-brand-ink text-sm">{t('admin.uploads.title')}</h3>
+                <span className="ml-auto text-xs text-warm-gray">{t('admin.readOnly')}</span>
               </div>
 
               {configLoading ? (
                 <div className="flex items-center gap-2 text-sm text-warm-gray">
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Loading...
+                  {t('admin.loading')}
                 </div>
               ) : serverConfig ? (
                 <div>
                   <table className="w-full text-sm">
                     <tbody>
-                      {(Object.entries(serverConfig.uploadLimits) as [string, number][]).map(([type, bytes]) => (
+                      {(Object.entries(serverConfig.uploadLimits) as [keyof ServerUploadLimits, number][]).map(([type, bytes]) => (
                         <tr key={type} className="border-b border-warm-gray/10 last:border-0">
-                          <td className="py-1.5 text-stone-gray font-medium w-24">{type}</td>
+                          <td className="py-1.5 text-stone-gray font-medium w-24">{t(`admin.typeTag.${type}`)}</td>
                           <td className="py-1.5 text-warm-gray">{formatFileSize(bytes, ADMIN_SIZES)}</td>
                           <td className="py-1.5 text-right text-xs text-warm-gray/60">
                             <code className="font-mono">MAX_{type}_SIZE_MB</code>
@@ -2240,22 +2250,18 @@ export default function AdminPage() {
                     </tbody>
                   </table>
                   <p className="text-xs text-warm-gray/70 mt-3">
-                    Your reverse proxy must allow request bodies of at least{' '}
-                    <strong>{requiredProxyBodyMB(serverConfig.uploadLimits)} MB</strong>, or larger
-                    uploads fail with HTTP 413 before reaching the API. For the bundled Nginx, set{' '}
-                    <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">
-                      NGINX_MAX_BODY_SIZE={requiredProxyBodyMB(serverConfig.uploadLimits)}M
-                    </code>{' '}
-                    in your <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">.env</code> and
-                    apply it with{' '}
-                    <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">docker compose up -d</code>
-                    ; <code className="font-mono bg-warm-gray/10 px-1 rounded-sm">docker compose restart</code>{' '}
-                    keeps the old value. Cloudflare-proxied setups (including Tunnels) also cap request
-                    bodies at 100 MB on Free/Pro plans.
+                    <Trans
+                      i18nKey="admin.uploads.proxy"
+                      values={{ size: requiredProxyBodyMB(serverConfig.uploadLimits) }}
+                      components={{
+                        strong: <strong />,
+                        code: <code className="font-mono bg-warm-gray/10 px-1 rounded-sm" />,
+                      }}
+                    />
                   </p>
                 </div>
               ) : (
-                <p className="text-xs text-warm-gray">Could not load upload limits.</p>
+                <p className="text-xs text-warm-gray">{t('admin.uploads.loadFailed')}</p>
               )}
             </section>
 
@@ -2263,20 +2269,20 @@ export default function AdminPage() {
             <section className="glass-panel p-6 space-y-4">
               <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
                 <Clock className="w-4 h-4 text-accent-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">Session Timeouts</h3>
-                <span className="ml-auto text-xs text-warm-gray">Read-only — set via environment variables</span>
+                <h3 className="font-semibold text-brand-ink text-sm">{t('admin.timeouts.title')}</h3>
+                <span className="ml-auto text-xs text-warm-gray">{t('admin.readOnly')}</span>
               </div>
 
               {configLoading ? (
                 <div className="flex items-center gap-2 text-sm text-warm-gray">
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Loading...
+                  {t('admin.loading')}
                 </div>
               ) : serverConfig ? (
                 <table className="w-full text-sm">
                   <tbody>
                     <tr className="border-b border-warm-gray/10">
-                      <td className="py-1.5 text-stone-gray font-medium">Session timeout</td>
+                      <td className="py-1.5 text-stone-gray font-medium">{t('admin.timeouts.session')}</td>
                       <td className="py-1.5 text-warm-gray">
                         {formatDuration(serverConfig.sessionTimeoutMs, 'largest')}
                       </td>
@@ -2285,7 +2291,7 @@ export default function AdminPage() {
                       </td>
                     </tr>
                     <tr>
-                      <td className="py-1.5 text-stone-gray font-medium">Remember me</td>
+                      <td className="py-1.5 text-stone-gray font-medium">{t('admin.timeouts.remember')}</td>
                       <td className="py-1.5 text-warm-gray">
                         {formatDuration(serverConfig.rememberMeTimeoutMs, 'largest')}
                       </td>
@@ -2296,7 +2302,7 @@ export default function AdminPage() {
                   </tbody>
                 </table>
               ) : (
-                <p className="text-xs text-warm-gray">Could not load session configuration.</p>
+                <p className="text-xs text-warm-gray">{t('admin.timeouts.loadFailed')}</p>
               )}
             </section>
           </div>
@@ -2306,11 +2312,9 @@ export default function AdminPage() {
         {activeTab === 'appearance' && (
           <div role="tabpanel" id="tabpanel-appearance" aria-labelledby="tab-appearance" className="max-w-3xl space-y-6">
             <div>
-              <h2 className="text-xl font-semibold text-brand-ink">Default Theme &amp; Branding</h2>
+              <h2 className="text-xl font-semibold text-brand-ink">{t('admin.look.title')}</h2>
               <p className="text-sm text-warm-gray mt-1">
-                The default theme is shown on the login page and applied to brand-new users.
-                Each user can pick their own theme from their <span className="font-medium">Profile</span>.
-                Logo, favicon, and mascot remain instance-wide.
+                <Trans i18nKey="admin.look.intro" components={{ profile: <span className="font-medium" /> }} />
               </p>
             </div>
 
@@ -2354,9 +2358,9 @@ export default function AdminPage() {
                     }
                     await adminService.updateSettings(updateData);
                     await refreshAppearance();
-                    showToast('Appearance saved!', 'success');
+                    showToast(t('admin.look.saved'), 'success');
                     } catch (err: unknown) {
-                    setAppearanceError(apiErrorMessage(err) || 'Failed to save appearance');
+                    setAppearanceError(apiErrorMessage(err) || t('admin.look.saveFailed'));
                     } finally {
                     setAppearanceSaving(false);
                     }
@@ -2365,7 +2369,7 @@ export default function AdminPage() {
                     className="flex items-center gap-2 ml-auto"
                   >
                     {appearanceSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                    Save Default Theme
+                    {t('admin.look.save')}
                   </Button>
                   <Button
                     onClick={() => {
@@ -2376,7 +2380,7 @@ export default function AdminPage() {
                     }}
                     variant="secondary" className="text-sm"
                   >
-                    Reset to Default
+                    {t('admin.look.reset')}
                   </Button>
                 </div>
               </>
@@ -2388,7 +2392,7 @@ export default function AdminPage() {
         {activeTab === 'backups' && (
           <div role="tabpanel" id="tabpanel-backups" aria-labelledby="tab-backups" className="max-w-3xl space-y-6">
             <div className="flex items-center justify-between">
-              <h2 className="text-xl font-semibold text-brand-ink">Instance Backups</h2>
+              <h2 className="text-xl font-semibold text-brand-ink">{t('admin.backups.title')}</h2>
               <div className="flex items-center gap-2">
                 <Button
                   onClick={handleCreateBackup}
@@ -2399,7 +2403,7 @@ export default function AdminPage() {
                     ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     : <HardDrive className="w-3.5 h-3.5" />
                   }
-                  Create Backup
+                  {t('admin.backups.create')}
                 </Button>
                 <Button
                   onClick={loadBackups}
@@ -2407,7 +2411,7 @@ export default function AdminPage() {
                   variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${backupsLoading ? 'animate-spin' : ''}`} />
-                  Refresh
+                  {t('admin.refresh')}
                 </Button>
               </div>
             </div>
@@ -2428,9 +2432,9 @@ export default function AdminPage() {
             <section className="glass-panel overflow-hidden">
               <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
                 <Database className="w-4 h-4 text-brand-ink" />
-                <h3 className="font-semibold text-brand-ink text-sm">Available Backups</h3>
+                <h3 className="font-semibold text-brand-ink text-sm">{t('admin.backups.available')}</h3>
                 {backups.length > 0 && (
-                  <span className="ml-auto text-xs text-warm-gray">{backups.length} backup{backups.length !== 1 ? 's' : ''}</span>
+                  <span className="ml-auto text-xs text-warm-gray">{t('admin.backups.count', { count: backups.length })}</span>
                 )}
               </div>
 
@@ -2441,18 +2445,18 @@ export default function AdminPage() {
               ) : backups.length === 0 ? (
                 <div className="text-center py-10 text-warm-gray">
                   <HardDrive className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                  <p className="text-sm">No backups yet.</p>
-                  <p className="text-xs mt-1">Click <strong>Create Backup</strong> to generate your first backup.</p>
+                  <p className="text-sm">{t('admin.backups.none')}</p>
+                  <p className="text-xs mt-1"><Trans i18nKey="admin.backups.first" components={{ strong: <strong /> }} /></p>
                 </div>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
                       <tr className="border-b border-warm-gray/10 bg-moss-green/5">
-                        <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Filename</th>
-                        <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Size</th>
-                        <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Created</th>
-                        <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Actions</th>
+                        <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.backups.filename')}</th>
+                        <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.size')}</th>
+                        <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.backups.created')}</th>
+                        <th className="text-right px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.actions')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2469,14 +2473,14 @@ export default function AdminPage() {
                                 className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-moss-green/30 text-brand-ink hover:bg-moss-green/10 transition-colors"
                               >
                                 <Download className="w-3 h-3" />
-                                Download
+                                {t('admin.backups.download')}
                               </a>
                               <button
                                 onClick={() => setBackupToDelete(b.filename)}
                                 disabled={deletingBackupFile === b.filename}
                                 className="text-xs py-1 px-2 flex items-center gap-1 rounded-sm border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-50"
-                                title="Delete backup"
-                                aria-label={`Delete backup ${b.filename}`}
+                                title={t('admin.backups.delete')}
+                                aria-label={t('admin.backups.deleteAria', { name: b.filename })}
                               >
                                 {deletingBackupFile === b.filename
                                   ? <Loader2 className="w-3 h-3 animate-spin" />
@@ -2496,23 +2500,24 @@ export default function AdminPage() {
             <section className="glass-panel overflow-hidden border border-danger/40">
               <div className="px-4 py-3 border-b border-danger/30 flex items-center gap-2 bg-danger/10">
                 <RotateCcw className="w-4 h-4 text-danger-ink" />
-                <h3 className="font-semibold text-danger-ink text-sm">Restore from Backup</h3>
+                <h3 className="font-semibold text-danger-ink text-sm">{t('admin.restore.title')}</h3>
               </div>
               <div className="p-5 space-y-4">
                 {restoreResult ? (
                   <div className="bg-moss-green/10 border border-moss-green/30 rounded-lg p-4 text-center space-y-2">
-                    <p className="text-sm font-semibold text-brand-ink">Restore complete!</p>
+                    <p className="text-sm font-semibold text-brand-ink">{t('admin.restore.done')}</p>
                     <p className="text-xs text-warm-gray">
-                      The database and files have been restored. The database as it was before is saved as{' '}
-                      <span className="font-mono">{restoreResult.safetyBackup}</span> in the backup list, in case this was
-                      the wrong file. Your current session is no longer valid.
+                      <Trans
+                        i18nKey="admin.restore.doneBody"
+                        components={{ file: <span className="font-mono">{restoreResult.safetyBackup}</span> }}
+                      />
                     </p>
                     {/* A full page load: this session went with the old database. */}
                     <a
                       href="/auth/login"
                       className="inline-block text-xs py-1.5 px-4 rounded-lg bg-moss-green text-brand-text hover:bg-brand-hover transition-colors font-medium"
                     >
-                      Go to Login
+                      {t('admin.restore.toLogin')}
                     </a>
                   </div>
                 ) : (
@@ -2520,11 +2525,7 @@ export default function AdminPage() {
                     <div className="bg-danger/10 border border-danger/60 rounded-lg p-3 flex items-start gap-2">
                       <AlertCircle className="w-4 h-4 text-danger-ink mt-0.5 shrink-0" />
                       <p className="text-xs text-danger-ink">
-                        Restoring <strong>replaces the current database</strong> with the backup's and copies the backup's
-                        uploaded files over yours. A backup of the database as it is now is saved to the backup list first,
-                        so the database can be put back if this turns out to be the wrong file.{' '}
-                        <strong>Restore only backups made by this dashboard or the backup script, on an instance you trust:</strong>{' '}
-                        the database carries out the file's instructions with full rights.
+                        <Trans i18nKey="admin.restore.warning" components={{ strong: <strong /> }} />
                       </p>
                     </div>
 
@@ -2544,7 +2545,7 @@ export default function AdminPage() {
                         variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
                       >
                         <Upload className="w-3.5 h-3.5" />
-                        {restoreFile ? 'Change file' : 'Select backup file (.zip)'}
+                        {restoreFile ? t('admin.restore.changeFile') : t('admin.restore.selectFile')}
                       </Button>
                       {restoreFile && (
                         <p className="text-xs text-warm-gray mt-1.5 font-mono">
@@ -2567,8 +2568,8 @@ export default function AdminPage() {
                         className="flex items-center gap-2 text-sm py-1.5 px-4 rounded-lg bg-danger-fill text-white hover:bg-danger-fill disabled:opacity-50 transition-colors font-medium"
                       >
                         {restoring
-                          ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Restoring…</>
-                          : <><RotateCcw className="w-3.5 h-3.5" /> Restore Instance</>
+                          ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> {t('admin.restore.busy')}</>
+                          : <><RotateCcw className="w-3.5 h-3.5" /> {t('admin.restore.button')}</>
                         }
                       </button>
                     )}
@@ -2589,14 +2590,14 @@ export default function AdminPage() {
         {activeTab === 'activity' && (
           <div role="tabpanel" id="tabpanel-activity" aria-labelledby="tab-activity">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-xl font-semibold text-brand-ink">Platform Activity</h2>
+              <h2 className="text-xl font-semibold text-brand-ink">{t('admin.activity.title')}</h2>
               <Button
                 onClick={loadActivity}
                 disabled={activityLoading}
                 variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${activityLoading ? 'animate-spin' : ''}`} />
-                Refresh
+                {t('admin.refresh')}
               </Button>
             </div>
 
@@ -2621,25 +2622,25 @@ export default function AdminPage() {
                 <section className="glass-panel overflow-hidden">
                   <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
                     <Wifi className="w-4 h-4 text-success-ink" />
-                    <h3 className="font-semibold text-brand-ink text-sm">Currently Online</h3>
+                    <h3 className="font-semibold text-brand-ink text-sm">{t('admin.activity.online')}</h3>
                     {activity?.onlineUsers && (
                       <span className="ml-auto text-xs font-medium text-success-ink">
-                        {activity.onlineUsers.length} active {activity.onlineUsers.length === 1 ? 'session' : 'sessions'}
+                        {t('admin.activity.sessions', { count: activity.onlineUsers.length })}
                       </span>
                     )}
                   </div>
                   {!activity?.onlineUsers?.length ? (
-                    <p className="text-sm text-warm-gray text-center py-6">No active sessions right now.</p>
+                    <p className="text-sm text-warm-gray text-center py-6">{t('admin.activity.noOnline')}</p>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
                           <tr className="border-b border-warm-gray/10 bg-moss-green/5">
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">User</th>
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Email</th>
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Role</th>
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Last Login</th>
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Session Expires</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.user')}</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.email')}</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.roleHeading')}</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.lastLogin')}</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.expires')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -2658,7 +2659,7 @@ export default function AdminPage() {
                                     ? 'bg-moss-green/15 text-brand-ink'
                                     : 'bg-warm-gray/20 text-warm-gray'
                                 }`}>
-                                  {u.platformRole}
+                                  {t(`admin.role.${u.platformRole}`)}
                                 </span>
                               </td>
                               <td className="px-4 py-2 text-warm-gray text-xs">{u.lastLoginAt ? formatRelativeTime(u.lastLoginAt) : '\u2014'}</td>
@@ -2675,20 +2676,20 @@ export default function AdminPage() {
                 <section className="glass-panel overflow-hidden">
                   <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
                     <Clock className="w-4 h-4 text-accent-ink" />
-                    <h3 className="font-semibold text-brand-ink text-sm">Recent Admin Actions</h3>
-                    <span className="text-xs text-warm-gray ml-auto">last 100</span>
+                    <h3 className="font-semibold text-brand-ink text-sm">{t('admin.activity.actions')}</h3>
+                    <span className="text-xs text-warm-gray ml-auto">{t('admin.activity.last100')}</span>
                   </div>
                   {!activity?.recentLogs?.length ? (
-                    <p className="text-sm text-warm-gray text-center py-6">No admin actions logged yet.</p>
+                    <p className="text-sm text-warm-gray text-center py-6">{t('admin.activity.noActions')}</p>
                   ) : (
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
                         <thead>
                           <tr className="border-b border-warm-gray/10 bg-moss-green/5">
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Time</th>
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Level</th>
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">By</th>
-                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Action</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.time')}</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.level')}</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.by')}</th>
+                            <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.action')}</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -2697,12 +2698,12 @@ export default function AdminPage() {
                               <td className="px-4 py-2 text-warm-gray text-xs whitespace-nowrap">{formatRelativeTime(log.createdAt)}</td>
                               <td className="px-4 py-2">
                                 <span className={`text-xs px-1.5 py-0.5 rounded-full ${LOG_LEVEL_COLORS[log.level] ?? 'bg-warm-gray/20 text-warm-gray'}`}>
-                                  {log.level}
+                                  {t(`admin.level.${log.level as 'INFO'}`, { defaultValue: log.level })}
                                 </span>
                               </td>
                               <td className="px-4 py-2 text-sm"><LogActor log={log} /></td>
                               <td className="px-4 py-2 text-stone-gray">
-                                {log.message}
+                                {serverText(log.message)}
                                 <LogChanges context={log.context} />
                               </td>
                             </tr>
@@ -2717,25 +2718,25 @@ export default function AdminPage() {
                 <section className="glass-panel overflow-hidden">
                   <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
                     <Users className="w-4 h-4 text-brand-ink" />
-                    <h3 className="font-semibold text-brand-ink text-sm">Recent Registrations</h3>
-                    <span className="text-xs text-warm-gray ml-auto">50 most recent</span>
+                    <h3 className="font-semibold text-brand-ink text-sm">{t('admin.activity.registrations')}</h3>
+                    <span className="text-xs text-warm-gray ml-auto">{t('admin.activity.recent50')}</span>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-warm-gray/10 bg-moss-green/5">
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">User</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Email</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Role</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">MFA</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Joined</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Last Login</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.user')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.email')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.roleHeading')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.mfa')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.joined')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.lastLogin')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {!activity?.recentUsers.length ? (
                           <tr>
-                            <td colSpan={6} className="text-center py-8 text-warm-gray">No users yet.</td>
+                            <td colSpan={6} className="text-center py-8 text-warm-gray">{t('admin.activity.noUsers')}</td>
                           </tr>
                         ) : (
                           activity.recentUsers.map(u => (
@@ -2748,12 +2749,12 @@ export default function AdminPage() {
                                     ? 'bg-moss-green/15 text-brand-ink'
                                     : 'bg-warm-gray/20 text-warm-gray'
                                 }`}>
-                                  {u.platformRole}
+                                  {t(`admin.role.${u.platformRole}`)}
                                 </span>
                               </td>
                               <td className="px-4 py-2">
                                 <span className={`text-xs ${u.mfaEnabled ? 'text-success-ink' : 'text-warm-gray'}`}>
-                                  {u.mfaEnabled ? 'On' : 'Off'}
+                                  {u.mfaEnabled ? t('admin.on') : t('admin.off')}
                                 </span>
                               </td>
                               <td className="px-4 py-2 text-warm-gray text-xs">{formatDate(u.createdAt)}</td>
@@ -2770,23 +2771,23 @@ export default function AdminPage() {
                 <section className="glass-panel overflow-hidden">
                   <div className="px-4 py-3 border-b border-warm-gray/20 flex items-center gap-2">
                     <CalendarDays className="w-4 h-4 text-info-ink" />
-                    <h3 className="font-semibold text-brand-ink text-sm">Recent Game Sessions</h3>
-                    <span className="text-xs text-warm-gray ml-auto">20 most recent</span>
+                    <h3 className="font-semibold text-brand-ink text-sm">{t('admin.activity.games')}</h3>
+                    <span className="text-xs text-warm-gray ml-auto">{t('admin.activity.recent20')}</span>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
                         <tr className="border-b border-warm-gray/10 bg-moss-green/5">
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Campaign</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide"># Session</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Started</th>
-                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">Ended</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.campaign')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.sessionNumber')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.started')}</th>
+                          <th className="text-left px-4 py-2 text-xs font-semibold text-warm-gray uppercase tracking-wide">{t('admin.activity.ended')}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {!activity?.recentSessions.length ? (
                           <tr>
-                            <td colSpan={4} className="text-center py-8 text-warm-gray">No sessions played yet.</td>
+                            <td colSpan={4} className="text-center py-8 text-warm-gray">{t('admin.activity.noGames')}</td>
                           </tr>
                         ) : (
                           activity.recentSessions.map(s => (
@@ -2797,7 +2798,7 @@ export default function AdminPage() {
                               <td className="px-4 py-2 text-xs">
                                 {s.endedAt
                                   ? <span className="text-warm-gray">{formatDate(s.endedAt)}</span>
-                                  : <span className="text-success-ink font-medium">In progress</span>
+                                  : <span className="text-success-ink font-medium">{t('admin.activity.inProgress')}</span>
                                 }
                               </td>
                             </tr>
@@ -2821,7 +2822,7 @@ export default function AdminPage() {
       <Modal
         open={createUserOpen}
         onClose={closeCreateUserModal}
-        title={createUserMode === 'invite' ? 'Invite User' : 'Create User'}
+        title={createUserMode === 'invite' ? t('admin.inviteUser') : t('admin.createUser')}
         icon={createUserMode === 'invite' ? Mail : UserPlus}
         closeDisabled={!!newUserPassword || creatingUser}
       >
@@ -2833,19 +2834,18 @@ export default function AdminPage() {
               <p className="text-sm text-success-ink font-medium">{createUserSuccess}</p>
             </div>
             <p className="text-xs text-warm-gray">
-              They choose their own password, so no one else ever sees it.
+              {t('admin.create.ownPassword')}
             </p>
             <Button onClick={closeCreateUserModal} className="w-full">
-              Done
+              {t('admin.done')}
             </Button>
           </div>
         ) : newUserPassword ? (
           /* Success — show temp password */
           <div>
-            <p className="text-sm text-success-ink font-medium mb-1">User created successfully!</p>
+            <p className="text-sm text-success-ink font-medium mb-1">{t('admin.create.done')}</p>
             <p className="text-xs text-warm-gray mb-4">
-              Share this temporary password securely — it is shown only once, and they will be
-              required to replace it before they can use their account.
+              {t('admin.create.share')}
             </p>
             <div className="flex items-center gap-2 mb-4">
               <code className="flex-1 bg-warm-amber/10 border border-warm-amber/30 rounded-sm px-3 py-2 text-sm font-mono text-stone-gray select-all">
@@ -2856,11 +2856,11 @@ export default function AdminPage() {
                 variant="secondary" className="flex items-center gap-1 text-xs py-2 px-3"
               >
                 {newUserPasswordCopied ? <Check className="w-3.5 h-3.5 text-success-ink" /> : <Copy className="w-3.5 h-3.5" />}
-                {newUserPasswordCopied ? 'Copied' : 'Copy'}
+                {newUserPasswordCopied ? t('admin.copied') : t('admin.copy')}
               </Button>
             </div>
             <Button onClick={closeCreateUserModal} className="w-full">
-              Done
+              {t('admin.done')}
             </Button>
           </div>
         ) : (
@@ -2868,10 +2868,10 @@ export default function AdminPage() {
           <div className="space-y-4">
             <p className="text-xs text-warm-gray">
               {createUserMode === 'invite'
-                ? 'They receive an email with a link to choose their own password. No password is created, so nobody else ever sees one.'
+                ? t('admin.create.inviteHint')
                 : serverConfig?.smtp.configured
-                  ? 'A temporary password is generated and emailed to them. They must replace it before they can use the account.'
-                  : 'A temporary password is generated for you to pass on. They must replace it before they can use the account.'}
+                  ? t('admin.create.emailedHint')
+                  : t('admin.create.passOnHint')}
             </p>
 
             {createUserError && (
@@ -2882,7 +2882,7 @@ export default function AdminPage() {
 
             <div>
               <label htmlFor="create-user-email" className="block text-sm font-medium text-stone-gray mb-1">
-                Email <span className="text-danger-ink">*</span>
+                {t('admin.email')} <span className="text-danger-ink">*</span>
               </label>
               <input
                 id="create-user-email"
@@ -2890,14 +2890,14 @@ export default function AdminPage() {
                 value={createUserForm.email}
                 onChange={e => setCreateUserForm(f => ({ ...f, email: e.target.value }))}
                 className="input-cozy w-full"
-                placeholder="user@example.com"
+                placeholder={t('admin.create.emailExample')}
                 data-autofocus
               />
             </div>
 
             <div>
               <label htmlFor="create-user-name" className="block text-sm font-medium text-stone-gray mb-1">
-                Display Name <span className="text-warm-gray text-xs">(optional)</span>
+                {t('admin.create.name')} <span className="text-warm-gray text-xs">{t('admin.create.optional')}</span>
               </label>
               <input
                 id="create-user-name"
@@ -2905,13 +2905,13 @@ export default function AdminPage() {
                 value={createUserForm.displayName}
                 onChange={e => setCreateUserForm(f => ({ ...f, displayName: e.target.value }))}
                 className="input-cozy w-full"
-                placeholder="Defaults to email username"
+                placeholder={t('admin.create.nameExample')}
                 maxLength={50}
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-stone-gray mb-2">Platform Role</label>
+              <label className="block text-sm font-medium text-stone-gray mb-2">{t('admin.create.role')}</label>
               <div className="flex gap-2">
                 {(['USER', 'ADMIN'] as const).map(role => (
                   <button
@@ -2926,7 +2926,7 @@ export default function AdminPage() {
                         : 'border-warm-gray/30 text-warm-gray hover:border-warm-gray/60'
                     }`}
                   >
-                    {role}
+                    {t(`admin.role.${role}`)}
                   </button>
                 ))}
               </div>
@@ -2939,14 +2939,14 @@ export default function AdminPage() {
                 className="flex-1 flex items-center justify-center gap-2"
               >
                 {creatingUser && <Loader2 className="w-4 h-4 animate-spin" />}
-                {createUserMode === 'invite' ? 'Send Invitation' : 'Create User'}
+                {createUserMode === 'invite' ? t('admin.create.sendInvite') : t('admin.createUser')}
               </Button>
               <Button
                 onClick={closeCreateUserModal}
                 disabled={creatingUser}
                 variant="secondary" className="flex-1"
               >
-                Cancel
+                {t('admin.cancel')}
               </Button>
             </div>
           </div>
@@ -2956,13 +2956,19 @@ export default function AdminPage() {
       {/* Delete asset confirmation; the in-use question follows if the server asks it */}
       <ConfirmDialog
         isOpen={assetToDelete !== null}
-        title="Delete Asset"
+        title={t('admin.deleteAsset.title')}
         message={
           assetToDelete
-            ? `Delete "${assetToDelete.name}" (${assetScopeLabel(assetToDelete.scope)} ${assetToDelete.type.toLowerCase()}), uploaded by ${assetToDelete.uploadedBy?.displayName ?? 'a deleted account'}${assetToDelete.campaign ? ` in the campaign "${assetToDelete.campaign.name}"` : ''}? The file is removed from the server and cannot be brought back. If a map, token or anything else still uses it, you will be shown where before it is deleted.`
+            ? t(assetToDelete.campaign ? 'admin.deleteAsset.bodyInCampaign' : 'admin.deleteAsset.body', {
+                name: assetToDelete.name,
+                scope: assetScopeLabel(assetToDelete.scope),
+                type: t(`admin.typeTag.${assetToDelete.type}`).toLowerCase(),
+                uploader: assetToDelete.uploadedBy?.displayName ?? t('admin.deleteAsset.deletedAccount'),
+                campaign: assetToDelete.campaign?.name,
+              })
             : ''
         }
-        confirmLabel="Delete"
+        confirmLabel={t('admin.delete')}
         variant="danger"
         onConfirm={handleAdminDeleteAsset}
         onCancel={() => setAssetToDelete(null)}
@@ -2972,9 +2978,9 @@ export default function AdminPage() {
       {/* Delete backup confirmation */}
       <ConfirmDialog
         isOpen={backupToDelete !== null}
-        title="Delete Backup"
-        message={`Delete the backup "${backupToDelete ?? ''}"? The file is removed from the server and cannot be brought back.`}
-        confirmLabel="Delete Backup"
+        title={t('admin.deleteBackup.title')}
+        message={t('admin.deleteBackup.body', { name: backupToDelete ?? '' })}
+        confirmLabel={t('admin.deleteBackup.title')}
         variant="danger"
         onConfirm={() => backupToDelete && handleDeleteBackup(backupToDelete)}
         onCancel={() => setBackupToDelete(null)}
@@ -2983,13 +2989,13 @@ export default function AdminPage() {
       {/* Role change confirmation */}
       <ConfirmDialog
         isOpen={roleChangeTarget !== null}
-        title={roleChangeTarget?.platformRole === PlatformRole.ADMIN ? 'Remove Admin Rights' : 'Make Administrator'}
+        title={roleChangeTarget?.platformRole === PlatformRole.ADMIN ? t('admin.roleChange.removeTitle') : t('admin.roleChange.makeTitle')}
         message={
           roleChangeTarget?.platformRole === PlatformRole.ADMIN
-            ? `Remove ${roleChangeTarget.displayName}'s administrator rights? They become a regular user and can no longer open the Admin Panel.`
-            : `Make ${roleChangeTarget?.displayName ?? ''} an administrator? Administrators can manage every user, campaign, asset and setting on this instance, including deleting other people's work and restoring backups. They will have 7 days to set up two-factor authentication.`
+            ? t('admin.roleChange.removeBody', { name: roleChangeTarget.displayName })
+            : t('admin.roleChange.makeBody', { name: roleChangeTarget?.displayName ?? '' })
         }
-        confirmLabel={roleChangeTarget?.platformRole === PlatformRole.ADMIN ? 'Remove admin rights' : 'Make administrator'}
+        confirmLabel={roleChangeTarget?.platformRole === PlatformRole.ADMIN ? t('admin.roleChange.remove') : t('admin.roleChange.make')}
         variant="warning"
         onConfirm={() => roleChangeTarget && handleRoleChange(roleChangeTarget)}
         onCancel={() => setRoleChangeTarget(null)}
@@ -2998,13 +3004,13 @@ export default function AdminPage() {
       {/* Clear sign-in lock confirmation */}
       <ConfirmDialog
         isOpen={lockToClear !== null}
-        title="Clear Sign-in Lock"
+        title={t('admin.clearLock.title')}
         message={
           lockToClear?.signInLockedUntil
-            ? `Clear the sign-in lock on ${lockToClear.displayName} (${lockToClear.email})? Too many wrong passwords or sign-in codes locked it until ${formatLockTime(lockToClear.signInLockedUntil)}. Clearing it lets the next correct password sign in at once. If they did not make those attempts, someone may be guessing the password: consider resetting it as well.`
+            ? t('admin.clearLock.body', { name: lockToClear.displayName, email: lockToClear.email, time: formatLockTime(lockToClear.signInLockedUntil) })
             : ''
         }
-        confirmLabel="Clear lock"
+        confirmLabel={t('admin.lock.clear')}
         variant="warning"
         isLoading={clearingLock}
         onConfirm={() => lockToClear && handleClearSignInLock(lockToClear)}
@@ -3014,9 +3020,9 @@ export default function AdminPage() {
       {/* Restore backup confirmation */}
       <ConfirmDialog
         isOpen={showRestoreConfirm}
-        title="Restore Backup"
-        message="This replaces the whole database with the backup's and copies the backup's uploaded files over yours, and it signs everyone out, you included. A backup of the database as it is now is saved to the backup list first, so it can be put back. Continue?"
-        confirmLabel="Restore Backup"
+        title={t('admin.restore.confirmTitle')}
+        message={t('admin.restore.confirmBody')}
+        confirmLabel={t('admin.restore.confirmTitle')}
         variant="danger"
         isLoading={restoring}
         onConfirm={handleRestoreBackupConfirmed}
@@ -3032,13 +3038,13 @@ export default function AdminPage() {
 
 type PartState = 'working' | 'polling only' | 'down' | 'not known' | 'checking';
 
-const PART_TEXT: Record<PartState, string> = {
-  working: 'Working',
-  'polling only': 'Polling only',
-  down: 'Down',
-  'not known': 'Not known',
-  checking: 'Checking…',
-};
+const PART_KEY = {
+  working: 'admin.health.working',
+  'polling only': 'admin.health.pollingOnly',
+  down: 'admin.health.down',
+  'not known': 'admin.health.notKnown',
+  checking: 'admin.health.checking',
+} as const satisfies Record<PartState, string>;
 
 const PART_COLOUR: Record<PartState, string> = {
   working: 'text-success-ink',
@@ -3060,6 +3066,7 @@ const DEPLOYMENT_GUIDE = 'https://github.com/CheekyChinchilla/CozyVTT/blob/main/
  * that refuses WebSocket connections.
  */
 function HealthCard({ health, failed, answers }: { health: AdminHealth | null; failed: { reachedServer: boolean } | null; answers: number }) {
+  const { t } = useTranslation();
   const live = useLiveConnectionCheck(answers);
   const api: PartState = health || failed?.reachedServer ? 'working' : failed ? 'down' : 'not known';
   const database = health?.services.database;
@@ -3069,11 +3076,11 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
     ['WS', live],
   ];
   const status = !health
-    ? failed ? 'Unknown' : 'Checking…'
+    ? failed ? 'unknown' : 'checking'
     : health.status === 'degraded' || live === 'down' || live === 'polling only'
-      ? 'Degraded'
-      : live === 'checking' ? 'Checking…' : 'Healthy';
-  const tone = status === 'Healthy' ? 'text-success-ink' : status === 'Degraded' ? 'text-danger-ink' : 'text-warm-gray';
+      ? 'degraded'
+      : live === 'checking' ? 'checking' : 'healthy';
+  const tone = status === 'healthy' ? 'text-success-ink' : status === 'degraded' ? 'text-danger-ink' : 'text-warm-gray';
   // The last answer of the WS check, kept while the next one runs, so a
   // screen reader hears it once and not again when a check ends the same.
   const [heard, setHeard] = useState<PartState | null>(null);
@@ -3081,33 +3088,33 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
 
   return (
     <div className="glass-panel p-5 flex flex-col items-center text-center">
-      <p role="status" className="sr-only">{heard ? `WS: ${PART_TEXT[heard]}` : ''}</p>
+      <p role="status" className="sr-only">{heard ? `WS: ${t(PART_KEY[heard])}` : ''}</p>
       <Shield className={`w-7 h-7 mb-2 ${tone}`} aria-hidden="true" />
-      <p className={`text-sm font-bold ${tone}`}>{status}</p>
-      <p className="text-xs text-warm-gray mt-1">Status</p>
+      <p className={`text-sm font-bold ${tone}`}>{t(`admin.health.${status}`)}</p>
+      <p className="text-xs text-warm-gray mt-1">{t('admin.health.status')}</p>
       <dl className="mt-2 space-y-1 text-left w-full">
         {parts.map(([label, state]) => (
           <div key={label} className="flex items-center justify-between gap-2 text-xs">
             <dt className="text-stone-gray">{label}</dt>
-            <dd className={`font-medium text-right ${PART_COLOUR[state]}`}>{PART_TEXT[state]}</dd>
+            <dd className={`font-medium text-right ${PART_COLOUR[state]}`}>{t(PART_KEY[state])}</dd>
           </div>
         ))}
       </dl>
       {health && (
         <p className="text-[10px] text-warm-gray mt-1">
-          {health.connections} live {health.connections === 1 ? 'connection' : 'connections'}
+          {t('admin.health.connections', { count: health.connections })}
         </p>
       )}
       {live === 'polling only' && (
         <p className="text-[11px] text-warm-gray mt-2 text-left w-full">
-          Tables work, but slower.{' '}
-          <GuideLink section="minimum-proxy-requirements">Check your proxy&apos;s WebSocket settings</GuideLink>
+          {t('admin.health.slower')}{' '}
+          <GuideLink section="minimum-proxy-requirements">{t('admin.health.checkProxy')}</GuideLink>
         </p>
       )}
       {live === 'down' && (
         <p className="text-[11px] text-warm-gray mt-2 text-left w-full">
-          Tables cannot connect.{' '}
-          <GuideLink section="live-features-dont-work-dice-token-movement-chat">Troubleshoot live connections</GuideLink>
+          {t('admin.health.cannotConnect')}{' '}
+          <GuideLink section="live-features-dont-work-dice-token-movement-chat">{t('admin.health.troubleshoot')}</GuideLink>
         </p>
       )}
     </div>
@@ -3116,26 +3123,28 @@ function HealthCard({ health, failed, answers }: { health: AdminHealth | null; f
 
 /** A link to a section of the deployment guide, opened in a new tab. */
 function GuideLink({ section, children }: { section: string; children: React.ReactNode }) {
+  const { t } = useTranslation();
   return (
     <a href={`${DEPLOYMENT_GUIDE}#${section}`} target="_blank" rel="noopener noreferrer" className="underline hover:text-brand-ink">
       {children}
-      <span className="sr-only"> (opens in a new tab)</span>
+      <span className="sr-only"> {t('admin.health.newTab')}</span>
     </a>
   );
 }
 
 /** What the Settings and Appearance tabs show when the settings could not be loaded. */
 function SettingsLoadFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useTranslation();
   return (
     <section className="glass-panel p-6 space-y-3">
       <div className="bg-danger/10 border border-danger/30 text-danger-ink rounded-lg p-4 text-sm flex items-start gap-2">
         <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
-        <span>{message || 'The settings could not be loaded.'}</span>
+        <span>{message || t('admin.fail.settings')}</span>
       </div>
-      <p className="text-xs text-warm-gray">Nothing can be changed here until they load, so nothing is saved over them.</p>
+      <p className="text-xs text-warm-gray">{t('admin.settings.notLoaded')}</p>
       <Button onClick={onRetry} variant="secondary" className="flex items-center gap-2 text-sm">
         <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-        Retry
+        {t('admin.retry')}
       </Button>
     </section>
   );

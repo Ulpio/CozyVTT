@@ -7,6 +7,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ActionOption } from '@/types/actions';
 import { cn } from '@/utils/cn';
+import ReasonButton from './ReasonButton';
 
 interface ActionButtonProps {
   children: ReactNode;
@@ -18,17 +19,16 @@ interface ActionButtonProps {
   pressed?: boolean;
   /** A menu's button: it opens something rather than acts. */
   menu?: boolean;
-  /** Why it is greyed (the turn's refusal), or a hint; shown on hover. */
+  /** Why it is greyed (the turn's refusal), said on hover, on a tap and on focus; or, on one that can be pressed, a hint. */
   title?: string;
 }
 
 export default function ActionButton({ children, onClick, disabled = false, detail, pressed, menu = false, title }: ActionButtonProps) {
   return (
-    <button
-      type="button"
+    <ReasonButton
       onClick={onClick}
       disabled={disabled}
-      aria-disabled={disabled || undefined}
+      reason={disabled ? title : undefined}
       title={title}
       aria-pressed={pressed}
       className={cn(
@@ -41,7 +41,7 @@ export default function ActionButton({ children, onClick, disabled = false, deta
     >
       <span className="max-w-full truncate font-medium">{children}</span>
       {detail && <span className="max-w-full truncate text-xs text-ink-muted">{detail}</span>}
-    </button>
+    </ReasonButton>
   );
 }
 
@@ -54,7 +54,7 @@ export function RechargeButtons({ option, isGm, onRoll, onReset }: { option: Act
   const { t } = useTranslation();
   const min = option.recharge?.min ?? 6;
   const range = min < 6 ? `${min}–6` : '6';
-  if (!isGm) return <ActionButton disabled detail={t('actionBar.recharge.spent')} onClick={() => {}}>{option.name}</ActionButton>;
+  if (!isGm) return <ActionButton disabled title={t('actionBar.recharge.spent')} detail={t('actionBar.recharge.spent')} onClick={() => {}}>{option.name}</ActionButton>;
   return (
     <span className="inline-flex items-stretch gap-0.5">
       <ActionButton detail={t('actionBar.recharge.roll', { range })} onClick={onRoll}>{option.name}</ActionButton>

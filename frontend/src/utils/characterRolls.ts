@@ -55,6 +55,8 @@ export interface RollOption {
    * menu names in the app's language; the purpose is in the roller's.
    */
   testName?: string;
+  /** Worn items changed the number rolled, on a 5E check. */
+  withItems?: boolean;
   /** The ability a custom skill uses, so the Checks menu can show that ability's icon. */
   ability?: AbilityKey;
   /**
@@ -155,13 +157,15 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
   // Ability checks
   if (data.stats) {
     for (const [key, name] of Object.entries(FIFTH_EDITION_ABILITY_NAMES)) {
-      const mod = withItems(`stats.${key}.modifier`, data.stats[key as keyof FifthEditionStats]?.modifier ?? 0);
+      const stored = data.stats[key as keyof FifthEditionStats]?.modifier ?? 0;
+      const mod = withItems(`stats.${key}.modifier`, stored);
       const expr = `1d20${fmt(mod)}`;
       abilities.push({
         label:             `${abilityMark(name.slice(0, 3))} ${fmt(mod)}`,
         expression:        expr,
         purpose:           checkPurpose(abilityName(name)),
         testName:          name,
+        withItems:         mod !== stored,
         supportsAdvantage: true,
       });
     }
@@ -174,13 +178,15 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
       if (!save) continue;
       // The scores plus the other bonus; a sheet saved before the other bonus
       // existed rolls the total it stores, as it always has.
-      const bonus = withItems(`savingThrows.${key}.bonus`, fifthEditionSaveBonus(data, key));
+      const stored = fifthEditionSaveBonus(data, key);
+      const bonus = withItems(`savingThrows.${key}.bonus`, stored);
       const expr = `1d20${fmt(bonus)}`;
       saves.push({
         label:             saveLabel(abilityName(name), fmt(bonus)),
         expression:        expr,
         purpose:           savePurpose(abilityName(name)),
         testName:          name,
+        withItems:         bonus !== stored,
         supportsAdvantage: true,
       });
     }
@@ -191,13 +197,15 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
     for (const [key, name] of Object.entries(FIFTH_EDITION_SKILL_NAMES)) {
       const skill = data.skills[key as keyof FifthEditionSkills];
       if (!skill) continue;
-      const bonus = withItems(`skills.${key}.bonus`, fifthEditionSkillBonus(data, key));
+      const stored = fifthEditionSkillBonus(data, key);
+      const bonus = withItems(`skills.${key}.bonus`, stored);
       const expr = `1d20${fmt(bonus)}`;
       skills.push({
         label:             `${skillName(name)} ${fmt(bonus)}`,
         expression:        expr,
         purpose:           checkPurpose(skillName(name)),
         testName:          name,
+        withItems:         bonus !== stored,
         supportsAdvantage: true,
       });
     }
@@ -208,12 +216,14 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
   // character's ability scores and level without being re-entered.
   for (const custom of readCustomSkills(data)) {
     const modifier = sheetAbilityModifier(data, custom.ability);
-    const bonus = fifthEditionCustomSkillBonus(data, custom) + withItems(`stats.${custom.ability}.modifier`, modifier) - modifier;
+    const stored = fifthEditionCustomSkillBonus(data, custom);
+    const bonus = stored + withItems(`stats.${custom.ability}.modifier`, modifier) - modifier;
     skills.push({
       label:             `${custom.name} ${fmt(bonus)}`,
       expression:        `1d20${fmt(bonus)}`,
       purpose:           checkPurpose(custom.name),
       testName:          custom.name,
+      withItems:         bonus !== stored,
       ability:           ABILITY_KEYS[CUSTOM_ABILITY_NAMES.indexOf(custom.ability)],
       supportsAdvantage: true,
     });
@@ -267,7 +277,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
   // that is not a die, offers nothing rather than a roll that cannot be made.
   const hitDice: RollOption[] = [];
   if (Array.isArray(data.hitDice)) {
-    const con = data.stats?.constitution?.modifier ?? 0;
+    const con = withItems('stats.constitution.modifier', data.stats?.constitution?.modifier ?? 0);
     data.hitDice.forEach((hd, index) => {
       if (!canSpendHitDie(hd, con)) return;
       const die = hitDieExpression(hd, con);

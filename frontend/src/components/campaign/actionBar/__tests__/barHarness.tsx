@@ -18,6 +18,7 @@ export const h = {
   roll: vi.fn(),
   getCharacter: vi.fn(),
   getEffectiveSheet: vi.fn(),
+  getCampaignItem: vi.fn(async (_campaign: string, _id: string): Promise<unknown> => { throw new Error('No item'); }),
   recharge: vi.fn(),
   rechargeReset: vi.fn(),
   equip: vi.fn(),

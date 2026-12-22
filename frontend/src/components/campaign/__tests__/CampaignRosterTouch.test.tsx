@@ -71,6 +71,17 @@ beforeEach(() => {
 
 const classesOf = (el: Element | null) => (el as HTMLElement).className.split(/\s+/);
 
+it("makes a character's name a button that opens the sheet, and says so on a touch screen", async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  try {
+    render(<CampaignRoster />);
+    fireEvent.click(await screen.findByRole('button', { name: "Open the sheet of Ash's hero" }));
+    expect(await screen.findByRole('dialog', { name: 'Sheet of p1-char' })).toBeInTheDocument();
+    expect(getCharacter).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Tap a name to open the sheet')).toBeInTheDocument();
+  } finally { vi.unstubAllGlobals(); }
+});
+
 it('makes the hit point buttons big enough for a finger', async () => {
   render(<CampaignRoster />);
   await screen.findByText("Ash's hero");

@@ -1,4 +1,5 @@
-import type { ToolCategory } from './types';
+import { normalizeName } from './names';
+import type { Effect, ToolCategory } from './types';
 
 /** PHB tool slugs by group; the compendium's tool data has no group field. */
 export const TOOL_CATEGORIES: Record<ToolCategory, readonly string[]> = {
@@ -65,4 +66,32 @@ export function toolsOf(category: ToolCategory | ToolCategory[]): string[] {
  */
 export function isClassToolPick(line: string): boolean {
   return /escolha/i.test(line);
+}
+
+const COUNTS: Record<string, number> = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3 };
+const GROUP_WORDS: Array<[RegExp, ToolCategory]> = [
+  [/ferramentas? de artesao/, 'artisanTool'],
+  [/instrumentos? musica/, 'instrument'],
+  [/kits? de jogo/, 'gamingSet'],
+];
+
+/**
+ * The pick a race's or subrace's proficiency line asks for: a line "of your
+ * choice" that lists tools after a colon ("uma ferramenta de artesão à
+ * escolha: ferramentas de ferreiro, ..."), or names a whole group. Undefined
+ * for a line that is no pick, or a pick of something that is not a tool.
+ */
+export function toolPickOf(
+  line: string,
+  tools: Array<{ slug: string; name: string }> = [],
+): Extract<Effect, { type: 'toolChoice' }> | undefined {
+  const text = normalizeName(line);
+  if (!text.includes('escolha')) return undefined;
+  const [asked, list] = text.split(':');
+  const category = GROUP_WORDS.find(([re]) => re.test(asked))?.[1];
+  if (!category) return undefined;
+  const count = COUNTS[asked.split(' ')[0]] ?? 1;
+  const named = (list ?? '').split(/,| ou /).map((s) => s.trim()).filter(Boolean);
+  const from = named.flatMap((name) => tools.filter((t) => normalizeName(t.name) === name).map((t) => t.slug));
+  return from.length >= count ? { type: 'toolChoice', count, from } : { type: 'toolChoice', count, category };
 }

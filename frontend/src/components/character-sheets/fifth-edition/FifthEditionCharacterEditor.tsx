@@ -37,6 +37,7 @@ import { collectSheetFeatures, readFeatureEntriesForEditing } from '@/utils/feat
 import { useServerConfigQuery } from '@/hooks/queries';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import NumberField from '../../ui/NumberField';
+import DistanceInput from '../../ui/DistanceInput';
 import ListLimitNote, { ADD_BUTTON_OFF, listChangeAllowed, listIsFull } from '../ListLimitNote';
 import PortraitNotes from '../PortraitNotes';
 import {
@@ -1913,7 +1914,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         </div>
         <div>
           <label htmlFor="fifth-edition-speed" className="block text-sm font-semibold text-ink-secondary mb-1">{t('sheet5eEditor.speedFt')}</label>
-          <NumberField
+          <DistanceInput
             id="fifth-edition-speed"
             min={0}
             value={formData.speed}
@@ -2314,7 +2315,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 </div>
                 <div>
                   <label htmlFor={`attack-${index}-range`} className="block text-xs font-semibold text-ink-secondary mb-1">{t('sheet5eEditor.rangeFt')}</label>
-                  <NumberField
+                  <DistanceInput
                     id={`attack-${index}-range`}
                     min={0}
                     value={attack.range}

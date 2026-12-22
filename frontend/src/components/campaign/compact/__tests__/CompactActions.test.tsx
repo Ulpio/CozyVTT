@@ -9,7 +9,7 @@ import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { CampaignStatus } from '@/types';
 import type { Campaign } from '@/types';
-import { h, token, longsword } from '@/components/campaign/actionBar/__tests__/barHarness';
+import { h, token, longsword, combatTurn } from '@/components/campaign/actionBar/__tests__/barHarness';
 
 vi.mock('react-router', () => ({ useNavigate: () => () => undefined }));
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -72,6 +72,40 @@ describe('the Actions button', () => {
   });
 });
 
+describe("the player's turn, with the map on screen", () => {
+  const turnOf = (tokenId: string, mine: boolean) => act(() => {
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: tokenId, combatants: [], spend: mine ? { [tokenId]: combatTurn().spend } : {} } as never);
+  });
+  const actionsButton = () => within(screen.getByRole('navigation', { name: 'Table' })).getByRole('button', { name: /^Actions/ });
+
+  it('is said under the map with the way to the actions, and marked on the Actions button', async () => {
+    table();
+    turnOf('t1', true);
+    expect(screen.getByText('Your turn: Brienne').closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByRole('button', { name: 'End turn' })).toBeInTheDocument();
+    expect(within(actionsButton()).getByText('Turn')).toBeInTheDocument();
+    expect(actionsButton()).toHaveAccessibleName(/Your turn/);
+    fireEvent.click(screen.getByRole('button', { name: 'See actions' }));
+    expect(await screen.findByRole('button', { name: 'Longsword' })).toBeInTheDocument();
+  });
+
+  it('is not said on the turn of another', () => {
+    table();
+    turnOf('goblin', false);
+    expect(screen.queryByText(/Your turn/)).toBeNull();
+    expect(actionsButton()).toHaveAccessibleName('Actions');
+  });
+
+  it('gives way to the target being picked', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    table();
+    turnOf('t1', true);
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: longsword, picked: [], area: null } }); });
+    expect(screen.queryByText('Your turn: Brienne')).toBeNull();
+    act(() => { useActionStore.setState({ pending: null }); });
+  });
+});
+
 describe('the action bar away from its sheet', () => {
   it('shows the concentration question with the sheet closed', async () => {
     const { useActionStore } = await import('@/stores/actionStore');
@@ -88,6 +122,31 @@ describe('the action bar away from its sheet', () => {
     expect(screen.getByText('Choose a target for Longsword')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(useActionStore.getState().pending).toBeNull();
+  });
+});
+
+describe('moving before the target', () => {
+  it('is offered in the hint, which then sends back to the target', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    table();
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: longsword, picked: [], area: null } }); });
+    fireEvent.click(screen.getByRole('button', { name: 'Move first' }));
+    expect(screen.getByText(/Longsword stays picked/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose the target' }));
+    expect(screen.getByText('Choose a target for Longsword')).toBeInTheDocument();
+    act(() => { useActionStore.setState({ pending: null }); });
+  });
+
+  it('asks about a doubtful heal over the table, and Go back keeps the action', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    table();
+    const go = vi.fn();
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: longsword, picked: [], area: null }, healAsk: { name: 'Goblin', why: 'hostile', go } }); });
+    expect(await screen.findByText(/^Goblin is hostile/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(go).not.toHaveBeenCalled();
+    expect(useActionStore.getState().pending).not.toBeNull();
+    act(() => { useActionStore.setState({ pending: null }); });
   });
 });
 

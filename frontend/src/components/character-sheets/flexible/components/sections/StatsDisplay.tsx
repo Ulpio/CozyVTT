@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import React from 'react';
 import type { StatsSection } from '../../../../../types/flexible-character-sheet';
 import { formatModifier } from '../../utils/section-helpers';
+import { shownStatName } from '../../utils/stock-names';
 
 interface StatsDisplayProps {
   section: StatsSection;
@@ -29,7 +30,7 @@ export const StatsDisplay: React.FC<StatsDisplayProps> = ({ section }) => {
             key={field.id}
             className="bg-ink/5 border border-moss-green/20 rounded-lg p-3"
           >
-            <div className="text-sm text-stone-gray mb-1">{field.name}</div>
+            <div className="text-sm text-stone-gray mb-1">{shownStatName(field.name)}</div>
             <div className="flex items-baseline gap-2">
               <span className="text-2xl font-bold text-brand-ink">{field.value}</span>
               {field.modifier !== undefined && (

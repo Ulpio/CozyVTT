@@ -9,10 +9,14 @@
 
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { fifthEditionBackfilledInitiativeBonus, resolveCharacterInitiative, type InitiativeResolution } from '../utils/rules/initiative';
+import { collectEffects } from '../rules/effects/collect';
+import { effectiveSheet } from '../rules/effects/effectiveSheet';
+import { checkExpression, sheetCheck, type CheckParts } from '../rules/effects/sheetChecks';
+import { resolveCharacterInitiative, type InitiativeResolution } from '../utils/rules/initiative';
+import logger from '../utils/logger';
 import type { Token } from '../websocket/shared';
 import type { Sheet } from './actionResolver/common';
-import { libraryFor, statsWithItems } from './actionResolver/itemEffects';
+import { factsOf, libraryFor, wornLibraryItems } from './actionResolver/itemEffects';
 
 export interface InitiativeSheets {
   /** The campaign's characters among those asked for, by id. */
@@ -38,17 +42,30 @@ export async function readInitiativeSheets(campaignId: string, characterIds: str
   return { characters, library: await libraryFor(campaignId, fifthEdition) };
 }
 
-/** The initiative of the token's character, or null when it has none there or its sheet says nothing. */
-export function characterInitiative({ characters, library }: InitiativeSheets, token: Token): InitiativeResolution | null {
+/**
+ * The initiative of the token's character, with what its items brought to it, or null when it has none there or its
+ * sheet says nothing. Its running states are not read: no state of the book touches initiative. A stored sheet the
+ * items cannot be applied to (malformed attacks or conditions) is read without them, so that it holds up nobody's fight.
+ */
+export function characterInitiative({ characters, library }: InitiativeSheets, token: Token): (InitiativeResolution & { modifiers?: CheckParts['modifiers'] }) | null {
   const character = token.characterId ? characters.get(token.characterId) : undefined;
   if (!character) return null;
   const { gameSystem, sheet } = character;
-  if (gameSystem !== 'FIFTH_EDITION') return resolveCharacterInitiative(gameSystem, sheet);
-  const raised = statsWithItems(sheet as Sheet, library, token);
-  if (raised === sheet) return resolveCharacterInitiative(gameSystem, sheet);
-  // A sheet that stores only the total has its other bonus read off it with
-  // the Dexterity it was written for; read with the raised one, it would shrink
-  // by as much as the item gives.
-  const otherBonus = fifthEditionBackfilledInitiativeBonus(sheet);
-  return resolveCharacterInitiative(gameSystem, otherBonus === null ? raised : { ...raised, initiativeBonus: otherBonus });
+  if (gameSystem !== 'FIFTH_EDITION' || !sheet) return resolveCharacterInitiative(gameSystem, sheet);
+  const stored = sheet as Sheet;
+  const active = collectEffects(wornLibraryItems(stored), library);
+  // With no item in force the plain reading gives the same number, and takes a sheet whose lists are malformed.
+  if (active.length === 0) return resolveCharacterInitiative(gameSystem, sheet);
+  try {
+    const self = factsOf(token, stored);
+    // Initiative depends on nothing the armour changes.
+    const { sheet: effective, changes } = effectiveSheet(stored, active, { body: undefined, shield: false }, self);
+    const parts = sheetCheck(effective, active, [], { kind: 'initiative' }, 'normal', self, changes);
+    if (!parts) return null;
+    const expression = checkExpression(parts);
+    return { kind: 'roll', expression, label: expression, modifiers: parts.modifiers };
+  } catch (error) {
+    logger.warn('initiative: a sheet was read without its items', { err: error, characterId: token.characterId });
+    return resolveCharacterInitiative(gameSystem, sheet);
+  }
 }

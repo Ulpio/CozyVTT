@@ -17,6 +17,7 @@ import { hitDieExpression, canSpendHitDie } from '@/utils/hitDice';
 import type { FifthEditionHitDice } from '@/types/game-systems/fifthEdition';
 import Modal from '@/components/ui/Modal';
 import { expectOwnRest } from './ownRests';
+import ReasonButton from './ReasonButton';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 
 interface RestControlsProps {
@@ -26,7 +27,7 @@ interface RestControlsProps {
   con?: number;
 }
 
-const buttonClass = 'min-h-9 rounded-cozy border border-moss-green/30 px-3 text-sm text-ink-muted transition-colors hover:bg-moss-green/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50';
+const buttonClass = 'min-h-9 rounded-cozy border border-moss-green/30 px-3 text-sm text-ink-muted transition-colors hover:bg-moss-green/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand aria-disabled:cursor-not-allowed aria-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50';
 
 /** Nothing where there is no table to rest at (the Characters page has no socket). */
 export default function RestControls(props: RestControlsProps) {
@@ -75,8 +76,8 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
   return (
     <>
       <div className="flex gap-1.5">
-        <button type="button" disabled={inCombat} title={refusal} onClick={() => setShortOpen(true)} className={buttonClass}>{t('actionBar.rest.short')}</button>
-        <button type="button" disabled={inCombat || busy} title={refusal} onClick={() => setLongAsked(true)} className={buttonClass}>{t('actionBar.rest.long')}</button>
+        <ReasonButton reason={refusal} onClick={() => setShortOpen(true)} className={buttonClass}>{t('actionBar.rest.short')}</ReasonButton>
+        <ReasonButton disabled={busy} reason={refusal} onClick={() => setLongAsked(true)} className={buttonClass}>{t('actionBar.rest.long')}</ReasonButton>
       </div>
       <ConfirmDialog
         isOpen={longAsked}
@@ -110,9 +111,9 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
               ))}
             </ul>
           )}
-          <button type="button" disabled={inCombat || busy} title={refusal} onClick={() => void take('short')} className={`${buttonClass} w-full bg-brand/20 font-semibold text-brand-ink`}>
+          <ReasonButton disabled={busy} reason={refusal} onClick={() => void take('short')} className={`${buttonClass} w-full bg-brand/20 font-semibold text-brand-ink`}>
             {t('actionBar.rest.take')}
-          </button>
+          </ReasonButton>
         </div>
       </Modal>
     </>

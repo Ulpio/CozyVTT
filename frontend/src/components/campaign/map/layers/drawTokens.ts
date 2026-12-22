@@ -243,6 +243,17 @@ export function drawTokens(
     mapHeight,
   };
 
+  // Creatures and characters on one square hide each other: the one drawn last
+  // says how many are there. Counted among what this viewer is drawn alone.
+  const squareOf = (token: Token) => { const at = state.heldAt[token.id] ?? token.position; return `${at.x},${at.y}`; };
+  const stacks = new Map<string, { count: number; top: string }>();
+  for (const token of state.tokens) {
+    if (token.type === TokenType.OBJECT || !isTokenVisibleTo(token, view)) continue;
+    if (state.draggedToken?.id === token.id && !heldOnOwnSquare(token, state.heldDrawnAt)) continue;
+    const square = squareOf(token);
+    stacks.set(square, { count: (stacks.get(square)?.count ?? 0) + 1, top: token.id });
+  }
+
   /** Whether the loop drew the held token, on its own square. */
   let heldDrawn = false;
   for (const token of state.tokens) {
@@ -549,6 +560,28 @@ export function drawTokens(
       ctx.textBaseline = 'middle';
       ctx.fillStyle = '#ffffff';
       ctx.fillText('?', bx, by + badgeRadius * 0.05);
+    }
+
+    const stack = stacks.get(squareOf(token));
+    if (stack && stack.count > 1 && stack.top === token.id) {
+      const badgeH = Math.max(15, 15 / zoom);
+      const badgeW = badgeH * 1.5;
+      const edge = Math.max(1, 1 / zoom);
+      const right = displayMode === 'full-art' ? tokenX + tokenWidth : centerX + radius;
+      const bottom = displayMode === 'full-art' ? tokenY + tokenHeight : centerY + radius;
+      // White, then dark inside it: an edge that shows on any map.
+      for (const [inset, colour] of [[0, '#ffffff'], [edge, '#1c1917']] as const) {
+        ctx.beginPath();
+        if (ctx.roundRect) ctx.roundRect(right - badgeW + inset, bottom - badgeH + inset, badgeW - 2 * inset, badgeH - 2 * inset, badgeH / 3);
+        else ctx.rect(right - badgeW + inset, bottom - badgeH + inset, badgeW - 2 * inset, badgeH - 2 * inset);
+        ctx.fillStyle = colour;
+        ctx.fill();
+      }
+      ctx.font = `bold ${badgeH * 0.7}px 'Inter', system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText(`×${stack.count}`, right - badgeW / 2, bottom - badgeH / 2 + badgeH * 0.04);
     }
 
     // Hover border

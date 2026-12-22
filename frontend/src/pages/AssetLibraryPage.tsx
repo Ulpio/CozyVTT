@@ -1,3 +1,4 @@
+import { assetTagLabel } from '@/utils/assetLabels';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect, useMemo } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -315,7 +316,7 @@ export default function AssetLibraryPage() {
                         : 'bg-parchment/50 text-stone-gray border-moss-green/20 hover:border-moss-green/50'
                     }`}
                   >
-                    {tag}
+                    {assetTagLabel(tag)}
                   </button>
                 ))}
                 {selectedTags.length > 0 && (

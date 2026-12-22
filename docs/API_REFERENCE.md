@@ -189,17 +189,16 @@ Create a new user account. Only available when `allowRegistration` is enabled in
 
 **Response (success):**
 ```json
-{
-  "message": "User registered successfully",
-  "user": { ... }
-}
+{ "message": "Registration received. Sign in with this email and password." }
 ```
+
+The answer is the same for an address that already has an account, which is left as it is, so it does not tell which addresses do. It signs nobody in: `POST /api/auth/login` does. Only the first account on a new server is answered with its `user` and signed in.
 
 **Response (pending approval):**
 ```json
 {
   "pendingApproval": true,
-  "message": "Registration submitted. Your account is pending admin approval."
+  "message": "Registration submitted. New accounts wait for admin approval."
 }
 ```
 
@@ -829,7 +828,7 @@ Get a single character, with its sheet in `data`, its `campaign` (`{ id, name }`
 
 ### `GET /api/characters/:id/effective`
 
-A D&D 5e character's numbers with the always-on effects of the campaign library items it wears: `{ armorClass, speed, stats, savingThrows, skills, spellSaveDc, spellAttackBonus, changes }`. The stored sheet is not changed. Each of `changes` is `{ field, from, to, sources }`, where `field` is a path in the sheet (`armorClass`, `savingThrows.dexterity.bonus`) and `sources` names the items (`{ itemId, itemName, effectId }`). The two spell numbers are null for a sheet with no spellcasting. Read permission is that of `GET /api/characters/:id`, with the same `404`; a sheet of another system answers `400`.
+A D&D 5e character's numbers with the always-on effects of the campaign library items it wears: `{ armorClass, speed, stats, savingThrows, skills, spellSaveDc, spellAttackBonus, changes }`. The stored sheet is not changed. Each of `changes` is `{ field, from, to, sources }`, where `field` is a path in the sheet (`armorClass`, `savingThrows.dexterity.bonus`) and `sources` names the items (`{ itemId, itemName, effectId }`). Two are not paths: `initiative` is the whole initiative modifier as it is rolled, and `customSkills.<n>.bonus` is the total of a skill of the player's own, `n` counting from 0 the skills on the sheet that have a name and an ability. Each total already has the change of its ability in it. A skill or initiative bonus that hangs on a condition is not here; the roll adds and names it. The two spell numbers are null for a sheet with no spellcasting. Read permission is that of `GET /api/characters/:id`, with the same `404`; a sheet of another system answers `400`.
 
 ---
 

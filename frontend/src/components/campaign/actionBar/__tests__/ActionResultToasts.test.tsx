@@ -75,6 +75,13 @@ describe('the result of an action while the chat is not open', () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it('says it with the chat open on older messages, where the card lands out of sight', () => {
+    act(() => { useGameStore.getState().setSessionTab('chat'); useGameStore.getState().setChatFollowing(false); });
+    arrive(card([target({ attack: attack(true) })]));
+    expect(showToast).toHaveBeenCalledTimes(1);
+    act(() => { useGameStore.getState().setChatFollowing(true); });
+  });
+
   it("says it with the Chat tab chosen but its panel closed", () => {
     act(() => { useGameStore.getState().setSessionTab('chat'); useGameStore.getState().setSessionShown(false); });
     arrive(card([target({ attack: attack(false) })]));

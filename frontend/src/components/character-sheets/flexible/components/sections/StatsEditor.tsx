@@ -7,7 +7,9 @@ import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { StatsSection } from '../../../../../types/flexible-character-sheet';
 import { calculateModifier, formatModifier, generateId } from '../../utils/section-helpers';
-import { FLEXIBLE_MAX_FIELDS, SHEET_NAME_MAX } from '@/constants/sheetLimits';
+import { shownStatName } from '../../utils/stock-names';
+import { NameInput } from '../NameInput';
+import { FLEXIBLE_MAX_FIELDS } from '@/constants/sheetLimits';
 import ListLimitNote, { ADD_BUTTON_OFF, listIsFull } from '../../../ListLimitNote';
 
 interface StatsEditorProps {
@@ -69,11 +71,10 @@ export const StatsEditor: React.FC<StatsEditorProps> = ({ section, onUpdate }) =
             </button>
 
             <div className="space-y-2">
-              <input
-                type="text"
+              <NameInput
                 value={field.name}
-                onChange={(e) => updateField(field.id, { name: e.target.value })}
-                maxLength={SHEET_NAME_MAX}
+                shown={shownStatName(field.name)}
+                onChange={(name) => updateField(field.id, { name })}
                 // Clear of the delete button where it always shows.
                 className="w-full [@media(hover:none)]:pr-12 text-sm font-semibold bg-transparent border-b border-moss-green/30 focus:border-moss-green focus:outline-hidden text-brand-ink"
                 placeholder={t('flexSheet.statName')}

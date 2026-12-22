@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import i18n from '@/i18n';
 import { InventoryPanel } from '../components/InventoryPanel';
+import { inPortuguese } from '@/test/inPortuguese';
 import { useGameStore } from '@/stores/gameStore';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 
@@ -75,6 +77,18 @@ describe('the inventory panel', () => {
     fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Equip in both hands' }));
     expect(await screen.findByText('Esse item não vai nesse espaço.')).toBeInTheDocument();
+  });
+
+  it('says in Portuguese that the change did not come back', async () => {
+    socket.equipItem.mockResolvedValue({ ok: false, error: "The change didn't come back. Check your connection and try again." });
+    await inPortuguese(async () => {
+      const { unmount } = render(<InventoryPanel {...base} />);
+      fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
+      fireEvent.click(screen.getByRole('button', { name: /duas mãos/ }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('serverText.changeLost'));
+      expect(screen.getByRole('alert')).not.toHaveTextContent('The change');
+      unmount();
+    });
   });
 
   it('writes the name of each item in the backpack, not only its picture', () => {

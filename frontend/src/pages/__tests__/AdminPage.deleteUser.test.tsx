@@ -7,8 +7,9 @@
  * out.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { act, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import i18n from '@/i18n';
 import { MemoryRouter } from 'react-router';
 import type { User } from '@/types';
 import { PlatformRole } from '@/types';
@@ -70,5 +71,28 @@ describe('deleting a user from the Admin Panel', () => {
     const warning = await screen.findByText(/personal files/);
     expect(warning).toHaveTextContent('This user has 5 personal files.');
     expect(warning).toHaveTextContent('Their avatar, and any of them nothing uses and no campaign shares, are deleted with the account.');
+  });
+
+  it('says the same in Portuguese, with who is deleted and that it is permanent', async () => {
+    await act(async () => { await i18n.changeLanguage('pt-BR'); });
+    try {
+      render(
+        <MemoryRouter>
+          <AdminPage />
+        </MemoryRouter>
+      );
+      await userEvent.click(screen.getByRole('tab', { name: 'Usuários' }));
+      const row = (await screen.findByText('Sam Player')).closest('tr')!;
+      await userEvent.click(within(row).getByTitle('Excluir usuário'));
+
+      const warning = await screen.findByText(/arquivos pessoais/);
+      expect(warning).toHaveTextContent('Esta pessoa tem 5 arquivos pessoais.');
+      expect(within(warning).getByRole('button', { name: 'aba Arquivos' })).toBeInTheDocument();
+      expect(screen.getByText('Esta ação é permanente. Digite o e-mail da pessoa para confirmar.')).toBeInTheDocument();
+      const question = screen.getAllByText('Sam Player').map((el) => el.parentElement!.textContent);
+      expect(question).toContain('Excluir Sam Player?');
+    } finally {
+      await act(async () => { await i18n.changeLanguage('en'); });
+    }
   });
 });

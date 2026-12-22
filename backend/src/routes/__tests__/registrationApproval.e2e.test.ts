@@ -84,3 +84,12 @@ it('answers that the account is pending, and refuses to sign it in', async () =>
   const login = await request(app).post('/api/auth/login').send({ email, password: TEST_PASSWORD });
   expect(login.status).toBe(403);
 });
+
+it('answers an address that has an account as one waiting for approval too', async () => {
+  const email = `approval-twice-${stamp}@test.cozyvtt.local`;
+  const send = () => request(app).post('/api/auth/register').send({ email, password: TEST_PASSWORD, displayName: 'Twice' });
+  const [first, second] = [await send(), await send()];
+  expect(second.status).toBe(201);
+  expect(second.body).toEqual(first.body);
+  expect(await prisma.user.count({ where: { email } })).toBe(1);
+});

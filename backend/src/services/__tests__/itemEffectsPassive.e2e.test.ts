@@ -478,6 +478,16 @@ describe('GET /api/characters/:id/effective', () => {
     expect(await stored(heroId)).toEqual(before);
   });
 
+  it('answers the skill, custom skill and initiative totals the server rolls', async () => {
+    const stone = await libraryItem('Pedra da Sorte', [always('skill', { do: 'bonus', to: 'skill', amount: 1 }), always('init', { do: 'bonus', to: 'initiative', amount: 2 })]);
+    await setSheet(heroId, { ...sheetWith([worn(stone)]), customSkills: [{ name: 'Ferramentas', ability: 'dexterity' }] });
+    const { body } = await get(emails[0], `/api/characters/${heroId}/effective`);
+    expect(body.changes.map((c: any) => [c.field, c.from, c.to])).toEqual([
+      ['skills.athletics.bonus', 0, 1], ['customSkills.0.bonus', 2, 3], ['initiative', 2, 4],
+    ]);
+    expect(body.skills.athletics.bonus).toBe(1);
+  });
+
   it('refuses an outsider as the sheet does', async () => {
     const [effective, sheet] = [await get(emails[3], `/api/characters/${heroId}/effective`), await get(emails[3], `/api/characters/${heroId}`)];
     expect(effective.status).toBe(404);

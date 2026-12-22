@@ -501,7 +501,7 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
  * GET /api/characters/:id/effective
  * A 5e character's numbers with its library items' always-on effects, and what
  * each effect changed (`changes`: the sheet field, from, to and the items; an
- * attack row counts the bonuses its rolls always get, which no other field does).
+ * attack row, a skill and the initiative count the bonuses their rolls always get).
  * Requires: Authentication
  * Authorization: whoever may read the sheet; anyone else is answered as if it were not there
  */
@@ -526,16 +526,16 @@ router.get('/:id/effective', authenticated, async (req: AuthenticatedRequest, re
     const stored = character.data as unknown as Sheet;
     // A library is its campaign's: a character out of the campaign has none.
     const { campaignId } = character;
-    const { sheet, changes } = campaignId && (await ownerStillIn(character.userId, campaignId))
+    const { sheet, skills, changes } = campaignId && (await ownerStillIn(character.userId, campaignId))
       ? await effectiveView(campaignId, stored)
-      : { sheet: stored, changes: [] };
+      : { sheet: stored, skills: stored.skills, changes: [] };
     const caster = hasSpellcasting(sheet);
     return res.status(200).json({
       armorClass: sheet.armorClass ?? null,
       speed: sheet.speed ?? null,
       stats: sheet.stats ?? {},
       savingThrows: sheet.savingThrows ?? {},
-      skills: sheet.skills ?? {},
+      skills: skills ?? {},
       spellSaveDc: caster ? fifthEditionSpellSaveDC(sheet) : null,
       spellAttackBonus: caster ? fifthEditionSpellAttackBonus(sheet) : null,
       changes,

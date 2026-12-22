@@ -9,6 +9,8 @@
  * files listed; the server deletes each one only if no asset names it then.
  */
 import { useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { FileX, Loader2, Search } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
@@ -17,24 +19,18 @@ import Button from '@/components/ui/Button';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { OrphanedFilesDeletion, OrphanedFilesReport } from '@/types';
 
-const plural = (count: number, one: string, many: string) => `${count.toLocaleString()} ${count === 1 ? one : many}`;
+/** A count and how it is written: `count` picks the plural, `shown` has its separators. */
+const counted = (count: number) => ({ count, shown: count.toLocaleString(i18n.language) });
 
 function deletionSummary(result: OrphanedFilesDeletion): string {
-  const parts = [`Deleted ${plural(result.deleted.length, 'file', 'files')}.`];
-  if (result.skipped.length > 0) {
-    parts.push(
-      `${result.skipped.length.toLocaleString()} ${result.skipped.length === 1 ? 'was' : 'were'} kept because ${result.skipped.length === 1 ? 'it is' : 'they are'} no longer a leftover file.`
-    );
-  }
-  if (result.failed.length > 0) {
-    parts.push(
-      `${plural(result.failed.length, 'file', 'files')} could not be deleted; the server log says why.`
-    );
-  }
+  const parts = [i18n.t('admin.leftover.deleted', counted(result.deleted.length))];
+  if (result.skipped.length > 0) parts.push(i18n.t('admin.leftover.kept', counted(result.skipped.length)));
+  if (result.failed.length > 0) parts.push(i18n.t('admin.leftover.failed', counted(result.failed.length)));
   return parts.join(' ');
 }
 
 export default function OrphanedFilesPanel() {
+  const { t } = useTranslation();
   const [report, setReport] = useState<OrphanedFilesReport | null>(null);
   const [checking, setChecking] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -49,7 +45,7 @@ export default function OrphanedFilesPanel() {
     try {
       setReport(await api.listOrphanedFiles());
     } catch (err: unknown) {
-      setError(apiErrorMessage(err) ?? 'Failed to check the uploads folder');
+      setError(apiErrorMessage(err) ?? t('admin.leftover.checkFailed'));
     } finally {
       setChecking(false);
     }
@@ -72,7 +68,7 @@ export default function OrphanedFilesPanel() {
       });
       setResult(deletionSummary(outcome));
     } catch (err: unknown) {
-      setError(apiErrorMessage(err) ?? 'Failed to delete the files');
+      setError(apiErrorMessage(err) ?? t('admin.leftover.deleteFailed'));
     } finally {
       setDeleting(false);
       setConfirming(false);
@@ -87,17 +83,15 @@ export default function OrphanedFilesPanel() {
         <div className="max-w-2xl">
           <h3 id="orphaned-files-heading" className="text-base font-semibold text-brand-ink flex items-center gap-2">
             <FileX className="w-4 h-4" aria-hidden="true" />
-            Leftover Files
+            {t('admin.leftover.title')}
           </h3>
           <p className="text-xs text-warm-gray mt-1">
-            Files in the uploads folder that no asset names, such as a file that could not be removed when its asset
-            was deleted, or one a restored backup brought back. Nothing in QuestForge VTT uses them. Checking only lists
-            them; nothing is deleted until you confirm.
+            {t('admin.leftover.intro')}
           </p>
         </div>
         <Button onClick={check} disabled={checking || deleting} variant="secondary" className="flex items-center gap-2 text-sm py-1.5 px-3">
           {checking ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Search className="w-3.5 h-3.5" aria-hidden="true" />}
-          Check for Leftover Files
+          {t('admin.leftover.check')}
         </Button>
       </div>
 
@@ -111,21 +105,21 @@ export default function OrphanedFilesPanel() {
       {report && (
         <div className="mt-3 space-y-3 text-sm">
           {report.total === 0 ? (
-            <p className="text-warm-gray">No leftover files. Every file in the uploads folder belongs to an asset.</p>
+            <p className="text-warm-gray">{t('admin.leftover.none')}</p>
           ) : (
             <>
               <p className="text-stone-gray">
-                {plural(report.total, 'leftover file', 'leftover files')}, {formatFileSize(report.totalBytes)} in all.
-                {report.total > listed && ` The first ${listed.toLocaleString()} are listed; delete them, then check again for the rest.`}
+                {t('admin.leftover.found', { ...counted(report.total), size: formatFileSize(report.totalBytes) })}
+                {report.total > listed && ` ${t('admin.leftover.firstListed', { count: listed, shown: counted(listed).shown })}`}
               </p>
               {listed > 0 && (
                 <div className="max-h-72 overflow-auto rounded-lg border border-warm-gray/20">
                   <table className="w-full text-xs">
                     <thead>
                       <tr className="border-b border-warm-gray/20 bg-moss-green/5 text-left text-warm-gray uppercase tracking-wide">
-                        <th className="px-3 py-2 font-semibold">File</th>
-                        <th className="px-3 py-2 font-semibold whitespace-nowrap">Size</th>
-                        <th className="px-3 py-2 font-semibold whitespace-nowrap">Last changed</th>
+                        <th className="px-3 py-2 font-semibold">{t('admin.leftover.file')}</th>
+                        <th className="px-3 py-2 font-semibold whitespace-nowrap">{t('admin.size')}</th>
+                        <th className="px-3 py-2 font-semibold whitespace-nowrap">{t('admin.leftover.changed')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -142,15 +136,14 @@ export default function OrphanedFilesPanel() {
               )}
               {listed > 0 && (
                 <Button onClick={() => setConfirming(true)} disabled={deleting} variant="danger" className="text-sm py-1.5 px-3">
-                  {`Delete ${plural(listed, 'File', 'Files')}`}
+                  {t('admin.leftover.deleteCount', counted(listed))}
                 </Button>
               )}
             </>
           )}
           {report.recent > 0 && (
             <p className="text-xs text-warm-gray">
-              {report.recent.toLocaleString()} more changed in the last {report.minimumAgeMinutes} minutes and{' '}
-              {report.recent === 1 ? 'is' : 'are'} not listed, since an upload may still be finishing. Check again later.
+              {t('admin.leftover.recent', { ...counted(report.recent), minutes: report.minimumAgeMinutes })}
             </p>
           )}
         </div>
@@ -158,9 +151,9 @@ export default function OrphanedFilesPanel() {
 
       <ConfirmDialog
         isOpen={confirming}
-        title="Delete Leftover Files"
-        message={`Delete the ${plural(listed, 'listed file', 'listed files')} from the server? No asset names them, so nothing in QuestForge VTT uses them, but a deleted file cannot be brought back without a backup of the uploads folder. Each file is checked again first, and kept if an asset names it by then.`}
-        confirmLabel="Delete Files"
+        title={t('admin.leftover.confirmTitle')}
+        message={t('admin.leftover.confirmBody', counted(listed))}
+        confirmLabel={t('admin.leftover.confirm')}
         variant="danger"
         isLoading={deleting}
         onConfirm={remove}

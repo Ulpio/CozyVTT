@@ -160,6 +160,8 @@ interface GameState {
    * since the arrangement on screen keeps it.
    */
   sessionShown: boolean;
+  /** Whether the chat is at its newest message, so what arrives is seen as it comes; false for a reader scrolled up. */
+  chatFollowing: boolean;
   /** The map whose "no character here" note (MissingBarNote) was closed: kept here, as the note comes and goes with the bar. */
   missingBarNoteClosedFor: string | null;
 
@@ -231,6 +233,7 @@ interface GameState {
   countUnreadChat: () => void;
   /** The session panels are shown or put away. Shown on the chat, it reads what arrived meanwhile. */
   setSessionShown: (shown: boolean) => void;
+  setChatFollowing: (following: boolean) => void;
   closeMissingBarNote: (mapId: string | null) => void;
   /**
    * Session teardown, and a page's start: what a page that opens a campaign
@@ -266,6 +269,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   sessionTab: storedSessionTab(),
   unreadChat: 0,
   sessionShown: true,
+  chatFollowing: true,
   missingBarNoteClosedFor: null,
 
   setTokens: (list, mapId = null) => {
@@ -404,6 +408,8 @@ export const useGameStore = create<GameState>((set, get) => ({
 
   setSessionShown: (shown) =>
     set((s) => ({ sessionShown: shown, unreadChat: chatOnScreen({ ...s, sessionShown: shown }) ? 0 : s.unreadChat })),
+
+  setChatFollowing: (following) => set((s) => (s.chatFollowing === following ? s : { chatFollowing: following })),
 
   closeMissingBarNote: (mapId) => set({ missingBarNoteClosedFor: mapId }),
 

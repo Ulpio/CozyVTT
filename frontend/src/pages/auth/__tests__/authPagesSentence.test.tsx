@@ -14,14 +14,16 @@ import { MemoryRouter } from 'react-router';
 import type { AuthContextType } from '@/types/user.types';
 
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: vi.fn() }));
-vi.mock('@/services/api', () => ({
-  api: { getRegistrationStatus: vi.fn().mockResolvedValue({ allowRegistration: true }) },
-}));
+const { getRegistrationStatus, resetPassword } = vi.hoisted(() => ({ getRegistrationStatus: vi.fn(), resetPassword: vi.fn() }));
+vi.mock('@/services/api', () => ({ api: { getRegistrationStatus } }));
+vi.mock('@/services/auth.service', () => ({ default: { resetPassword } }));
 
 import { useAuth } from '@/contexts/AuthContext';
 import LoginPage from '../LoginPage';
 import RegisterPage from '../RegisterPage';
 import MFAVerifyPage from '../MFAVerifyPage';
+import ResetPasswordPage from '../ResetPasswordPage';
+import { inPortuguese } from '@/test/inPortuguese';
 
 const mockUseAuth = useAuth as ReturnType<typeof vi.fn>;
 
@@ -58,6 +60,7 @@ const refusal = (status: number, error: string, message: string) =>
 
 beforeEach(() => {
   mockUseAuth.mockReset();
+  getRegistrationStatus.mockReset().mockResolvedValue({ allowRegistration: true });
 });
 
 describe('the sign-in page', () => {
@@ -76,19 +79,73 @@ describe('the sign-in page', () => {
 });
 
 describe('the sign-up page', () => {
-  it('shows why the account was not made', async () => {
-    const register = vi.fn().mockRejectedValue(refusal(400, 'Registration Failed', 'Email already registered'));
-    mockUseAuth.mockReturnValue(authState({ register }));
-    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
-
+  const fill = () => {
     fireEvent.change(screen.getByLabelText(/display name/i), { target: { value: 'Alice' } });
     fireEvent.change(screen.getByLabelText(/^email/i), { target: { value: 'alice@example.com' } });
     fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: 'AnotherGoodPass42!' } });
     fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: 'AnotherGoodPass42!' } });
     fireEvent.click(screen.getByRole('button', { name: /create account/i }));
+  };
 
-    expect(await screen.findByText('Email already registered')).toBeInTheDocument();
+  it('shows why the account was not made', async () => {
+    const register = vi.fn().mockRejectedValue(refusal(400, 'Registration Failed', 'Invalid email format'));
+    mockUseAuth.mockReturnValue(authState({ register }));
+    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+    fill();
+
+    expect(await screen.findByText('Invalid email format')).toBeInTheDocument();
     expect(screen.queryByText('Registration Failed')).not.toBeInTheDocument();
+  });
+
+  it('asks for a sign-in when it could not sign in after, saying nothing of accounts that exist', async () => {
+    mockUseAuth.mockReturnValue(authState({ register: vi.fn().mockResolvedValue({ signIn: true }) }));
+    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+    fill();
+
+    expect(await screen.findByRole('heading', { name: 'Registration received' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute('href', '/auth/login');
+    expect(document.body.textContent).not.toMatch(/already|exist|in use/i);
+  });
+
+  it('does not say an account was created when it waits for approval', async () => {
+    mockUseAuth.mockReturnValue(authState({ register: vi.fn().mockResolvedValue({ pendingApproval: true }) }));
+    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+    fill();
+
+    expect(await screen.findByRole('heading', { name: 'Registration received' })).toBeInTheDocument();
+    expect(document.body.textContent).toMatch(/administrator/);
+    expect(document.body.textContent).not.toMatch(/has been created|already|exist/i);
+  });
+
+  it('says as it opens that registration is off, in place of the form', async () => {
+    getRegistrationStatus.mockResolvedValueOnce({ allowRegistration: false });
+    mockUseAuth.mockReturnValue(authState());
+    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+
+    expect(await screen.findByText(/Registration is turned off on this server/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^email/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /back to/i })).toHaveAttribute('href', '/auth/login');
+  });
+
+  it('keeps the form when the server cannot say', async () => {
+    getRegistrationStatus.mockRejectedValueOnce(new Error('offline'));
+    mockUseAuth.mockReturnValue(authState());
+    render(<MemoryRouter><RegisterPage /></MemoryRouter>);
+    await Promise.resolve();
+
+    expect(screen.getByLabelText(/^email/i)).toBeInTheDocument();
+  });
+});
+
+describe('the reset page', () => {
+  it('says in the page\'s language that the link is no good', async () => {
+    resetPassword.mockRejectedValueOnce(refusal(400, 'Invalid Token', 'This password reset link is invalid or has expired'));
+    await inPortuguese(async () => {
+      render(<MemoryRouter initialEntries={['/reset-password?token=x']}><ResetPasswordPage /></MemoryRouter>);
+      for (const field of screen.getAllByLabelText(/senha/i)) fireEvent.change(field, { target: { value: 'AnotherGoodPass42!' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Definir nova senha' }));
+      expect(await screen.findByText('Este link para redefinir a senha não é válido ou venceu')).toBeInTheDocument();
+    });
   });
 });
 

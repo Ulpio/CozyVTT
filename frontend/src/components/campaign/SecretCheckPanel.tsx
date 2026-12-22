@@ -18,6 +18,7 @@ import { applyRollMode, ROLL_MODES, systemSupportsAdvantage, type RollMode } fro
 import { checkChoices, checkFor, passivePerception, type CheckKey } from '@/utils/secretCheck';
 import { checkName } from '@/components/campaign/actionBar/ChecksMenu';
 import { gmToolRefusal } from '@/utils/gmToolRefusal';
+import { readEffectiveSheet, type ChangeOf } from '@/hooks/useEffectiveSheet';
 import type { RollOption } from '@/utils/characterRolls';
 import type { Character, SecretCheckAck } from '@/types';
 
@@ -26,7 +27,7 @@ interface Props {
   onClose: () => void;
 }
 
-type Sheet = { id: string; name: string; userId: string; gameSystem: string | null; data: unknown };
+type Sheet = { id: string; name: string; userId: string; gameSystem: string | null; data: unknown; changeOf: ChangeOf };
 type Result = Extract<SecretCheckAck, { ok: true }>['results'][number];
 /** One ticked character's row in the last roll: its check, or null when its sheet has none. */
 type Row = { sheet: Sheet; option: RollOption | null; expression: string };
@@ -44,7 +45,7 @@ function keptD20(expression: string, dice: number[]): number | null {
 export default function SecretCheckPanel({ isOpen, onClose }: Props) {
   const { t } = useTranslation();
   const { campaign } = useCampaign();
-  const { socket } = useWebSocket();
+  const { socket, joinedEpoch } = useWebSocket();
 
   const roster = useMemo(
     () => (campaign?.characters ?? []).map((c: Character) => ({ id: c.id, name: c.name, userId: c.userId, gameSystem: c.gameSystem as string | null })),
@@ -68,7 +69,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
   const [noticeError, setNoticeError] = useState<string | null>(null);
   const [sentTo, setSentTo] = useState<string | null>(null);
 
-  // The sheets are read each time the panel opens: a bonus changed since is a different roll.
+  // The sheets are read each time the panel opens: a bonus changed since is a different roll. Only one that wears library items is asked for what they change.
   useEffect(() => {
     if (!isOpen) return;
     let alive = true;
@@ -78,7 +79,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
       roster.map(async (c) => {
         try {
           const { character } = await api.getCharacter(c.id);
-          return { ...c, data: character.data as unknown };
+          return { ...c, data: character.data as unknown, changeOf: await readEffectiveSheet(character, joinedEpoch) };
         } catch {
           return null;
         }
@@ -106,7 +107,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
   const memberRole = (userId: string) => campaign?.memberships?.find((m) => m.userId === userId)?.role;
 
   const passive = read
-    .map((s) => ({ sheet: s, value: passivePerception(s.gameSystem, s.data) }))
+    .map((s) => ({ sheet: s, value: passivePerception(s.gameSystem, s.data, s.changeOf) }))
     .filter((p): p is { sheet: Sheet; value: number } => p.value !== null);
 
   const doRoll = async () => {
@@ -116,7 +117,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
       return;
     }
     const rows: Row[] = ticked.map((sheet) => {
-      const option = checkFor(sheet.gameSystem, sheet.data, current);
+      const option = checkFor(sheet.gameSystem, sheet.data, current, sheet.changeOf);
       const applied = option?.supportsAdvantage ? applyRollMode(option.expression, option.purpose, mode, sheet.gameSystem) : option;
       return { sheet, option, expression: applied?.expression ?? '' };
     });

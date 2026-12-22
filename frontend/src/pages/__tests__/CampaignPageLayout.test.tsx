@@ -127,6 +127,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useWebSocket: () => ({ socket: sock.client, joinedEpoch: 1, status: 'connected' }),
+  useOptionalWebSocket: () => ({ socket: sock.client, joinedEpoch: 1, status: 'connected' }),
 }));
 vi.mock('@/hooks/useInitiativeSync', () => ({ useInitiativeSync: () => undefined }));
 vi.mock('@/hooks/usePresenceSync', () => ({ usePresenceSync: () => undefined }));

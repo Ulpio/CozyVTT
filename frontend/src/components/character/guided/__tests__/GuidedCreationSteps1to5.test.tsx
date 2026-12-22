@@ -182,7 +182,7 @@ describe('GuidedCreationModal, steps 1 to 5', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
     searchCompendium.mockRejectedValue(new Error('boom'));
     open();
-    expect(await screen.findByText(/Could not load the compendium/)).toBeInTheDocument();
+    expect(await screen.findByText(/The compendium could not be loaded/)).toBeInTheDocument();
     expect(logged).toHaveBeenCalled();
     logged.mockRestore();
   });

@@ -17,7 +17,7 @@
  * sheet alone.
  */
 
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
@@ -25,7 +25,11 @@ import type { CampaignItemChanged, EffectiveChange, EffectiveSheet } from '@/typ
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
 /** The change to `field`, from its `stored` value; undefined when it is as stored. */
-export type ChangeOf = (field: string, stored: number) => EffectiveChange | undefined;
+export interface ChangeOf {
+  (field: string, stored: number): EffectiveChange | undefined;
+  /** The first answer is on its way: what the lookup leaves alone may still change. */
+  loading?: boolean;
+}
 
 /** The library ids of what the character wears; an item in the backpack does nothing. */
 function wornLibraryIds(character: Character): string {
@@ -54,6 +58,19 @@ function forget(id: string) {
   for (const key of inflight.keys()) if (key.startsWith(`${id}|`)) inflight.delete(key);
 }
 
+const versionOf = (character: Character, worn: string, joinedEpoch: number | undefined) => `${character.updatedAt}|${worn}|${joinedEpoch ?? ''}`;
+
+/** The same lookup read once, for a list of characters no hook can follow; an answer that fails changes nothing. */
+export async function readEffectiveSheet(character: Character, joinedEpoch?: number): Promise<ChangeOf> {
+  const worn = wornLibraryIds(character);
+  if (!worn) return () => undefined;
+  const changes = await ask(character.id, versionOf(character, worn, joinedEpoch)).then((sheet) => sheet.changes, () => []);
+  return (field, stored) => {
+    const change = changes.find((c) => c.field === field);
+    return change && change.to !== stored ? { ...change, from: stored } : undefined;
+  };
+}
+
 /** For a character, or for none while there is no sheet to read. */
 export function useEffectiveSheet(character: Character | null): ChangeOf {
   const ws = useOptionalWebSocket();
@@ -63,7 +80,7 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
   const [answer, setAnswer] = useState<{ id: string; key: string; changes: EffectiveChange[] } | null>(null);
   const id = character?.id ?? '';
   const worn = character ? wornLibraryIds(character) : '';
-  const version = `${character?.updatedAt}|${worn}|${joinedEpoch ?? ''}`;
+  const version = character ? versionOf(character, worn, joinedEpoch) : '';
   const key = `${id}|${version}|${itemChanges}`;
 
   useEffect(() => {
@@ -71,7 +88,7 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
     let live = true;
     ask(id, version)
       .then(({ changes }) => { if (live) setAnswer({ id, key, changes }); })
-      .catch(() => { if (live) setAnswer(null); });
+      .catch(() => { if (live) setAnswer({ id, key, changes: [] }); });
     return () => { live = false; };
   }, [id, worn, version, key]);
 
@@ -86,11 +103,12 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
     return () => { socket.off('campaign.item.changed', onChanged); };
   }, [socket, worn, id]);
 
-  return useCallback((field, stored) => {
+  const loading = worn !== '' && answer?.id !== id;
+  return useMemo(() => Object.assign((field: string, stored: number) => {
     if (!worn || answer?.id !== id) return undefined;
     const change = answer.changes.find((c) => c.field === field);
     if (!change || change.to === stored) return undefined;
     if (answer.key !== key && change.from !== stored) return undefined;
     return { ...change, from: stored };
-  }, [answer, id, key, worn]);
+  }, { loading }), [answer, id, key, worn, loading]);
 }

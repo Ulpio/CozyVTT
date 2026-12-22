@@ -7,10 +7,11 @@
 //
 // The limited effects of the actor's items stand in the same group, for a
 // spell too: each as its sentence, with the uses left. One that cannot be used
-// now says why in text, as the others do once as many as an action takes are
+// now, a feature or an item, says why in text, as the others do once as many as an action takes are
 // ticked.
 // ============================================
 
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_ITEM_EFFECTS, useActionStore } from '@/stores/actionStore';
 import { describeEffect } from '@/utils/itemEffectText';
@@ -41,6 +42,7 @@ export default function RiderToggles({ riders, itemOptions = [], slots, combat }
   const chosenItems = useActionStore((s) => s.pending?.itemEffects) ?? [];
   const chosen = pendingRiders ?? [];
   const circles = freeCircles(slots);
+  const whyId = useId();
 
   return (
     <div role="group" aria-label={t(riders.length > 0 ? 'actionBar.riders.label' : 'actionBar.itemOptions')} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -50,11 +52,12 @@ export default function RiderToggles({ riders, itemOptions = [], slots, combat }
         const why = riderGate(rider, combat, t) ?? (noSlot ? t('actionBar.riders.noSlot') : undefined);
         return (
           <span key={rider.featureId} className="inline-flex items-center gap-1.5">
-            <label className={`inline-flex items-center gap-1.5 ${why ? 'cursor-not-allowed opacity-50' : ''}`} title={why}>
+            <label className={`inline-flex items-center gap-1.5 ${why ? 'cursor-not-allowed text-ink-muted' : ''}`}>
               <input
                 type="checkbox"
                 checked={pick !== undefined}
                 disabled={why !== undefined}
+                aria-describedby={why ? `${whyId}-${rider.featureId}` : undefined}
                 onChange={(e) => useActionStore.getState().setRider(
                   rider.slot ? { featureId: rider.featureId, slotLevel: circles[0] } : { featureId: rider.featureId },
                   e.target.checked,
@@ -62,6 +65,7 @@ export default function RiderToggles({ riders, itemOptions = [], slots, combat }
               />
               {t('actionBar.riders.with', { name: rider.name })}
             </label>
+            {why && <span id={`${whyId}-${rider.featureId}`} className="font-semibold text-ink-muted">{why}</span>}
             {rider.slot && pick && (
               <select
                 aria-label={t('actionBar.riders.slotFor', { name: rider.name })}

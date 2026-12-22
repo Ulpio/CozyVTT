@@ -108,6 +108,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     },
   });
   return {
+    useOptionalWebSocket: () => null,
     useWebSocket: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
       return { socket: client, joinedEpoch: 1, status: 'connected', reconnectCount: 0 };

@@ -14,7 +14,7 @@ import { FEAT_EFFECTS, FEAT_REQUIRES } from './featRules';
 import { abilityIncreaseEffects, RACE_EFFECTS, REPLACES_RACE_INCREASES } from './raceRules';
 import { SUBCLASS_EFFECTS } from './subclassRules';
 import { availableSpells } from './spellRules';
-import { backgroundToolCategory, isClassToolPick, toolsOf } from './toolRules';
+import { backgroundToolCategory, isClassToolPick, toolPickOf, toolsOf } from './toolRules';
 import {
   SKILL_KEYS,
   type AbilityKey,
@@ -86,6 +86,12 @@ const SKILLS = new Set<string>(SKILL_KEYS);
 const isSkill = (s: string): s is SkillKey => SKILLS.has(s);
 const skillEffects = (list: string[] | undefined): Effect[] =>
   (list ?? []).filter(isSkill).map((skill) => ({ type: 'skill', skill }));
+type ToolChoice = Extract<Effect, { type: 'toolChoice' }>;
+
+/** The tools a race's or subrace's lines leave to the player. */
+const toolPicks = (lines: string[] | undefined, data: RulesData): Effect[] =>
+  (lines ?? []).flatMap((line) => toolPickOf(line, data.tools) ?? []);
+
 /** Lowercase without accents, to match a prose line to a tool name. */
 const plain = (s: string) =>
   s
@@ -207,14 +213,15 @@ class Context {
     return !this.data.feats || this.data.feats.some((f) => f.slug === slug) ? slug : undefined;
   }
 
-  toolOptions(category: Extract<Effect, { type: 'toolChoice' }>['category']): { id: string; name: string }[] {
+  toolOptions({ category, from }: ToolChoice): { id: string; name: string }[] {
     const tools = (this.data.tools ?? []).map((t) => ({ id: t.slug, name: t.name }));
-    if (!category) return tools;
-    const allowed = toolsOf(category);
+    if (!category && !from) return tools;
+    const allowed = from ?? toolsOf(category!);
     return tools.filter((t) => allowed.includes(t.id));
   }
 
-  validTool(slug: string, category: Extract<Effect, { type: 'toolChoice' }>['category']): boolean {
+  validTool(slug: string, { category, from }: Pick<ToolChoice, 'category' | 'from'> = {}): boolean {
+    if (from) return from.includes(slug);
     if (category) return toolsOf(category).includes(slug);
     return !this.data.tools || this.data.tools.some((t) => t.slug === slug);
   }
@@ -238,6 +245,7 @@ function sources(ctx: Context): Array<[string, Effect[]]> {
       [
         ...(REPLACES_RACE_INCREASES.includes(ownSubrace ?? '') ? [] : abilityIncreaseEffects(race.data.abilityIncreases)),
         ...skillEffects(race.data.proficiencies),
+        ...toolPicks(race.data.proficiencies, data),
         ...(RACE_EFFECTS[race.slug] ?? []),
       ],
     ]);
@@ -248,6 +256,7 @@ function sources(ctx: Context): Array<[string, Effect[]]> {
       [
         ...abilityIncreaseEffects(subrace.data.abilityIncreases),
         ...skillEffects(subrace.data.proficiencies),
+        ...toolPicks(subrace.data.proficiencies, data),
         ...(RACE_EFFECTS[subrace.slug] ?? []),
       ],
     ]);
@@ -347,7 +356,7 @@ function tagAll(ctx: Context, withFeat: boolean): Tagged[] {
             background[effect.type] += effect.count;
           }
           const valid =
-            effect.type === 'toolChoice' ? unique(source).filter((t) => ctx.validTool(t, effect.category)) : unique(source);
+            effect.type === 'toolChoice' ? unique(source).filter((t) => ctx.validTool(t, effect)) : unique(source);
           tagged.picks = valid.slice(0, effect.count);
           for (const pick of tagged.picks) {
             const derived: Effect =
@@ -359,7 +368,7 @@ function tagAll(ctx: Context, withFeat: boolean): Tagged[] {
         case 'skillChoice':
           // Skilled: the picks that are tools (the skills stay in skillPicks).
           if (effect.orTool) {
-            tagged.picks = unique(stored).filter((t) => ctx.validTool(t, undefined)).slice(0, effect.count);
+            tagged.picks = unique(stored).filter((t) => ctx.validTool(t)).slice(0, effect.count);
             for (const tool of tagged.picks) out.push({ effect: { type: 'tool', tool }, id, picks: [], scope });
           }
           break;
@@ -525,7 +534,7 @@ function statesOf(resolved: ReturnType<typeof resolve>, data: RulesData): Choice
         state(effect.count, picks);
         break;
       case 'toolChoice':
-        state(effect.count, picks, ctx.toolOptions(effect.category));
+        state(effect.count, picks, ctx.toolOptions(effect));
         break;
       case 'weaponChoice':
         state(effect.count, picks, (data.weapons ?? []).map((w) => ({ id: w.slug, name: w.name })));

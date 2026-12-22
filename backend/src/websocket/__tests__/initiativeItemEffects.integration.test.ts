@@ -161,6 +161,22 @@ describe('initiative and the effects of library items', () => {
     for (const read of reads) expect(read).not.toHaveBeenCalled();
   });
 
+  it('rolls for sheets with malformed lists, and starts the fight', async () => {
+    await fight([sheet({ inventory: [null, worn(gloves)] }), sheet({ inventory: [null] }), sheet({ conditions: {} }), sheet({ attacks: {} }), sheet()]);
+    expect(await expressions(5, 'initiative.roll_missing', { start: true })).toEqual({ T0: '1d20+4', T1: '1d20+2', T2: '1d20+2', T3: '1d20+2', T4: '1d20+2' });
+    for (let i = 0; i < 100 && !getState(campaignId).active; i += 1) await new Promise((r) => setTimeout(r, 20));
+    expect(getState(campaignId).active).toBe(true);
+  });
+
+  it('rolls a malformed sheet without its items, naming none, and the others with theirs', async () => {
+    await fight([sheet({ inventory: [worn(gloves)], attacks: {} }), sheet({ inventory: [worn(gloves)], conditions: {} }), sheet({ inventory: [worn(gloves)] })]);
+    expect(await expressions(3, 'initiative.roll_missing', { start: true })).toEqual({ T0: '1d20+2', T1: '1d20+2', T2: '1d20+4' });
+    for (let i = 0; i < 100 && !getState(campaignId).active; i += 1) await new Promise((r) => setTimeout(r, 20));
+    expect(getState(campaignId).active).toBe(true);
+    const rolls = await prisma.diceRoll.findMany({ where: { campaignId } });
+    expect(rolls.filter((r) => 'modifiers' in (r.breakdown as object)).map((r) => r.characterName)).toEqual(['T2']);
+  });
+
   it('still rolls for each when reading the sheets together fails', async () => {
     await fight([sheet({ inventory: [worn(gloves)] }), sheet()]);
     jest.spyOn(prisma.character, 'findMany').mockRejectedValueOnce(new Error('database blip'));

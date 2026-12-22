@@ -1035,17 +1035,24 @@ router.get('/:campaignId/invitations', campaignGM, async (req: AuthenticatedRequ
  * DELETE /api/campaigns/:campaignId/invitations/:invitationId
  * Withdraw a pending invitation: it is deleted, so the player no longer has
  * it and can be invited again. One of another campaign, or one already
- * answered, is answered 404 as an unknown one is.
+ * answered, is answered 404 as an unknown one is. The player's open pages are
+ * told (`invitation.withdrawn`).
  * Requires: Campaign GM role
  */
 router.delete('/:campaignId/invitations/:invitationId', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const { campaignId, invitationId } = req.params;
-    const { count } = await prisma.campaignInvitation.deleteMany({
-      where: { id: invitationId, campaignId, status: 'PENDING' },
-    });
-    if (count === 0) {
+    const where = { id: invitationId, campaignId, status: 'PENDING' as const };
+    const invitation = await prisma.campaignInvitation.findFirst({ where, select: { userId: true } });
+    const { count } = await prisma.campaignInvitation.deleteMany({ where });
+    if (!invitation || count === 0) {
       return res.status(404).json({ error: 'Not Found', message: 'Convite não encontrado.' });
+    }
+    try {
+      broadcastToUser(invitation.userId, 'invitation.withdrawn', { invitationId, campaignId });
+    } catch (error) {
+      // The invitation is gone either way.
+      logger.error('Failed to broadcast a withdrawn invitation', { err: error });
     }
     return res.json({ message: 'Convite cancelado.' });
   } catch (error) {

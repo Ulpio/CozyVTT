@@ -5,9 +5,10 @@
 // ============================================
 
 import { useTranslation } from 'react-i18next';
-import { useState, FormEvent } from 'react';
+import { useEffect, useState, FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
+import { api } from '@/services/api';
 import {
   isValidEmail,
   isStrongPassword,
@@ -20,7 +21,7 @@ import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/ac
 
 export default function RegisterPage() {
   const { t } = useTranslation();
-  const { register, authenticated } = useAuth();
+  const { register, authenticated, mfaPending } = useAuth();
 
   // Form state
   const [displayName, setDisplayName] = useState('');
@@ -31,7 +32,14 @@ export default function RegisterPage() {
   // UI state
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [pendingApproval, setPendingApproval] = useState(false);
+  /** What comes after a registration the page could not sign in: an administrator's approval, or a sign-in. */
+  const [received, setReceived] = useState<'approval' | 'signIn' | null>(null);
+  // Whether this server takes registrations, asked as the page opens. One
+  // that cannot answer leaves the form, and the refusal says so then.
+  const [closed, setClosed] = useState(false);
+  useEffect(() => {
+    api.getRegistrationStatus().then((status) => setClosed(!status.allowRegistration)).catch(() => {});
+  }, []);
   const [fieldErrors, setFieldErrors] = useState<{
     displayName?: string;
     email?: string;
@@ -46,6 +54,9 @@ export default function RegisterPage() {
   // during the first render is ignored and left a blank page.
   if (authenticated) {
     return <Navigate to="/dashboard" replace />;
+  }
+  if (mfaPending) {
+    return <Navigate to="/auth/mfa-verify" replace />;
   }
 
   /**
@@ -111,14 +122,17 @@ export default function RegisterPage() {
       const result = await register(email, password, displayName);
 
       if (result.pendingApproval) {
-        // Account submitted — waiting for admin approval
-        setPendingApproval(true);
+        setReceived('approval');
+        return;
+      }
+      if (result.signIn) {
+        setReceived('signIn');
         return;
       }
       // On success, user is logged in and will be redirected by auth check above
     } catch (err) {
-      // The reply's sentence (`message`) says why, such as an email already
-      // registered; its `error` is a short label, shown only without one.
+      // The reply's sentence (`message`) says why, such as a weak password,
+      // and never that an address has an account; its `error` is a short label, shown only without one.
       const serverError = apiErrorMessage(err) || apiErrorText(err);
       if (apiErrorStatus(err) === 403) {
         setError(apiErrorMessage(err) || t('register.disabled'));
@@ -126,8 +140,6 @@ export default function RegisterPage() {
         setError(apiErrorMessage(err) || t('register.tooMany'));
       } else if (serverError) {
         setError(serverError);
-      } else if (apiErrorStatus(err) === 409) {
-        setError(t('register.emailTaken'));
       } else {
         setError(t('register.failed'));
       }
@@ -136,21 +148,18 @@ export default function RegisterPage() {
     }
   };
 
-  if (pendingApproval) {
+  if (received || closed) {
     return (
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20 px-4">
-        <div className="glass-panel max-w-md w-full p-8 space-y-4 text-center">
-          <div className="w-16 h-16 rounded-full bg-warning/10 flex items-center justify-center mx-auto">
-            <span className="text-3xl">&#9203;</span>
-          </div>
-          <h1 className="text-2xl font-bold text-brand-ink font-heading">{t('register.submittedTitle')}</h1>
+        <main id="main-content" className="glass-panel max-w-md w-full p-8 space-y-4 text-center">
+          <h1 className="text-2xl font-bold text-brand-ink font-heading">{t(received ? 'register.receivedTitle' : 'register.closedTitle')}</h1>
           <p className="text-warm-gray text-sm">
-            {t('register.submittedLead')}{' '}<strong>{t('register.submittedPending')}</strong>{t('register.submittedTail')}
+            {t(received === 'approval' ? 'register.receivedApproval' : received === 'signIn' ? 'register.receivedSignIn' : 'register.closed')}
           </p>
           <Link to="/auth/login" className="btn-primary inline-block">
-            {t('register.backToLogin')}
+            {t(received === 'signIn' ? 'register.signIn' : 'register.backToLogin')}
           </Link>
-        </div>
+        </main>
       </div>
     );
   }

@@ -1,5 +1,5 @@
 // ============================================
-// Dice handlers: dice.roll, dice.clearHistory
+// Dice handlers: dice.roll, check.roll, gm.secretCheck, dice.clearHistory
 // ============================================
 
 import { Server } from 'socket.io';
@@ -8,32 +8,14 @@ import { prisma } from '../../config/database';
 import { rollDice, parseDiceExpression, DiceParserError } from '../../utils/dice-parser';
 import logger from '../../utils/logger';
 import { withinCeiling } from '../shared';
-import { toJson } from '../../utils/prisma-json';
 import { canRollDice } from '../../services/permissions';
-import { campaignSockets } from '../utils';
 import { DiceRollSchema } from '../../validators/dice';
+import { CheckRollSchema, SecretCheckSchema, checkRefusal } from '../../validators/sheetCheck';
+import { planSheetChecks, rollSheetCheck, type CheckRequest } from '../../services/sheetCheck';
+import type { CheckParts } from '../../rules/effects/sheetChecks';
+import { breakdownOf, logRoll } from '../rollLog';
 import { ackFrom, refuseRequest } from '../ack';
 import { GM_ONLY, NO_CHARACTER } from '../../services/gmNotice';
-
-/**
- * A secret roll goes to the socket that rolled it (always) as `dice.rolled`,
- * and to the sockets of every other GM as `dice.rolled.secret`. Nobody else
- * is told. Follows the Spirit Layer pattern: GMs see everything, players see
- * filtered.
- */
-async function sendSecretRoll(io: Server, socket: AuthenticatedSocket, campaignId: string, rollData: Record<string, unknown>): Promise<void> {
-  socket.emit('dice.rolled', rollData);
-  for (const s of await campaignSockets(io, campaignId)) {
-    const authedSocket = s as unknown as AuthenticatedSocket;
-    if (authedSocket.role === 'GM' && authedSocket.userId !== socket.userId) {
-      s.emit('dice.rolled.secret', {
-        ...rollData,
-        originalRoller: socket.userId,
-        isAuditView: true, // Flag so GM UI can style differently
-      });
-    }
-  }
-}
 
 const SECRET_CHECK_COUNT = 'Escolha de 1 a 20 personagens.';
 const SECRET_CHECK_ROLL = 'O teste secreto tem uma rolagem inválida.';
@@ -101,61 +83,14 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
         return;
       }
 
-      // SECURITY: Save ALL rolls to database (including secret rolls for audit)
-      // Secret rolls are marked but still saved for GM oversight and dispute resolution
-      const diceRoll = await prisma.diceRoll.create({
-        data: {
-          campaignId: socket.campaignId,
-          userId: socket.userId!,
-          expression,
-          result: rollResult.total,
-          breakdown: toJson(rollResult), // Store full RollResult
-          characterName: characterName || null,
-          purpose: purpose || null,
-          secret: secret || false, // Mark as secret for visibility filtering
-        },
-      });
-
-      // A roll is not a chat message, and no second row is written for it.
-      //
-      // One used to be: a Message of type DICE_ROLL whose metadata repeated the
-      // expression, result, breakdown, character name, purpose and secret flag
-      // that the DiceRoll row above already holds. Nothing ever read it — the
-      // chat panel does not listen for rolls, and the history endpoint filters
-      // the type out — so the rows accumulated with no way to reach or clear
-      // them, and their presence starved the chat page they were filtered from.
-      //
-      // The copy was also the unsafe one: `secret` lived only inside unindexed
-      // metadata, where the chat query does not filter on it. The DiceRoll table
-      // is the record, with `secret` as a real column and a clear-history
-      // watermark. Rolls are read from there, by the Dice panel.
-
-      // Broadcast result with role-based filtering.
-      //
-      // `id` and the stored `rolledAt` are sent rather than a freshly generated
-      // timestamp so that a roll arriving live and the same roll replayed from
-      // history identify as one entry. Without the id the client keyed rolls by
-      // user and broadcast time, which no stored roll could ever match.
-      const rollData = {
-        id: diceRoll.id,
-        userId: socket.userId,
-        userName: user.displayName,
-        characterName: characterName || null,
+      const id = await logRoll(io, socket, socket.campaignId, user.displayName, {
         expression,
-        result: rollResult.total,
         breakdown: rollResult,
+        characterName: characterName || null,
         purpose: purpose || null,
-        timestamp: diceRoll.rolledAt.toISOString(),
         secret: secret || false,
-      };
-
-      if (secret) {
-        await sendSecretRoll(io, socket, socket.campaignId, rollData);
-      } else {
-        // Normal roll - broadcast to all campaign members
-        io.to(socket.campaignId).emit('dice.rolled', rollData);
-      }
-      ack?.({ ok: true, id: diceRoll.id });
+      });
+      ack?.({ ok: true, id });
 
       logger.debug('dice.roll', { expression, result: rollResult.total, userId: socket.userId, secret: secret || false, campaignId: socket.campaignId });
     } catch (error) {
@@ -165,7 +100,48 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
   });
 
   /**
-   * GM.SECRETCHECK - the GM rolls one expression per character, all secret.
+   * CHECK.ROLL - rolls a check of a 5e sheet (ability, save, skill, initiative).
+   * The client names the check; the server works out the bonus, the mode and
+   * where they came from (services/sheetCheck.ts). Counts against the ceiling
+   * of `dice.roll`.
+   */
+  socket.on('check.roll', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
+    try {
+      if (!socket.campaignId) {
+        refuse('Você não está em uma campanha.');
+        return;
+      }
+      if (!withinCeiling(socket, 'dice.roll', ack)) return;
+      if (!canRollDice(socket.role)) {
+        refuse('Espectadores não rolam dados.');
+        return;
+      }
+      if (typeof (data as { characterId?: unknown } | null)?.characterId !== 'string') {
+        refuse(NO_CHARACTER);
+        return;
+      }
+      const parsed = CheckRollSchema.safeParse(data);
+      if (!parsed.success) {
+        refuse(checkRefusal(parsed.error));
+        return;
+      }
+      const rolled = await rollSheetCheck(io, socket, parsed.data);
+      if (!rolled.ok) {
+        refuse(rolled.error);
+        return;
+      }
+      ack?.({ ok: true, id: rolled.id });
+      logger.debug('check.roll', { check: parsed.data.check.kind, result: rolled.total, userId: socket.userId, secret: parsed.data.secret, campaignId: socket.campaignId });
+    } catch (error) {
+      logger.error('check.roll failed', { err: error });
+      refuse('Não foi possível rolar o teste.');
+    }
+  });
+
+  /**
+   * GM.SECRETCHECK - the GM rolls one check or expression per character, all secret.
    * Each is stored as a secret DiceRoll by the GM and sent as a secret
    * `dice.roll` is; the ack carries the results. Nothing is rolled or stored
    * unless every roll is valid and every character is the campaign's.
@@ -192,12 +168,24 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
       }
 
       // Every roll is judged before any is rolled.
-      const planned: { characterId: string; expression: string; characterName: string; purpose: string }[] = [];
+      const planned: { characterId: string; expression: string; characterName: string; purpose: string; modifiers?: CheckParts['modifiers'] }[] = [];
+      // The rolls that name a check, by their place among them all; their expressions are worked out below.
+      const typed = new Map<number, CheckRequest>();
       for (const item of rolls) {
         const r = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof r.characterId !== 'string' || !r.characterId) {
           refuse(NO_CHARACTER);
           return;
+        }
+        if (r.check !== undefined) {
+          const asked = SecretCheckSchema.safeParse(r);
+          if (!asked.success) {
+            refuse(SECRET_CHECK_ROLL);
+            return;
+          }
+          typed.set(planned.length, asked.data);
+          planned.push({ characterId: r.characterId, expression: '', characterName: asked.data.characterName ?? '', purpose: asked.data.purpose ?? '' });
+          continue;
         }
         const parsed = DiceRollSchema.safeParse({ expression: r.expression, characterName: r.characterName, purpose: r.purpose });
         if (!parsed.success) {
@@ -222,37 +210,32 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
         refuse(NO_CHARACTER);
         return;
       }
+      if (typed.size > 0) {
+        const plan = await planSheetChecks(socket.campaignId, { role: 'GM', userId: socket.userId }, [...typed.values()]);
+        if (!plan.ok) {
+          refuse(plan.error);
+          return;
+        }
+        [...typed.keys()].forEach((at, n) => {
+          const { expression, modifiers, characterName } = plan.planned[n];
+          planned[at] = { ...planned[at], expression, modifiers, characterName: planned[at].characterName || characterName };
+        });
+      }
       const user = await prisma.user.findUnique({ where: { id: socket.userId }, select: { displayName: true } });
       if (!user) {
         refuse('Usuário não encontrado.');
         return;
       }
 
-      const results: { characterId: string; total: number; dice: number[]; breakdown: string }[] = [];
+      const results: { characterId: string; total: number; dice: number[]; breakdown: string; modifiers?: CheckParts['modifiers'] }[] = [];
       for (const p of planned) {
         const rollResult = rollDice(p.expression);
-        const diceRoll = await prisma.diceRoll.create({
-          data: {
-            campaignId: socket.campaignId,
-            userId: socket.userId,
-            expression: p.expression,
-            result: rollResult.total,
-            breakdown: toJson(rollResult),
-            characterName: p.characterName || null,
-            purpose: p.purpose || null,
-            secret: true,
-          },
-        });
-        await sendSecretRoll(io, socket, socket.campaignId, {
-          id: diceRoll.id,
-          userId: socket.userId,
-          userName: user.displayName,
-          characterName: p.characterName || null,
+        const breakdown = breakdownOf(rollResult, p.modifiers);
+        await logRoll(io, socket, socket.campaignId, user.displayName, {
           expression: p.expression,
-          result: rollResult.total,
-          breakdown: rollResult,
+          breakdown,
+          characterName: p.characterName || null,
           purpose: p.purpose || null,
-          timestamp: diceRoll.rolledAt.toISOString(),
           secret: true,
         });
         results.push({
@@ -260,6 +243,7 @@ export function registerDiceHandlers(io: Server, socket: AuthenticatedSocket): v
           total: rollResult.total,
           dice: rollResult.rolls.flatMap((t) => (t.type === 'dice' ? (t.kept ?? t.results ?? []) : [])),
           breakdown: rollResult.formula,
+          ...(breakdown.modifiers ? { modifiers: breakdown.modifiers } : {}),
         });
       }
       (ack as ((a: unknown) => void) | null)?.({ ok: true, results });

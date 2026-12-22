@@ -27,6 +27,12 @@ export function formatDateTime(date: string | Date): string {
   });
 }
 
+/** The time of day alone, "09:05 PM". */
+export function formatTimeOfDay(date: string | Date): string {
+  const d = typeof date === 'string' ? new Date(date) : date;
+  return d.toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' });
+}
+
 export interface RelativeTimeOptions {
   /** The moment to count back from, in milliseconds; the current time when left out. */
   now?: number;

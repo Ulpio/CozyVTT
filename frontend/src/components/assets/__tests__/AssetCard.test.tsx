@@ -13,6 +13,7 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import AssetCard from '../AssetCard';
 import type { Asset } from '@/types';
 import { AssetType, AssetScope } from '@/types';
+import { inPortuguese } from '@/test/inPortuguese';
 
 vi.mock('../../../services/api', () => ({
   api: {
@@ -169,4 +170,22 @@ describe('AssetCard grid actions', () => {
     expect(screen.getByRole('button', { name: 'View Thing' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download Thing' })).toBeInTheDocument();
   });
+});
+
+describe('a map drawn in the app', () => {
+  const drawn = { ...asset(AssetType.MAP, 'drawn-map.png'), name: 'Drawn map', tags: ['cozyvtt-drawn-map', 'floresta'] } as Asset;
+
+  it.each(['grid', 'list'] as const)('reads in Portuguese in %s view, with its stored name and tag as they were', (view) => inPortuguese(() => {
+    renderCard(drawn, view);
+    expect(screen.getByText('Mapa desenhado')).toBeInTheDocument();
+    expect(screen.getByText('desenhado aqui')).toBeInTheDocument();
+    expect(screen.getByText('floresta')).toBeInTheDocument();
+    expect(screen.queryByText(/Drawn map|cozyvtt/)).toBeNull();
+    expect(drawn.name).toBe('Drawn map');
+  }));
+
+  it('leaves the same name alone on a picture that was uploaded', () => inPortuguese(() => {
+    renderCard({ ...drawn, tags: [] } as Asset);
+    expect(screen.getByText('Drawn map')).toBeInTheDocument();
+  }));
 });

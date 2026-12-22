@@ -18,6 +18,7 @@ import { create } from 'zustand';
 import { actionsService } from '@/services/actions.service';
 import { AIM_THE_AREA, PICK_A_TARGET, PICK_EVERY_RAY, centredOnCaster } from '@/utils/actionTargeting';
 import type { Pt } from '@/utils/aoeGeometry';
+import type { HealDoubt } from '@/utils/healDoubt';
 import { useGameStore } from './gameStore';
 import type { ActionAreaPlacement, ActionOption, ActionRequest, ActionRiderChoice, ActionRollMode } from '@/types/actions';
 
@@ -38,7 +39,12 @@ export interface PendingAction {
   picked: string[];
   /** Where an area action is aimed, in map pixels; null until it is. */
   area: ActionAreaPlacement | null;
+  /** The player moves the token before picking the target: the map takes clicks as it does with nothing picked. */
+  moving?: true;
 }
+
+/** A heal that looks like a mistake, asked about before it goes (utils/healDoubt.ts); `go` sends it. */
+export interface HealAsk { name: string; why: HealDoubt; go: () => void }
 
 /** How many item effects one action takes; the server refuses more. */
 export const MAX_ITEM_EFFECTS = 10;
@@ -52,7 +58,12 @@ interface ActionState {
   concentrationConfirm: ActionRequest | null;
   /** The last refusal, for a toast; `seq` makes a repeat of the same text a new event. */
   lastError: { message: string; seq: number } | null;
-  begin: (p: Omit<PendingAction, 'picked' | 'area'>) => void;
+  healAsk: HealAsk | null;
+  begin: (p: Omit<PendingAction, 'picked' | 'area' | 'moving'>) => void;
+  /** Keep the action, with all that was chosen for it, while its token is moved. */
+  moveFirst: () => void;
+  /** Back to picking the target, after the move. */
+  pickAgain: () => void;
   /** Turn a rider of the pending weapon attack on (with its slot level, if it spends one) or off. */
   setRider: (rider: ActionRiderChoice, on: boolean) => void;
   /** Turn a limited item effect of the pending action on or off. */
@@ -181,6 +192,15 @@ export const useActionStore = create<ActionState>((set, get) => {
     mode: 'normal',
     concentrationConfirm: null,
     lastError: null,
+    healAsk: null,
+
+    moveFirst: () => set((s) => (s.pending ? { pending: { ...s.pending, moving: true } } : s)),
+    pickAgain: () => {
+      const pending = get().pending;
+      if (!pending?.moving) return;
+      const { moving: _moving, ...rest } = pending;
+      set({ pending: rest });
+    },
 
     begin: (p) => {
       // An area centred on its caster is aimed already: where the pointer is does not move it.
@@ -189,7 +209,7 @@ export const useActionStore = create<ActionState>((set, get) => {
       if (resolvesAtOnce(p.option)) void get().resolvePending();
     },
 
-    cancel: () => set({ pending: null, concentrationConfirm: null }),
+    cancel: () => set({ pending: null, concentrationConfirm: null, healAsk: null }),
 
     setRider: (rider, on) => {
       const pending = get().pending;

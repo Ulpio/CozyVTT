@@ -84,7 +84,7 @@ export const SECTION_TEMPLATES: SectionTemplate[] = [
       columns: [
         { id: generateId(), name: i18n.t('flexTemplates.item'), width: '30%' },
         { id: generateId(), name: i18n.t('flexTemplates.type'), width: '20%' },
-        { id: generateId(), name: 'Damage/AC', width: '20%' },
+        { id: generateId(), name: i18n.t('flexTemplates.damageAc'), width: '20%' },
         { id: generateId(), name: i18n.t('flexTemplates.notes'), width: '30%' },
       ],
       rows: [],

@@ -2,7 +2,10 @@
 // useInitiativeSync — mirrors `initiative.state` into the game store
 //
 // The server sends the order to every campaign member on each change, so
-// this hook just writes what arrives; it never derives or merges. Mount it
+// this hook just writes what arrives; it never derives or merges. One thing
+// goes with it: a GM whose bar was on the creature whose turn ended is taken
+// to the next one, and an action still waiting for its target is let go.
+// Mount it
 // ONCE, high in the campaign tree — both the initiative tracker (the list)
 // and the map canvas (the active-token ring) read the result from the store.
 //
@@ -20,15 +23,29 @@
 
 import { useEffect } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { useActionStore } from '@/stores/actionStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatState } from '@/types';
 
-export function useInitiativeSync() {
+/** The turn passed, for the GM: from the token whose turn it was to the one whose it is. */
+function followTurn(from: string | null, to: string | null) {
+  const pending = useActionStore.getState().pending;
+  const { selectedTokenId, tokens, selectToken } = useGameStore.getState();
+  // Another token's reaction, waiting for its target, is not the turn's.
+  if (from === null || (pending ? pending.actorTokenId : selectedTokenId) !== from) return;
+  if (pending) useActionStore.getState().cancel();
+  if (to !== null && tokens[to]) selectToken(to);
+}
+
+export function useInitiativeSync(isGM = false) {
   const { socket, joinedEpoch } = useWebSocket();
 
   useEffect(() => {
     const handleState = (state: CombatState) => {
-      useGameStore.getState().setCombatState(state);
+      const store = useGameStore.getState();
+      const before = store.combat;
+      store.setCombatState(state);
+      if (isGM && before.active && state.active && before.currentTokenId !== state.currentTokenId) followTurn(before.currentTokenId, state.currentTokenId);
     };
 
     socket.onInitiativeState(handleState);
@@ -41,7 +58,7 @@ export function useInitiativeSync() {
       // stale handler per reconnect and outliving this hook entirely.
       socket.off('initiative.state', handleState);
     };
-  }, [socket]);
+  }, [socket, isGM]);
 
   useEffect(() => {
     if (!joinedEpoch) return;

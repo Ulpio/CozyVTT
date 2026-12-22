@@ -14,6 +14,7 @@ import { COLOR_PRESETS } from '../colorPresets';
 import type { EffectiveChange } from '@/types/campaignItems';
 import type { RollTargetProps } from '../../useSheetRolls';
 import { ItemEffectMark } from './ItemEffectMark';
+import { RollName } from './RollName';
 
 interface StatBlockProps {
   label: string;
@@ -88,9 +89,9 @@ export const StatBlock: React.FC<StatBlockProps> = ({
       {/* Modifier Circle */}
       <div className="relative">
         <div className={circleClasses} style={{ ...circleStyle, ...borderStyle }}>
-          <span className={`text-xl font-bold ${textColor}`}>
+          <RollName label={isClickable ? `${name} ${formatModifier(modifier)}` : undefined} className={`rounded-full text-xl font-bold ${textColor}`}>
             {formatModifier(modifier)}
-          </span>
+          </RollName>
         </div>
         {/* Dice badge shown on hover when clickable */}
         {isClickable && (

@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import type { Character } from '../../../types';
 import type { FlexibleSection } from '../../../types/flexible-character-sheet';
 import { initializeFlexibleData } from './utils/section-helpers';
+import { shownSectionTitle } from './utils/stock-names';
 import { SectionHeader } from './components/SectionHeader';
 import { StatsDisplay } from './components/sections/StatsDisplay';
 import { ListDisplay } from './components/sections/ListDisplay';
@@ -45,7 +46,7 @@ export const FlexibleCharacterSheetView: React.FC<FlexibleCharacterSheetViewProp
     return (
       <div key={section.id} className="bg-paper border border-ink/10 rounded-cozy shadow-lg overflow-hidden">
         <SectionHeader
-          title={section.title}
+          title={shownSectionTitle(section)}
           isCollapsed={isCollapsed}
           onToggle={() => toggleSection(section.id)}
         />

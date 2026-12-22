@@ -49,13 +49,13 @@ export function useCarriedItemChanges(carried: string): number {
   return changes;
 }
 
-/** The options with the actor's turn when it is in a fight (`combat`), listed again when `refreshKey` changes. */
+/** The options with the actor's turn when it is in a fight (`combat`), and `loading` until this actor's first answer; listed again when `refreshKey` changes. */
 export function useActionList(
   mapId: string | null | undefined,
   actorTokenId: string | null,
   refreshKey: string | number | undefined,
   token?: object,
-): { options: ActionOption[]; combat?: ActionCombatTurn } {
+): { options: ActionOption[]; combat?: ActionCombatTurn; loading?: true } {
   const [answer, setAnswer] = useState<{ key: string; list: ActionList } | null>(null);
   const key = `${mapId}:${actorTokenId}`;
   const list = answer && answer.key === key ? answer.list : null;
@@ -77,7 +77,8 @@ export function useActionList(
     return () => { live = false; };
   }, [mapId, actorTokenId, key, refreshKey, tokenSeen]);
 
-  return list?.combat ? { options, combat: list.combat } : { options };
+  if (!list) return { options, loading: true };
+  return list.combat ? { options, combat: list.combat } : { options };
 }
 
 /** Just the options, for what does not read the turn. */

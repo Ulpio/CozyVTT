@@ -1,10 +1,12 @@
 /**
  * The small labelled controls the effect parts are built from: a select, a
- * whole number, an optional whole number and a line of text.
+ * whole number, an optional whole number, a distance and a line of text.
  */
 
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useDistanceText } from '@/hooks/useDistanceText';
+import { distanceStep, distanceUnit, feetToShown } from '@/utils/distanceUnit';
 
 const LABEL = 'flex flex-col gap-0.5 text-[10px] text-stone-gray';
 const CONTROL = 'input-cozy text-xs';
@@ -102,6 +104,48 @@ export function NumberField({ label, value, onChange, min, max, optional = false
         />
       </label>
       {outside && <FieldError id={errorId}>{t('items.editor.range', { min, max })}</FieldError>}
+    </span>
+  );
+}
+
+interface DistanceFieldProps {
+  label: string;
+  /** In feet, as the limits. */
+  value: number;
+  onChange: (feet: number) => void;
+  min: number;
+  max: number;
+}
+
+/** A distance in whole map squares, typed in the language's unit, which stands beside it. */
+export function DistanceField({ label, value, onChange, min, max }: DistanceFieldProps) {
+  const { t } = useTranslation();
+  const unitId = useId();
+  const errorId = useId();
+  const { text, type, settle } = useDistanceText(value, onChange, true);
+  const outside = value < min || value > max;
+  return (
+    <span className="block">
+      <span className="flex items-end gap-1">
+        <label className={LABEL}>
+          <span>{label}</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            step={distanceStep(true)}
+            min={feetToShown(min)}
+            max={feetToShown(max)}
+            value={text}
+            onChange={(e) => type(e.target.value)}
+            onBlur={() => settle()}
+            aria-invalid={outside || undefined}
+            aria-describedby={outside ? `${unitId} ${errorId}` : unitId}
+            className={`${CONTROL} input-cozy-number w-20`}
+          />
+        </label>
+        <span id={unitId} className="pb-2 text-xs text-stone-gray">{distanceUnit()}</span>
+      </span>
+      {outside && <FieldError id={errorId}>{t('items.editor.range', { min: feetToShown(min), max: feetToShown(max) })}</FieldError>}
     </span>
   );
 }
