@@ -21,8 +21,12 @@ describe('the 5E sheet and rests', () => {
     useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: null, combatants: [], spend: {} });
     render(<FifthEditionCharacterView character={fifthEditionCharacter()} onSpendHitDie={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
-    expect(screen.getByRole('button', { name: 'Long rest' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Long rest' })).toHaveAttribute('title', 'You cannot rest during a fight.');
+    const long = screen.getByRole('button', { name: 'Long rest' });
+    // Off, but still tappable, so a tap can say why.
+    expect(long).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(long);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(long).toHaveAttribute('title', 'You cannot rest during a fight.');
     useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, combatants: [], spend: {} });
   });
 
