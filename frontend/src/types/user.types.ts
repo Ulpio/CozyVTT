@@ -18,6 +18,7 @@ export type {
   MFASetupResponse,
   MFAVerifyResponse,
   RegisterRequest,
+  RegisterResponse,
   ResetPasswordRequest,
   User,
   UserPreferences,
