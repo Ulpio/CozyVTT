@@ -36,6 +36,13 @@ describe('characterSaveBonus', () => {
     expect(characterSaveBonus({ stats: { dexterity: { modifier: 2 } } } as any, 'dex')).toBe(2);
     expect(characterSaveBonus({} as any, 'dex')).toBe(0);
   });
+  it('gives the number the sheet shows, not a stored total gone stale', () => {
+    const stats = { constitution: { score: 14, modifier: 2 } };
+    const stale = { proficiencyBonus: 3, stats, savingThrows: { constitution: { proficient: true, bonus: 4, otherBonus: 1 } } };
+    expect(characterSaveBonus(stale as any, 'con')).toBe(6);
+    const old = { proficiencyBonus: 3, stats, savingThrows: { constitution: { proficient: true, bonus: 4 } } };
+    expect(characterSaveBonus(old as any, 'con')).toBe(4);
+  });
 });
 
 describe('monsterSaveBonus', () => {

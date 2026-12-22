@@ -41,7 +41,7 @@ function check(
 const ability = (key: 'str' | 'dex' | 'con' | 'wis'): SheetCheck => ({ kind: 'ability', ability: key });
 const save = (key: 'str' | 'dex' | 'con' | 'wis'): SheetCheck => ({ kind: 'save', ability: key });
 const skill = (key: string): SheetCheck => ({ kind: 'skill', skill: key });
-const custom = (name: string): SheetCheck => ({ kind: 'customSkill', name });
+const custom = (name: string, key: 'str' | 'dex' | 'wis' | 'int' = 'dex'): SheetCheck => ({ kind: 'customSkill', name, ability: key });
 const initiative: SheetCheck = { kind: 'initiative' };
 const bonus = (to: 'skill' | 'save' | 'initiative', amount: number, over: object = {}): EffectAction => ({ do: 'bonus', to, amount, ...over });
 const mode = (on: 'skill' | 'save' | 'attack', value: 'advantage' | 'disadvantage', over: object = {}): EffectAction => ({ do: 'rollMode', on, mode: value, ...over });
@@ -117,8 +117,21 @@ describe('bonuses to skills', () => {
     const sheet = sheetOf({ customSkills: [{ name: 'Stealth', ability: 'strength', otherBonus: 4 }, { name: 'stealth', ability: 'wisdom' }] });
     const items = [active('Capa élfica', bonus('skill', 2, { skill: 'stealth' })), active('Cinto', bonus('skill', 1, { ability: 'str' }))];
     expect(check(skill('stealth'), { sheet, items })?.bonus).toBe(7);
-    expect(check(custom('Stealth'), { sheet, items })).toEqual({ bonus: 8, mode: 'normal', modifiers: [{ label: 'Cinto', value: 1 }] });
-    expect(check(custom('stealth'), { sheet, items })).toEqual({ bonus: 1, mode: 'normal', modifiers: [] });
+    expect(check(custom('Stealth', 'str'), { sheet, items })).toEqual({ bonus: 8, mode: 'normal', modifiers: [{ label: 'Cinto', value: 1 }] });
+    expect(check(custom('stealth', 'wis'), { sheet, items })).toEqual({ bonus: 1, mode: 'normal', modifiers: [] });
+  });
+
+  it('tells two skills of the player with one name apart by their ability', () => {
+    const sheet = sheetOf({
+      customSkills: [
+        { name: 'Ferramentas de ladrão', ability: 'dexterity', otherBonus: 1 },
+        { name: 'Ferramentas de ladrão', ability: 'intelligence', otherBonus: 2 },
+        { name: 'Ferramentas de ladrão', ability: 'intelligence', otherBonus: 9 },
+      ],
+    });
+    expect(check(custom('Ferramentas de ladrão', 'dex'), { sheet })?.bonus).toBe(1);
+    expect(check(custom('Ferramentas de ladrão', 'int'), { sheet })?.bonus).toBe(2);
+    expect(check(custom('Ferramentas de ladrão', 'wis'), { sheet })).toBeNull();
   });
 
   it('leaves out a limited effect and one whose conditions do not hold', () => {
@@ -237,7 +250,7 @@ describe('Rage', () => {
   it('gives advantage on Strength checks, the skills that use it and its saves', () => {
     const sheet = sheetOf({ customSkills: [{ name: 'Queda de braço', ability: 'strength' }] });
     const states = statesInArmour(running, false);
-    for (const asks of [ability('str'), skill('athletics'), custom('Queda de braço'), save('str')]) {
+    for (const asks of [ability('str'), skill('athletics'), custom('Queda de braço', 'str'), save('str')]) {
       expect(check(asks, { sheet, states })).toMatchObject({ mode: 'advantage', modifiers: [{ label: 'Fúria', mode: 'advantage' }] });
     }
     for (const asks of [ability('dex'), skill('stealth'), save('con'), initiative]) expect(check(asks, { sheet, states })).toMatchObject({ mode: 'normal', modifiers: [] });

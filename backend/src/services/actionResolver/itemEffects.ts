@@ -16,6 +16,7 @@ import { collectEffects } from '../../rules/effects/collect';
 import { sameCondition } from '../../rules/effects/conditions';
 import { effectiveSheet, originOf, type EffectChange } from '../../rules/effects/effectiveSheet';
 import { saveModifiers } from '../../rules/effects/modifiers';
+import { withModifiers } from '../../rules/effects/sheetChecks';
 import type { ActiveEffect, ArmourFacts, CreatureFacts, EffectSource, LibraryEffects } from '../../rules/effects/types';
 import type { ActionCardTarget, CardModifier, UndoRecord } from '../../rules/actions/actionCard';
 import type { Ability } from '../../rules/actions/monsterActions';
@@ -25,10 +26,10 @@ import { extractCharacterHp } from '../../utils/characterHp';
 import type { ItemEffect } from '../../utils/itemEffects';
 import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
-import { runningStates, stateNameOf, statesInArmour, type ActorFeature } from '../../rules/actions/features';
+import { runningStates, statesInArmour, type ActorFeature } from '../../rules/actions/features';
 import { armourWorn } from '../inventory';
 import { featuresFor } from './catalogueFor';
-import { combineModes, holdSheets, type HeldSheet, type Sheet } from './common';
+import { holdSheets, type HeldSheet, type Sheet } from './common';
 import { MARK } from './concentration';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -230,23 +231,14 @@ export function characterSave(
   const { sheet, changes } = effectiveOf(held, token);
   const ctx = { self: factsOf(token, held.data), saveAbility, damageTypes };
   const active = held.active ?? [];
-  const itemModes = saveModifiers(active, ctx).modes;
-  const stateModes = (held.states ?? [])
-    .filter((s) => s.action.advantageOn?.includes(saveAbility))
-    .map((s) => ({ label: stateNameOf(s), mode: 'advantage' as const }));
-  const mode = combineModes(...modes, ...itemModes.map((m) => m.value), ...stateModes.map((m) => m.mode));
-  // A bonus may hang on the mode, so it is asked for once the mode is known.
-  const extra = saveModifiers(active, { ...ctx, rollMode: mode }).bonus;
-  return {
-    bonus: characterSaveBonus(sheet, saveAbility) + extra.reduce((sum, b) => sum + b.value, 0),
-    mode,
-    modifiers: [
-      ...originOf(changes, `savingThrows.${ABILITY_NAMES[saveAbility]}.bonus`),
-      ...extra.map((b) => ({ label: b.source.itemName, value: b.value })),
-      ...itemModes.map((m) => ({ label: m.source.itemName, mode: m.value })),
-      ...stateModes,
-    ],
-  };
+  return withModifiers({
+    ability: saveAbility,
+    bonus: characterSaveBonus(sheet, saveAbility),
+    included: originOf(changes, `savingThrows.${ABILITY_NAMES[saveAbility]}.bonus`),
+    modes,
+    states: held.states ?? [],
+    extra: (rollMode) => saveModifiers(active, { ...ctx, rollMode }),
+  });
 }
 
 /** Changes the uses spent of an item's effect by `delta`, never below none; false when the entry has left the inventory. */

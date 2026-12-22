@@ -11,8 +11,6 @@
 
 import type { AbilityKey } from '../../utils/itemEffects';
 import {
-  ABILITY_KEYS,
-  FIFTH_EDITION_ABILITY_NAMES,
   fifthEditionCustomSkillBonus,
   fifthEditionSaveBonus,
   fifthEditionSkillBonus,
@@ -36,8 +34,8 @@ export type SheetCheck =
   | { kind: 'ability' | 'save'; ability: AbilityKey }
   /** `skill` is the sheet's key of one of the book's eighteen ('stealth'). */
   | { kind: 'skill'; skill: string }
-  /** A skill of the player's own, by the name on the sheet. */
-  | { kind: 'customSkill'; name: string }
+  /** A skill of the player's own: the first on the sheet with this name and ability. Two may share a name (one tool used with DEX and with INT). */
+  | { kind: 'customSkill'; name: string; ability: AbilityKey }
   | { kind: 'initiative' };
 
 export interface CheckParts {
@@ -56,6 +54,36 @@ export interface StateBenefits {
 }
 
 type Modifiers = { bonus: Sourced<number>[]; modes: Sourced<Exclude<RollMode, 'normal'>>[] };
+
+/**
+ * A d20 roll with all that items and states bring to it: the modes together,
+ * the bonuses that apply in the mode they make, and the names of both.
+ * `extra` answers what the items bring, given the mode once it is known;
+ * `included` names what `bonus` already has.
+ */
+export function withModifiers(roll: {
+  ability: AbilityKey;
+  bonus: number;
+  included: CheckParts['modifiers'];
+  modes: RollMode[];
+  states: StateBenefits[];
+  extra: (rollMode?: RollMode) => Modifiers;
+}): CheckParts {
+  const itemModes = roll.extra().modes;
+  const stateModes = roll.states
+    .filter((s) => s.action.advantageOn?.includes(roll.ability))
+    .map((s) => ({ label: stateNameOf(s), mode: 'advantage' as const }));
+  const mode = combineModes(...roll.modes, ...itemModes.map((m) => m.value), ...stateModes.map((m) => m.mode));
+  // A bonus may hang on the mode, so it is asked for once the mode is known.
+  const added = roll.extra(mode).bonus;
+  return {
+    bonus: roll.bonus + added.reduce((sum, b) => sum + b.value, 0),
+    mode,
+    modifiers: [...roll.included, ...named(added), ...itemModes.map((m) => ({ label: m.source.itemName, mode: m.value })), ...stateModes],
+  };
+}
+
+const named = (list: Sourced<number>[]) => list.filter((b) => b.value !== 0).map((b) => ({ label: b.source.itemName, value: b.value }));
 
 /** The effects that apply at all times, have no limit and whose conditions hold now. */
 const inForce = (active: ActiveEffect[], ctx: MomentContext): ActiveEffect[] =>
@@ -131,9 +159,9 @@ function read(sheet: FifthEditionCharacterData, active: ActiveEffect[], check: S
       return { ability: skill.ability, bonus: fifthEditionSkillBonus(sheet, skill.key), extra: (ctx) => skillModifiers(active, ctx, skill.key, skill.ability) };
     }
     case 'customSkill': {
-      const custom = readCustomSkills(sheet).find(({ name }) => name === check.name.trim());
+      const custom = readCustomSkills(sheet).find(({ name, ability }) => name === check.name.trim() && ability === ABILITY_NAMES[check.ability]);
       if (!custom) return null;
-      const ability = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)];
+      const { ability } = check;
       return { ability, bonus: fifthEditionCustomSkillBonus(sheet, custom), extra: (ctx) => skillModifiers(active, ctx, null, ability) };
     }
     case 'initiative': {
@@ -168,21 +196,13 @@ export function sheetCheck(
 ): CheckParts | null {
   const reading = read(effective, active, check, self);
   if (!reading) return null;
-  const { ability, included = [], sheetModes = [], extra } = reading;
-
-  const itemModes = extra({ self }).modes;
-  const stateModes = states.filter((s) => s.action.advantageOn?.includes(ability)).map((s) => ({ label: stateNameOf(s), mode: 'advantage' as const }));
-  const mode = combineModes(asked, ...sheetModes, ...itemModes.map((m) => m.value), ...stateModes.map((m) => m.mode));
-  // A bonus may hang on the mode, so it is asked for once the mode is known.
-  const added = extra({ self, rollMode: mode }).bonus;
-  return {
-    bonus: reading.bonus + added.reduce((sum, b) => sum + b.value, 0),
-    mode,
-    modifiers: [
-      ...originOf(changes, `stats.${ABILITY_NAMES[ability]}.modifier`),
-      ...[...included, ...added].filter((b) => b.value !== 0).map((b) => ({ label: b.source.itemName, value: b.value })),
-      ...itemModes.map((m) => ({ label: m.source.itemName, mode: m.value })),
-      ...stateModes,
-    ],
-  };
+  const { ability, bonus, included = [], sheetModes = [], extra } = reading;
+  return withModifiers({
+    ability,
+    bonus,
+    included: [...originOf(changes, `stats.${ABILITY_NAMES[ability]}.modifier`), ...named(included)],
+    modes: [asked, ...sheetModes],
+    states,
+    extra: (rollMode) => extra({ self, rollMode }),
+  });
 }
