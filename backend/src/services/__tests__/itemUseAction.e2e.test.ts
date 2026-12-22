@@ -242,7 +242,7 @@ describe('a potion', () => {
     const second = ok(await use(POTION, seq(1)));
     expect(await entryOf('potion')).toBeUndefined();
     expect(await itemsListed()).toEqual([]);
-    expect(await use(POTION, seq())).toMatchObject({ ok: false });
+    expect(await use(POTION, seq())).toEqual({ ok: false, error: 'Esse item acabou.' });
     await undo(second.messageId);
     expect(await entryOf('potion')).toEqual({ ...before, quantity: 1 });
     await undo(first.messageId);
@@ -309,6 +309,15 @@ describe('a potion', () => {
     await carry(await potion([onUse('h', heal)], 0));
     expect(await itemsListed()).toMatchObject([{ unavailable: 'quantity' }]);
     expect(await use(POTION, seq())).toEqual({ ok: false, error: 'Esse item acabou.' });
+  });
+
+  it('that left the backpack some other way, or was never there, did not run out', async () => {
+    await carry(await potion([onUse('h', heal)], 2, { id: 'given' }));
+    ok(await use('item-use:given:action', seq(1)));
+    await carry();
+    const cannot = { ok: false, error: 'This action cannot be resolved' };
+    expect(await use('item-use:other:action', seq())).toEqual(cannot);
+    expect(await use('item-use:action', seq())).toEqual(cannot);
   });
 
   it('the last one used twice at once counts once', async () => {

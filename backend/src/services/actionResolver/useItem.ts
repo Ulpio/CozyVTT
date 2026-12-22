@@ -12,6 +12,7 @@
  * sheet and recorded on the card's undo record.
  */
 
+import { prisma } from '../../config/database';
 import type { UndoRecord, Viewer, ActionCard, ActionCardTarget, KeptLine } from '../../rules/actions/actionCard';
 import type { ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
@@ -41,6 +42,7 @@ import {
   afterCommit,
   announce,
   boundCharacterTx,
+  cardOf,
   changeHitPoints,
   chatName,
   footprint,
@@ -77,6 +79,24 @@ export const ITEM_USED_UP = 'Esse item acabou.';
 /** Read at the refusal, not at load: common.ts and this file are in one import cycle, and its texts may not be there yet. */
 export const whyNot = (reason: NonNullable<ItemUseOption['unavailable']>): string =>
   ({ charges: NO_USES, equip: ITEM_NOT_WORN, attune: ITEM_NOT_ATTUNED, quantity: ITEM_USED_UP })[reason];
+
+/**
+ * Whether an action no longer listed was of a consumable whose last one was used
+ * up: its entry left the inventory with it, and only the card of that use still
+ * tells what it was. One given away or taken off by hand did not run out.
+ */
+export async function usedUp(campaignId: string, { character, sheet }: Actor, actionId: string): Promise<boolean> {
+  const entryId = /^item-(?:use|spell):(.+):[^:]+$/.exec(actionId)?.[1];
+  if (!character || !entryId || (sheet?.inventory ?? []).some((i) => i.id === entryId)) return false;
+  const last = await prisma.message.findFirst({
+    where: { campaignId, metadata: { path: ['undo', 'consumed'], array_contains: [{ characterId: character.id, entryId }] } },
+    orderBy: { createdAt: 'desc' },
+    select: { metadata: true },
+  });
+  const card = last ? cardOf(last.metadata) : null;
+  const consumed = card?.undoneAt ? undefined : card?.undo.consumed?.find((c) => c.characterId === character.id && c.entryId === entryId);
+  return consumed !== undefined && (consumed.entry.quantity ?? 1) <= 1;
+}
 
 /** Uses up one of a consumable, the entry leaving the inventory with the last. Run it once its effects' uses are spent. */
 export function consumeOne(held: HeldSheet, entryId: string, undo: UndoRecord): void {

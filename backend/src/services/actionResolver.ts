@@ -88,7 +88,7 @@ import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems,
 import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction, settleItems } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
-import { resolveItemUse } from './actionResolver/useItem';
+import { ITEM_USED_UP, resolveItemUse, usedUp } from './actionResolver/useItem';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
 import { ItemUse } from './actionResolver/itemUse';
 import { castItems, spellOf, type CastItems } from './actionResolver/spellItems';
@@ -200,7 +200,8 @@ export async function resolveAction(
   const actor = await loadActor(campaignId, requester, req.mapId, req.actorTokenId);
   if ('ok' in actor) return actor;
   const spec = actor.spec.find((s) => s.option.id === req.actionId);
-  if (!spec || spec.heldOnly) return refuse(CANNOT_RESOLVE);
+  if (!spec) return refuse((await usedUp(campaignId, actor, req.actionId)) ? ITEM_USED_UP : CANNOT_RESOLVE);
+  if (spec.heldOnly) return refuse(CANNOT_RESOLVE);
   const { option } = spec;
   // Item effects are chosen for an attack or a spell that offers them.
   if (!mayNameItemEffects(req.itemEffects, spec)) return refuse(CANNOT_RESOLVE);

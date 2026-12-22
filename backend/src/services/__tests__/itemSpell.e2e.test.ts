@@ -250,6 +250,7 @@ describe('what a cast spends', () => {
     expect(await entryOf('scroll')).toMatchObject({ quantity: 1 });
     const { messageId } = ok(await cast(SCROLL, ['near'], seq(2)));
     expect(await entryOf('scroll')).toBeUndefined();
+    expect(await cast(SCROLL, ['near'], seq())).toEqual({ ok: false, error: 'Esse item acabou.' });
     await undo(messageId);
     expect(await entryOf('scroll')).toMatchObject({ quantity: 1 });
   });
