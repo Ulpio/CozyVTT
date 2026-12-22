@@ -77,7 +77,7 @@ describe('the About QuestForge VTT window', () => {
   it("shows CozyVTT's own statements the ORC licence asks for, and that it is independent of any publisher", async () => {
     const { dialog } = await openAbout();
 
-    const own = within(dialog).getByRole('region', { name: "CozyVTT's own material" });
+    const own = within(dialog).getByRole('region', { name: "QuestForge VTT's own material" });
     for (const line of COZYVTT_ORC_STATEMENTS) {
       expect(within(own).getByText(paragraph(line))).toBeInTheDocument();
     }

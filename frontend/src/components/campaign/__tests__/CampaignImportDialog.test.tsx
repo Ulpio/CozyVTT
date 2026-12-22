@@ -46,7 +46,7 @@ describe('CampaignImportDialog', () => {
     expect(await screen.findByText('Import Failed')).toBeTruthy();
     expect(
       screen.getByText(
-        'This archive is larger than the server accepts. Whoever runs the server can raise the size limit for campaign imports on the web proxy in front of CozyVTT; the deployment guide explains how.'
+        'This archive is larger than the server accepts. Whoever runs the server can raise the size limit for campaign imports on the web proxy in front of QuestForge VTT; the deployment guide explains how.'
       )
     ).toBeTruthy();
     expect(screen.queryByText(/status code 413/)).toBeNull();
