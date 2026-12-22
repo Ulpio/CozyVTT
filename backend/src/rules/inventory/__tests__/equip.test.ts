@@ -248,3 +248,18 @@ describe('worn items', () => {
     expect(acAfter(sheet({ armorClass: 18 }), on.inventory, off.inventory, wf)).toEqual({ ac: 18, unknown: false });
   });
 });
+
+describe('acAfter when the item changes and stays where it is', () => {
+  const as = (name: string) => () => FACTS[name];
+  const held = [mk('dagger', 'off')];
+
+  it('a weapon that becomes a shield gives 2, and one that was a shield takes them', () => {
+    expect(acAfter(sheet({ armorClass: 12, dex: 2 }), held, held, as('dagger'), as('shield'))).toEqual({ ac: 14, unknown: false });
+    expect(acAfter(sheet({ armorClass: 14, dex: 2 }), held, held, as('shield'), as('dagger'))).toEqual({ ac: 12, unknown: false });
+  });
+
+  it('armour follows its new base', () => {
+    const on = [mk('leather', 'armor')];
+    expect(acAfter(sheet({ armorClass: 13, dex: 2 }), on, on, as('leather'), as('chain'))).toEqual({ ac: 16, unknown: false });
+  });
+});

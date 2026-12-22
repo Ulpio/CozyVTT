@@ -169,18 +169,27 @@ export function worn(items: Item[], facts: (item: Item) => ItemFacts): { body: I
   return { body, bodyId, shield };
 }
 
+/**
+ * The armour class after the worn items change from `before` to `after`, by
+ * the difference in what they give. `factsAfter` is what the items are
+ * afterwards, when that changed too. Armour with no data leaves the stored
+ * number, but for the shield put on or off beside it.
+ */
 export function acAfter(
   sheet: EquipSheet,
   before: Item[],
   after: Item[],
   facts: (item: Item) => ItemFacts,
+  factsAfter = facts,
 ): { ac: number; unknown: boolean } {
   const stored = sheet.armorClass ?? 10;
   const b = worn(before, facts);
-  const a = worn(after, facts);
-  if (b.bodyId !== undefined && b.bodyId === a.bodyId) return { ac: stored + 2 * (Number(a.shield) - Number(b.shield)), unknown: false };
+  const a = worn(after, factsAfter);
+  const sameBody = b.bodyId !== undefined && b.bodyId === a.bodyId;
   const was = acContribution(b.body, b.shield, sheet);
   const now = acContribution(a.body, a.shield, sheet);
-  if (was === 'unknown' || now === 'unknown') return { ac: stored, unknown: true };
+  if (was === 'unknown' || now === 'unknown') {
+    return { ac: sameBody ? stored + 2 * (Number(a.shield) - Number(b.shield)) : stored, unknown: !sameBody };
+  }
   return { ac: stored - was + now, unknown: false };
 }
