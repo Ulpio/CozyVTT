@@ -472,8 +472,19 @@ function recordHitPoints(undo: UndoRecord, tokenId: string, before: HitPointsNow
   else undo.hp.push(characterId ? { tokenId, characterId, before, after } : { tokenId, before, after });
 }
 
-/** Gives a character temporary hit points: they never add up, the larger stays. Returns how many it gained. */
-export function raiseTemporaryHitPoints(entry: ActionCardTarget, target: Token, sheet: HeldSheet, amount: number, undo: UndoRecord): number {
+/** Gives a creature temporary hit points, on its sheet or else its token: they never add up, the larger stays. Returns how many it gained. */
+export function raiseTemporaryHitPoints(entry: ActionCardTarget, target: Token, sheet: HeldSheet | null, amount: number, edits: TokenEdits, undo: UndoRecord): number {
+  if (!sheet) {
+    const index = edits.tokens.findIndex((t) => t?.id === target.id);
+    const hp = index >= 0 ? edits.tokens[index].hp : undefined;
+    if (!hp || typeof hp.max !== 'number' || amount <= (hp.temp ?? 0)) return 0;
+    edits.tokens[index] = { ...edits.tokens[index], hp: { ...hp, temp: amount } };
+    edits.changed = true;
+    if (!edits.changedTokenIds.includes(target.id)) edits.changedTokenIds.push(target.id);
+    entry.temp = amount;
+    recordHitPoints(undo, target.id, { current: hp.current, temp: hp.temp ?? 0 }, { current: hp.current, temp: amount });
+    return amount - (hp.temp ?? 0);
+  }
   const before = extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>);
   if (!before || amount <= before.temp) return 0;
   (sheet.data as { hp: Record<string, unknown> }).hp = { ...(sheet.data as { hp: Record<string, unknown> }).hp, temporary: amount };

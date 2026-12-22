@@ -23,7 +23,8 @@ import type { Ability } from '../../rules/actions/monsterActions';
 import { ABILITY_NAMES, characterSaveBonus } from '../../rules/actions/savingThrow';
 import type { RollMode } from '../../rules/actions/types';
 import { extractCharacterHp } from '../../utils/characterHp';
-import type { ItemEffect } from '../../utils/itemEffects';
+import type { Item } from '../../utils/inventory';
+import type { ItemEffect, LibraryItemKind } from '../../utils/itemEffects';
 import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { runningStates, statesInArmour, type ActorFeature } from '../../rules/actions/features';
@@ -51,17 +52,34 @@ export interface ItemRules {
 export const wornLibraryItems = (sheet: Sheet) =>
   Array.isArray(sheet?.inventory) ? sheet.inventory.filter((i) => i?.slot !== undefined && typeof i.campaignItemId === 'string') : [];
 
-/** The campaign's library items these sheets wear, by id, in one read; no query when they wear none. */
-export async function libraryFor(campaignId: string, sheets: Sheet[], db: Db = prisma): Promise<Map<string, LibraryEffects>> {
-  const worn = sheets.flatMap(wornLibraryItems);
-  if (worn.length === 0) return new Map();
+type KnownItem = LibraryEffects & { kind: LibraryItemKind };
+
+/** The campaign's library items these entries are, by id, in one read; no query for none. */
+async function readLibrary(campaignId: string, entries: Item[], db: Db): Promise<Map<string, KnownItem>> {
+  if (entries.length === 0) return new Map();
   const rows = await db.campaignItem.findMany({
-    where: { campaignId, id: { in: [...new Set(worn.map((i) => i.campaignItemId as string))] } },
-    select: { id: true, name: true, requiresAttunement: true, effects: true },
+    where: { campaignId, id: { in: [...new Set(entries.map((i) => i.campaignItemId as string))] } },
+    select: { id: true, name: true, kind: true, requiresAttunement: true, effects: true },
   });
-  return new Map<string, LibraryEffects>(
-    rows.map((row) => [row.id, { name: row.name, requiresAttunement: row.requiresAttunement, effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[] }]),
+  return new Map<string, KnownItem>(
+    rows.map((row) => [row.id, {
+      name: row.name,
+      kind: row.kind as LibraryItemKind,
+      requiresAttunement: row.requiresAttunement,
+      effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[],
+    }]),
   );
+}
+
+/** The campaign's library items these sheets wear, by id, in one read; no query when they wear none. */
+export function libraryFor(campaignId: string, sheets: Sheet[], db: Db = prisma): Promise<Map<string, LibraryEffects>> {
+  return readLibrary(campaignId, sheets.flatMap(wornLibraryItems), db);
+}
+
+/** Those a sheet carries, in a slot or not; no query when it carries none. */
+export function carriedLibrary(campaignId: string, sheet: Pick<Sheet, 'inventory'>, db: Db = prisma): Promise<Map<string, KnownItem>> {
+  const inventory = Array.isArray(sheet?.inventory) ? sheet.inventory : [];
+  return readLibrary(campaignId, inventory.filter((i) => typeof i?.campaignItemId === 'string'), db);
 }
 
 /** The effects in force of the campaign's library items on a sheet; no query when it wears none. */

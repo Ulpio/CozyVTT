@@ -26,7 +26,8 @@
  * a combatant may still spend this turn), features.ts (class feature
  * buttons: Rage, Second Wind, Flurry of Blows and the rest), riders.ts (what
  * a weapon hit adds: Sneak Attack, Divine Smite), attackItems.ts (what the
- * items of both sides bring to an attack), common.ts (what they
+ * items of both sides bring to an attack), useItem.ts (an item used by
+ * itself: a wand, a potion), common.ts (what they
  * share), dice.ts and catalogueFor.ts.
  */
 
@@ -85,6 +86,7 @@ import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems,
 import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction, settleItems } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
+import { resolveItemUse } from './actionResolver/useItem';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
 import { ItemUse } from './actionResolver/itemUse';
 import { castItems, spellOf, type CastItems } from './actionResolver/spellItems';
@@ -207,6 +209,7 @@ export async function resolveAction(
   // An area is aimed, never given targets; anything else is never aimed.
   const isArea = option.targeting?.kind === 'area';
   if (isArea ? req.targetTokenIds !== undefined || req.targetTokenId !== undefined : req.area !== undefined) return refuse(INVALID_TARGET);
+  if (option.resolution === 'item') return resolveItemUse(campaignId, requester, req, actor, spec, rng);
   if (isTargetedAction(spec)) return resolveTargetedAction(campaignId, requester, req, actor, spec, rng);
   if (req.targetTokenIds !== undefined) {
     // A single-target action names its one target either way.

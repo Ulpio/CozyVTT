@@ -63,6 +63,9 @@ describe('actionErrorKey', () => {
     expect(actionErrorKey('Esse estado já está ativo.')).toBe('actionBar.errors.stateRunning');
     expect(actionErrorKey('Esse estado não está ativo.')).toBe('actionBar.errors.stateNotRunning');
     expect(actionErrorKey('Com 0 pontos de vida não dá para entrar nesse estado.')).toBe('actionBar.errors.stateAtZero');
+    expect(actionErrorKey('Equipe o item antes de usar.')).toBe('actionBar.errors.itemNotWorn');
+    expect(actionErrorKey('Sintonize o item antes de usar.')).toBe('actionBar.errors.itemNotAttuned');
+    expect(actionErrorKey('Esse item acabou.')).toBe('actionBar.errors.itemUsedUp');
     expect(actionErrorKey('Not your token')).toBe('actionBar.errors.notYourToken');
     expect(actionErrorKey('Whatever')).toBe('actionBar.errors.generic');
     expect(actionErrorKey(undefined)).toBe('actionBar.errors.generic');

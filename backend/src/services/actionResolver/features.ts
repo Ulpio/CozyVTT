@@ -94,7 +94,7 @@ export function changeUses(sheet: HeldSheet, key: string, delta: number): void {
 }
 
 /** The target ids the request names, either way it may name them; null when the two ways disagree. */
-function requestedIds(req: ActionRequest): string[] | null {
+export function requestedIds(req: ActionRequest): string[] | null {
   if (req.targetTokenIds !== undefined) {
     if (req.targetTokenId !== undefined && (req.targetTokenIds.length !== 1 || req.targetTokenIds[0] !== req.targetTokenId)) return null;
     return req.targetTokenIds;

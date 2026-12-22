@@ -119,6 +119,12 @@ export async function checkAndSpend(
   return outcome;
 }
 
+/** The once-a-turn features and effects this token used this turn, while the turn economy binds it. */
+export function turnMarks(campaignId: string, tokenId: string): string[] {
+  const state = getState(campaignId);
+  return binds(state, tokenId) ? [...(state.spend[tokenId]?.oncePerTurn ?? [])] : [];
+}
+
 /** The turn an action was checked in: the round and whose turn it was. */
 export interface TurnAt {
   round: number;

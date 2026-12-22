@@ -4,6 +4,7 @@ import type { AreaSpec } from '../../utils/areaGeometry';
 import type { ItemEffect } from '../../utils/itemEffects';
 import type { TellingPart } from '../effects/aboutTarget';
 import type { CreatureFacts } from '../effects/types';
+import type { Item } from '../../utils/inventory';
 import type { ActionCost, TurnSpend } from '../../utils/turnEconomy';
 
 export type MaskedName = 'something' | 'something-invisible';
@@ -33,6 +34,8 @@ export interface UnusedItemOption {
   itemName: string;
   effect: ItemEffect;
   spent?: true;
+  /** Part of an item's use that had no uses left. */
+  noUses?: true;
 }
 
 export interface DamagePart {
@@ -130,6 +133,8 @@ export interface ActionCardTarget {
   attack?: AttackResult;
   damage?: DamagePart[];
   healing?: number;
+  /** Temporary hit points an item's use gave it, as rolled: they never add up, the larger stays (`temp`). */
+  temporaryHealing?: number;
   concentrationCheckDc?: number;
   /** When the target rolled to keep concentration for this card; one roll per card. */
   concentrationRolledAt?: string;
@@ -227,6 +232,8 @@ export interface UndoRecord {
   ammo?: { characterId: string; itemId: string; slug: string; amount: number; label?: string; compendiumRef?: { bookId: string; slug: string } };
   /** The uses of item effects the action spent (`effectUses` of the inventory entry `itemId`). */
   effectUses?: { characterId: string; itemId: string; effectId: string; amount: number }[];
+  /** The consumables used up, one each: the whole inventory entry as it was with that one still there, to put back when none is left. */
+  consumed?: { characterId: string; entryId: string; entry: Item }[];
   /** The conditions the action put on tokens of `mapId`; one that was already there is not here. */
   appliedConditions?: { tokenId: string; name: string }[];
   /** A pick-up of shot ammunition: per kind what went back on the stack and what had been counted, so the undo takes back just that. */
@@ -308,6 +315,7 @@ export interface PlayerActionCardTarget {
   attack?: PlayerAttackResult;
   damage?: DamagePart[];
   healing?: number;
+  temporaryHealing?: number;
   concentrationCheckDc?: number;
   concentrationRolledAt?: string;
   hp?: { current: number; max: number; temp?: number };
@@ -439,6 +447,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
       { ...c, ...(labelGmOnly ? {} : { label }), ...(immuneBy !== undefined && own ? { immuneBy } : {}) }));
   }
   if (t.healing !== undefined) out.healing = t.healing;
+  if (t.temporaryHealing !== undefined) out.temporaryHealing = t.temporaryHealing;
   const brought = ownModifiers(t.modifiers, actorUserIds, viewer);
   if (brought) out.modifiers = brought;
   if (t.concentrationCheckDc !== undefined) out.concentrationCheckDc = t.concentrationCheckDc;

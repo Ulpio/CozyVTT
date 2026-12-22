@@ -6,9 +6,9 @@
  * "partial"); a pending save is cancelled, and a condition an item put on it
  * is taken off, on whichever map its token is now (a token deleted since makes
  * the undo partial). The slot, the concentration, a monster's spent recharge, a
- * class feature's uses and state, an item effect's uses and the hit points an
- * item gave the actor come back with the whole card, and what it spent of the
- * actor's turn (and an extra action it gave, and a once-a-turn mark it made)
+ * class feature's uses and state, an item effect's uses, the consumable used up
+ * and the hit points an item gave the actor come back with the whole card, and
+ * what it spent of the actor's turn (and an extra action it gave, and a once-a-turn mark it made)
  * while that turn is still going. A target undone on its own is skipped by the later undo of
  * the whole card, so nothing is given back twice.
  */
@@ -40,6 +40,7 @@ import { giveBack, markOncePerTurn } from './economy';
 import { takeOffConditions } from './itemConditions';
 import { giveBackEffect, holdSheetsWithItems } from './itemEffects';
 import { changeUses } from './features';
+import { restoreConsumed } from './useItem';
 import { atZero, restoreStates, setActiveState } from './statesAtZero';
 import { takeBackRest } from './restUndo';
 
@@ -75,6 +76,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
       ...(undo.statesEnded ?? []).map((s) => s.characterId),
       ...(undo.uses ?? []).map((u) => u.characterId),
       ...(undo.effectUses ?? []).map((u) => u.characterId),
+      ...(undo.consumed ?? []).map((c) => c.characterId),
       undo.state?.characterId,
       ...(undo.sheets ?? []).map((s) => s.characterId),
       undo.ammo?.characterId,
@@ -115,6 +117,8 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     restoreRecharge(card, edits);
     restoreFeature(card, held, edits);
     for (const tokenId of await takeOffConditions(tx, campaignId, undo, edits, (id) => !alreadyUndone.has(id))) left.add(tokenId);
+    // Before the uses, which are counted on the entry.
+    restoreConsumed(undo, held);
     for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), use);
     const restLeft = restoreRest(card, held, edits);
     restoreAmmunition(undo, held);

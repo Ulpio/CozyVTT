@@ -1,8 +1,8 @@
 /**
  * What a token can do, read from the stored data only: a character's sheet
- * with the spells and weapons it points at in the campaign's books and the
- * features of its class and subclass there, or an NPC's stat block. Nothing
- * the client sends reaches this.
+ * with the spells and weapons it points at in the campaign's books, the
+ * features of its class and subclass there and the library items it can use, or
+ * an NPC's stat block. Nothing the client sends reaches this.
  */
 
 import type { Prisma, PrismaClient } from '@prisma/client';
@@ -10,6 +10,7 @@ import { prisma } from '../../config/database';
 import { enabledBookIds } from '../../compendium/campaignBooks';
 import {
   characterActions,
+  itemUseAction,
   npcActions,
   type CompendiumSpell,
   type CompendiumWeapon,
@@ -17,10 +18,12 @@ import {
 } from '../../rules/actions/catalogue';
 import { actorFeatures, classEntryFor, withFeatures, type ActorFeature, type CompendiumClass, type CompendiumSubclass } from '../../rules/actions/features';
 import { concentrationRiders } from '../../rules/actions/concentrationDamage';
+import { itemUseOptions } from '../../rules/effects/itemActions';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { normalizedSheet } from '../inventory';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
 import type { Token } from '../../websocket/shared';
+import { carriedLibrary } from './itemEffects';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Ref = { bookId?: unknown; slug?: unknown } | undefined | null;
@@ -112,9 +115,12 @@ export async function catalogueFor(
   if (sheet) {
     // A sheet an older client saved has no slots yet: the bar reads it as the server stores it.
     const stored = await normalizedSheet(campaignId, sheet);
-    const [{ spells, weapons, gear }, features] = await Promise.all([compendiumFor(campaignId, stored), known ?? featuresFor(campaignId, stored)]);
+    const [{ spells, weapons, gear }, features, library] = await Promise.all([
+      compendiumFor(campaignId, stored), known ?? featuresFor(campaignId, stored), carriedLibrary(campaignId, stored),
+    ]);
     const specs = characterActions(stored, spells, weapons, gear);
-    return withFeatures(specs, [...features, ...concentrationRiders(specs, stored)], stored);
+    const uses = library.size > 0 ? itemUseOptions(stored.inventory ?? [], library) : [];
+    return [...withFeatures(specs, [...features, ...concentrationRiders(specs, stored)], stored), ...uses.map(itemUseAction)];
   }
   if (token.statBlock && typeof token.statBlock === 'object') return npcActions(token.statBlock as unknown as NpcStatBlockInput, token.rechargeSpent ?? []);
   return [];

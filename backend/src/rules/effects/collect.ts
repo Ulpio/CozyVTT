@@ -10,7 +10,8 @@ import type { ActiveEffect, EffectSource, LibraryEffects } from './types';
 /** An inventory entry as the sheet stores it. */
 export type InventoryEntry = Item;
 
-function usesLeft(limit: EffectLimit, spent: number): number | null {
+/** How many uses a limit leaves after `spent`; null when nothing counts them. */
+export function usesLeft(limit: EffectLimit, spent: number): number | null {
   switch (limit.kind) {
     case 'charges':
       return Math.max(0, limit.max - spent);

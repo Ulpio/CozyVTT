@@ -1,7 +1,8 @@
 /**
  * The actor's items over one action: the effects in force, the limited ones it
  * chose with the uses they spend, and what of theirs goes on the card beside
- * the numbers. attackItems.ts asks it about attacks, spellItems.ts about casts.
+ * the numbers. attackItems.ts asks it about attacks, spellItems.ts about casts,
+ * useItem.ts about an item's use.
  *
  * An effect chosen for one action is used once. One that never came to apply
  * spends nothing and is named on the card as unused.
@@ -36,6 +37,9 @@ export function itemDamage({ value }: Sourced<{ dice: string; damageType: string
   };
 }
 
+/** What an item heals, fixed or rolled. */
+export const rollHealing = (amount: string, rng: Rng): number => (/^\d+$/.test(amount) ? Number(amount) : Math.max(0, rollDice(amount, rng).total));
+
 export class ItemUse {
   /** Every effect in force as the sheet was held, before any use is spent: a charge the roll spends still counts on its hit. */
   readonly active: ActiveEffect[];
@@ -58,8 +62,11 @@ export class ItemUse {
     readonly token: Token,
     chosen: ActiveEffect[],
     readonly undo: UndoRecord,
+    /** The effects of the item being used: those of one in the backpack are not in force on the sheet. */
+    using: ActiveEffect[] = [],
   ) {
-    this.active = held?.active ?? [];
+    const keys = new Set(using.map((a) => effectKey(a.source)));
+    this.active = [...(held?.active ?? []).filter((a) => !keys.has(effectKey(a.source))), ...using];
     this.left = new Map(chosen.map((a) => [effectKey(a.source), a]));
   }
 
@@ -76,7 +83,7 @@ export class ItemUse {
       if (!chosen || !this.held) continue;
       this.left.delete(key);
       if (chosen.effect.limit.kind === 'oncePerTurn') this.onceKeys.push(key);
-      else useEffect(this.held, source, this.undo);
+      else if (chosen.usesLeft !== null) useEffect(this.held, source, this.undo);
     }
   }
 
@@ -123,8 +130,7 @@ export class ItemUse {
   /** Rolls what the items heal the actor; healWearer gives it. */
   heal(found: Sourced<{ amount: string; temporary: boolean }>[], target: ActionCardTarget | undefined, rng: Rng): void {
     for (const { value, source } of found) {
-      const amount = /^\d+$/.test(value.amount) ? Number(value.amount) : Math.max(0, rollDice(value.amount, rng).total);
-      this.heals.push({ heal: { ...this.named(source, target), amount, gained: 0, ...(value.temporary ? { temporary: true as const } : {}) }, target });
+      this.heals.push({ heal: { ...this.named(source, target), amount: rollHealing(value.amount, rng), gained: 0, ...(value.temporary ? { temporary: true as const } : {}) }, target });
     }
   }
 
@@ -135,7 +141,7 @@ export class ItemUse {
     const entry = card.targets.find((t) => t.tokenId === this.token.id) ?? ({ hpBefore: 0, hpAfter: 0, hpMax: 0 } as ActionCardTarget);
     const current = () => (this.held!.data.hp as { current?: number } | undefined)?.current ?? 0;
     card.itemHealing = this.heals.map(({ heal }): CardHealing => {
-      if (heal.temporary) return { ...heal, gained: raiseTemporaryHitPoints(entry, this.token, this.held!, heal.amount, this.undo) };
+      if (heal.temporary) return { ...heal, gained: raiseTemporaryHitPoints(entry, this.token, this.held, heal.amount, edits, this.undo) };
       const before = current();
       changeHitPoints(entry, this.token, this.held, heal.amount, edits, this.undo);
       return { ...heal, gained: current() - before };
@@ -167,7 +173,8 @@ export class ItemUse {
       if (offCard(target) && dependsOnTarget(this.effectOf(source))) hide();
     }
 
-    const option = ({ source, effect }: ActiveEffect): UnusedItemOption => ({ key: effectKey(source), itemName: source.itemName, effect });
+    const option = ({ source, effect, usesLeft }: ActiveEffect): UnusedItemOption => (
+      { key: effectKey(source), itemName: source.itemName, effect, ...(usesLeft === 0 ? { noUses: true as const } : {}) });
     const unused = [...[...this.left.values()].map(option), ...this.spentInVain.map((a) => ({ ...option(a), spent: true as const }))];
     const hidden = ({ key, effect }: UnusedItemOption) => this.unusedInSecret.has(key) || card.targets.some((t) => offCard(t) || (t.maskedName !== undefined && tellsOfTarget(effect)));
     const [told, kept] = [unused.filter((o) => !hidden(o)), unused.filter(hidden)];

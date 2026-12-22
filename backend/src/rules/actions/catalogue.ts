@@ -10,7 +10,9 @@ import { metresToFeet, parseRangeText, selfRangeFeet, targetsWithinFeet, textRan
 import { cantripTier } from '../../services/actionResolver/dice';
 import type { ItemEffect } from '../../utils/itemEffects';
 import type { ActionCost } from '../../utils/turnEconomy';
+import { effectKey } from '../effects/collect';
 import { isSpellRow } from '../effects/effectiveSheet';
+import type { ItemUseOption } from '../effects/itemActions';
 import type { ActorFeature } from './features';
 
 /** The abilities as a pt-BR sheet shortens them, for the GM's line under a save button (its damage types are pt-BR too). */
@@ -32,8 +34,8 @@ const MANY_TARGETS_CAP = 20;
 export interface ActionOption {
   id: ActionId;
   name: string;
-  group: 'attack' | 'spell' | 'npc' | 'common' | 'feature';
-  resolution: 'attack' | 'heal' | 'cast' | 'post' | 'save' | 'feature';
+  group: 'attack' | 'spell' | 'npc' | 'common' | 'feature' | 'items';
+  resolution: 'attack' | 'heal' | 'cast' | 'post' | 'save' | 'feature' | 'item';
   /** Absent: the P5a single target (or none). */
   targeting?: ActionTargeting;
   recharge?: { min: number; spent: boolean };
@@ -72,6 +74,10 @@ export interface ActionOption {
   riders?: FeatureRider[];
   /** Attacks: the limited effects of the actor's items that can be chosen for it, spent ones included. */
   itemOptions?: ItemOption[];
+  /** Item uses: what the use does, all at once; one with no uses left does not happen. */
+  effects?: { key: string; effect: ItemEffect; usesLeft: number | null }[];
+  /** Item uses: why it cannot be used now. */
+  unavailable?: ItemUseOption['unavailable'];
 }
 
 /** A limited item effect offered for an attack; `usesLeft` is null when it is once a turn, which nothing counts here. */
@@ -117,7 +123,7 @@ export interface ResolvedActionSpec {
   /** An attack whose source lists no damage: it is rolled to hit and deals none. Absent when a listed damage cannot be read. */
   noDamage?: true;
   /** Where the action comes from: Magic Resistance helps against spells only. */
-  source: 'spell' | 'monster' | 'weapon' | 'feature';
+  source: 'spell' | 'monster' | 'weapon' | 'feature' | 'item';
   /** Weapon attacks: the weapon has finesse, so it may use STR or DEX. */
   finesse?: true;
   /** Weapon attacks from an item in hand: how it is held, which decides a versatile weapon's damage. */
@@ -131,6 +137,8 @@ export interface ResolvedActionSpec {
   versatileLine?: number;
   /** Class feature options: the feature the button resolves. */
   feature?: ActorFeature;
+  /** Item uses: the item and what of it is used. */
+  use?: ItemUseOption;
 }
 
 /** The parts of a compendium spell entry the catalogue reads. */
@@ -510,6 +518,22 @@ export function characterActions(
   });
 
   return [...out, ...spellSpecs, ...commonActions()];
+}
+
+/** The option of using an item; its id is made of the inventory entry and the cost. */
+export function itemUseAction(use: ItemUseOption): ResolvedActionSpec {
+  const option: ActionOption = {
+    id: `item-use:${use.entryId}:${use.cost}`,
+    name: use.itemName,
+    group: 'items',
+    resolution: 'item',
+    cost: use.cost,
+    effects: use.effects.map(({ source, effect, usesLeft }) => ({ key: effectKey(source), effect, usesLeft })),
+  };
+  if (use.targeting === 'creature') option.reach = { kind: 'feet', normal: use.rangeFeet as number };
+  else if (use.targeting !== 'none') option.reach = { kind: use.targeting };
+  if (use.unavailable) option.unavailable = use.unavailable;
+  return { option, damage: [], source: 'item', use };
 }
 
 const NPC_LISTS = ['actions', 'bonusActions', 'reactions'] as const;
