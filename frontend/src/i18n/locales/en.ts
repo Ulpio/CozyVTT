@@ -833,6 +833,7 @@ const en = {
     label: 'Action bar',
     hp: 'HP {{current}}/{{max}}',
     ac: 'AC {{ac}}',
+    withItems: 'with items',
     switchCharacter: 'Switch character',
     mode: { label: 'Roll mode', normal: 'Normal', advantage: 'Advantage', disadvantage: 'Disadvantage' },
     menus: { spells: 'Spells', items: 'Items', swap: 'Swap weapon', checks: 'Checks', features: 'Features', common: 'Common actions' },

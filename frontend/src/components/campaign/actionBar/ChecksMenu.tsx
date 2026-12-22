@@ -84,8 +84,8 @@ export default function ChecksMenu({ rolls, onRoll }: ChecksMenuProps) {
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-warm-gray">{t(TITLE_KEYS[key])}</h3>
           <div className="flex flex-wrap gap-1.5">
             {rolls[key].map((option) => (
-              <ActionButton key={option.purpose + option.label} menu onClick={() => onRoll(option)}>
-                <span className="flex min-w-0 items-center gap-1.5"><ActionIcon icon={checkIconFor(option.testName, option.ability)} /><span className="min-w-0 truncate">{checkLabel(key, option, t as unknown as Translate)}</span></span>
+              <ActionButton key={option.purpose + option.label} menu title={option.withItems ? t('actionBar.withItems') : undefined} onClick={() => onRoll(option)}>
+                <span className="flex min-w-0 items-center gap-1.5"><ActionIcon icon={checkIconFor(option.testName, option.ability)} /><span className="min-w-0 truncate">{checkLabel(key, option, t as unknown as Translate)}{option.withItems && <> <span className="sr-only">{t('actionBar.withItems')}</span></>}</span></span>
               </ActionButton>
             ))}
           </div>

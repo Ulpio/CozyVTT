@@ -203,4 +203,14 @@ describe('a 5e sheet with worn library items', () => {
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^Strength: changed/ })).toHaveLength(2));
     expect(h.get).toHaveBeenCalledTimes(1);
   });
+
+  it('spends a hit die with the Constitution the items leave', async () => {
+    h.get.mockResolvedValue({ changes: [{ field: 'stats.constitution.modifier', from: 0, to: 4, sources: from('Amuleto') }, { field: 'armorClass', from: 10, to: 12, sources: from('Anel') }] });
+    const onRoll = vi.fn();
+    render(<FifthEditionCharacterView character={wearer({ hitDice: [{ class: 'mage', die: 'd6', maximum: 2, remaining: 2 }] })} onRoll={onRoll} />);
+    tab(/Combat/);
+    await mark('Armor Class');
+    fireEvent.click(screen.getByText('mage'));
+    expect(onRoll).toHaveBeenLastCalledWith('d6+4', expect.any(String));
+  });
 });

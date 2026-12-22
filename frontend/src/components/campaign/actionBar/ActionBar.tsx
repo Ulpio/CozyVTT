@@ -111,7 +111,9 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const hp = actor.kind === 'npc'
     ? token.hp
     : (characterId ? characterHp[characterId] : undefined) ?? (sheet ? extractCharacterHp(sheet.gameSystem, sheet.data as unknown as Record<string, unknown>) : null);
-  const ac = actor.kind === 'npc' ? (token.statBlock?.ac ?? null) : (sheetData?.armorClass === undefined ? null : changeOf('armorClass', sheetData.armorClass)?.to ?? sheetData.armorClass);
+  const acChange = sheetData?.armorClass === undefined ? undefined : changeOf('armorClass', sheetData.armorClass);
+  const storedCon = sheetData?.stats?.constitution?.modifier ?? 0;
+  const ac = actor.kind === 'npc' ? (token.statBlock?.ac ?? null) : (acChange?.to ?? sheetData?.armorClass ?? null);
 
   const attacks = options.filter((o) => o.group === 'attack' || o.group === 'npc');
   const features = options.filter((o) => o.group === 'feature');
@@ -199,7 +201,14 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const riders = pending?.option.riders ?? [];
   // As listed now: a use spent since the action was picked shows.
   const itemOptions = (options.find((o) => o.id === pending?.option.id) ?? pending?.option)?.itemOptions ?? [];
-  const numbers = (option: ActionOption) => option.summary ?? weaponDetail(option, sheetAttacks, inventory);
+  const numbers = (option: ActionOption) => {
+    if (option.summary) return option.summary;
+    const detail = weaponDetail(option, sheetAttacks, inventory);
+    // Said to a screen reader; the origin of the change is on the sheet.
+    return detail && detail !== weaponDetail(option, sheetData?.attacks, inventory)
+      ? <>{detail} <span className="sr-only">{t('actionBar.withItems')}</span></>
+      : detail;
+  };
 
   return (
     <section aria-label={t('actionBar.label')} className="shrink-0 space-y-2 border-t border-moss-green/20 bg-parchment/40 px-3 py-2">
@@ -267,7 +276,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ActorSummary token={token} hp={hp ? { current: hp.current, max: hp.max } : null} ac={ac} candidates={candidates} onChoose={choose} restFor={characterId ? { characterId, hitDice: sheetData?.hitDice, con: sheetData?.stats?.constitution?.modifier ?? 0 } : undefined} />
+        <ActorSummary token={token} hp={hp ? { current: hp.current, max: hp.max } : null} ac={ac} acWithItems={acChange !== undefined} candidates={candidates} onChoose={choose} restFor={characterId ? { characterId, hitDice: sheetData?.hitDice, con: changeOf('stats.constitution.modifier', storedCon)?.to ?? storedCon } : undefined} />
 
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 lg:flex-1 lg:basis-0">
           {options.length === 0 && <p className="text-sm text-ink-muted">{t('actionBar.noActions')}</p>}

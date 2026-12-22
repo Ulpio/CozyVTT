@@ -835,6 +835,7 @@ const ptBR: Messages = {
     label: 'Barra de ações',
     hp: 'PV {{current}}/{{max}}',
     ac: 'CA {{ac}}',
+    withItems: 'com itens',
     switchCharacter: 'Trocar de personagem',
     mode: { label: 'Modo de rolagem', normal: 'Normal', advantage: 'Vantagem', disadvantage: 'Desvantagem' },
     menus: { spells: 'Magias', items: 'Itens', swap: 'Trocar arma', checks: 'Testes', features: 'Características', common: 'Ações comuns' },

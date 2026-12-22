@@ -9,6 +9,10 @@
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, render, screen, fireEvent } from '@testing-library/react';
+
+const h = vi.hoisted(() => ({ getCharacter: vi.fn(), getEffectiveSheet: vi.fn() }));
+vi.mock('@/services/api', () => ({ api: h, default: h }));
+
 import CharacterRollPicker from '../CharacterRollPicker';
 import { anyMenuShown, menuOpened, whenMenuOpens } from '@/components/ui/openMenus';
 import type { Character, CharacterData, GameSystem } from '@/types';
@@ -237,5 +241,53 @@ describe('the heading over a character\'s first group of rolls', () => {
     picker(maren);
     expect(screen.getByText('Abilities')).toBeInTheDocument();
     expect(screen.queryByText('Characteristics')).toBeNull();
+  });
+});
+
+describe('a character whose worn items change its sheet', () => {
+  const sources = [{ itemId: 'i', itemName: 'Belt', effectId: 'e' }];
+  const lian = {
+    ...maren, id: 'char-5e', gameSystem: 'FIFTH_EDITION' as GameSystem, name: 'Lian',
+    data: {
+      level: 3,
+      stats: {
+        strength: { score: 10, modifier: 0 }, dexterity: { score: 14, modifier: 2 }, constitution: { score: 12, modifier: 1 },
+        intelligence: { score: 10, modifier: 0 }, wisdom: { score: 10, modifier: 0 }, charisma: { score: 10, modifier: 0 },
+      },
+      initiative: 7,
+      attacks: [{ name: 'Spear', attackBonus: 2, damageRoll: '1d6', damageType: 'piercing' }],
+      hitDice: [{ class: 'fighter', die: 'd10', maximum: 3, remaining: 3 }],
+      inventory: [{ id: 'i', name: 'Belt', slot: 'ring1', campaignItemId: 'ci' }],
+    } as unknown as CharacterData,
+  };
+  const changes = [
+    { field: 'stats.strength.modifier', from: 0, to: 4, sources },
+    { field: 'stats.dexterity.modifier', from: 2, to: 4, sources },
+    { field: 'stats.constitution.modifier', from: 1, to: 3, sources },
+    { field: 'attacks.0.attackBonus', from: 2, to: 6, sources },
+    { field: 'attacks.0.damageRoll', from: 0, to: 4, sources },
+  ];
+
+  it('offers its checks, attacks, hit dice and initiative with the items, asked for once', async () => {
+    h.getCharacter.mockResolvedValue({ character: lian });
+    h.getEffectiveSheet.mockReset().mockResolvedValue({ changes });
+    const onRoll = vi.fn();
+    render(<CharacterRollPicker characterId="char-5e" onRoll={onRoll} onRollInitiative={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'STR +4' }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+4', expect.any(String), 'Lian');
+    for (const [name, expression] of [[/Spear.*\+6/, '1d20+6'], [/Spear.*1d6\+4/, '1d6+4'], [/d10.*3\/3/, 'd10+3']] as const) {
+      fireEvent.click(screen.getByRole('button', { name }));
+      expect(onRoll).toHaveBeenLastCalledWith(expression, expect.any(String), 'Lian');
+    }
+    // Stored as a total of 7, Dexterity's 2 in it: 9 with the items.
+    expect(screen.getByText('1d20+9')).toBeInTheDocument();
+    expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the stored numbers when they cannot be read', async () => {
+    h.getEffectiveSheet.mockReset().mockRejectedValue(new Error('offline'));
+    render(<CharacterRollPicker character={lian} onRoll={vi.fn()} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    await act(async () => undefined);
+    expect(screen.getByRole('button', { name: 'STR +0' })).toBeInTheDocument();
   });
 });
