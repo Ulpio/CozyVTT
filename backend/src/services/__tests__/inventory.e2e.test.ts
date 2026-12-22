@@ -198,7 +198,8 @@ describe('in a Faithful fight, on the fighter\'s turn', () => {
   it('swapping longsword and shield for the greatsword takes the action and the AC drops by 2', async () => {
     fight('fighter');
     const out = ok(await equipItem(campaignId, p1, fighterId, 'great', 'both'));
-    expect(out).toEqual({ ok: true, ac: 16, acUnknown: false });
+    // What left the hands to make room is named, in the order of the inventory.
+    expect(out).toEqual({ ok: true, ac: 16, acUnknown: false, stowed: ['Espada longa', 'Escudo'] });
     const s = await data();
     expect(item(s, 'great').slot).toBe('both');
     expect(item(s, 'sword').slot).toBeUndefined();
@@ -250,7 +251,7 @@ describe('outside a fight, and in Flexible', () => {
   it('lets the armour change out of combat, and the AC follows the formula', async () => {
     const out = ok(await equipItem(campaignId, p1, fighterId, 'leather', 'armor'));
     // 18 − (16) + (11 + Dex 2)
-    expect(out).toEqual({ ok: true, ac: 15, acUnknown: false });
+    expect(out).toEqual({ ok: true, ac: 15, acUnknown: false, stowed: ['Cota de malha'] });
     const s = await data();
     expect(item(s, 'leather').slot).toBe('armor');
     expect(item(s, 'leather').equipped).toBe(true);

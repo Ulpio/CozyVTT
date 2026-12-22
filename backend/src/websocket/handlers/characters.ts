@@ -450,7 +450,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         return;
       }
       await sheetChanged(socket.campaignId, characterId, socket.userId);
-      (ack as ((a: unknown) => void) | null)?.({ ok: true, ac: outcome.ac, acUnknown: outcome.acUnknown });
+      (ack as ((a: unknown) => void) | null)?.({ ok: true, ac: outcome.ac, acUnknown: outcome.acUnknown, stowed: outcome.stowed });
     } catch (error) {
       logger.error('character.equip failed', { err: error });
       refuseRequest(socket, ack, 'Não foi possível equipar o item.');

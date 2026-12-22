@@ -66,6 +66,7 @@ export default function ActionBar() {
   const [gripFor, setGripFor] = useState<ActionOption | null>(null);
   const [swapping, setSwapping] = useState(false);
   const swapPending = useRef(false);
+  const [putAway, setPutAway] = useState<string[]>([]);
   // The bar is the page's only reader of the selection here; kept to re-render on it.
   useGameStore((s) => s.selectedTokenId);
 
@@ -107,7 +108,7 @@ export default function ActionBar() {
     setMenu(null);
   };
 
-  const toggle = (next: Menu) => { setMenu(menu === next ? null : next); setGripFor(null); };
+  const toggle = (next: Menu) => { setMenu(menu === next ? null : next); setGripFor(null); setPutAway([]); };
 
   /** The GM rolls a spent recharge (a d6 posted to the chat) or brings it back by hand; the map sent again lists the bar anew. */
   const recharge = async (option: ActionOption, how: 'roll' | 'reset') => {
@@ -143,12 +144,13 @@ export default function ActionBar() {
     if (swapPending.current || !characterId || !item.id) return;
     swapPending.current = true;
     setSwapping(true);
+    setPutAway([]);
     try {
       const send = (slot: 'main' | 'both' | null) => socketClient.equipItem({ characterId, itemId: item.id as string, slot });
       const twoHanded = /duas m[aã]os|two-handed/i.test(item.notes ?? '');
       let answer = await send(stow ? null : twoHanded ? 'both' : 'main');
       if (!answer.ok && !stow && !twoHanded && answer.error === 'Esse item não vai nesse espaço.') answer = await send('both');
-      if (answer.ok) setMenu(null);
+      if (answer.ok) { setMenu(null); setPutAway(answer.stowed ?? []); }
       else useActionStore.getState().report(answer.error ?? '');
     } finally {
       swapPending.current = false;
@@ -162,6 +164,7 @@ export default function ActionBar() {
   return (
     <section aria-label={t('actionBar.label')} className="shrink-0 space-y-2 border-t border-moss-green/20 bg-parchment/40 px-3 py-2">
       {combat && <TurnStrip combat={combat} />}
+      {putAway.length > 0 && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.join(', ') })}</p>}
       {pending && <TargetingHint variant="bar" />}
       {pending && pending.actorTokenId === token.id && pending.option.riders && pending.option.riders.length > 0 && (
         <RiderToggles riders={pending.option.riders} slots={sheetData?.spellcasting?.slots} combat={combat} />

@@ -493,6 +493,21 @@ describe('the bar\'s items, weapon swap and ammunition', () => {
     await waitFor(() => expect(h.equip).toHaveBeenCalledWith({ characterId: 'c-fighter', itemId: 'great', slot: 'both' }));
   });
 
+  it('says what the swap put away, until the next thing is done', async () => {
+    h.sheets['c-fighter'] = archerSheet([
+      { id: 'mace', name: 'Mace', slot: 'main', equipped: true, compendiumRef: { bookId: 'b', slug: 'maca' } },
+      { id: 'great', name: 'Greatsword', notes: 'two-handed', compendiumRef: { bookId: 'b', slug: 'espada-grande' } },
+    ]);
+    h.equip.mockResolvedValueOnce({ ok: true, ac: 15, acUnknown: false, stowed: ['Mace', 'Shield'] });
+    render(<ActionBar />);
+    await screen.findByRole('button', { name: 'Longsword' });
+    fireEvent.click(screen.getByRole('button', { name: 'Swap weapon' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Greatsword/ }));
+    expect(await screen.findByText('Put away in the backpack: Mace, Shield.')).toHaveAttribute('role', 'status');
+    fireEvent.click(screen.getByRole('button', { name: 'Swap weapon' }));
+    expect(screen.queryByText(/Put away/)).toBeNull();
+  });
+
   it('tries main first and again with both when the server says the item does not go there', async () => {
     h.sheets['c-fighter'] = archerSheet([{ id: 'great', name: 'Greatsword', compendiumRef: { bookId: 'b', slug: 'espada-grande' } }]);
     h.equip.mockResolvedValueOnce({ ok: false, error: 'Esse item não vai nesse espaço.' }).mockResolvedValueOnce({ ok: true });

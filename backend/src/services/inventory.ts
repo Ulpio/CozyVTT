@@ -369,7 +369,7 @@ export async function equipItem(
   characterId: string,
   itemId: string,
   slot: InventorySlot | null,
-): Promise<{ ok: true; ac: number; acUnknown: boolean } | Refusal> {
+): Promise<{ ok: true; ac: number; acUnknown: boolean; stowed: string[] } | Refusal> {
   const refused = await characterToChange(campaignId, requester, characterId);
   if (refused) return refused;
   const faithful = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { detailLevel: true } }))?.detailLevel === 'FAITHFUL';
@@ -399,7 +399,10 @@ export async function equipItem(
       h.data = { ...sheet, inventory: plan.inventory, armorClass: ac.ac } as Sheet;
       h.changed = true;
       await writeSheets(tx, held);
-      return { ok: true as const, ac: ac.ac, acUnknown: ac.unknown };
+      // The items that left their slot to make room, a shield for a two-handed weapon among them: the player is told.
+      const loose = new Set(plan.inventory.filter((i) => i.slot === undefined).map((i) => i.id));
+      const stowed = before.filter((i) => i.id !== itemId && i.slot !== undefined && loose.has(i.id)).map((i) => i.name);
+      return { ok: true as const, ac: ac.ac, acUnknown: ac.unknown, stowed };
     });
     if (spent) await resendInitiative(campaignId);
     if (outcome.ok) {

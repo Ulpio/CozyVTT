@@ -58,7 +58,7 @@ describe('the inventory panel', () => {
   it('equips the dagger in the main hand', async () => {
     render(<InventoryPanel {...base} />);
     fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'In the main hand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Equip in the main hand' }));
     expect(socket.equipItem).toHaveBeenCalledWith({ characterId: 'char-1', itemId: 'dagger', slot: 'main' });
   });
 
@@ -73,15 +73,31 @@ describe('the inventory panel', () => {
     socket.equipItem.mockResolvedValue({ ok: false, error: 'Esse item não vai nesse espaço.' });
     render(<InventoryPanel {...base} />);
     fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'With both hands' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Equip in both hands' }));
     expect(await screen.findByText('Esse item não vai nesse espaço.')).toBeInTheDocument();
+  });
+
+  it('writes the name of each item in the backpack, not only its picture', () => {
+    render(<InventoryPanel {...base} />);
+    const pack = screen.getByRole('group', { name: 'Backpack' });
+    for (const name of ['Adaga', 'Corda de cânhamo', 'Rações de viagem (1 dia)']) {
+      expect(within(pack).getByText(name)).toBeVisible();
+    }
+  });
+
+  it('says what the swap put away', async () => {
+    socket.equipItem.mockResolvedValue({ ok: true, ac: 15, acUnknown: false, stowed: ['Maça', 'Escudo'] });
+    render(<InventoryPanel {...base} />);
+    fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Equip in both hands' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Put away in the backpack: Maça, Escudo.');
   });
 
   it('says when the armour class was not adjusted', async () => {
     socket.equipItem.mockResolvedValue({ ok: true, ac: 10, acUnknown: true });
     render(<InventoryPanel {...base} />);
     fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'In the main hand' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Equip in the main hand' }));
     expect(await screen.findByText('The AC was not adjusted: this armour is not in the compendium.')).toBeInTheDocument();
   });
 
@@ -126,7 +142,7 @@ describe('the inventory panel', () => {
     render(<InventoryPanel {...base} canAct={false} ammoToRecover={{ flechas: 7 }} />);
     fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
     expect(screen.getByText('1 × Adaga', { exact: false })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'In the main hand' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Equip in the main hand' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Stow' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Recover ammunition/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Pacote de Explorador/ }));
@@ -154,7 +170,7 @@ describe('the inventory panel', () => {
     socket.equipItem.mockResolvedValue({ ok: false, error: 'Esse item não vai nesse espaço.' });
     render(<InventoryPanel {...base} />);
     fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'With both hands' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Equip in both hands' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Esse item não vai nesse espaço.');
     fireEvent.click(screen.getByRole('button', { name: 'Corda de cânhamo' }));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -164,9 +180,9 @@ describe('the inventory panel', () => {
     const great = { id: 'great', name: 'Espada grande', quantity: 1, notes: 'Pesada, duas mãos', compendiumRef: { bookId: 'phb', slug: 'espada-grande' } };
     render(<InventoryPanel {...base} inventory={[...ranger(), great]} />);
     fireEvent.click(screen.getByRole('button', { name: 'Espada grande' }));
-    expect(screen.getByRole('button', { name: 'With both hands' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'In the main hand' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'In the off hand' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Equip in both hands' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Equip in the main hand' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Equip in the off hand' })).toBeNull();
   });
 
   it('offers to open a pack by its name when it has no compendium link', () => {
@@ -179,7 +195,7 @@ describe('the inventory panel', () => {
     socket.equipItem.mockResolvedValue({ ok: false, error: 'Esse item não vai nesse espaço.' });
     render(<InventoryPanel {...base} />);
     fireEvent.click(screen.getByRole('button', { name: /Adaga/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'With both hands' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Equip in both hands' }));
     await screen.findByRole('alert');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -202,21 +218,21 @@ describe('lights in the backpack', () => {
   it('offers both hands for a torch, and equips it by a tap', () => {
     render(<InventoryPanel {...withLight({ id: 'torch', name: 'Tocha', quantity: 1, weight: 1, compendiumRef: { bookId: 'phb', slug: 'tocha' } })} />);
     fireEvent.click(screen.getByRole('button', { name: /Tocha/ }));
-    expect(screen.getByRole('button', { name: 'In the off hand' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'In the main hand' }));
+    expect(screen.getByRole('button', { name: 'Equip in the off hand' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Equip in the main hand' }));
     expect(socket.equipItem).toHaveBeenCalledWith({ characterId: 'char-1', itemId: 'torch', slot: 'main' });
   });
 
   it('offers no hand for a bullseye lantern, which the server refuses', () => {
     render(<InventoryPanel {...withLight({ id: 'bull', name: 'Lanterna de furta-fogo', quantity: 1, weight: 2, compendiumRef: { bookId: 'phb', slug: 'lanterna-furta-fogo' } })} />);
     fireEvent.click(screen.getByRole('button', { name: /furta-fogo/ }));
-    expect(screen.queryByRole('button', { name: 'In the main hand' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'In the off hand' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Equip in the main hand' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Equip in the off hand' })).toBeNull();
   });
 
   it('offers no hand for a bullseye lantern known only by its name', () => {
     render(<InventoryPanel {...withLight({ id: 'bull2', name: 'Lanterna Furta Fogo', quantity: 1, weight: 2 })} />);
     fireEvent.click(screen.getByRole('button', { name: /Furta Fogo/ }));
-    expect(screen.queryByRole('button', { name: 'In the main hand' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Equip in the main hand' })).toBeNull();
   });
 });

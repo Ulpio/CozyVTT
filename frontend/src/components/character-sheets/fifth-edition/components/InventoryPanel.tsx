@@ -5,7 +5,9 @@
  * the rest. Clicking an item opens its detail with what the viewer may do
  * (equip, stow, open a pack) and dragging an item to a slot or back does the
  * same. Every change is sent to the server, which holds the hand rules, the
- * AC and the fight's costs; its refusal is shown here as it comes.
+ * AC and the fight's costs; its refusal is shown here as it comes, and so is
+ * what an equip leaves to know: the items put away to make room, and that an
+ * item still has to be attuned to.
  *
  * An item given from the campaign library shows the library's icon, rarity,
  * effect sentences and charges left, goes in the body slots its kind allows
@@ -83,7 +85,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
   const inFight = useCombatState().active;
   const faithful = detailLevel !== 'FLEXIBLE';
   const [openId, setOpenId] = useState<string | null>(null);
-  const [report, setReport] = useState<{ text: string; inDetail: boolean } | null>(null);
+  const [report, setReport] = useState<{ text: string; inDetail: boolean; refusal: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const number = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
@@ -101,23 +103,55 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
   const backpack = inventory.filter((i) => i.slot === undefined);
   const opened = inventory.find((i) => i.id !== undefined && i.id === openId);
 
+  /**
+   * Whether an item is attuned as the library stands now: a copy left attuned
+   * to an item that no longer needs it is not.
+   */
+  const isAttuned = (item: InventoryItem): boolean => {
+    const found = libraryOf(item);
+    return !!item.attuned && !(found && found !== 'removed' && !found.requiresAttunement);
+  };
+  /** Whether an item needs attunement it does not have. A library item needs it if the library says so now. */
+  const lacksAttunement = (item: InventoryItem): boolean => {
+    const found = libraryOf(item);
+    return !item.attuned && !!(found && found !== 'removed' ? found.requiresAttunement : item.requiresAttunement);
+  };
+
   // One request at a time: a second click or drop before the answer would send it twice.
-  const run = async (send: () => Promise<{ ok: boolean; error?: string; acUnknown?: boolean }>, closeOnDone: boolean, inDetail = true) => {
+  const run = async (
+    send: () => Promise<{ ok: boolean; error?: string; acUnknown?: boolean; stowed?: string[] }>,
+    closeOnDone: boolean,
+    inDetail = true,
+    /** An item that has just been equipped and is not attuned: it is shown, with the way to attune it. */
+    toAttune?: string,
+  ) => {
     if (pending.current || !socket) return;
     pending.current = true;
     setBusy(true);
     setReport(null);
     try {
       const answer = await send();
-      if (!answer.ok) setReport({ text: answer.error ?? t('inventoryPanel.failed'), inDetail });
-      else if (answer.acUnknown) setReport({ text: t('inventoryPanel.acUnknown'), inDetail });
-      else if (closeOnDone) setOpenId(null);
+      if (!answer.ok) {
+        setReport({ text: answer.error ?? t('inventoryPanel.failed'), inDetail, refusal: true });
+        return;
+      }
+      const told = [
+        answer.acUnknown && t('inventoryPanel.acUnknown'),
+        answer.stowed?.length && t('inventoryPanel.stowed', { names: answer.stowed.join(', ') }),
+        toAttune && t('inventoryPanel.attuneToo'),
+      ].filter(Boolean);
+      if (told.length > 0) setReport({ text: told.join(' '), inDetail: true, refusal: false });
+      if (toAttune) setOpenId(toAttune);
+      else if (closeOnDone && !answer.acUnknown) setOpenId(null);
     } finally {
       pending.current = false;
       setBusy(false);
     }
   };
-  const equip = (itemId: string, slot: InventorySlot | null) => run(() => socket!.equipItem({ characterId, itemId, slot }), true);
+  const equip = (itemId: string, slot: InventorySlot | null, inDetail = true) => {
+    const item = inventory.find((i) => i.id === itemId);
+    return run(() => socket!.equipItem({ characterId, itemId, slot }), true, inDetail, slot !== null && item && lacksAttunement(item) ? itemId : undefined);
+  };
   const attune = (itemId: string, attuned: boolean) => run(() => socket!.attuneItem({ characterId, itemId, attuned }), false);
   const openPack = (itemId: string) => run(() => socket!.openPack({ characterId, itemId }), true);
   const recover = () => run(() => socket!.recoverAmmo({ characterId }), false, false);
@@ -126,7 +160,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
     if (!mayAct) return;
     e.preventDefault();
     const itemId = e.dataTransfer.getData(DRAG_TYPE);
-    if (itemId) void equip(itemId, slot);
+    if (itemId) void equip(itemId, slot, false);
   };
   const allowDrop = (e: React.DragEvent) => {
     if (mayAct) e.preventDefault();
@@ -151,20 +185,27 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
 
   const totalLb = inventory.reduce((sum, i) => sum + (i.weight ?? 0) * (i.quantity ?? 1), 0);
   // A copy left attuned to a library item that no longer needs it takes none of the three.
-  const attunedCount = inventory.filter((i) => {
-    const found = libraryOf(i);
-    return i.attuned && !(found && found !== 'removed' && !found.requiresAttunement);
-  }).length;
+  const attunedCount = inventory.filter(isAttuned).length;
   const openedLibrary = opened ? libraryOf(opened) : undefined;
   const openedFromLibrary = openedLibrary && openedLibrary !== 'removed' ? openedLibrary : undefined;
   // A library item goes where its kind is worn; the server checks it again.
   const offered = opened ? (openedFromLibrary ? (slotsForKind(openedFromLibrary.kind) as InventorySlot[]) : slotsFor(opened)) : [];
   const detailActions = opened && mayAct ? offered.filter((s) => s !== opened.slot) : [];
-  // A library item needs attunement if the library says so now (as the server
-  // reads it); an attuned item can always end it.
-  const needsAttunement = !!opened && (!!opened.attuned || !!(openedFromLibrary ? openedFromLibrary.requiresAttunement : opened.requiresAttunement));
+  // An attuned item can always end it.
+  const needsAttunement = !!opened && (!!opened.attuned || lacksAttunement(opened));
 
   const tile = 'relative flex shrink-0 items-center justify-center rounded-md border border-[#5a5040] bg-[#2f2a22]';
+  const spoken = (item: InventoryItem) => (isAttuned(item) ? t('inventoryPanel.attunedItem', { name: item.name }) : item.name);
+  const attunedMark = (item: InventoryItem) =>
+    isAttuned(item) && <span className="text-xs font-medium text-spirit-ink">{t('inventoryPanel.attuned')}</span>;
+  const reportLine = report && (
+    <p
+      role={report.refusal ? 'alert' : 'status'}
+      className={`rounded-sm border px-3 py-2 text-sm ${report.refusal ? 'border-danger/30 bg-danger/10 text-danger-ink' : 'border-moss-green/30 bg-moss-green/10 text-ink'}`}
+    >
+      {report.text}
+    </p>
+  );
   const slotBox = (key: HandSlot | WornSlot) => {
     const item = inSlot(key);
     const dim = item?.slot === 'both' && key === 'off';
@@ -172,14 +213,16 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
       <div key={key} role="group" aria-label={t(`inventoryPanel.slots.${key}`)} onDragOver={allowDrop} onDrop={dropOn(key)} className="flex w-20 flex-col items-center gap-1 text-center">
         <span className="text-xs text-ink-secondary">{t(`inventoryPanel.slots.${key}`)}</span>
         {item ? (
-          <button type="button" aria-label={item.name} onClick={() => select(item)} {...draggable(item)} className={`${tile} h-16 w-16 ${dim ? 'opacity-50' : ''}`}>
+          <button type="button" aria-label={spoken(item)} onClick={() => select(item)} {...draggable(item)} className={`${tile} h-16 w-16 ${dim ? 'opacity-50' : ''}`}>
             <ItemIcon item={item} icon={iconOf(item)} size={64} />
             {(item.quantity ?? 1) > 1 && <span className="absolute bottom-0.5 right-1 text-xs font-bold text-[#e8dcc0]">{item.quantity}</span>}
           </button>
         ) : (
           <span className={`${tile} h-16 w-16 border-dashed opacity-60`} />
         )}
-        <span className="w-full truncate text-xs text-ink">{item ? item.name : t('inventoryPanel.empty')}</span>
+        <span className="line-clamp-2 w-full text-xs text-ink wrap-break-word">{item ? item.name : t('inventoryPanel.empty')}</span>
+        {item && attunedMark(item)}
+        {item && lacksAttunement(item) && <span className="text-xs font-medium text-accent-ink">{t('inventoryPanel.notAttuned')}</span>}
       </div>
     );
   };
@@ -206,7 +249,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
         </div>
       )}
 
-      {report && (!opened || !report.inDetail) && <p role="alert" className="rounded-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">{report.text}</p>}
+      {!report?.inDetail && reportLine}
 
       <div role="group" aria-label={t('inventoryPanel.backpack')} onDragOver={allowDrop} onDrop={dropOn(null)} className="rounded-lg border border-ink/10 bg-ink/5 p-3">
         <h4 className="mb-2 font-semibold text-ink">{t('inventoryPanel.backpack')}</h4>
@@ -215,9 +258,13 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
         ) : (
           <div className="flex flex-wrap gap-2">
             {backpack.map((item, index) => (
-              <button key={item.id ?? index} type="button" aria-label={item.name} title={item.name} onClick={() => select(item)} {...draggable(item)} className={`${tile} h-16 w-16`}>
-                <ItemIcon item={item} icon={iconOf(item)} size={64} />
-                {(item.quantity ?? 1) > 1 && <span className="absolute bottom-0.5 right-1 text-xs font-bold text-[#e8dcc0]">{item.quantity}</span>}
+              <button key={item.id ?? index} type="button" aria-label={spoken(item)} title={item.name} onClick={() => select(item)} {...draggable(item)} className="flex w-20 flex-col items-center gap-1 text-center">
+                <span className={`${tile} h-16 w-16`}>
+                  <ItemIcon item={item} icon={iconOf(item)} size={64} />
+                  {(item.quantity ?? 1) > 1 && <span className="absolute bottom-0.5 right-1 text-xs font-bold text-[#e8dcc0]">{item.quantity}</span>}
+                </span>
+                <span className="line-clamp-2 w-full text-xs text-ink wrap-break-word">{item.name}</span>
+                {attunedMark(item)}
               </button>
             ))}
           </div>
@@ -233,6 +280,9 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
           </div>
         )}
       </div>
+
+      {/* Where the item's own panel was, which closes when the change is made. */}
+      {!opened && report?.inDetail && reportLine}
 
       {opened && (
         <div className="space-y-2 rounded-lg border border-ink/20 bg-paper p-3">
@@ -266,7 +316,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
             </div>
           )}
           {opened.notes && <p className="text-sm text-ink-muted">{opened.notes}</p>}
-          {report?.inDetail && <p role="alert" className="rounded-sm border border-danger/30 bg-danger/10 px-3 py-2 text-sm text-danger-ink">{report.text}</p>}
+          {report?.inDetail && reportLine}
           {mayAct && (
             <div role="group" aria-label={t('inventoryPanel.itemActions')} className="flex flex-wrap gap-2">
               {detailActions.map((slot) => (
