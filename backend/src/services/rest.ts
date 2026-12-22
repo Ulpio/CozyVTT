@@ -199,7 +199,9 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
-      const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before };
+      const { hp: _hp, ...after } = snapshot(sheet.data);
+      const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], sheet.data)).map(([key, pool]) => [key, pool.max]));
+      const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before, after, usesMax };
       if (sheet.hpChanged && sheet.data.hp) entry.hpAfter = { current: sheet.data.hp.current, temp: sheet.data.hp.temporary ?? 0 };
       else delete before.hp;
       undo.sheets!.push(entry);

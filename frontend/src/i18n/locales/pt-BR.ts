@@ -860,7 +860,7 @@ const ptBR: Messages = {
     hpChange: 'PV {{before}} → {{after}}',
     undo: 'Desfazer',
     undone: 'Desfeito',
-    undonePartial: 'Desfeito em parte: os PV mudaram depois',
+    undonePartial: 'Desfeito em parte: algo mudou depois (PV, espaços ou usos)',
     concentration: 'Teste de concentração (CD {{dc}})',
     concentrationLine: '{{name}}: teste de concentração (CD {{dc}}): {{total}}, {{result}}',
     keeps: 'mantém a concentração',

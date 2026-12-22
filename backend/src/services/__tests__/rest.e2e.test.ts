@@ -272,10 +272,52 @@ describe('undoing a rest', () => {
     const out = ok(await takeRest(campaignId, gm, [ids.fighter], 'long'));
     const row = await prisma.message.findUniqueOrThrow({ where: { id: out.messageId } });
     const old = row.metadata as any;
-    for (const s of old.undo.sheets) delete s.hpAfter;
+    for (const s of old.undo.sheets) { delete s.hpAfter; delete s.after; delete s.usesMax; }
     await prisma.message.update({ where: { id: out.messageId }, data: { metadata: old } });
     expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
     expect((await data('fighter')).hp.current).toBe(4);
+  });
+
+  it('takes back the slots, uses and hit dice it gave and keeps what was spent since', async () => {
+    await setSheet('warlock', (s) => { s.spellcasting.slots = { 1: { total: 4, expended: 2 }, 2: { total: 2, expended: 0 } }; });
+    await setSheet('barb', (s) => { s.hitDice[0] = { ...s.hitDice[0], maximum: 6, remaining: 1 }; s.featureUses = { rage: 1 }; });
+    const out = ok(await takeRest(campaignId, gm, [ids.barb, ids.warlock], 'long'));
+    expect((await data('barb')).hitDice[0].remaining).toBe(4);
+    await setSheet('warlock', (s) => { s.spellcasting.slots[1].expended = 1; s.spellcasting.slots[2].expended = 1; });
+    await setSheet('barb', (s) => { s.hitDice[0].remaining = 3; s.featureUses = { rage: 1 }; });
+    expect(ok(await undoAction(campaignId, gm, out.messageId))).toMatchObject({ partial: true, card: { undoPartial: true } });
+    expect((await data('warlock')).spellcasting.slots).toEqual({ 1: { total: 4, expended: 3 }, 2: { total: 2, expended: 1 } });
+    const barb = await data('barb');
+    expect(barb.hitDice[0].remaining).toBe(0);
+    expect(barb.featureUses).toEqual({ rage: 2 });
+  });
+
+  it('never leaves more spent than there is', async () => {
+    await setSheet('warlock', (s) => { s.spellcasting.slots = { 1: { total: 4, expended: 3 } }; });
+    await setSheet('barb', (s) => { s.hitDice[0] = { ...s.hitDice[0], maximum: 6, remaining: 1 }; s.featureUses = { rage: 2 }; });
+    const out = ok(await takeRest(campaignId, gm, [ids.barb, ids.warlock], 'long'));
+    await setSheet('warlock', (s) => { s.spellcasting.slots[1].expended = 3; });
+    await setSheet('barb', (s) => { s.hitDice[0].remaining = 1; s.featureUses = { rage: 3 }; });
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(true);
+    expect((await data('warlock')).spellcasting.slots[1].expended).toBe(4);
+    expect(await data('barb')).toMatchObject({ hitDice: [{ remaining: 0 }], featureUses: { rage: 3 } });
+  });
+
+  it('leaves alone what the rest did not give', async () => {
+    await setSheet('barb', (s) => { s.spellcasting = undefined; s.featureUses = { rage: 1 }; s.hitDice[0].remaining = 2; });
+    const out = ok(await takeRest(campaignId, gm, [ids.barb], 'short'));
+    await setSheet('barb', (s) => { s.featureUses = { rage: 2 }; s.hitDice[0].remaining = 1; });
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect(await data('barb')).toMatchObject({ featureUses: { rage: 2 }, hitDice: [{ remaining: 1 }] });
+  });
+
+  it('brings back the state it ended beside one started since', async () => {
+    const rage = `feature:${BOOK}/barbaro/rage`;
+    await setSheet('barb', (s) => { s.activeStates = [rage]; });
+    const out = ok(await takeRest(campaignId, gm, [ids.barb], 'long'));
+    await setSheet('barb', (s) => { s.activeStates = ['feature:outra']; });
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(true);
+    expect((await data('barb')).activeStates.sort()).toEqual(['feature:outra', rage].sort());
   });
 });
 

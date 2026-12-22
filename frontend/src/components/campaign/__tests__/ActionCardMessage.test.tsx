@@ -104,7 +104,7 @@ describe('an action card in chat', () => {
     expect(screen.queryByRole('button', { name: /Undo/ })).toBeNull();
     expect(screen.getByText('Undone')).toBeInTheDocument();
     rerender(<ChatMessage message={msg({ ...gmCard, undoneAt: '2026-01-01T00:00:00Z', undoPartial: true })} />);
-    expect(screen.getByText('Partly undone: the HP changed afterwards')).toBeInTheDocument();
+    expect(screen.getByText('Partly undone: something changed afterwards (HP, slots or uses)')).toBeInTheDocument();
   });
 
   it("offers concentration to the target's owner only, once", async () => {

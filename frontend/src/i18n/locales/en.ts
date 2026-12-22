@@ -858,7 +858,7 @@ const en = {
     hpChange: 'HP {{before}} → {{after}}',
     undo: 'Undo',
     undone: 'Undone',
-    undonePartial: 'Partly undone: the HP changed afterwards',
+    undonePartial: 'Partly undone: something changed afterwards (HP, slots or uses)',
     concentration: 'Concentration check (DC {{dc}})',
     concentrationLine: '{{name}}: concentration check (DC {{dc}}): {{total}}, {{result}}',
     keeps: 'keeps concentration',

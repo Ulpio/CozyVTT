@@ -35,6 +35,7 @@ import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition
 import { restoreConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
 import { changeUses, setActiveState, setCondition } from './features';
+import { takeBackRest } from './restUndo';
 
 type UndoOutcome = { ok: true; card: ActionCard; partial: boolean } | { ok: false; error: string };
 
@@ -153,13 +154,15 @@ function restoreFeature(card: ActionCard, held: Map<string, HeldSheet>, edits: T
 }
 
 /**
- * Puts a rest's sheet parts back as they were, and the state conditions it
- * took off the tokens. Hit points changed since the rest are left, as an
- * action's are; returns whether any were.
+ * Takes back what a rest gave, and puts back the state conditions it took off
+ * the tokens. Hit points changed since the rest are left, as an action's are,
+ * and slots, uses and hit dice spent since stay spent; returns whether any of
+ * them had changed. A card from before the rest kept what it left (`after`)
+ * puts the parts back as they were.
  */
 function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: TokenEdits): boolean {
   let left = false;
-  for (const { characterId, before, hpAfter } of card.undo.sheets ?? []) {
+  for (const { characterId, before, hpAfter, after, usesMax } of card.undo.sheets ?? []) {
     const sheet = held.get(characterId);
     if (!sheet) continue;
     for (const [key, value] of Object.entries(before)) {
@@ -169,6 +172,7 @@ function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: Toke
         if (!restoreHitPoints(back, held, edits)) left = true;
         continue;
       }
+      if (after) continue;
       if (key === 'spellcasting') {
         const slots = (value as { slots?: unknown }).slots;
         sheet.data.spellcasting = { ...sheet.data.spellcasting, slots } as Sheet['spellcasting'];
@@ -177,6 +181,7 @@ function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: Toke
       }
       if (key === 'hp') sheet.hpChanged = true;
     }
+    if (after && takeBackRest(sheet.data, before, after, usesMax)) left = true;
     sheet.changed = true;
   }
   for (const { tokenId, name } of card.undo.conditions ?? []) setCondition(edits, tokenId, name, true);
