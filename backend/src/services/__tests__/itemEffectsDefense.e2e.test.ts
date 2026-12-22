@@ -57,9 +57,9 @@ const MONK = { features: [
   } } },
 ] };
 
-/** Two states of a barbarian's: Rage as books imported before `resists` write it, and one that declares its own. */
+/** Two states of a barbarian's: Rage as books imported before `resists` and `advantageOn` write it, and one that declares its own. */
 const BARBARIAN = { features: [
-  { name: 'Ira', level: 1, description: 'Inventada.', mechanics: { action: { key: 'rage', kind: 'state', cost: 'bonus', stateName: 'Fúria' } } },
+  { name: 'Ira', level: 1, description: 'Inventada.', mechanics: { action: { key: 'rage', kind: 'state', cost: 'bonus', stateName: 'Fúria', damageBonus: { '1': 2 } } } },
   { name: 'Casca Quente', level: 1, description: 'Inventada.', mechanics: { action: { key: 'casca', kind: 'state', cost: 'bonus', resists: { damageTypes: ['fogo'] } } } },
 ] };
 const RAGE = `feature:${BOOK}/barbaro/rage`;
@@ -283,6 +283,13 @@ describe('defenses', () => {
 describe('the resistance of a running state', () => {
   const armour = (slug: string) => ({ id: slug, name: slug, quantity: 1, slot: 'armor', equipped: true, compendiumRef: { bookId: BOOK, slug } });
   const rages = async (inventory: any[] = [], activeStates = [RAGE]) => { await setSheet(allyId, { ...sheetWith(inventory), class: 'Bárbaro', activeStates }); };
+  /** The hero's wave asks the ally for a Strength save, which the ally's player rolls. */
+  const saves = async (...rolls: number[]) => {
+    await wear();
+    const { messageId } = ok(await cast('onda', ['ally'], seq(5, 5)));
+    const { card } = ok(await rollPendingSave(campaignId, p2, { messageId, targetTokenId: 'ally', mode: 'normal' }, seq(...rolls)));
+    return { card, save: card.targets[0].save! };
+  };
   const clawed = async () => ok(await claw(seq(15, 6))).card.targets[0];
 
   it('halves the claw of a raging character, named as an item is, for its player and the GM', async () => {
@@ -309,6 +316,43 @@ describe('the resistance of a running state', () => {
     expect((await clawed()).damage![0].taken).toBeUndefined();
     await rages([armour('peles')]);
     expect((await clawed()).damage![0].taken).toMatchObject({ total: 4, label: 'Fúria' });
+  });
+
+  it('gives advantage on a Strength save, named for its player, out of heavy armour only', async () => {
+    await rages();
+    const { card, save } = await saves(2, 15);
+    expect(save).toMatchObject({ mode: 'advantage', d20s: [2, 15], modifiers: [{ label: 'Fúria', mode: 'advantage' }] });
+    expect((projectActionCard(card, p2) as any).targets[0].save.modifiers).toEqual([{ label: 'Fúria', mode: 'advantage' }]);
+    expect(JSON.stringify(projectActionCard(card, p1))).not.toContain('Fúria');
+    await rages([armour('placas')]);
+    const heavy = (await saves(2)).save;
+    expect([heavy.mode, heavy.modifiers]).toEqual(['normal', undefined]);
+    await rages([], []);
+    expect((await saves(2)).save.mode).toBe('normal');
+  });
+
+  it('cancels against a disadvantage, both named, and helps no other ability', async () => {
+    const bad = (ability: string) => effect('d', { do: 'rollMode', mode: 'disadvantage', on: 'save', ability });
+    await rages([await ring('Anel', bad('str'))]);
+    const { save } = await saves(9);
+    expect(save).toMatchObject({ mode: 'normal', d20s: [9] });
+    expect(save.modifiers).toHaveLength(2);
+    expect(save.modifiers).toEqual(expect.arrayContaining([{ label: 'Anel', mode: 'disadvantage' }, { label: 'Fúria', mode: 'advantage' }]));
+    await rages();
+    await wear(await ring('Anel', effect('p', condition('poisoned', { save: { ability: 'con', dc: 15 } }), onHit)));
+    const { messageId } = ok(await swing(seq(15, 4), { targetTokenId: 'ally' }));
+    const { card } = ok(await rollPendingSave(campaignId, p2, { messageId, targetTokenId: 'ally', mode: 'normal' }, seq(9)));
+    expect(card.targets[0].save).toMatchObject({ mode: 'normal', d20s: [9] });
+  });
+
+  it('adds its damage out of heavy armour only', async () => {
+    const hits = async (inventory: any[]) => {
+      await rages(inventory);
+      return ok(await resolveAction(campaignId, p2, { mapId, actorTokenId: 'ally', actionId: 'attack:0', targetTokenId: 'near', mode: 'normal' }, seq(15, 4))).card.targets[0].damage![0].total;
+    };
+    expect(await hits([])).toBe(8);
+    expect(await hits([armour('peles')])).toBe(8);
+    expect(await hits([armour('placas')])).toBe(6);
   });
 
   it('is of the types its data declares, as the state stands when the save is rolled', async () => {

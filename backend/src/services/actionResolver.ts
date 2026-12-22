@@ -343,7 +343,7 @@ export async function resolveAction(
         if (hit) {
           const brought = aimed.hit(critical, base.length > 0);
           // A running state's flat bonus (Rage) joins the weapon's first line, never doubled.
-          const stateBonus = actorNow ? stateDamageBonus(actor.features, spec, actorNow) : 0;
+          const stateBonus = actorNow ? stateDamageBonus(actorSheet?.states ?? [], spec, actorNow) : 0;
           const lines = withFlat(withFlat(base, stateBonus), brought.flat + cast.flat);
           aimed.bring(cast.flatModifiers);
           const damage: DamagePart[] = lines.map((line) => {
