@@ -17,6 +17,7 @@ import { resendInitiative } from '../websocket/handlers/initiative';
 import { whisperGm } from './gmWhisper';
 import { speedFeetFor } from './actionResolver/economy';
 import type { Sheet } from './actionResolver/common';
+import { effectiveFor } from './actionResolver/itemEffects';
 
 export { speedFeetFor };
 
@@ -45,7 +46,7 @@ export async function recordMove(
     if (feet <= 0) return;
 
     const character = token.characterId ? await prisma.character.findUnique({ where: { id: token.characterId }, select: { data: true } }) : null;
-    const speed = speedFeetFor(token, character ? (character.data as unknown as Sheet) : null);
+    const speed = speedFeetFor(token, character ? (await effectiveFor(campaignId, character.data as unknown as Sheet, token)).sheet : null);
 
     const warn = await withCombatLock(campaignId, (state) => {
       const spend = state.spend[token.id];

@@ -41,6 +41,9 @@ import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } 
 import { NO_CAMPAIGN } from './abilityRolls';
 import { ATTUNE_LIMIT, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
+import { effectiveFor } from '../services/actionResolver/itemEffects';
+import type { Sheet } from '../services/actionResolver/common';
+import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting } from '../utils/rules/fifthEdition';
 import { clearConcentrationMarks, sheetAtZero } from '../services/actionResolver/concentration';
 import { keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
@@ -486,6 +489,57 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     });
   } catch (error) {
     logger.error('Error fetching character', { err: error });
+    return res.status(500).json({
+      error: 'Internal Server Error',
+      message: 'Não foi possível carregar o personagem.',
+    });
+  }
+});
+
+/**
+ * GET /api/characters/:id/effective
+ * A 5e character's numbers with its library items' always-on effects, and what
+ * each effect changed (`changes`: the sheet field, from, to and the items).
+ * Requires: Authentication
+ * Authorization: whoever may read the sheet; anyone else is answered as if it were not there
+ */
+router.get('/:id/effective', authenticated, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const character = await prisma.character.findUnique({
+      where: { id: req.params.id },
+      select: { userId: true, gameSystem: true, campaignId: true, data: true },
+    });
+    if (!character || !(await mayReadCharacter(character, req.session.userId!))) {
+      return res.status(404).json({
+        error: 'Not Found',
+        message: 'Personagem não encontrado.',
+      });
+    }
+    if (character.gameSystem !== 'FIFTH_EDITION') {
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: 'Só fichas de D&D 5e têm efeitos de itens.',
+      });
+    }
+    const stored = character.data as unknown as Sheet;
+    // A library is its campaign's: a character out of the campaign has none.
+    const { campaignId } = character;
+    const { sheet, changes } = campaignId && (await ownerStillIn(character.userId, campaignId))
+      ? await effectiveFor(campaignId, stored)
+      : { sheet: stored, changes: [] };
+    const caster = hasSpellcasting(sheet);
+    return res.status(200).json({
+      armorClass: sheet.armorClass ?? null,
+      speed: sheet.speed ?? null,
+      stats: sheet.stats ?? {},
+      savingThrows: sheet.savingThrows ?? {},
+      skills: sheet.skills ?? {},
+      spellSaveDc: caster ? fifthEditionSpellSaveDC(sheet) : null,
+      spellAttackBonus: caster ? fifthEditionSpellAttackBonus(sheet) : null,
+      changes,
+    });
+  } catch (error) {
+    logger.error('Error reading a character with its item effects', { err: error });
     return res.status(500).json({
       error: 'Internal Server Error',
       message: 'Não foi possível carregar o personagem.',

@@ -41,7 +41,7 @@ export function attacksPerActionFor(sheet: Sheet | null, features: ActorFeature[
   return sheet ? attacksPerAction(features) : 100;
 }
 
-/** The token's speed in feet: its sheet's, or the first number of its stat block's (metres). */
+/** The token's speed in feet: its sheet's (the effective one, so an item's speed counts), or the first number of its stat block's (metres). */
 export function speedFeetFor(token: Token, sheet: Sheet | null): number {
   if (sheet) return typeof sheet.speed === 'number' ? sheet.speed : DEFAULT_SPEED_FEET;
   const text = (token.statBlock as { speed?: unknown } | null | undefined)?.speed;

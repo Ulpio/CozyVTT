@@ -21,12 +21,13 @@ import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { characterInCampaign } from '../utils/characterCampaign';
 import { ammoBundleSize, normalizeInventory, type InventoryHints, type InventorySlot, type Item, type ItemKind, type SheetLike } from '../utils/inventory';
-import { acAfter, planEquip, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
+import { acAfter, planEquip, worn, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
 import { freshSpend, getState, setState, withCombatLock, type TurnSpend } from '../websocket/initiativeState';
 import { resendInitiative } from '../websocket/handlers/initiative';
 import { REFUSAL_MESSAGES, applySpend, canSpend } from '../utils/turnEconomy';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { SHEET_LIST_MAX } from '../validators/game-systems/sheetLimits';
+import type { ArmourFacts } from '../rules/effects/types';
 import { enabledBookIds } from '../compendium/campaignBooks';
 import { attackRowFor, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
 import { MAX_ATTUNED } from '../rules/inventory/libraryFields';
@@ -250,6 +251,13 @@ function factsFrom(known: Known): (item: Item) => ItemFacts {
     }
     return facts;
   };
+}
+
+/** The body armour and shield worn, for the armour class an item's effect on an ability changes. */
+export async function armourWorn(campaignId: string, inventory: Item[], db: Db = prisma): Promise<ArmourFacts> {
+  const items = inventory.filter((i) => i?.slot === 'armor' || i?.slot === 'off');
+  const { body, shield } = worn(items, factsFrom(await lookUp(items, campaignId, db)));
+  return { body, shield };
 }
 
 /**

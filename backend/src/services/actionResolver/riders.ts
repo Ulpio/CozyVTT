@@ -12,8 +12,10 @@ import { characterLevel, type ResolvedActionSpec } from '../../rules/actions/cat
 import { resourcePools, riderDamageType, riderDice, type ActorFeature } from '../../rules/actions/features';
 import type { DamagePart, UndoRecord } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
+import type { Token } from '../../websocket/shared';
 import { CANNOT_RESOLVE, NO_SLOT, NO_USES, hasSlot, spendSlot, type HeldSheet } from './common';
 import { changeUses } from './features';
+import { effectiveOf } from './itemEffects';
 
 /** A rider the request names, with the slot level it spends when it spends one. */
 export interface ChosenRider {
@@ -49,11 +51,11 @@ export function chosenRiders(
  * with too little left, no slot of the level named, no dice at the actor's
  * level. Null when they all can.
  */
-export function riderRefusal(riders: ChosenRider[], sheet: HeldSheet | null, features: ActorFeature[]): string | null {
+export function riderRefusal(riders: ChosenRider[], sheet: HeldSheet | null, token: Token, features: ActorFeature[]): string | null {
   if (riders.length === 0) return null;
   if (!sheet) return CANNOT_RESOLVE;
   const level = characterLevel(sheet.data);
-  const pools = resourcePools(features, sheet.data);
+  const pools = resourcePools(features, effectiveOf(sheet, token).sheet);
   const wanted: Record<string, number> = {};
   for (const { feature, slotLevel } of riders) {
     const { action } = feature;

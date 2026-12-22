@@ -22,6 +22,17 @@ export interface DamagePart {
   label?: string;
 }
 
+/**
+ * What an item brought to a number or a roll, by its name. `gmOnly` marks one
+ * that tells something of a creature its reader does not see.
+ */
+export interface CardModifier {
+  label: string;
+  value?: number;
+  mode?: 'advantage' | 'disadvantage';
+  gmOnly?: true;
+}
+
 export interface TargetSave {
   ability: Ability;
   dc: number;
@@ -29,6 +40,8 @@ export interface TargetSave {
   status: 'pending' | 'rolled';
   mode?: RollMode;
   advantageReason?: 'magic-resistance';
+  /** What the target's items brought to the save, `bonus` and `mode` included; players see it on their own target only. */
+  modifiers?: CardModifier[];
   d20s?: number[];
   total?: number;
   success?: boolean;
@@ -44,6 +57,8 @@ export interface ActionCardTarget {
   ownerUserId?: string;
   showHpBar: boolean;
   ac: number;
+  /** GM-only: the target's items that changed `ac`. */
+  acModifiers?: CardModifier[];
   hitChance?: number;
   hpBefore: number;
   hpAfter: number;
@@ -170,8 +185,11 @@ export interface ActionCard {
   disadvantageReason?: 'long-range';
   slotLevel?: number;
   targets: ActionCardTarget[];
-  /** `fullOnSave`: the damage is taken whole either way, the save decides only the rest of the effect. */
-  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true };
+  /**
+   * `fullOnSave`: the damage is taken whole either way, the save decides only the rest of the effect.
+   * `modifiers`: the actor's items that changed `dc`, for the GM and the actor's player.
+   */
+  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true; modifiers?: CardModifier[] };
   /** The one damage roll shared by every target of a save effect. */
   damageRoll?: DamagePart[];
   area?: AreaSpec;
@@ -221,6 +239,8 @@ export interface PlayerTargetSave {
   /** Only for a character or a player-controlled token; a monster's roll stays with the GM. */
   d20s?: number[];
   total?: number;
+  /** Only for a target of the viewer's own. */
+  modifiers?: CardModifier[];
 }
 
 export interface PlayerActionCard {
@@ -231,7 +251,7 @@ export interface PlayerActionCard {
   disadvantageReason?: 'long-range';
   slotLevel?: number;
   targets: PlayerActionCardTarget[];
-  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true };
+  save?: ActionCard['save'];
   damageRoll?: DamagePart[];
   area?: AreaSpec;
   pendingSaves?: number;
@@ -256,6 +276,13 @@ function canSeeHp(t: ActionCardTarget, viewer: Viewer): boolean {
   return t.isCharacter && viewer.role === 'PLAYER' && t.ownerUserId !== undefined && t.ownerUserId === viewer.userId;
 }
 
+/** The modifiers a player may read, when `userIds` (whose creature it is) names them; else undefined. */
+export function ownModifiers(modifiers: CardModifier[] | undefined, userIds: string[] | undefined, viewer: Viewer): CardModifier[] | undefined {
+  if (viewer.role !== 'PLAYER' || !userIds?.includes(viewer.userId)) return undefined;
+  const shown = (modifiers ?? []).filter((m) => !m.gmOnly).map((m) => ({ ...m }));
+  return shown.length > 0 ? shown : undefined;
+}
+
 function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean): PlayerActionCardTarget {
   const out: PlayerActionCardTarget = { tokenId: t.tokenId, isCharacter: t.isCharacter };
   if (t.maskedName) out.maskedName = t.maskedName;
@@ -278,6 +305,8 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean)
     if (s.rolledAt !== undefined) save.rolledAt = s.rolledAt;
     if (publicRoll && s.d20s) save.d20s = [...s.d20s];
     if (publicRoll && s.total !== undefined) save.total = s.total;
+    const modifiers = ownModifiers(s.modifiers, t.controllerUserIds, viewer);
+    if (modifiers) save.modifiers = modifiers;
     out.save = save;
     if (
       s.status === 'pending' && viewer.role === 'PLAYER' && !t.undoneAt && !cardUndone &&
@@ -317,7 +346,9 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
     targets: visible.map((t) => projectTarget(t, viewer, card.undoneAt !== undefined)),
   };
   if (card.save) {
-    out.save = { ...card.save };
+    const { modifiers: all, ...save } = card.save;
+    const modifiers = ownModifiers(all, card.actor.userId ? [card.actor.userId] : undefined, viewer);
+    out.save = modifiers ? { ...save, modifiers } : save;
     out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => t.save?.status === 'pending' && !t.undoneAt).length;
   }
   if (card.damageRoll) out.damageRoll = card.damageRoll.map((d) => ({ ...d }));

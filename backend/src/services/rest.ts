@@ -21,6 +21,7 @@ import { resourcePools, type ActorFeature } from '../rules/actions/features';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, holdSheets, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
+import { effectiveOf } from './actionResolver/itemEffects';
 import { setCondition, stateNameOf } from './actionResolver/features';
 
 export const COMBAT_REFUSAL = 'Não dá para descansar durante o combate.';
@@ -114,7 +115,7 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
     }
   }
 
-  const pools = resourcePools(features, sheet);
+  const pools = resourcePools(features, effectiveOf(held).sheet);
   const uses = { ...(sheet.featureUses ?? {}) };
   let usesChanged = false;
   for (const [key, pool] of Object.entries(pools)) {
@@ -200,7 +201,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
       const { hp: _hp, ...after } = snapshot(sheet.data);
-      const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], sheet.data)).map(([key, pool]) => [key, pool.max]));
+      const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], effectiveOf(sheet).sheet)).map(([key, pool]) => [key, pool.max]));
       const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before, after, usesMax };
       if (sheet.hpChanged && sheet.data.hp) entry.hpAfter = { current: sheet.data.hp.current, temp: sheet.data.hp.temporary ?? 0 };
       else delete before.hp;

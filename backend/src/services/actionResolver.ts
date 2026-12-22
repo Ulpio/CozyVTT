@@ -36,10 +36,10 @@ import { getSpiritVisibility, tokensSentTo } from '../utils/spirit-layer';
 import type { Token } from '../websocket/shared';
 import { tokenDistanceFeet } from '../rules/actions/distance';
 import { rollAttack, attackHits, hitChance, rollDamage } from '../rules/actions/attackRoll';
-import { characterSaveBonus } from '../rules/actions/savingThrow';
+import { rollSave } from '../rules/actions/savingThrow';
 import { rollDice } from '../utils/dice-parser';
 import { spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
-import type { ActionCard, ActionCardTarget, DamagePart, MaskedName, UndoRecord, Viewer } from '../rules/actions/actionCard';
+import type { ActionCard, ActionCardTarget, CardModifier, DamagePart, MaskedName, UndoRecord, Viewer } from '../rules/actions/actionCard';
 import { critMin, stateDamageBonus } from '../rules/actions/features';
 import type { Rng, RollMode } from '../rules/actions/types';
 import { withLongRange } from './actionResolver/dice';
@@ -78,6 +78,7 @@ import {
   writeTokens,
   type Sheet,
 } from './actionResolver/common';
+import { characterSave, effectiveOf } from './actionResolver/itemEffects';
 import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
@@ -163,7 +164,7 @@ export async function listActions(
     if (requester.role !== 'GM') delete copy.summary;
     return copy;
   });
-  const combat = combatFor(campaignId, actor.token, actor.character ? (actor.character.data as unknown as Sheet) : null, actor.features);
+  const combat = combatFor(campaignId, actor.token, actor.sheet, actor.features);
   return combat ? { options, combat } : { options };
 }
 
@@ -266,7 +267,7 @@ export async function resolveAction(
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
     // The riders' pools and slots, before anything is rolled.
-    const riderRefused = riderRefusal(riders, actorSheet, actor.features);
+    const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor.features);
     if (riderRefused) return refuse(riderRefused);
     // One shot, one piece of ammunition, taken before the turn is spent so "Sem flechas." costs no action;
     // the sheet is stored only at the end, so a refusal below leaves the arrow where it was.
@@ -296,6 +297,7 @@ export async function resolveAction(
     const edits = tokenEdits(tokens);
     let ridersUnused: string[] | undefined;
     if (target && (option.resolution === 'attack' || option.resolution === 'heal')) {
+      const actorNow = actorSheet ? effectiveOf(actorSheet, actorToken).sheet : null;
       // Who answers for the target, and whether players are sent it at all (a hidden one leaves their cards).
       const entry = newEntry(target, targetSheet, targetCharacter, roles);
       const ac = entry.ac;
@@ -309,9 +311,9 @@ export async function resolveAction(
         const { hit, critical } = attackHits(roll, ac, crit);
         entry.attack = { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical };
         if (hit) {
-          const lines = damageLines(spec, spec.grip ?? req.grip, actorSheet?.data ?? null, slotLevel);
+          const lines = damageLines(spec, spec.grip ?? req.grip, actorNow, slotLevel);
           // A running state's flat bonus (Rage) joins the weapon's first line, never doubled.
-          const stateBonus = actorSheet ? stateDamageBonus(actor.features, spec, actorSheet.data) : 0;
+          const stateBonus = actorNow ? stateDamageBonus(actor.features, spec, actorNow) : 0;
           if (stateBonus !== 0 && lines.length > 0) lines[0] = { ...lines[0], dice: `${lines[0].dice}${stateBonus > 0 ? '+' : '-'}${Math.abs(stateBonus)}` };
           const damage: DamagePart[] = lines.map((line) => {
             const r = rollDamage(line.dice, critical, rng);
@@ -337,7 +339,7 @@ export async function resolveAction(
       } else {
         const dice = healingDice(spec, slotLevel) as string;
         const rolled = rollDice(dice, rng).total;
-        const modifier = spec.healing?.addModifier && actorSheet ? spellcastingModifier(actorSheet.data) : 0;
+        const modifier = spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0;
         entry.healing = Math.max(0, rolled + modifier);
         delta = entry.healing;
       }
@@ -392,7 +394,7 @@ export async function resolveAction(
 // rollConcentration
 // ---------------------------------------------------------------------------
 
-/** The small card a concentration roll posts. Holds nothing a player may not see. */
+/** The small card a concentration roll posts. Holds nothing a player may not see but `modifiers` and `controllerUserIds`, which services/actionMessages.ts takes off. */
 export interface ConcentrationCard {
   kind: 'concentration';
   actionMessageId: string;
@@ -404,11 +406,13 @@ export interface ConcentrationCard {
   bonus: number;
   total: number;
   kept: boolean;
-}
-
-/** The character's Constitution saving throw bonus, from the sheet. */
-function constitutionSave(sheet: Sheet): number {
-  return characterSaveBonus(sheet, 'con');
+  /** Both d20s and the mode, when an item gives advantage or disadvantage; `d20` is the one that counts. */
+  d20s?: number[];
+  mode?: RollMode;
+  /** What the character's items brought, for the GM and `controllerUserIds` only. */
+  modifiers?: CardModifier[];
+  /** The players who answer for the target; on the card only beside `modifiers`. */
+  controllerUserIds?: string[];
 }
 
 /** The target of a damaging action rolls to keep concentration: its owner, or the GM for them. */
@@ -454,11 +458,10 @@ export async function rollConcentration(
     if (!sheet) return refuse(INVALID_TARGET);
     // Ended already: the check stays open, for when the undo of what ended it brings the spell back.
     if (!sheet.data.concentratingOn) return refuse(NOTHING_HELD);
-    const bonus = constitutionSave(sheet.data);
-    const d20 = rng(20);
-    const total = d20 + bonus;
-    const kept = total >= dc;
     const edits = await mapTokensTx(tx, mapId);
+    const { bonus, mode, modifiers } = characterSave(sheet, edits.tokens.find((t) => t?.id === targetTokenId), 'con', []);
+    const { d20s, natural: d20, total } = rollSave(bonus, mode, rng);
+    const kept = total >= dc;
     // Kept on the action's card, so undoing the damage gives the concentration back.
     if (!kept) endConcentration(targetTokenId, sheet, edits, action.undo);
     await writeTokens(tx, mapId, edits);
@@ -467,6 +470,8 @@ export async function rollConcentration(
     entry.concentrationRolledAt = new Date().toISOString();
     await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(action) } });
     const small: ConcentrationCard = { kind: 'concentration', actionMessageId: messageId, tokenId: targetTokenId, dc, d20, bonus, total, kept };
+    if (mode !== 'normal') Object.assign(small, { d20s, mode });
+    if (modifiers.length > 0) Object.assign(small, { modifiers, controllerUserIds: entry.controllerUserIds ?? [] });
     if (target.maskedName) small.maskedName = target.maskedName;
     else small.name = target.name;
     const label = chatName(target.name, target.maskedName);

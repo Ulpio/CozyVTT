@@ -24,7 +24,7 @@ import type { Character, Prisma } from '@prisma/client';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { attackHits, hitChance, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
-import { characterSaveBonus, damageAfterSave, hasMagicResistance, monsterSaveBonus, rollSave, saveSucceeds } from '../../rules/actions/savingThrow';
+import { damageAfterSave, hasMagicResistance, monsterSaveBonus, rollSave, saveSucceeds } from '../../rules/actions/savingThrow';
 import type { SaveEffect } from '../../rules/actions/monsterActions';
 import {
   projectActionCard,
@@ -32,11 +32,13 @@ import {
   type ActionCardTarget,
   type DamagePart,
   type PlayerActionCard,
+  type TargetSave,
   type UndoRecord,
   type Viewer,
 } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
+import { characterSave, effectiveOf, originOf } from './itemEffects';
 import { cantripTier, withLongRange } from './dice';
 import { areaTargets } from './areaTargets';
 import { attacksPerActionFor, checkAndSpend, giveBack, type EconomyUndo } from './economy';
@@ -124,10 +126,22 @@ function partsTaken(roll: DamagePart[], saved: boolean, halfOnSave: boolean): Da
   return parts;
 }
 
+/** Puts a character's bonus on its save, and what its items bring; returns the mode they make with `modes`. */
+function readCharacterSave(save: TargetSave, sheet: HeldSheet, token: Token | undefined, modes: RollMode[], card: ActionCard, edits: TokenEdits): RollMode {
+  const now = edits.tokens.find((t) => t?.id === token?.id) ?? token;
+  const types = (card.damageRoll ?? []).flatMap((d) => (d.type ? [d.type] : []));
+  const { bonus, mode, modifiers } = characterSave(sheet, now, save.ability, modes, types);
+  save.bonus = bonus;
+  if (modifiers.length > 0) save.modifiers = modifiers;
+  else delete save.modifiers;
+  return mode;
+}
+
 /**
  * Rolls a target's save now and applies the damage it takes. The bonus is
  * read again from the stored sheet or stat block; a Magic Resistance noted at
- * the cast adds an advantage, which a picked disadvantage cancels.
+ * the cast and the character's items add their advantages and disadvantages
+ * to the mode picked, all of them counted before they cancel.
  */
 function rollSaveFor(
   entry: ActionCardTarget,
@@ -140,9 +154,10 @@ function rollSaveFor(
   rng: Rng,
 ): void {
   const save = entry.save!;
-  if (sheet) save.bonus = characterSaveBonus(sheet.data, save.ability);
+  const modes: RollMode[] = save.advantageReason ? [mode, 'advantage'] : [mode];
+  let m = combineModes(...modes);
+  if (sheet) m = readCharacterSave(save, sheet, token, modes, card, edits);
   else if (token?.statBlock) save.bonus = monsterSaveBonus(token.statBlock, save.ability);
-  const m = save.advantageReason ? combineModes(mode, 'advantage') : mode;
   const roll = rollSave(save.bonus, m, rng);
   const success = saveSucceeds(roll.total, save.dc);
   Object.assign(save, { status: 'rolled', mode: m, d20s: roll.d20s, total: roll.total, success, rolledBy, rolledAt: new Date().toISOString() });
@@ -167,7 +182,8 @@ function startSave(
 ): void {
   entry.save = { ability: effect.ability, dc: effect.dc, bonus: 0, status: 'pending' };
   if (magicResistance) entry.save.advantageReason = 'magic-resistance';
-  entry.save.bonus = sheet ? characterSaveBonus(sheet.data, effect.ability) : monsterSaveBonus(token.statBlock, effect.ability);
+  if (sheet) readCharacterSave(entry.save, sheet, token, [], card, edits);
+  else entry.save.bonus = monsterSaveBonus(token.statBlock, effect.ability);
   if ((entry.controllerUserIds?.length ?? 0) > 0) {
     changeHitPoints(entry, token, sheet, 0, edits, card.undo);
     return;
@@ -304,14 +320,18 @@ export async function resolveTargetedAction(
       }
       return entry;
     };
+    // The actor's sheet once the slot and the concentration are spent.
+    const actorNow = actorSheet ? effectiveOf(actorSheet, actorToken).sheet : null;
     const magicResistance = (token: Token) => spec.source === 'spell' && actor.character !== null && !sheetOf(token) && hasMagicResistance(token.statBlock);
 
     if (option.resolution === 'save') {
       const effect = spec.save!;
-      const lines = damageLines(spec, undefined, actorSheet?.data ?? null, slotLevel);
+      const lines = damageLines(spec, undefined, actorNow, slotLevel);
       if (lines.length > 0) card.damageRoll = rollLines(lines, rng);
       card.save = { ability: effect.ability, dc: effect.dc, halfOnSave: effect.halfOnSave };
       if (effect.fullOnSave) card.save.fullOnSave = true;
+      const origin = spec.source === 'spell' ? originOf(actor.changes, 'spellcasting.spellSaveDC') : [];
+      if (origin.length > 0) card.save.modifiers = origin;
       if (targeting?.kind === 'area') card.area = { ...targeting.area };
       for (const { token } of picked) {
         if (entries.has(token.id)) continue;
@@ -319,7 +339,7 @@ export async function resolveTargetedAction(
       }
     } else if (option.resolution === 'heal') {
       const rolled = rollDice(healingDice(spec, slotLevel) as string, rng).total;
-      const healing = Math.max(0, rolled + (spec.healing?.addModifier && actorSheet ? spellcastingModifier(actorSheet.data) : 0));
+      const healing = Math.max(0, rolled + (spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0));
       for (const { token } of picked) {
         if (entries.has(token.id)) continue;
         const entry = entryFor(token);
@@ -328,7 +348,7 @@ export async function resolveTargetedAction(
       }
     } else {
       // Attacks: one roll per ray (or per target), each against that target's AC.
-      const lines = damageLines(spec, undefined, actorSheet?.data ?? null, slotLevel);
+      const lines = damageLines(spec, undefined, actorNow, slotLevel);
       const dealt = new Map<string, number>();
       for (const { token, longRange } of picked) {
         const entry = entryFor(token);

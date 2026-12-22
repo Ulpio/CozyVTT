@@ -149,7 +149,8 @@ export function acContribution(
   return base + (shield ? 2 : 0);
 }
 
-function worn(items: Item[], facts: (item: Item) => ItemFacts): { body: ItemFacts['armor'] | 'unknown' | undefined; bodyId?: string; shield: boolean } {
+/** The body armour and shield among the items in their slots. */
+export function worn(items: Item[], facts: (item: Item) => ItemFacts): { body: ItemFacts['armor'] | 'unknown' | undefined; bodyId?: string; shield: boolean } {
   let body: ItemFacts['armor'] | 'unknown' | undefined;
   let shield = false;
   let bodyId: string | undefined;

@@ -64,6 +64,7 @@ import {
   type TokenEdits,
 } from './common';
 import { featuresFor } from './catalogueFor';
+import { effectiveOf } from './itemEffects';
 import { attacksPerActionFor, checkAndSpend, giveBack, type EconomyUndo } from './economy';
 
 /** How far a touch reaches, and an unarmed strike. */
@@ -232,7 +233,7 @@ export async function resolveFeature(
       // The pool, refused when it has too little left.
       const amount = chosen ? (req.amount as number) : action.spends?.amount ?? 1;
       if (action.spends) {
-        const pool = resourcePools(features, actorSheet.data)[action.spends.key];
+        const pool = resourcePools(features, effectiveOf(actorSheet, actorToken).sheet)[action.spends.key];
         if (!pool || amount > pool.max - pool.spent) return refuse(NO_USES);
       }
       // A dice heal with no dice at this level has nothing to roll.
@@ -272,7 +273,7 @@ export async function resolveFeature(
         setCondition(edits, actorToken.id, stateName, true);
         undo.state = { characterId: actorSheet.character.id, featureId: feature.id, tokenId: actorToken.id, mapId, stateName, started: true };
       } else if (action.kind === 'heal') {
-        const healing = chosen ? amount : healAmount(feature, healDice as string, actorSheet.data, level, rng);
+        const healing = chosen ? amount : healAmount(feature, healDice as string, effectiveOf(actorSheet, actorToken).sheet, level, rng);
         const target = picked[0];
         const entry = entryFor(target);
         entry.healing = healing;
@@ -280,7 +281,7 @@ export async function resolveFeature(
       } else if (action.kind === 'attacks') {
         // One unarmed strike per target named, each against that target's AC.
         card.mode = mode;
-        const strike = unarmedStrike(actorSheet.data, atLevel(action.attacks!.unarmedDice, level) ?? '1');
+        const strike = unarmedStrike(effectiveOf(actorSheet, actorToken).sheet, atLevel(action.attacks!.unarmedDice, level) ?? '1');
         const dealt = new Map<string, number>();
         for (const token of picked) {
           const entry = entryFor(token);

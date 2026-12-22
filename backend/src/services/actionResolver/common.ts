@@ -24,10 +24,12 @@ import logger from '../../utils/logger';
 import type { Token } from '../../websocket/shared';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
+import type { ActiveEffect } from '../../rules/effects/types';
 import type { ActionCard, ActionCardTarget, MaskedName, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { catalogueFor, featuresFor } from './catalogueFor';
 import type { ActorFeature } from '../../rules/actions/features';
+import { effectiveFor, effectiveOf, holdEffects, originOf, type EffectChange, type ItemRules } from './itemEffects';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
 import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
 
@@ -62,6 +64,10 @@ export interface Actor {
   token: Token;
   /** The character the token is bound to, when it is this campaign's. */
   character: Character | null;
+  /** That character's sheet with its items' effects, as read before the action: `spec` is made from it. */
+  sheet: Sheet | null;
+  /** What its items changed on `sheet`. */
+  changes: EffectChange[];
   spec: ResolvedActionSpec[];
   /** A character's class and subclass features at its level (none for a monster). */
   features: ActorFeature[];
@@ -129,11 +135,11 @@ export async function loadActor(campaignId: string, requester: Viewer, mapId: st
   if (!token) return refuse(NOT_YOUR_TOKEN);
   const character = await boundCharacter(campaignId, token);
   if (!(await mayActThrough(campaignId, requester, token, character, mapId))) return refuse(NOT_YOUR_TOKEN);
-  const sheet = character ? (character.data as unknown as Sheet) : null;
+  const { sheet, changes } = character ? await effectiveFor(campaignId, character.data as unknown as Sheet, token) : { sheet: null, changes: [] };
   const features = sheet ? await featuresFor(campaignId, sheet) : [];
   // Built before any seeded roll is drawn: the catalogue checks dice by rolling them.
   const spec = await catalogueFor(campaignId, token, sheet, features);
-  return { map, token, character, spec, features };
+  return { map, token, character, sheet, changes, spec, features };
 }
 
 /** Who a token's actions are a player's: its character's owner or its controller, when a player; else the GM's. */
@@ -181,11 +187,11 @@ export function spellRef(id: string): { bookId: string; slug: string } | undefin
   return at > 0 ? { bookId: rest.slice(0, at), slug: rest.slice(at + 1) } : undefined;
 }
 
-/** Two roll modes together: advantage and disadvantage cancel, as for any d20. */
-export function combineModes(a: RollMode, b: RollMode): RollMode {
-  if (a === 'normal') return b;
-  if (b === 'normal' || a === b) return a;
-  return 'normal';
+/** Roll modes together: any advantage and any disadvantage cancel, however many there are of each. */
+export function combineModes(...modes: RollMode[]): RollMode {
+  const advantage = modes.includes('advantage');
+  if (advantage === modes.includes('disadvantage')) return 'normal';
+  return advantage ? 'advantage' : 'disadvantage';
 }
 
 /** The members who are not the GM, each with the plane they see: whose sight a card's targets are checked against. */
@@ -212,18 +218,21 @@ export function markSeenBy(targets: ActionCardTarget[], map: MapTokenSight, onlo
 
 /** What one target's entry starts as: who it is, who answers for it, and what players may know of it. */
 export function newEntry(token: Token, sheet: HeldSheet | null, character: Character | null, roles: Map<string, string>): ActionCardTarget {
+  const own = sheet ? effectiveOf(sheet, token) : null;
   const entry: ActionCardTarget = {
     tokenId: token.id,
     name: token.name,
     isCharacter: sheet !== null,
     showHpBar: token.showHpBar === true,
-    ac: armourClass(token, sheet?.data ?? null),
+    ac: armourClass(token, own?.sheet ?? null),
     hpBefore: 0,
     hpAfter: 0,
     hpMax: 0,
     controllerUserIds: controllersOf(token, character, roles),
     concealed: maskFor(token) === 'something-invisible',
   };
+  const acModifiers = originOf(own?.changes ?? [], 'armorClass');
+  if (acModifiers.length > 0) entry.acModifiers = acModifiers;
   const masked = maskFor(token);
   if (masked) entry.maskedName = masked;
   if (sheet && roles.get(sheet.character.userId) === 'PLAYER') entry.ownerUserId = sheet.character.userId;
@@ -237,18 +246,27 @@ export function newEntry(token: Token, sheet: HeldSheet | null, character: Chara
 /** A character's sheet held under its row lock for the length of one action. */
 export interface HeldSheet {
   character: Character;
+  /** The stored sheet, and the only thing written back. */
   data: Sheet;
   changed: boolean;
   hpChanged: boolean;
+  /** The item effects in force when it was held; absent, like the two below, when there are none. */
+  active?: ActiveEffect[];
+  itemRules?: ItemRules;
+  /** `data` with those effects, as effectiveOf last worked it out: read it through effectiveOf, which follows the changes the action makes. */
+  effective?: Sheet;
 }
 
-/** Locks the characters' rows in id order and reads them afresh. */
+/** Locks the characters' rows in id order and reads them afresh, with their items' effects. */
 export async function holdSheets(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, HeldSheet>> {
   const held = new Map<string, HeldSheet>();
   for (const id of [...new Set(ids)].sort()) {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
     const character = await tx.character.findUnique({ where: { id } });
-    if (character) held.set(id, { character, data: structuredClone(character.data) as unknown as Sheet, changed: false, hpChanged: false });
+    if (!character) continue;
+    const sheet: HeldSheet = { character, data: structuredClone(character.data) as unknown as Sheet, changed: false, hpChanged: false };
+    await holdEffects(sheet, tx);
+    held.set(id, sheet);
   }
   return held;
 }

@@ -20,7 +20,7 @@ import { announce, mapTokensTx, sameJson, writeTokens } from './common';
 import { setCondition } from './features';
 
 /** The mark as the token editor writes it (frontend/src/utils/conditions.ts). */
-const MARK = 'Concentrating';
+export const MARK = 'Concentrating';
 
 /** A 5e sheet with no concentration left when it is at 0 hit points; any other sheet as it is. */
 export function sheetAtZero(gameSystem: string | null, data: unknown): unknown {

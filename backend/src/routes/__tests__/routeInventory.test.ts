@@ -144,6 +144,7 @@ const TESTED: Record<string, string> = {
   'GET /api/characters/ability-roll': 'routes/__tests__/abilityRolls.e2e.test.ts',
   'POST /api/characters/ability-roll': 'routes/__tests__/abilityRolls.e2e.test.ts',
   'GET /api/characters/:id': 'routes/__tests__/memberRemovalCharacters.e2e.test.ts',
+  'GET /api/characters/:id/effective': 'services/__tests__/itemEffectsPassive.e2e.test.ts',
   'GET /api/characters/:id/validate': 'routes/__tests__/characterValidate.e2e.test.ts',
   'PUT /api/characters/:id': 'websocket/__tests__/initiativeResend.integration.test.ts',
   'POST /api/characters/:id/assign': 'routes/__tests__/assignAndInviteInput.e2e.test.ts',
