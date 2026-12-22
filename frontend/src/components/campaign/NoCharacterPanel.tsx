@@ -11,8 +11,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UserPlus, UserRoundPlus } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
+import { useToast } from '@/contexts/ToastContext';
 import { storeCharacterInList } from '@/hooks/queries';
 import CharacterCreatedDialog from '@/components/character/CharacterCreatedDialog';
+import { templateFailedText } from '@/components/character/templateFailedText';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 import { Button } from '@/components/ui';
 import type { Campaign, Character } from '@/types';
@@ -38,6 +40,7 @@ export default function NoCharacterPanel() {
 function PlayerWithoutCharacter({ campaign, userId, missing }: { campaign: Campaign; userId: string; missing: boolean }) {
   const { t } = useTranslation();
   const { refreshCampaign } = useCampaign();
+  const { showToast } = useToast();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState<'create' | 'bring' | null>(null);
   const [created, setCreated] = useState<Character | null>(null);
@@ -75,9 +78,11 @@ function PlayerWithoutCharacter({ campaign, userId, missing }: { campaign: Campa
             isOpen
             campaign={campaign}
             onClose={() => setOpen(null)}
-            onSuccess={(character) => {
+            onSuccess={(character, templateFailure) => {
               setCreated(character);
               joined(character);
+              // The dialog has closed, so the half that did not happen is said here.
+              if (templateFailure) showToast(templateFailedText(t, character.name, templateFailure), 'warning');
             }}
           />
         </Suspense>

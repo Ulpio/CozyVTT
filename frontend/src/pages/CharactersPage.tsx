@@ -14,6 +14,7 @@ import { useTheme } from '@/contexts/ThemeContext';
 import characterService from '@/services/character.service';
 import { useCampaignsQuery, useCharactersQuery, queryKeys, toCharacterSummary } from '@/hooks/queries';
 import CharacterCard from '@/components/character/CharacterCard';
+import { templateFailedText } from '@/components/character/templateFailedText';
 import NewCharacterModal, { type TemplatePublishFailure } from '@/components/character/NewCharacterModal';
 import CharacterCreatedDialog from '@/components/character/CharacterCreatedDialog';
 import DeleteCharacterModal from '@/components/character/DeleteCharacterModal';
@@ -67,13 +68,7 @@ export default function CharactersPage() {
     setJustCreated(newCharacter);
     if (templateFailure) {
       // The dialog has closed, so the page says the half that did not happen.
-      const reason = templateFailure.reason?.trim();
-      let because = '.';
-      if (reason) because = /[.!?]$/.test(reason) ? `: ${reason}` : `: ${reason}.`;
-      showToast(
-        t('charactersPage.templateFailed', { name: newCharacter.name, because }),
-        'warning'
-      );
+      showToast(templateFailedText(t, newCharacter.name, templateFailure), 'warning');
       return;
     }
     showSuccess(t('charactersPage.created'));

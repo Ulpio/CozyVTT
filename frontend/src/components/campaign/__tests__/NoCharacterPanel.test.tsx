@@ -30,8 +30,11 @@ vi.mock('@/services/api', () => {
 
 const made = { id: 'char-1', name: 'Aldra', campaignId: 'camp-1' } as Character;
 vi.mock('@/components/character/NewCharacterModal', () => ({
-  default: ({ campaign, onSuccess, onClose }: { campaign?: { id: string }; onSuccess: (c: Character) => void; onClose: () => void }) => (
-    <button onClick={() => { onSuccess(made); onClose(); }}>stub create in {campaign?.id}</button>
+  default: ({ campaign, onSuccess, onClose }: { campaign?: { id: string }; onSuccess: (c: Character, failure?: { templateFailed: true; reason?: string }) => void; onClose: () => void }) => (
+    <>
+      <button onClick={() => { onSuccess(made); onClose(); }}>stub create in {campaign?.id}</button>
+      <button onClick={() => { onSuccess(made, { templateFailed: true, reason: 'That name is taken' }); onClose(); }}>stub publish fails</button>
+    </>
   ),
 }));
 vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
@@ -108,5 +111,13 @@ describe('NoCharacterPanel', () => {
     characters.data = [];
     view.rerender(<NoCharacterPanel />);
     expect(screen.getByText(/No free character of this campaign's system/)).toBeInTheDocument();
+  });
+
+  it('says so when the character was made and its template was not published', async () => {
+    render(<NoCharacterPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'Create a character' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'stub publish fails' }));
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/Aldra was created, but it was not published as a template: That name is taken\./), 'warning');
+    expect(screen.getByRole('dialog', { name: 'Aldra is ready' })).toBeInTheDocument();
   });
 });
