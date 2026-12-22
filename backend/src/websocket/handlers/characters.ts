@@ -444,7 +444,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       }
       // The rest is stored: a failure to tell the table must not read as a failed rest.
       try {
-        await announceMessage(io, socket.campaignId, outcome.messageId, outcome.card);
+        await announceMessage(io, socket.campaignId, outcome.messageId);
       } catch (err) {
         logger.warn('character.rest: card not announced; the rest stands', { err, messageId: outcome.messageId });
       }
@@ -573,7 +573,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await sheetChanged(socket.campaignId, characterId, socket.userId);
       if (outcome.messageId) {
         try {
-          await announceMessage(io, socket.campaignId, outcome.messageId, outcome.card);
+          await announceMessage(io, socket.campaignId, outcome.messageId);
         } catch (err) {
           logger.warn('character.ammo.recover: card not announced; the recovery stands', { err, messageId: outcome.messageId });
         }

@@ -133,7 +133,7 @@ export async function runTriggers(campaignId: string, events: TriggerEvent[], ca
         await announce(campaignId, { role: 'GM', userId: '' }, fired.after);
         await bestEffort('Telling of an item that fired', async () => {
           const io = getSocketInstance();
-          for (const { messageId, card } of fired.posted) await announceMessage(io, campaignId, messageId, card);
+          for (const { messageId } of fired.posted) await announceMessage(io, campaignId, messageId);
           if (fired.before && cause.messageId) await announceUpdate(io, campaignId, cause.messageId, fired.before);
         });
       } catch (err) {

@@ -14,6 +14,9 @@ import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { backgroundWork } from '../../utils/backgroundWork';
 import * as common from '../../services/actionResolver/common';
+import { prisma as serverPrisma } from '../../config/database';
+import { announceMessage, announceUpdate } from '../cardMessages';
+import { getSocketInstance } from '../utils';
 import { clearState, flushCombatWrites, getState, setState } from '../initiativeState';
 
 jest.setTimeout(30000);
@@ -46,7 +49,10 @@ async function wears(...effects: object[]): Promise<void> {
   });
 }
 const sheetOf = async () => (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as any;
-const settled = async () => {
+/** Waits for `cards` messages to have reached the GM's page, on a busy machine too, then for anything more to come. */
+const settled = async (cards = 0) => {
+  const start = Date.now();
+  while (got.gm.length < cards && Date.now() - start < 5000) await new Promise((r) => setTimeout(r, 10));
   await new Promise((r) => setTimeout(r, 400));
   await backgroundWork.finished();
 };
@@ -116,7 +122,7 @@ describe('damage dealt by hand', () => {
     await settled();
     expect([(await sheetOf()).hp.current, got.p1.length]).toEqual([16, 0]);
     gm.emit('character.hp.update', { characterId: heroId, delta: -5 });
-    await settled();
+    await settled(1);
     expect((await sheetOf()).hp.current).toBe(13);
     expect(got.p2).toMatchObject([{ event: 'chat.message', metadata: { kind: 'action', actionName: 'Anel de Seiva', targets: [{ tokenId: 'hero', healing: 2 }] } }]);
   });
@@ -129,7 +135,7 @@ describe('damage dealt by hand', () => {
     const save = (hp: object) => agent.put(`/api/characters/${heroId}`).send({ data: { ...body.character.data, hp } });
     const first = await save({ current: 12, maximum: 40, temporary: 0 });
     expect(first.status).toBe(200);
-    await settled();
+    await settled(1);
     expect((await sheetOf()).hp.current).toBe(14);
     await save({ current: 5, maximum: 30, temporary: 0 }).expect(200);
     await settled();
@@ -143,7 +149,7 @@ describe('effect.answer', () => {
     // An 11 on the d20: the goblin hits.
     const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
     const { messageId } = await ask(gm, 'action.resolve', { mapId, actorTokenId: 'goblin', actionId: 'npc:actions:0', targetTokenId: 'hero', mode: 'normal' });
-    await settled();
+    await settled(2);
     dice.mockRestore();
     // The action first, then its question.
     expect(got.p1.map((m) => m.event)).toEqual(['chat.message', 'chat.message.updated']);
@@ -176,7 +182,7 @@ describe('what a player is sent of a question', () => {
     await prisma.map.update({ where: { id: mapId }, data: { tokens: tokensOf({ obscured: true, hp: { current: 1, max: 90, temp: 0 } }) as any } });
     const dice = jest.spyOn(Math, 'random').mockReturnValue(0.9);
     const { messageId, error } = await ask(p1, 'action.resolve', { mapId, actorTokenId: 'hero', actionId: 'attack:0', targetTokenId: 'goblin', mode: 'normal' });
-    await settled();
+    await settled(2);
     dice.mockRestore();
     expect(error).toBeUndefined();
     return messageId as string;
@@ -215,6 +221,71 @@ describe('what a player is sent of a question', () => {
   });
 });
 
+describe('a card told late', () => {
+  it.each([['its action', '', false], ['the answer', 'p1', true]])('is undone when it was undone before the table was told of %s', async (_what, teller, asks) => {
+    await wears(effect('t', 'takeDamage', { do: 'extraDamage', dice: '1d4', damageType: 'piercing' }, asks ? charges : {}));
+    const { announce } = common;
+    let messageId = '';
+    let undone = false;
+    const slow = jest.spyOn(common, 'announce').mockImplementation(async (...args) => {
+      const first = await prisma.message.findFirstOrThrow({ where: { campaignId }, orderBy: { createdAt: 'asc' } });
+      if (!undone && args[1].userId === (teller && p1Id)) {
+        undone = true;
+        expect(await ask(gm, 'action.undo', { messageId: first.id })).toMatchObject({ ok: true });
+      }
+      await announce(...args);
+    });
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      ({ messageId } = await ask(gm, 'action.resolve', { mapId, actorTokenId: 'goblin', actionId: 'npc:actions:0', targetTokenId: 'hero', mode: 'normal' }));
+      await settled();
+      if (asks) {
+        const [prompt] = got.p1[1].metadata.prompts;
+        expect(await ask(p1, 'effect.answer', { messageId, promptId: prompt.id, use: true })).toMatchObject({ ok: true, status: 'used' });
+        await settled();
+      }
+    } finally {
+      dice.mockRestore();
+      slow.mockRestore();
+    }
+    expect(undone).toBe(true);
+    for (const list of [got.p1, got.gm]) {
+      const fired = list.filter((m) => m.id !== messageId);
+      expect(fired.map((m) => m.event)).toContain('chat.message');
+      expect(fired.pop()!.metadata.undoneAt).toBeDefined();
+    }
+  });
+
+  it.each([['new', announceMessage], ['changed', announceUpdate]])('%s is not sent to a page that moves to another campaign while it is read', async (_what, tell) => {
+    const other = (await createTestCampaign(p2Id, { name: 'Triggers ws other', gameSystem: 'FIFTH_EDITION' })).id;
+    await prisma.campaignMembership.create({ data: { userId: p2Id, campaignId: other, role: 'GM', characterIds: [] } });
+    const page = await server.connectAndAuth(await server.loginAs(p2Id), campaignId);
+    const sent: any[] = [];
+    for (const event of ['chat.message', 'chat.message.updated']) page.on(event, (m: any) => sent.push(m));
+    const card = { kind: 'action', actor: { tokenId: 'goblin', name: 'Goblin' }, actionName: 'Nuvem', mode: 'normal', targets: [], undo: { hp: [] } };
+    const { id } = await prisma.message.create({ data: { campaignId, userId: gmId, type: 'CHARACTER_ACTION', content: 'Goblin: Nuvem', metadata: card } });
+    const read = serverPrisma.message.findUnique.bind(serverPrisma.message);
+    const slow = jest.spyOn(serverPrisma.message, 'findUnique').mockImplementation(((args: any) => (async () => {
+      const row = await read(args);
+      const moved = new Promise((r) => page.once('authenticated', r));
+      page.emit('authenticate', { campaignId: other });
+      await moved;
+      return row;
+    })()) as any);
+    try {
+      await (tell as any)(getSocketInstance(), campaignId, id);
+      await new Promise((r) => setTimeout(r, 200));
+      expect(slow).toHaveBeenCalled();
+      expect(sent).toEqual([]);
+      expect(got.gm).toHaveLength(1);
+    } finally {
+      slow.mockRestore();
+      page.close();
+      await cleanupCampaigns([other]);
+    }
+  });
+});
+
 describe('the turn in the tracker', () => {
   it('fires as the hero\'s turn begins, once for a double click', async () => {
     await wears(effect('t', 'turnStart', heal('1')));
@@ -226,12 +297,12 @@ describe('the turn in the tracker', () => {
     const from = { round: 1, currentTokenId: 'goblin' };
     gm.emit('initiative.next', from);
     gm.emit('initiative.next', from);
-    await settled();
+    await settled(1);
     expect([getState(campaignId).currentTokenId, got.gm.length, (await sheetOf()).hp.current]).toEqual(['hero', 1, 21]);
     // Round 2, the goblin gone from the order: the turn passes to the hero.
     gm.emit('initiative.next', { round: 1, currentTokenId: 'hero' });
     gm.emit('initiative.remove', { tokenId: 'goblin' });
-    await settled();
+    await settled(2);
     expect([getState(campaignId).round, got.gm.length, (await sheetOf()).hp.current]).toEqual([2, 2, 22]);
   });
 
@@ -242,7 +313,7 @@ describe('the turn in the tracker', () => {
     const agent = request.agent(app);
     await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
     expect((await agent.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/goblin`)).status).toBeLessThan(300);
-    await settled();
+    await settled(1);
     expect([getState(campaignId).currentTokenId, got.p1.length, (await sheetOf()).hp.current]).toEqual(['hero', 1, 21]);
   });
 });

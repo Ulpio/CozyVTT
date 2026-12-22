@@ -115,7 +115,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
     // The action is stored: a failure to tell the table must not read as a
     // failed action, or a retry would apply it twice.
     try {
-      await announceMessage(io, campaignId, outcome.messageId, outcome.card);
+      await announceMessage(io, campaignId, outcome.messageId);
     } catch (err) {
       logger.warn('action.resolve: card not announced; the action stands', { err, messageId: outcome.messageId });
     }
@@ -147,7 +147,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceMessage(io, campaignId, outcome.messageId, outcome.card);
+    await announceMessage(io, campaignId, outcome.messageId);
     await announceUpdate(io, campaignId, messageId);
     answer(ack, { ok: true, messageId: outcome.messageId, kept: outcome.kept, dc: outcome.dc, total: outcome.total });
   });
@@ -209,7 +209,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceMessage(io, campaignId, outcome.messageId, outcome.card);
+    await announceMessage(io, campaignId, outcome.messageId);
     answer(ack, { ok: true, messageId: outcome.messageId, recharged: outcome.recharged, d6: outcome.d6 });
   });
 
@@ -238,7 +238,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
     // The answer is stored: a failure to tell the table must not read as a failed one.
     try {
       await announceUpdate(io, campaignId, input.messageId, outcome.before);
-      if (outcome.posted) await announceMessage(io, campaignId, outcome.posted.messageId, outcome.posted.card);
+      if (outcome.posted) await announceMessage(io, campaignId, outcome.posted.messageId);
     } catch (err) {
       logger.warn('effect.answer: cards not announced; the answer stands', { err, messageId: input.messageId });
     }

@@ -225,7 +225,6 @@ const reachesPlayer = (card: ActionCard): boolean => card.targets.some((t) => (t
 
 export interface Posted {
   messageId: string;
-  card: ActionCard;
 }
 
 /**
@@ -248,5 +247,5 @@ export async function postCard(tx: Prisma.TransactionClient, scene: Scene, card:
     },
     select: { id: true },
   });
-  return { messageId: message.id, card };
+  return { messageId: message.id };
 }
