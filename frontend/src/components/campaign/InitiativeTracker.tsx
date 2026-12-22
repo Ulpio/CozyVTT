@@ -829,8 +829,8 @@ export default function InitiativeTracker() {
 
   const handleNext = useCallback(() => {
     if (!socket) return;
-    socket.emitInitiativeNext();
-  }, [socket]);
+    socket.emitInitiativeNext({ round: combatState.round, currentTokenId: combatState.currentTokenId });
+  }, [socket, combatState.round, combatState.currentTokenId]);
 
   const handleEnd = useCallback(() => {
     if (!socket) return;

@@ -15,6 +15,7 @@ import { TokenLayer, TokenType } from '@/types';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER' }));
 const emitInitiativeReorder = vi.hoisted(() => vi.fn());
+const emitInitiativeNext = vi.hoisted(() => vi.fn());
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ userRole: seat.role, currentMap: { id: 'map-1' }, viewedMap: { id: 'map-1' } }),
@@ -27,7 +28,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeReorder }, isConnected: true }),
+  useWebSocket: () => ({ socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeReorder, emitInitiativeNext }, isConnected: true }),
 }));
 
 const token = (id: string, name: string): Token => ({
@@ -43,6 +44,7 @@ const entry = (tokenId: string, name: string, initiative: number): CombatantEntr
 beforeEach(() => {
   seat.role = 'PLAYER';
   emitInitiativeReorder.mockReset();
+  emitInitiativeNext.mockReset();
   useGameStore.getState().setTokens([token('v', ''), token('h', 'Hero')]);
 });
 
@@ -69,6 +71,24 @@ describe('the active-turn banner', () => {
     render(<InitiativeTracker />);
 
     expect(screen.getByText("Hero's turn")).toBeInTheDocument();
+  });
+});
+
+describe('Next', () => {
+  it('says which turn it advances from, so a double click moves one', () => {
+    seat.role = 'GM';
+    useGameStore.getState().setCombatState({
+      spend: {}, active: true, round: 3, currentTokenId: 'h',
+      combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12)],
+    });
+    render(<InitiativeTracker />);
+
+    const next = screen.getByRole('button', { name: 'Next Turn' });
+    fireEvent.click(next);
+    fireEvent.click(next);
+
+    const from = { round: 3, currentTokenId: 'h' };
+    expect(emitInitiativeNext.mock.calls).toEqual([[from], [from]]);
   });
 });
 

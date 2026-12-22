@@ -219,6 +219,11 @@ beforeEach(async () => {
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [entry(tokenA, 15), entry(tokenB, 10)] });
 });
 
+/** What an event needs in place first: only a fight that is not running can be started. */
+const BEFORE: Record<string, () => void> = {
+  'initiative.start': () => setState(campaignId, { ...getState(campaignId), active: false }),
+};
+
 afterAll(async () => {
   await server.close();
   clearState(campaignId);
@@ -288,6 +293,7 @@ describe('the GM, sending the same payloads', () => {
       player.once(broadcast, () => { clearTimeout(timer); resolve(broadcast); });
       gm.once('error', (e: { message?: unknown }) => { clearTimeout(timer); resolve(`error: ${String(e?.message)}`); });
     });
+    BEFORE[event]?.();
     gm.emit(event, PAYLOADS[event]());
     expect(await outcome).toBe(broadcast);
   });

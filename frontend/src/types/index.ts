@@ -1750,6 +1750,8 @@ export interface InitiativeSetEvent    { tokenId: string; mapId: string; value: 
  * at all. Send one only for a combatant nothing can be derived for.
  */
 export interface InitiativeRollEvent   { tokenId: string; mapId: string; expression?: string; characterName?: string; }
+/** The turn the GM advances from. */
+export interface InitiativeNextEvent { round: number; currentTokenId: string | null; }
 export interface InitiativeReorderEvent { orderedTokenIds: string[]; }
 
 // ============================================

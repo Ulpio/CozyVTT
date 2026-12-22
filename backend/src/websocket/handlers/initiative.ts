@@ -677,6 +677,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
 
   /**
    * INITIATIVE.START — GM begins combat (round 1, first combatant active).
+   * A fight that is running is not started again: that would lose its round.
    */
   socket.on('initiative.start', async () => {
     try {
@@ -685,6 +686,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       if (socket.role !== 'GM') { socket.emit('error', { message: GM_ONLY }); return; }
 
       const state = getCombatState(socket.campaignId);
+      if (state.active) { socket.emit('error', { message: 'O combate já começou.' }); return; }
       if (state.combatants.length === 0) { socket.emit('error', { message: 'Adicione combatentes antes de iniciar o combate.' }); return; }
 
       const started = beginTurn({ ...state, active: true, round: 1 }, state.combatants[0].tokenId);
@@ -698,9 +700,11 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * INITIATIVE.NEXT — GM advances to the next combatant.
+   * INITIATIVE.NEXT — GM advances to the next combatant. The client says
+   * which turn it advances from; one that is over already (the second click
+   * of a double click) is ignored. A client that says none always advances.
    */
-  socket.on('initiative.next', async () => {
+  socket.on('initiative.next', async (from?: { round?: unknown; currentTokenId?: unknown } | null) => {
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Você não está em uma campanha.' }); return; }
       if (!withinCeiling(socket, 'initiative.next')) return;
@@ -708,6 +712,8 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
 
       const state = getCombatState(socket.campaignId);
       if (!state.active || state.combatants.length === 0) { socket.emit('error', { message: 'Não há combate em andamento.' }); return; }
+      if (from?.round !== undefined && from.round !== state.round) return;
+      if (from?.currentTokenId !== undefined && from.currentTokenId !== state.currentTokenId) return;
 
       const currentIndex = state.combatants.findIndex((c) => c.tokenId === state.currentTokenId);
       const nextIndex = currentIndex + 1;

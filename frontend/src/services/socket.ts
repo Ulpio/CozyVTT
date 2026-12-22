@@ -49,6 +49,7 @@ import type {
   InitiativeSetEvent,
   InitiativeRollEvent,
   InitiativeReorderEvent,
+  InitiativeNextEvent,
   MapPingEvent,
   MapPingedBroadcast,
   AccessRevoked,
@@ -863,8 +864,9 @@ class SocketClient {
     this.socket?.emit('initiative.start');
   }
 
-  emitInitiativeNext() {
-    this.socket?.emit('initiative.next');
+  /** Advance the turn from the one shown; the server ignores it if that turn is over already. */
+  emitInitiativeNext(from: InitiativeNextEvent) {
+    this.socket?.emit('initiative.next', from);
   }
 
   emitInitiativeEnd() {

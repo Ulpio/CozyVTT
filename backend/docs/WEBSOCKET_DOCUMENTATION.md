@@ -1395,13 +1395,13 @@ _Who may send it is read from the shared permission predicates each handler call
 | `fog:request_state` | Any member | Any campaign member requests current fog state on (re)join. |
 | `initiative.add` | GM only | GM adds a token to the combatant list. |
 | `initiative.end` | GM only | GM ends combat and clears all state. |
-| `initiative.next` | GM only | GM advances to the next combatant. |
+| `initiative.next` | GM only | GM advances to the next combatant. An optional payload `{ round, currentTokenId }` says which turn it advances from; if that is no longer the current turn the event is ignored, so a double click moves one turn. |
 | `initiative.remove` | GM only | GM removes a token from the combatant list. |
 | `initiative.reorder` | GM only | GM drags combatants into a custom order. |
 | `initiative.request_state` | Any member | Client requests current state on (re)connect. |
 | `initiative.roll` | GM, or the token's player: once the GM has put it in the order, before the fight starts, once each time it joins the order | roll initiative for a token using a dice expression. |
 | `initiative.set` | GM only | GM manually sets a token's initiative value. |
-| `initiative.start` | GM only | GM begins combat (round 1, first combatant active). |
+| `initiative.start` | GM only | GM begins combat (round 1, first combatant active). Refused with `error` while a fight is running. |
 | `light:add` | GM only | GM places a single light source. |
 | `light:remove` | GM only | GM removes a light source by id. |
 | `light:update` | GM only | GM updates a light source (position, radius, color, enabled, etc.). |
