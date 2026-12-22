@@ -3,13 +3,19 @@
 // ("Merlin's Fireball — Dexterity saving throw DC 15") with Normal,
 // Advantage and Disadvantage. The rows come from pendingSaveStore, which the
 // campaign page keeps up to date (usePendingSaveSync).
-// The card in the chat has the same buttons (SaveModeButtons).
+// The card in the chat has the same buttons (SaveModeButtons). They come
+// where another control was, so a press meant for that one is dropped
+// (usePressGuard).
 // ============================================
 
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { usePendingSaveStore, pendingSaveRows, rollKey, type PendingSaveRow } from '@/stores/pendingSaveStore';
+import { useActionStore } from '@/stores/actionStore';
+import { promptKey, promptStanding, useEffectPromptStore } from '@/stores/effectPromptStore';
+import { useGmNoticeStore } from '@/stores/gmNoticeStore';
+import { usePressGuard } from '@/hooks/usePressGuard';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { ROLL_MODES } from '@/utils/rollModes';
 import Toast, { useToast } from '@/components/Toast';
@@ -18,12 +24,12 @@ import type { ActionMaskedName, ActionRollMode } from '@/types/actions';
 const BUTTON = 'min-h-8 rounded-sm border border-brand/40 bg-brand/10 px-2.5 text-xs font-medium text-brand-ink hover:bg-brand/20 disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand';
 
 /** The three roll modes as buttons, for one pending save. */
-export function SaveModeButtons({ disabled, onRoll }: { disabled?: boolean; onRoll: (mode: ActionRollMode) => void }) {
+export function SaveModeButtons({ disabled, onRoll }: { disabled?: boolean; onRoll: (mode: ActionRollMode, event: MouseEvent) => void }) {
   const { t } = useTranslation();
   return (
     <>
       {ROLL_MODES.map((mode) => (
-        <button key={mode} type="button" className={BUTTON} disabled={disabled} onClick={() => onRoll(mode)}>
+        <button key={mode} type="button" className={BUTTON} disabled={disabled} onClick={(event) => onRoll(mode, event)}>
           {t(`actionBar.mode.${mode}`)}
         </button>
       ))}
@@ -31,12 +37,21 @@ export function SaveModeButtons({ disabled, onRoll }: { disabled?: boolean; onRo
   );
 }
 
-/** Rolls one pending save through the store, saying why when the server refuses. */
-export function useRollSave() {
+/**
+ * Rolls one pending save through the store, saying why when the server
+ * refuses. `moved` is what changes when its buttons come or move: a press
+ * right after is one meant for what stood there, and rolls nothing.
+ */
+export function useRollSave(moved?: string) {
   const { t } = useTranslation();
   const { toast, showToast, hideToast } = useToast();
   const rolling = usePendingSaveStore((s) => s.rolling);
-  const roll = async (messageId: string, targetTokenId: string, mode: ActionRollMode) => {
+  const { left, strayed } = usePressGuard();
+  useLayoutEffect(() => { left('moved'); }, [left, moved]);
+  const roll = async (messageId: string, targetTokenId: string, mode: ActionRollMode, event: MouseEvent) => {
+    const key = rollKey(messageId, targetTokenId);
+    if (strayed(key, event)) return;
+    left(key);
     const answer = await usePendingSaveStore.getState().roll(messageId, targetTokenId, mode);
     if (!answer.ok) showToast(t(actionErrorKey(answer.error)), 'error');
   };
@@ -52,7 +67,12 @@ export default function SavePrompt({ className = '' }: { className?: string }) {
   const enabled = userRole === 'PLAYER';
   const entries = usePendingSaveStore((s) => s.entries);
   const rows = useMemo(() => pendingSaveRows(entries), [entries]);
-  const { roll, isRolling, toastElement } = useRollSave();
+  // What is drawn around the rows and moves them as it comes or goes: a picked action's hint, an item's question, a notice.
+  const pending = useActionStore((s) => s.pending !== null);
+  const questions = useEffectPromptStore((s) => s.entries.flatMap(({ messageId, prompts }) => prompts
+    .map((p) => promptKey(messageId, p.id)).filter((key, i) => promptStanding(prompts[i], s.answers[key]).status === 'open')).join());
+  const notices = useGmNoticeStore((s) => s.notices.length);
+  const { roll, isRolling, toastElement } = useRollSave([rows.map((r) => rollKey(r.messageId, r.targetTokenId)).join(), pending, questions, notices].join('|'));
 
   const masked = (name: string | undefined, maskedName: ActionMaskedName | undefined) =>
     name ?? t(maskedName === 'something-invisible' ? 'actionCard.somethingInvisible' : 'actionCard.something');
@@ -77,7 +97,7 @@ export default function SavePrompt({ className = '' }: { className?: string }) {
               <span className="text-ink-muted">{t('actionBar.savePrompt.target', { name: masked(row.targetName, row.maskedName) })}</span>
               <span className="font-semibold">{label(row)}</span>
               <span className="flex gap-1.5">
-                <SaveModeButtons disabled={isRolling(row.messageId, row.targetTokenId)} onRoll={(mode) => void roll(row.messageId, row.targetTokenId, mode)} />
+                <SaveModeButtons disabled={isRolling(row.messageId, row.targetTokenId)} onRoll={(mode, event) => void roll(row.messageId, row.targetTokenId, mode, event)} />
               </span>
             </div>
           ))}

@@ -1,5 +1,5 @@
 /** A bar action's card in the chat: a player's view, the GM's view, undo and concentration. */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useGameStore } from '@/stores/gameStore';
 import { MessageType, type Message } from '@/types';
@@ -195,12 +195,19 @@ describe('a saving throw card', () => {
   });
 
   it("gives the player the roll buttons on their own target only, and sends the mode", async () => {
+    vi.useFakeTimers({ toFake: ['performance'] });
+    onTestFinished(() => { vi.useRealTimers(); });
     save.mockResolvedValue({ ok: true });
     render(<ChatMessage message={msg(playerSaveCard)} />);
     const groups = screen.getAllByRole('group', { name: /saving throw/ });
     expect(groups).toHaveLength(1);
     expect(groups[0]).toHaveAccessibleName('Mara: Dexterity saving throw DC 15');
-    await act(async () => { fireEvent.click(within(groups[0]).getByRole('button', { name: 'Advantage' })); });
+    const advantage = within(groups[0]).getByRole('button', { name: 'Advantage' });
+    // The card has just come where another control was: this press is not for it.
+    await act(async () => { fireEvent.click(advantage); });
+    expect(save).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(600);
+    await act(async () => { fireEvent.click(advantage); });
     expect(save).toHaveBeenCalledWith('m1', 'c1t', 'advantage');
   });
 

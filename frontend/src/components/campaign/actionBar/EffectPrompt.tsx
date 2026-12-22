@@ -11,11 +11,12 @@
 // The GM is asked what no player can answer; the rest waits on the card.
 // ============================================
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useActionStore } from '@/stores/actionStore';
 import { promptKey, promptStanding, useEffectPromptStore } from '@/stores/effectPromptStore';
+import { usePressGuard } from '@/hooks/usePressGuard';
 import { describeEffect } from '@/utils/itemEffectText';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { promptOutcomeText } from '../actionCardText';
@@ -23,9 +24,6 @@ import Toast, { useToast } from '@/components/Toast';
 import type { ActionCardPrompt } from '@/types/actions';
 
 const BUTTON = 'min-h-9 rounded-sm border px-3 text-sm font-medium aria-disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand';
-
-/** How long after a question gives way to another a press still belongs to the one that left. */
-const PRESS_GUARD_MS = 500;
 
 /**
  * Answers through the store. `press` is what a question's buttons call: right
@@ -37,15 +35,13 @@ const PRESS_GUARD_MS = 500;
 export function useAnswerPrompt(sayOutcome = false) {
   const { t } = useTranslation();
   const { toast, showToast, hideToast } = useToast();
-  // The last question pressed or gone, and when.
-  const last = useRef<{ key: string; at: number } | null>(null);
-  const left = useCallback((key: string) => { last.current = { key, at: performance.now() }; }, []);
+  const { left, strayed } = usePressGuard();
 
   const press = async (messageId: string, prompt: ActionCardPrompt, use: boolean, event: MouseEvent) => {
     const key = promptKey(messageId, prompt.id);
     const store = useEffectPromptStore.getState();
     if (store.sending[key]) return;
-    if (last.current && last.current.key !== key && (event.detail > 1 || performance.now() - last.current.at < PRESS_GUARD_MS)) return;
+    if (strayed(key, event)) return;
     left(key);
     const ack = await store.answer(messageId, prompt.id, use);
     left(key);

@@ -207,7 +207,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
             {gm?.save?.advantageReason === 'magic-resistance' && <p className="text-xs opacity-80">{t('actionCard.magicResistance')}</p>}
             {yourSave && tg.save && (
               <div role="group" aria-label={t('actionCard.saveGroup', { name: label, ability: abilityName(tg.save.ability), dc: tg.save.dc })} className="flex flex-wrap gap-1.5">
-                <SaveModeButtons disabled={saves.isRolling(messageId, tg.tokenId)} onRoll={(mode) => void saves.roll(messageId, tg.tokenId, mode)} />
+                <SaveModeButtons disabled={saves.isRolling(messageId, tg.tokenId)} onRoll={(mode, event) => void saves.roll(messageId, tg.tokenId, mode, event)} />
               </div>
             )}
             {tg.damage && tg.damage.length > 0 && <p>{t('actionCard.damage', { parts: damageText(t, tg.damage) })}</p>}
