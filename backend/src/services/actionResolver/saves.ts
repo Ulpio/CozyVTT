@@ -22,7 +22,7 @@ import { rollDice } from '../../utils/dice-parser';
 import type { Token } from '../../websocket/shared';
 import type { Character, Prisma } from '@prisma/client';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
-import { attackHits, hitChance, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
+import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { damageAfterSave, hasMagicResistance, monsterSaveBonus, rollSave, saveSucceeds } from '../../rules/actions/savingThrow';
 import type { SaveEffect } from '../../rules/actions/monsterActions';
@@ -39,9 +39,10 @@ import {
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
 import { addModifiers, characterSave, effectiveOf, holdSheetsWithItems, originOf, spellcastingOrigin } from './itemEffects';
-import { cantripTier, withLongRange } from './dice';
+import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, type Aimed, type Marked } from './attackItems';
+import { cantripTier } from './dice';
 import { areaTargets } from './areaTargets';
-import { attacksPerActionFor, checkAndSpend, giveBack, type EconomyUndo } from './economy';
+import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 import {
   ALREADY_ROLLED,
   ALREADY_UNDONE,
@@ -194,6 +195,7 @@ function startSave(
 interface Picked {
   token: Token;
   longRange: boolean;
+  distanceFeet: number;
 }
 
 /** Resolves an action from actionResolver.resolveAction that is one of this file's. */
@@ -218,6 +220,7 @@ export async function resolveTargetedAction(
 
   // What the action spends of the actor's turn, given back if storing it fails.
   let economy: EconomyUndo | undefined;
+  let marked: Marked | undefined;
   const outcome = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findUniqueOrThrow({ where: { id: mapId } });
     const tokens = readTokens(map.tokens);
@@ -238,7 +241,7 @@ export async function resolveTargetedAction(
       if (!req.area) return refuse(INVALID_TARGET);
       const caught = areaTargets(tokens, actorToken, { ...option, targeting }, req.area, map);
       if ('ok' in caught) return caught;
-      picked = caught.map((token) => ({ token, longRange: false }));
+      picked = caught.map((token) => ({ token, longRange: false, distanceFeet: tokenDistanceFeet(footprint(actorToken), footprint(token), map) }));
     } else {
       let ids = req.targetTokenIds ?? (req.targetTokenId !== undefined ? [req.targetTokenId] : []);
       // A draining touch reads "Pessoal", but touches someone else.
@@ -267,7 +270,7 @@ export async function resolveTargetedAction(
           if (feet > (reach.long ?? reach.normal)) return refuse(OUT_OF_RANGE);
           longRange = feet > reach.normal;
         }
-        picked.push({ token, longRange });
+        picked.push({ token, longRange, distanceFeet: feet });
       }
     }
 
@@ -290,6 +293,9 @@ export async function resolveTargetedAction(
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
+    // The item effects chosen, read again now that the sheet is held: one gone since the bar listed it is refused.
+    const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec.attack);
+    if (typeof chosen === 'string') return refuse(chosen);
 
     const edits = tokenEdits(tokens);
     const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: option.name, mode, targets: [], undo };
@@ -306,7 +312,10 @@ export async function resolveTargetedAction(
     }
 
     // The turn: refused when already spent, spent before anything is rolled.
-    const turn = await checkAndSpend(campaignId, actorToken, option, { attacksPerAction: attacksPerActionFor(actorSheet?.data ?? null, actor.features) });
+    const turn = await checkAndSpend(campaignId, actorToken, option, {
+      attacksPerAction: attacksPerActionFor(actorSheet?.data ?? null, actor.features),
+      oncePerTurnCheck: onceKeysOf(chosen),
+    });
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
 
@@ -351,34 +360,46 @@ export async function resolveTargetedAction(
     } else {
       // Attacks: one roll per ray (or per target), each against that target's AC.
       const lines = damageLines(spec, undefined, actorNow, slotLevel);
+      const damageTypes = lines.flatMap((l) => (l.type ? [l.type] : []));
+      const origin = specOrigin(spec, actor.changes, undefined, actorSheet, actorToken);
+      const items = new AttackItems(actorSheet, actorToken, spec.attack, chosen, origin, undo);
       const dealt = new Map<string, number>();
-      for (const { token, longRange } of picked) {
+      for (const { token, longRange, distanceFeet } of picked) {
         const entry = entryFor(token);
         let hit = true;
         let critical = false;
+        let aimed: Aimed | undefined;
         if (!spec.autoHit) {
-          const bonus = spec.attackBonus as number;
-          const m = longRange ? withLongRange(mode) : mode;
           if (longRange) card.disadvantageReason = 'long-range';
-          entry.hitChance = hitChance(bonus, entry.ac, m);
-          const roll = rollAttack(bonus, m, rng);
-          ({ hit, critical } = attackHits(roll, entry.ac));
+          const modes: RollMode[] = [mode, longRange ? 'disadvantage' : 'normal'];
+          aimed = items.aim(entry, { target: token, targetSheet: sheetOf(token), distanceFeet, modes, bonus: spec.attackBonus as number, damageTypes });
+          const roll = rollAttack(aimed.bonus, aimed.mode, rng);
+          ({ hit, critical } = attackHits(roll, aimed.ac, aimed.critMin));
           const result = { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical };
           if (spec.rays) entry.attacks = [...(entry.attacks ?? []), result];
           else entry.attack = result;
         }
         if (spec.rays) entry.rays = (entry.rays ?? 0) + 1;
-        if (!hit || lines.length === 0) continue;
-        if (spec.damageAddsModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'damage'));
-        const parts = lines.map((line) => {
+        if (!hit) {
+          aimed?.miss();
+          continue;
+        }
+        const brought = aimed?.hit(critical, lines.length > 0);
+        // A dart that never misses has no roll for the items to act on; its damage may still follow an ability.
+        if (!brought && lines.length > 0) addModifiers(entry, origin('damage'));
+        const parts = withFlat(lines, brought?.flat ?? 0).map((line) => {
           const r = rollDamage(line.dice, critical, rng);
           const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
           if (line.type) part.type = line.type;
           return part;
         });
+        if (brought) parts.push(...brought.roll(rng));
+        if (parts.length === 0) continue;
         entry.damage = [...(entry.damage ?? []), ...parts];
         dealt.set(token.id, (dealt.get(token.id) ?? 0) + parts.reduce((s, d) => s + d.total, 0));
       }
+      items.finish(card);
+      marked = await markUsed(campaignId, actorToken.id, items.onceKeys, turn.at, undo);
       // Each target's hits land together; one missed by every ray still shows its hit points.
       const tokenById = (id: string) => picked.find((p) => p.token.id === id)!.token;
       for (const entry of entries.values()) {
@@ -425,6 +446,7 @@ export async function resolveTargetedAction(
     return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy);
+    if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
     throw error;
   });
 

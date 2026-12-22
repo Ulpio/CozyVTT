@@ -187,9 +187,33 @@ export function immuneTo(active: ActiveEffect[], ctx: MomentContext, condition: 
   return found?.source ?? null;
 }
 
-/** The limited effects the player may choose for an attack, those with no uses left included. */
+/** The limited effects chosen for the attack itself, whose use its roll spends whether it hits or not. */
+export function attackTriggered(active: ActiveEffect[], ctx: MomentContext, chosen: string[]): ActiveEffect[] {
+  return applying(active, ctx, ['attack'], chosen).filter(({ effect }) => effect.limit.kind !== 'always');
+}
+
+/** Whether an action changes the attack roll. */
+function actsOnRoll(action: EffectAction, attack: NonNullable<MomentContext['attack']>): boolean {
+  if (action.do === 'bonus') return action.to === 'attack' || (action.to === 'spellAttack' && attack.spell);
+  return action.do === 'critRange' || (action.do === 'rollMode' && action.on === 'attack');
+}
+
+/** Whether an action does something once the attack has hit. */
+function actsOnHit(action: EffectAction): boolean {
+  if (action.do === 'bonus') return action.to === 'damage';
+  return action.do === 'extraDamage' || action.do === 'applyCondition' || action.do === 'heal' || action.do === 'note';
+}
+
+/**
+ * The limited effects the player may choose for an attack, those with no uses
+ * left included: of an attack trigger in scope or of `always`, when they do
+ * something to the roll or the hit. A hit or crit trigger comes after the roll.
+ */
 export function optionalEffects(active: ActiveEffect[], attack: MomentContext['attack']): ActiveEffect[] {
-  return active.filter(
-    ({ source, effect }) => effect.limit.kind !== 'always' && isAttackTrigger(effect.when) && scopeMatches(effect.when.scope, source, attack),
-  );
+  if (!attack) return [];
+  return active.filter(({ source, effect: { when, limit, do: action } }) => {
+    if (limit.kind === 'always') return false;
+    if (isAttackTrigger(when) ? !scopeMatches(when.scope, source, attack) : when.on !== 'always') return false;
+    return actsOnHit(action) || (when.on !== 'hit' && when.on !== 'crit' && actsOnRoll(action, attack));
+  });
 }

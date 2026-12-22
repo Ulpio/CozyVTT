@@ -285,3 +285,21 @@ it('optionalEffects offers the limited effects of an attack in scope, spent ones
   expect(optionalEffects(list, sword).map((a) => a.source.effectId)).toEqual(['charge', 'spent', 'turn']);
   expect(optionalEffects(list, club).map((a) => a.source.effectId)).toEqual(['spent', 'turn']);
 });
+
+it('optionalEffects offers a limited `always` effect that acts on an attack or a hit, and nothing that comes too late or acts elsewhere', () => {
+  const limited = (id: string, action: EffectAction, over: Partial<ItemEffect> = {}) => active(id, action, { limit: charges, ...over }, 2);
+  const hit = { when: { on: 'hit' as const, scope: 'any' as const } };
+  const crit = { when: { on: 'crit' as const, scope: 'any' as const } };
+  const mode: EffectAction = { do: 'rollMode', mode: 'advantage', on: 'attack' };
+  const list = [
+    limited('attack', bonus('attack', 1)), limited('mode', mode), limited('keen', { do: 'critRange', min: 19 }),
+    limited('damage', bonus('damage', 1)), limited('dice', { do: 'extraDamage', dice: '1d6', damageType: 'fire' }), limited('note', { do: 'note', text: 'x' }),
+    limited('spell', bonus('spellAttack', 1)),
+    limited('save', { do: 'rollMode', mode: 'advantage', on: 'save' }), limited('ac', bonus('ac', 1)), limited('speed', { do: 'speed', amount: 10 }),
+    limited('lateAttack', bonus('attack', 1), hit), limited('lateMode', mode, hit), limited('lateKeen', { do: 'critRange', min: 19 }, crit), limited('lateSpell', bonus('spellAttack', 1), crit),
+    limited('hitDamage', bonus('damage', 1), hit),
+  ];
+  expect(optionalEffects(list, sword).map((a) => a.source.effectId)).toEqual(['attack', 'mode', 'keen', 'damage', 'dice', 'note', 'hitDamage']);
+  expect(optionalEffects(list, ray).map((a) => a.source.effectId)).toEqual(['attack', 'mode', 'keen', 'damage', 'dice', 'note', 'spell', 'hitDamage']);
+  expect(optionalEffects(list, undefined)).toEqual([]);
+});

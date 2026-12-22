@@ -5,7 +5,6 @@
  */
 
 import { parseDiceExpression } from '../../utils/dice-parser';
-import type { RollMode } from '../../rules/actions/types';
 
 /** Every dice term's count multiplied by `k`; flat numbers left alone. */
 export function multiplyDice(expression: string, k: number): string {
@@ -32,9 +31,4 @@ export function cantripTier(level: number): number {
   if (level >= 11) return 3;
   if (level >= 5) return 2;
   return 1;
-}
-
-/** The bar's mode with the disadvantage of a long-range shot added: advantage and disadvantage cancel. */
-export function withLongRange(mode: RollMode): RollMode {
-  return mode === 'advantage' ? 'normal' : 'disadvantage';
 }

@@ -102,6 +102,17 @@ export function sameDamageType(a: string, b: string): boolean {
   return key(a) === key(b);
 }
 
+/** The damage types as a card writes them: in pt-BR, like the sheets and the books. */
+const DAMAGE_LABELS: Record<string, string> = {
+  acid: 'ácido', bludgeoning: 'contundente', cold: 'frio', fire: 'fogo', force: 'energia', lightning: 'elétrico', necrotic: 'necrótico',
+  piercing: 'perfurante', poison: 'veneno', psychic: 'psíquico', radiant: 'radiante', slashing: 'cortante', thunder: 'trovejante',
+};
+
+/** A damage type for a card; one of no known type stays as written. */
+export function damageTypeLabel(type: string): string {
+  return DAMAGE_LABELS[DAMAGE_TYPES.get(plain(type)) ?? ''] ?? type;
+}
+
 function sameSchool(a: string, b: string): boolean {
   const key = (school: string) => SCHOOLS.get(plain(school)) ?? plain(school);
   return key(a) === key(b);

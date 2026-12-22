@@ -27,7 +27,7 @@ import { rollDice } from '../../utils/dice-parser';
 import { sheetAbilityModifier, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
-import { attackHits, hitChance, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
+import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
 import { ABILITY_NAMES } from '../../rules/actions/savingThrow';
 import { atLevel, resourcePools, type ActorFeature } from '../../rules/actions/features';
@@ -66,6 +66,7 @@ import {
 } from './common';
 import { featuresFor } from './catalogueFor';
 import { abilityOrigin, addModifiers, effectiveOf, holdSheetsWithItems } from './itemEffects';
+import { AttackItems, withFlat } from './attackItems';
 import { attacksPerActionFor, checkAndSpend, giveBack, type EconomyUndo } from './economy';
 
 /** How far a touch reaches, and an unarmed strike. */
@@ -293,21 +294,28 @@ export async function resolveFeature(
         card.mode = mode;
         const strike = unarmedStrike(effectiveOf(actorSheet, actorToken).sheet, atLevel(action.attacks!.unarmedDice, level) ?? '1');
         const origin = (on: 'attack' | 'damage') => abilityOrigin(actorSheet, actorToken, BEST_STR_DEX, on);
+        const items = new AttackItems(actorSheet, actorToken, { kind: 'melee', spell: false }, [], origin, undo);
         const dealt = new Map<string, number>();
         for (const token of picked) {
           const entry = entryFor(token);
-          entry.hitChance = hitChance(strike.bonus, entry.ac, mode);
-          const roll = rollAttack(strike.bonus, mode, rng);
-          const { hit, critical } = attackHits(roll, entry.ac);
+          const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
+          const aimed = items.aim(entry, { target: token, targetSheet: sheetOf(token), distanceFeet, modes: [mode], bonus: strike.bonus, damageTypes: [UNARMED_DAMAGE_TYPE] });
+          const roll = rollAttack(aimed.bonus, aimed.mode, rng);
+          const { hit, critical } = attackHits(roll, aimed.ac, aimed.critMin);
           entry.attacks = [...(entry.attacks ?? []), { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical }];
-          addModifiers(entry, origin('attack'));
-          if (!hit) continue;
-          addModifiers(entry, origin('damage'));
-          const r = rollDamage(strike.damage, critical, rng);
+          if (!hit) {
+            aimed.miss();
+            continue;
+          }
+          const brought = aimed.hit(critical, true);
+          const [line] = withFlat([{ dice: strike.damage }], brought.flat);
+          const r = rollDamage(line.dice, critical, rng);
           const part: DamagePart = { total: Math.max(0, r.total), type: UNARMED_DAMAGE_TYPE, breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
-          entry.damage = [...(entry.damage ?? []), part];
-          dealt.set(token.id, (dealt.get(token.id) ?? 0) + part.total);
+          const parts = [part, ...brought.roll(rng)];
+          entry.damage = [...(entry.damage ?? []), ...parts];
+          dealt.set(token.id, (dealt.get(token.id) ?? 0) + parts.reduce((sum, d) => sum + d.total, 0));
         }
+        items.finish(card);
         // Each target's hits land together; one every strike missed still shows its hit points.
         for (const entry of entries.values()) {
           const token = picked.find((t) => t.id === entry.tokenId)!;

@@ -37,6 +37,8 @@ type Attack = {
   damageRoll?: string;
   range?: number;
   properties?: string[];
+  /** Whether its book weapon is a melee or a ranged one, when the caller knows it: a net is thrown, but ranged. */
+  bookRange?: 'melee' | 'ranged';
   compendiumRef?: Ref;
   additionalDamage?: { label?: string; damageRoll?: string }[];
 };
@@ -152,7 +154,7 @@ function movedDamage(text: string | undefined, was: number, now: number, spell: 
 }
 
 /** Whether an attack row is one of the sheet's spells, by its book entry or its name. */
-function isSpellRow(row: Attack, spellcasting: EffectiveSheetInput['spellcasting']): boolean {
+export function isSpellRow(row: Pick<Attack, 'name' | 'compendiumRef'>, spellcasting: EffectiveSheetInput['spellcasting']): boolean {
   if (!spellcasting) return false;
   const spells = [...(spellcasting.cantripRefs ?? []), ...(spellcasting.spells ?? []), ...(spellcasting.cantrips ?? []).map((name) => ({ name, compendiumRef: undefined }))];
   return spells.some(
@@ -167,7 +169,7 @@ function weaponAbilities(row: Attack): FifthEditionAbilityName[] {
   const props = new Set((row.properties ?? []).map(plain));
   const any = (...names: string[]) => names.some((name) => props.has(name));
   if (any('acuidade', 'finesse')) return ['strength', 'dexterity'];
-  if (any('municao', 'ammunition')) return ['dexterity'];
+  if (any('municao', 'ammunition') || row.bookRange === 'ranged') return ['dexterity'];
   // A thrown melee weapon's row carries its throwing range.
   const melee = any('arremesso', 'thrown') || (row.range ?? 0) <= (any('alcance', 'reach') ? REACH_FEET : MELEE_FEET);
   return melee ? ['strength'] : ['dexterity'];

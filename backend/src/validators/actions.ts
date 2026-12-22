@@ -40,6 +40,9 @@ const MAX_AMOUNT = 100;
 /** The most features one attack asks to add (a character has two or three that fit). */
 const MAX_RIDERS = 5;
 
+/** The most item effects one attack asks to use. */
+export const MAX_ITEM_EFFECTS = 10;
+
 const mode = z.enum(['normal', 'advantage', 'disadvantage'], { error: 'mode must be normal, advantage or disadvantage' });
 
 export const ActionListSchema = z.object(
@@ -99,6 +102,17 @@ export const ActionRequestSchema = z.object(
         { error: 'riders must be a list' },
       )
       .max(MAX_RIDERS, { error: `riders must name ${MAX_RIDERS} features or fewer` })
+      .optional(),
+    // The limited item effects to use on an attack; the server checks each is one the attack offers.
+    itemEffects: z
+      .array(
+        z
+          .string({ error: 'itemEffects must be a list of effect keys' })
+          .min(1, { error: 'itemEffects must be a list of effect keys' })
+          .max(MAX_ACTION_ID_LENGTH, { error: `an effect key must be ${MAX_ACTION_ID_LENGTH} characters or fewer` }),
+        { error: 'itemEffects must be a list of effect keys' },
+      )
+      .max(MAX_ITEM_EFFECTS, { error: `itemEffects must name ${MAX_ITEM_EFFECTS} effects or fewer` })
       .optional(),
   },
   { error: 'Action request required' },

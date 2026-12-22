@@ -68,6 +68,8 @@ export interface Actor {
   sheet: Sheet | null;
   /** What its items changed on `sheet`. */
   changes: EffectChange[];
+  /** The item effects in force on it then. */
+  active: ActiveEffect[];
   spec: ResolvedActionSpec[];
   /** A character's class and subclass features at its level (none for a monster). */
   features: ActorFeature[];
@@ -135,11 +137,11 @@ export async function loadActor(campaignId: string, requester: Viewer, mapId: st
   if (!token) return refuse(NOT_YOUR_TOKEN);
   const character = await boundCharacter(campaignId, token);
   if (!(await mayActThrough(campaignId, requester, token, character, mapId))) return refuse(NOT_YOUR_TOKEN);
-  const { sheet, changes } = character ? await effectiveFor(campaignId, character.data as unknown as Sheet, token) : { sheet: null, changes: [] };
+  const { sheet, changes, active } = character ? await effectiveFor(campaignId, character.data as unknown as Sheet, token) : { sheet: null, changes: [], active: [] };
   const features = sheet ? await featuresFor(campaignId, sheet) : [];
   // Built before any seeded roll is drawn: the catalogue checks dice by rolling them.
   const spec = await catalogueFor(campaignId, token, sheet, features);
-  return { map, token, character, sheet, changes, spec, features };
+  return { map, token, character, sheet, changes, active, spec, features };
 }
 
 /** Who a token's actions are a player's: its character's owner or its controller, when a player; else the GM's. */

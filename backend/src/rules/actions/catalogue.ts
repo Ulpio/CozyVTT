@@ -7,7 +7,9 @@ import { parseAreaText } from './areaText';
 import { parseMonsterAction, parseMonsterSaveAction, type Ability, type SaveEffect } from './monsterActions';
 import { metresToFeet, parseRangeText, selfRangeFeet } from './rangeText';
 import { cantripTier } from '../../services/actionResolver/dice';
+import type { ItemEffect } from '../../utils/itemEffects';
 import type { ActionCost } from '../../utils/turnEconomy';
+import { isSpellRow } from '../effects/effectiveSheet';
 import type { ActorFeature } from './features';
 
 /** The abilities as a pt-BR sheet shortens them, for the GM's line under a save button (its damage types are pt-BR too). */
@@ -66,6 +68,18 @@ export interface ActionOption {
   active?: true;
   /** Weapon attacks: the features that can add to the hit (Sneak Attack, Divine Smite). */
   riders?: FeatureRider[];
+  /** Attacks: the limited effects of the actor's items that can be chosen for it, spent ones included. */
+  itemOptions?: ItemOption[];
+}
+
+/** A limited item effect offered for an attack; `usesLeft` is null when it is once a turn, which nothing counts here. */
+export interface ItemOption {
+  /** What the request names it by. */
+  key: string;
+  label: string;
+  itemName: string;
+  effect: ItemEffect;
+  usesLeft: number | null;
 }
 
 /** A feature that adds to a weapon attack's hit; `slot` when it spends a spell slot. */
@@ -106,6 +120,11 @@ export interface ResolvedActionSpec {
   grip?: 'one' | 'two';
   /** Weapon attacks: what the weapon fires (the gear slug, and its plural name in lower case). */
   ammunition?: { slug: string; label: string };
+  /** What the attack roll is to the item effects; absent when there is none (a dart that never misses) or for a monster. */
+  attack?: { itemId?: string; kind: 'melee' | 'ranged'; spell: boolean };
+  /** The sheet's attack row it takes numbers from, and the place of its two-handed line in `additionalDamage`. */
+  row?: number;
+  versatileLine?: number;
   /** Class feature options: the feature the button resolves. */
   feature?: ActorFeature;
 }
@@ -287,7 +306,10 @@ function spellSpec(
   const reach = entry ? parseRangeText(entry.data.range) : null;
   if (reach) option.reach = reach;
   const spec: ResolvedActionSpec = { option, damage, source: 'spell' };
-  if (resolution === 'attack' && mech?.attack) spec.attackBonus = attackBonus;
+  if (resolution === 'attack' && mech?.attack) {
+    spec.attackBonus = attackBonus;
+    if (!mech.autoHit) spec.attack = { kind: mech.attack, spell: true };
+  }
   if (resolution === 'attack' && (mech?.damage ?? []).length === 0) spec.noDamage = true;
   if (resolution === 'attack' && mech?.autoHit) spec.autoHit = true;
   const heal = cleanDice(mech?.healing);
@@ -393,6 +415,7 @@ export function characterActions(
       // The spell keeps the book's dice; the sheet row's flat modifier (an invocation, say) is added.
       const flat = flatModifier(atk.damageRoll);
       const spell = spellSpecs.find((s) => s.option.id === `spell:${key(atk.compendiumRef!)}`);
+      if (spell) spell.row = i;
       if (flat !== 0 && spell?.damage[0]) spell.damage[0] = { ...spell.damage[0], dice: `${spell.damage[0].dice}${flat > 0 ? '+' : '-'}${Math.abs(flat)}` };
       return;
     }
@@ -408,10 +431,11 @@ export function characterActions(
     const base = damageOf(atk.damageRoll, atk.damageType);
     if (base) damage.push(base);
     let versatile: Damage | undefined;
-    for (const extra of atk.additionalDamage ?? []) {
+    let versatileLine: number | undefined;
+    for (const [n, extra] of (atk.additionalDamage ?? []).entries()) {
       const d = damageOf(extra.damageRoll, extra.damageType);
       if (!d) continue;
-      if ((extra.label ?? '').trim() === VERSATILE_LABEL) versatile = d;
+      if ((extra.label ?? '').trim() === VERSATILE_LABEL) [versatile, versatileLine] = [d, n];
       else damage.push(d);
     }
 
@@ -429,8 +453,11 @@ export function characterActions(
     if (wpn ? wpn.data.range !== 'ranged' : sheetRange === undefined || thrownWeapon) option.meleeWeapon = true;
     // An item in hand is held one way or the other: no grip to choose.
     if (versatile && !grip) option.grips = ['one', 'two'];
-    const spec: ResolvedActionSpec = { option, attackBonus: atk.attackBonus, damage, source: 'weapon' };
-    if (versatile) spec.versatileDamage = versatile;
+    const spec: ResolvedActionSpec = { option, attackBonus: atk.attackBonus, damage, source: 'weapon', row: i };
+    // A spell written down as an attack is a spell to the item effects, as it is to the effective sheet.
+    const facts = (kind: 'melee' | 'ranged') => ({ ...(atk.itemId ? { itemId: atk.itemId } : {}), kind, spell: isSpellRow(atk, sc) });
+    spec.attack = facts(option.meleeWeapon ? 'melee' : 'ranged');
+    if (versatile) Object.assign(spec, { versatileDamage: versatile, versatileLine });
     // A net: nothing written as damage, on the row or beside it.
     const written = [atk.damageRoll, ...(atk.additionalDamage ?? []).map((d) => d.damageRoll)];
     if (written.every((d) => typeof d !== 'string' || d.trim() === '')) spec.noDamage = true;
@@ -455,6 +482,8 @@ export function characterActions(
         attackBonus: atk.attackBonus,
         damage,
         source: 'weapon',
+        row: i,
+        attack: facts('ranged'),
         ...(finesse ? { finesse: true as const } : {}),
         ...(spec.noDamage ? { noDamage: true as const } : {}),
       });

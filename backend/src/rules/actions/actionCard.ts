@@ -18,8 +18,10 @@ export interface DamagePart {
   total: number;
   type?: string;
   breakdown: string;
-  /** The feature that added this line to a weapon hit (Sneak Attack, Divine Smite). */
+  /** The feature or the item that added this line to a hit (Sneak Attack, Divine Smite). */
   label?: string;
+  /** The label tells something of a target players do not see: only the GM reads it. */
+  labelGmOnly?: true;
 }
 
 /**
@@ -30,6 +32,8 @@ export interface CardModifier {
   label: string;
   value?: number;
   mode?: 'advantage' | 'disadvantage';
+  /** The lowest d20 that is a critical hit, when an item lowers it. */
+  critMin?: number;
   /** Which number it changed, where a target holds more than one. */
   on?: 'attack' | 'damage' | 'healing';
   gmOnly?: true;
@@ -158,6 +162,8 @@ export interface UndoRecord {
   conditions?: { tokenId: string; name: string }[];
   /** A shot's ammunition (Faithful): the stack it came off, and the item to recreate if the stack is gone by the undo. */
   ammo?: { characterId: string; itemId: string; slug: string; amount: number; label?: string; compendiumRef?: { bookId: string; slug: string } };
+  /** The uses of item effects the action spent (`effectUses` of the inventory entry `itemId`). */
+  effectUses?: { characterId: string; itemId: string; effectId: string; amount: number }[];
   /** A pick-up of shot ammunition: per kind what went back on the stack and what had been counted, so the undo takes back just that. */
   ammoRecovered?: { characterId: string; back: { slug: string; itemId: string; amount: number; shot: number }[] };
   /** The rations a long rest ate: what to give back to each character, without touching the rest of the inventory. */
@@ -205,6 +211,12 @@ export interface ActionCard {
   selfHealing?: number;
   /** The riders chosen for an attack that missed: not used, nothing of theirs spent. */
   ridersUnused?: string[];
+  /** The items of the effects chosen that did not come to apply, nothing of theirs spent; for the GM and the actor's player. */
+  itemOptionsUnused?: string[];
+  /** What the actor's items leave to the GM to decide, each with its item's name; for the GM and the actor's player. */
+  notes?: string[];
+  /** GM-only: those that tell something of a target players do not see. */
+  gmNotes?: string[];
   extraText?: string;
   undo: UndoRecord;
   undoneAt?: string;
@@ -267,6 +279,9 @@ export interface PlayerActionCard {
   pendingSaves?: number;
   selfHealing?: number;
   ridersUnused?: string[];
+  /** Only for the actor's own player, as `notes`. */
+  itemOptionsUnused?: string[];
+  notes?: string[];
   extraText?: string;
   undoneAt?: string;
   undoPartial?: boolean;
@@ -298,7 +313,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   if (t.maskedName) out.maskedName = t.maskedName;
   else out.name = t.name;
   if (t.attack) out.attack = { ...t.attack, d20s: [...t.attack.d20s] };
-  if (t.damage) out.damage = t.damage.map((d) => ({ ...d }));
+  if (t.damage) out.damage = t.damage.map(({ label, labelGmOnly, ...d }) => (label === undefined || labelGmOnly ? d : { ...d, label }));
   if (t.healing !== undefined) out.healing = t.healing;
   const brought = ownModifiers(t.modifiers, actorUserIds, viewer);
   if (brought) out.modifiers = brought;
@@ -376,6 +391,10 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   if (card.undoneAt !== undefined) out.undoneAt = card.undoneAt;
   if (card.selfHealing !== undefined) out.selfHealing = card.selfHealing;
   if (card.ridersUnused) out.ridersUnused = [...card.ridersUnused];
+  if (viewer.role === 'PLAYER' && actorUserIds.includes(viewer.userId)) {
+    if (card.itemOptionsUnused) out.itemOptionsUnused = [...card.itemOptionsUnused];
+    if (card.notes) out.notes = [...card.notes];
+  }
   // "Partial" names a target whose hit points the undo left: only one this
   // viewer sees, or a hidden one would show through. A card from before
   // targets were marked one by one keeps its own flag.

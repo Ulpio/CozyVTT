@@ -127,6 +127,13 @@ describe('effectiveSheet', () => {
       expect(row({ range: 150, damageRoll: '1d8+3' }, str19)).toEqual([5, '1d8+3']);
     });
 
+    it('uses DEX for a ranged book weapon that is thrown, a net, and STR for a melee one', () => {
+      const thrown = { range: 15, properties: ['arremesso'] };
+      expect(row({ ...thrown, bookRange: 'ranged' }, dex20)[0]).toBe(7);
+      expect(row({ ...thrown, bookRange: 'ranged' }, str19)[0]).toBe(5);
+      expect(row({ ...thrown, bookRange: 'melee' }, str19)[0]).toBe(7);
+    });
+
     it('uses the better of STR and DEX for a finesse row, before and after', () => {
       const finesse = { properties: ['acuidade'], damageRoll: '1d8+3' };
       expect(row(finesse, str19)).toEqual([6, '1d8+4']);

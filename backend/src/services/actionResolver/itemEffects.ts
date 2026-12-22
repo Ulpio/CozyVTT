@@ -16,8 +16,8 @@ import { collectEffects } from '../../rules/effects/collect';
 import { sameCondition } from '../../rules/effects/conditions';
 import { effectiveSheet } from '../../rules/effects/effectiveSheet';
 import { saveModifiers } from '../../rules/effects/modifiers';
-import type { ActiveEffect, ArmourFacts, CreatureFacts, LibraryEffects } from '../../rules/effects/types';
-import type { ActionCardTarget, CardModifier } from '../../rules/actions/actionCard';
+import type { ActiveEffect, ArmourFacts, CreatureFacts, EffectSource, LibraryEffects } from '../../rules/effects/types';
+import type { ActionCardTarget, CardModifier, UndoRecord } from '../../rules/actions/actionCard';
 import type { Ability } from '../../rules/actions/monsterActions';
 import { ABILITY_NAMES, characterSaveBonus } from '../../rules/actions/savingThrow';
 import type { RollMode } from '../../rules/actions/types';
@@ -32,11 +32,16 @@ import { MARK } from './concentration';
 type Db = PrismaClient | Prisma.TransactionClient;
 export type EffectChange = ReturnType<typeof effectiveSheet>['changes'][number];
 
+interface BookWeapon {
+  properties: string[];
+  range?: 'melee' | 'ranged';
+}
+
 /** The rest of what the effective sheet is worked out from, read once with the effects. */
 export interface ItemRules {
   armour: ArmourFacts;
-  /** The book properties of the weapons the attack rows point at, by `bookId/slug`, from the campaign's enabled books. */
-  properties: Map<string, string[]>;
+  /** What the book says of the weapons the attack rows point at, by `bookId/slug`, from the campaign's enabled books. */
+  weapons: Map<string, BookWeapon>;
 }
 
 /** The effects in force of the campaign's library items on a sheet; no query when it wears none. */
@@ -55,7 +60,7 @@ export async function activeEffectsFor(campaignId: string, sheet: Sheet, db: Db 
 
 /** The armour worn and the weapons' properties, read only when an item changes an ability: nothing else depends on them. */
 async function itemRulesFor(campaignId: string, sheet: Sheet, active: ActiveEffect[], db: Db): Promise<ItemRules> {
-  const rules: ItemRules = { armour: { body: undefined, shield: false }, properties: new Map() };
+  const rules: ItemRules = { armour: { body: undefined, shield: false }, weapons: new Map() };
   if (!active.some(({ effect }) => effect.do.do === 'ability')) return rules;
   rules.armour = await armourWorn(campaignId, sheet.inventory ?? [], db);
   const pointed = (sheet.attacks ?? []).flatMap((a) => (a.compendiumRef ? [{ bookId: a.compendiumRef.bookId, slug: a.compendiumRef.slug }] : []));
@@ -65,24 +70,27 @@ async function itemRulesFor(campaignId: string, sheet: Sheet, active: ActiveEffe
   if (refs.length === 0) return rules;
   const weapons = await db.compendiumEntry.findMany({ where: { type: 'weapon', OR: refs }, select: { bookId: true, slug: true, data: true } });
   for (const { bookId, slug, data } of weapons) {
-    const properties = (data as { properties?: unknown } | null)?.properties;
-    if (Array.isArray(properties)) rules.properties.set(`${bookId}/${slug}`, properties.filter((p): p is string => typeof p === 'string'));
+    const { properties, range } = (data ?? {}) as { properties?: unknown; range?: unknown };
+    rules.weapons.set(`${bookId}/${slug}`, {
+      properties: Array.isArray(properties) ? properties.filter((p): p is string => typeof p === 'string') : [],
+      ...(range === 'melee' || range === 'ranged' ? { range } : {}),
+    });
   }
   return rules;
 }
 
-/** Each attack row with its book weapon's properties beside its own, as the catalogue reads it. */
-function withBookProperties(sheet: Sheet, properties: ItemRules['properties']): Sheet {
-  if (properties.size === 0 || !sheet.attacks) return sheet;
+/** Each attack row with its book weapon's properties beside its own and its kind, as the catalogue reads it. */
+function withBookWeapons(sheet: Sheet, weapons: ItemRules['weapons']): Sheet {
+  if (weapons.size === 0 || !sheet.attacks) return sheet;
   const attacks = sheet.attacks.map((row) => {
-    const book = row.compendiumRef ? properties.get(`${row.compendiumRef.bookId}/${row.compendiumRef.slug}`) : undefined;
-    return book ? { ...row, properties: [...new Set([...(row.properties ?? []), ...book])] } : row;
+    const book = row.compendiumRef ? weapons.get(`${row.compendiumRef.bookId}/${row.compendiumRef.slug}`) : undefined;
+    return book ? { ...row, properties: [...new Set([...(row.properties ?? []), ...book.properties])], ...(book.range ? { bookRange: book.range } : {}) } : row;
   });
   return { ...sheet, attacks };
 }
 
 function applied(sheet: Sheet, active: ActiveEffect[], rules: ItemRules, token: Token | undefined): { sheet: Sheet; changes: EffectChange[] } {
-  return effectiveSheet(withBookProperties(sheet, rules.properties), active, rules.armour, factsOf(token, sheet));
+  return effectiveSheet(withBookWeapons(sheet, rules.weapons), active, rules.armour, factsOf(token, sheet));
 }
 
 /** A character's sheet with its items' always-on effects, the effects themselves and what they changed. `token` brings its conditions. */
@@ -206,4 +214,28 @@ export function characterSave(
       ...itemModes.map((m) => ({ label: m.source.itemName, mode: m.value })),
     ],
   };
+}
+
+/** Changes the uses spent of an item's effect by `delta`, never below none; false when the entry has left the inventory. */
+function changeEffectUses(held: HeldSheet, itemId: string, effectId: string, delta: number): boolean {
+  const inventory = held.data.inventory ?? [];
+  const index = inventory.findIndex((i) => i?.id === itemId);
+  if (index < 0) return false;
+  const { effectUses, ...entry } = inventory[index];
+  const uses = { ...effectUses, [effectId]: Math.max(0, (effectUses?.[effectId] ?? 0) + delta) };
+  if (uses[effectId] === 0) delete uses[effectId];
+  held.data.inventory = inventory.map((i, n) => (n === index ? { ...entry, ...(Object.keys(uses).length > 0 ? { effectUses: uses } : {}) } : i));
+  held.changed = true;
+  return true;
+}
+
+/** Spends one use of an item's effect on the held sheet, recorded on `undo`. */
+export function useEffect(held: HeldSheet, { itemId, effectId }: EffectSource, undo: UndoRecord): void {
+  if (!changeEffectUses(held, itemId, effectId, 1)) return;
+  undo.effectUses = [...(undo.effectUses ?? []), { characterId: held.character.id, itemId, effectId, amount: 1 }];
+}
+
+/** Gives back what useEffect spent, whatever the library says of the item now. */
+export function giveBackEffect(held: HeldSheet | undefined, use: NonNullable<UndoRecord['effectUses']>[number]): void {
+  if (held) changeEffectUses(held, use.itemId, use.effectId, -use.amount);
 }

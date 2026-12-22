@@ -4,8 +4,8 @@
  * Hit points come back target by target, each only while they are still what
  * the action left (otherwise that target is left and marked, and the undo is
  * "partial"); a pending save is cancelled; the slot, the concentration, a
- * monster's spent recharge and a class feature's uses and state come back
- * with the whole card, and what it spent of the actor's turn (and an extra
+ * monster's spent recharge and a class feature's uses and state and an
+ * item effect's uses come back with the whole card, and what it spent of the actor's turn (and an extra
  * action it gave, and a once-a-turn mark its hit made) while that turn is
  * still going. A target undone on its own is skipped by the later undo of
  * the whole card, so nothing is given back twice.
@@ -34,6 +34,7 @@ import {
 import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition';
 import { restoreConcentration, standingConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
+import { giveBackEffect } from './itemEffects';
 import { changeUses, setActiveState, setCondition } from './features';
 import { takeBackRest } from './restUndo';
 
@@ -67,6 +68,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
       undo.concentration?.characterId,
       ...(undo.concentrationEnded ?? []).map((c) => c.characterId),
       ...(undo.uses ?? []).map((u) => u.characterId),
+      ...(undo.effectUses ?? []).map((u) => u.characterId),
       undo.state?.characterId,
       ...(undo.sheets ?? []).map((s) => s.characterId),
       undo.ammo?.characterId,
@@ -105,6 +107,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     }
     restoreRecharge(card, edits);
     restoreFeature(card, held, edits);
+    for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), use);
     const restLeft = restoreRest(card, held, edits);
     restoreAmmunition(undo, held);
     restoreRecovery(undo, held);

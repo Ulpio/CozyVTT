@@ -25,7 +25,8 @@
  * monster's recharge), areaTargets.ts (who an area catches), economy.ts (what
  * a combatant may still spend this turn), features.ts (class feature
  * buttons: Rage, Second Wind, Flurry of Blows and the rest), riders.ts (what
- * a weapon hit adds: Sneak Attack, Divine Smite), common.ts (what they
+ * a weapon hit adds: Sneak Attack, Divine Smite), attackItems.ts (what the
+ * items of both sides bring to an attack), common.ts (what they
  * share), dice.ts and catalogueFor.ts.
  */
 
@@ -35,14 +36,13 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { getSpiritVisibility, tokensSentTo } from '../utils/spirit-layer';
 import type { Token } from '../websocket/shared';
 import { tokenDistanceFeet } from '../rules/actions/distance';
-import { rollAttack, attackHits, hitChance, rollDamage } from '../rules/actions/attackRoll';
+import { rollAttack, attackHits, rollDamage } from '../rules/actions/attackRoll';
 import { rollSave } from '../rules/actions/savingThrow';
 import { rollDice } from '../utils/dice-parser';
 import { spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
 import type { ActionCard, ActionCardTarget, CardModifier, DamagePart, MaskedName, UndoRecord, Viewer } from '../rules/actions/actionCard';
 import { critMin, stateDamageBonus } from '../rules/actions/features';
 import type { Rng, RollMode } from '../rules/actions/types';
-import { withLongRange } from './actionResolver/dice';
 import {
   ALREADY_ROLLED,
   ALREADY_UNDONE,
@@ -81,7 +81,8 @@ import { addModifiers, characterSave, effectiveOf, holdSheetsWithItems, spellcas
 import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
-import { attacksPerActionFor, checkAndSpend, combatFor, giveBack, markOncePerTurn, type CombatTurn, type EconomyUndo, type TurnAt } from './actionResolver/economy';
+import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
+import { attacksPerActionFor, checkAndSpend, combatFor, giveBack, markOncePerTurn, type CombatTurn, type EconomyUndo } from './actionResolver/economy';
 import { spendAmmunition } from './actionResolver/ammunition';
 import { normalizedSheet } from './inventory';
 import type { SheetLike } from '../utils/inventory';
@@ -127,6 +128,8 @@ export interface ActionRequest {
   amount?: number;
   /** Features added to a weapon attack's hit (Sneak Attack; Divine Smite with the slot it spends). */
   riders?: { featureId: string; slotLevel?: number }[];
+  /** The limited item effects chosen for an attack, by the `key` of its `itemOptions`. */
+  itemEffects?: string[];
 }
 
 export type ResolveOutcome =
@@ -155,12 +158,14 @@ export async function listActions(
 ): Promise<ActionList | { error: string }> {
   const actor = await loadActor(campaignId, requester, mapId, actorTokenId);
   if ('ok' in actor) return { error: actor.error };
-  const options = actor.spec.map(({ option, ammunition }) => {
+  const options = actor.spec.map(({ option, ammunition, attack }) => {
     const copy: ActionOption = { ...option };
     if (ammunition) copy.ammunition = { ...ammunition };
     if (option.grips) copy.grips = [...option.grips];
     if (option.reach) copy.reach = { ...option.reach };
     if (requester.role !== 'GM') delete copy.summary;
+    const itemOptions = itemOptionsFor(actor.active, attack);
+    if (itemOptions) copy.itemOptions = itemOptions;
     return copy;
   });
   const combat = combatFor(campaignId, actor.token, actor.sheet, actor.features);
@@ -182,6 +187,8 @@ export async function resolveAction(
   const spec = actor.spec.find((s) => s.option.id === req.actionId);
   if (!spec) return refuse(CANNOT_RESOLVE);
   const { option } = spec;
+  // Item effects are chosen for an attack that offers them.
+  if (!mayNameItemEffects(req.itemEffects, spec.attack)) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'feature') return spec.feature ? resolveFeature(campaignId, requester, req, actor, spec.feature, rng) : refuse(CANNOT_RESOLVE);
   // Only a feature that heals from a pool takes an amount.
   if (req.amount !== undefined) return refuse(CANNOT_RESOLVE);
@@ -207,10 +214,10 @@ export async function resolveAction(
   const spiritVisible = requester.role === 'GM' ? true : await getSpiritVisibility(campaignId, requester.userId);
   const mapId = req.mapId;
 
-  // What the action spends of the actor's turn, and the once-a-turn riders it
-  // marked used, given back if storing it fails.
+  // What the action spends of the actor's turn, and the once-a-turn riders
+  // and item effects it marked used, given back if storing it fails.
   let economy: EconomyUndo | undefined;
-  let marked: { keys: string[]; at: TurnAt } | undefined;
+  let marked: Marked | undefined;
   const faithfulAmmo = option.resolution === 'attack' && !!spec.ammunition
     && (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { detailLevel: true } }))?.detailLevel === 'FAITHFUL';
   const onceKeys = riders.filter((r) => r.feature.action.oncePerTurn).map((r) => r.feature.id);
@@ -229,6 +236,7 @@ export async function resolveAction(
     const reach = option.reach;
     let target: Token | null = null;
     let longRange = false;
+    let distanceFeet = 0;
     if (option.resolution === 'attack' || option.resolution === 'heal' || reach?.kind === 'self') {
       if (reach?.kind === 'self') {
         if (req.targetTokenId !== undefined && req.targetTokenId !== actorToken.id) return refuse(INVALID_TARGET);
@@ -239,7 +247,7 @@ export async function resolveAction(
         if (!sent.some((t) => t?.id === req.targetTokenId)) return refuse(INVALID_TARGET);
         target = tokens.find((t) => t?.id === req.targetTokenId) ?? null;
         if (!target || (spec.othersOnly && sameCreature(target, actorToken))) return refuse(INVALID_TARGET);
-        const feet = tokenDistanceFeet(footprint(actorToken), footprint(target), map);
+        const feet = distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(target), map);
         if (reach?.kind === 'touch') {
           if (feet > 5) return refuse(OUT_OF_RANGE);
         } else if (reach?.kind === 'feet') {
@@ -268,6 +276,9 @@ export async function resolveAction(
     // The riders' pools and slots, before anything is rolled.
     const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor.features);
     if (riderRefused) return refuse(riderRefused);
+    // The item effects chosen, read again now that the sheet is held: one gone since the bar listed it is refused.
+    const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec.attack);
+    if (typeof chosen === 'string') return refuse(chosen);
     // One shot, one piece of ammunition, taken before the turn is spent so "Sem flechas." costs no action;
     // the sheet is stored only at the end, so a refusal below leaves the arrow where it was.
     if (faithfulAmmo && actorSheet && actor.character) {
@@ -285,13 +296,15 @@ export async function resolveAction(
     // used), spent before anything is rolled. The rider is marked only on a hit.
     const turn = await checkAndSpend(campaignId, actorToken, option, {
       attacksPerAction: attacksPerActionFor(actorSheet?.data ?? null, actor.features),
-      oncePerTurnCheck: onceKeys,
+      oncePerTurnCheck: [...onceKeys, ...onceKeysOf(chosen)],
     });
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
 
     // The roll.
-    const effectiveMode = longRange && option.resolution === 'attack' ? withLongRange(mode) : mode;
+    let effectiveMode = mode;
+    const grip = spec.grip ?? req.grip;
+    const items = new AttackItems(actorSheet, actorToken, spec.attack, chosen, specOrigin(spec, actor.changes, grip, actorSheet, actorToken), undo);
     const cardTargets: ActionCardTarget[] = [];
     const edits = tokenEdits(tokens);
     let ridersUnused: string[] | undefined;
@@ -299,22 +312,29 @@ export async function resolveAction(
       const actorNow = actorSheet ? effectiveOf(actorSheet, actorToken).sheet : null;
       // Who answers for the target, and whether players are sent it at all (a hidden one leaves their cards).
       const entry = newEntry(target, targetSheet, targetCharacter, roles);
-      const ac = entry.ac;
 
       let delta = 0;
       if (option.resolution === 'attack') {
-        const bonus = spec.attackBonus as number;
-        const crit = critMin(actor.features);
-        entry.hitChance = hitChance(bonus, ac, effectiveMode, crit);
-        const roll = rollAttack(bonus, effectiveMode, rng);
-        const { hit, critical } = attackHits(roll, ac, crit);
+        const base = damageLines(spec, grip, actorNow, slotLevel);
+        const aimed = items.aim(entry, {
+          target,
+          targetSheet,
+          distanceFeet,
+          modes: [mode, longRange ? 'disadvantage' : 'normal'],
+          bonus: spec.attackBonus as number,
+          critMin: critMin(actor.features),
+          damageTypes: base.flatMap((l) => (l.type ? [l.type] : [])),
+        });
+        effectiveMode = aimed.mode;
+        const roll = rollAttack(aimed.bonus, aimed.mode, rng);
+        const { hit, critical } = attackHits(roll, aimed.ac, aimed.critMin);
+        const usedOnce: string[] = [];
         entry.attack = { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical };
         if (hit) {
-          const lines = damageLines(spec, spec.grip ?? req.grip, actorNow, slotLevel);
+          const brought = aimed.hit(critical, base.length > 0);
           // A running state's flat bonus (Rage) joins the weapon's first line, never doubled.
           const stateBonus = actorNow ? stateDamageBonus(actor.features, spec, actorNow) : 0;
-          if (stateBonus !== 0 && lines.length > 0) lines[0] = { ...lines[0], dice: `${lines[0].dice}${stateBonus > 0 ? '+' : '-'}${Math.abs(stateBonus)}` };
-          if (spec.damageAddsModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'damage'));
+          const lines = withFlat(withFlat(base, stateBonus), brought.flat);
           const damage: DamagePart[] = lines.map((line) => {
             const r = rollDamage(line.dice, critical, rng);
             const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
@@ -323,19 +343,18 @@ export async function resolveAction(
           });
           if (riders.length > 0 && actorSheet) {
             damage.push(...applyRiders(riders, actorSheet, critical, lines[0]?.type, undo, rng));
-            if (onceKeys.length > 0 && turn.at) {
-              await markOncePerTurn(campaignId, actorToken.id, onceKeys, turn.at);
-              marked = { keys: onceKeys, at: turn.at };
-              if (undo.economy) undo.economy.oncePerTurn = { keys: onceKeys, currentTokenId: turn.at.currentTokenId };
-            }
+            usedOnce.push(...onceKeys);
           }
+          damage.push(...brought.roll(rng));
           if (damage.length > 0) {
             entry.damage = damage;
             delta = -damage.reduce((sum, d) => sum + d.total, 0);
           }
-        } else if (riders.length > 0) {
-          ridersUnused = riders.map((r) => r.feature.name);
+        } else {
+          aimed.miss();
+          if (riders.length > 0) ridersUnused = riders.map((r) => r.feature.name);
         }
+        marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...items.onceKeys], turn.at, undo);
       } else {
         const dice = healingDice(spec, slotLevel) as string;
         const rolled = rollDice(dice, rng).total;
@@ -354,7 +373,7 @@ export async function resolveAction(
       kind: 'action',
       actor: { tokenId: actorToken.id, name: actorToken.name },
       actionName: option.name,
-      mode: option.resolution === 'attack' ? effectiveMode : mode,
+      mode: effectiveMode,
       targets: cardTargets,
       undo,
     };
@@ -365,6 +384,7 @@ export async function resolveAction(
     if (longRange && option.resolution === 'attack') card.disadvantageReason = 'long-range';
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     if (ridersUnused) card.ridersUnused = ridersUnused;
+    items.finish(card);
     const extra = option.resolution === 'post' || option.resolution === 'cast' ? spec.description : spec.extraText;
     if (extra) card.extraText = extra;
 
