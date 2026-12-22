@@ -75,7 +75,6 @@ interface FifthEditionCharacterViewProps {
   onRoll?: SheetRollHandler;
   /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
   rollMode?: RollMode;
-  /**
   /** Called when an item was picked to use on the map, for the window the sheet is in to close. */
   onLeaveForMap?: () => void;
   /**
