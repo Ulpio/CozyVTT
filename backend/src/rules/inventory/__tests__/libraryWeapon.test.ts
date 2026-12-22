@@ -1,4 +1,4 @@
-import { attackRowFor, refitAttackRows, type AttackRow } from '../libraryWeapon';
+import { attackRowFor, rangesInFeet, refitAttackRows, type AttackRow } from '../libraryWeapon';
 
 const item = { id: 'inv-1', name: 'Espada' };
 const sheet = (str: number, dex: number, proficiencyBonus = 2) => ({
@@ -22,15 +22,37 @@ describe('attackRowFor', () => {
     expect(row).toMatchObject({ attackBonus: 6, damageRoll: '1d8+4' });
   });
 
-  it('a ranged weapon uses dexterity and carries its range', () => {
+  it('a ranged weapon uses dexterity and carries its range in feet', () => {
     const row = attackRowFor(item, { damage: { dice: '1d8', type: 'perfurante' }, properties: ['munição'], range: 'ranged', normalRange: 45 }, sheet(18, 14));
-    expect(row).toMatchObject({ attackBonus: 4, damageRoll: '1d8+2', range: 45 });
+    expect(row).toMatchObject({ attackBonus: 4, damageRoll: '1d8+2', range: 150 });
   });
 
   it('a negative modifier gives a minus sign, and prefers modifier over score', () => {
     expect(attackRowFor(item, { damage: { dice: '1d6', type: 'x' }, properties: [] }, sheet(8, 10)).damageRoll).toBe('1d6-1');
     const s = { proficiencyBonus: 2, stats: { strength: { score: 8, modifier: 3 } } };
     expect(attackRowFor(item, { damage: { dice: '1d6', type: 'x' }, properties: [] }, s).damageRoll).toBe('1d6+3');
+  });
+});
+
+describe('rangesInFeet', () => {
+  const bow = { name: 'Arco', itemId: 'bow', range: 45 };
+  const metres = (id: string) => (id === 'bow' ? 45 : undefined);
+
+  it('turns the metres an older library row was given into feet, once', () => {
+    const rows = rangesInFeet([bow], metres);
+    expect(rows).toEqual([{ ...bow, range: 150 }]);
+    expect(rangesInFeet(rows, metres)).toBe(rows);
+  });
+
+  it('leaves what is in feet: another number, a row of the books, one linked to no library weapon', () => {
+    const rows: AttackRow[] = [
+      { ...bow, range: 148 },
+      { ...bow, compendiumRef: { bookId: 'b', slug: 'arco' } },
+      { ...bow, itemId: 'plain' },
+      { name: 'Arco', range: 45 },
+      { name: 'Soco', itemId: 'bow' },
+    ];
+    expect(rangesInFeet(rows, metres)).toBe(rows);
   });
 });
 
@@ -44,7 +66,7 @@ describe('refitAttackRows', () => {
   it('replaces only what is still as the old base made it', () => {
     const typed = { ...made, attackBonus: 7, damageRoll: '2d8+3' };
     expect(refitAttackRows([typed], [item], long, spear, stats, 5)).toEqual([
-      { ...typed, damageType: 'perfurante', range: 6, additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d8+3', damageType: 'perfurante' }] },
+      { ...typed, damageType: 'perfurante', range: 20, additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d8+3', damageType: 'perfurante' }] },
     ]);
   });
 

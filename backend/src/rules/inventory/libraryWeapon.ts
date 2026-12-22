@@ -51,7 +51,7 @@ function twoHandedLine(weapon: LibraryWeaponData, sheet: LibraryWeaponSheet): Da
   return { label: VERSATILE_LABEL, damageRoll: `${weapon.versatile}${signed(weaponModifier(weapon, sheet))}`, damageType: weapon.damage.type };
 }
 
-/** The row a library weapon is given with. */
+/** The row a library weapon is given with, its range in feet as on every row of a sheet. */
 export function attackRowFor(
   item: { id: string; name: string },
   weapon: LibraryWeaponData,
@@ -66,7 +66,7 @@ export function attackRowFor(
     attackBonus: m + (sheet.proficiencyBonus ?? 0),
     damageRoll: `${weapon.damage.dice}${signed(m)}`,
     damageType: weapon.damage.type,
-    ...(typeof weapon.normalRange === 'number' ? { range: weapon.normalRange } : {}),
+    ...(typeof weapon.normalRange === 'number' ? { range: metresToFeet(weapon.normalRange) } : {}),
     properties,
     ...(twoHanded ? { additionalDamage: [twoHanded] } : {}),
   };
@@ -100,7 +100,7 @@ const plain = (text: unknown) => (typeof text === 'string' ? text.trim().toLower
  * The attack rows with one for `item`, a weapon of the books given with
  * `ref`: the same rows when it has one, a row of that weapon or that name
  * linked to no item of the sheet linked to it, else a new row, as the guided
- * creation writes it (its range in feet). `weapon` is undefined for a weapon
+ * creation writes it. `weapon` is undefined for a weapon
  * with no damage.
  */
 export function withWeaponRow(
@@ -117,17 +117,29 @@ export function withWeaponRow(
   const free = rows.findIndex((row) => row && (row.itemId === undefined || !itemIds.has(row.itemId)) && same(row));
   if (free >= 0) return rows.map((row, n) => (n === free ? { ...row, itemId: item.id } : row));
   const none = harmless(weapon);
-  const { range, additionalDamage, ...row } = attackRowFor(item, { ...(data as Partial<LibraryWeaponData>), properties: weapon?.properties ?? (Array.isArray(data.properties) ? data.properties : []), damage: weapon?.damage ?? { dice: '', type: '' } }, sheet);
+  const { additionalDamage, ...row } = attackRowFor(item, { ...(data as Partial<LibraryWeaponData>), properties: weapon?.properties ?? (Array.isArray(data.properties) ? data.properties : []), damage: weapon?.damage ?? { dice: '', type: '' } }, sheet);
   return [
     ...rows,
     {
       ...row,
       ...(none ? { damageRoll: '', damageType: '' } : {}),
-      ...(range !== undefined ? { range: metresToFeet(range) } : {}),
       ...(additionalDamage && !none ? { additionalDamage } : {}),
       compendiumRef: { bookId: ref.bookId, slug: ref.slug },
     },
   ];
+}
+
+/**
+ * The attack rows with every range in feet; the same list when all are.
+ * Library weapons were once given rows with the book's metres. Such a row is
+ * linked to a library copy, points at no book, and has exactly the metres of
+ * the weapon the copy is built on (`metresOf`, by item id). Any other number
+ * is in feet: the sheet's box turns what is typed into feet in either unit.
+ */
+export function rangesInFeet(rows: AttackRow[], metresOf: (itemId: string) => number | undefined): AttackRow[] {
+  const inMetres = (row: AttackRow | null) =>
+    typeof row?.itemId === 'string' && !row.compendiumRef && typeof row.range === 'number' && row.range > 0 && row.range === metresOf(row.itemId);
+  return rows.some(inMetres) ? rows.map((row) => (inMetres(row) ? { ...row, range: metresToFeet(row.range as number) } : row)) : rows;
 }
 
 /** The weapon a library item is built on: none, one the books no longer hold, or what the book says. */

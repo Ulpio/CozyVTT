@@ -29,7 +29,7 @@ import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { SHEET_LIST_MAX } from '../validators/game-systems/sheetLimits';
 import type { ArmourFacts } from '../rules/effects/types';
 import { enabledBookIds } from '../compendium/campaignBooks';
-import { attackRowFor, refitAttackRows, withWeaponRow, type AttackRow, type RowBase, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
+import { attackRowFor, rangesInFeet, refitAttackRows, withWeaponRow, type AttackRow, type RowBase, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
 import { MAX_ATTUNED } from '../rules/inventory/libraryFields';
 import { ITEM_KINDS, slotsForKind, type LibraryItemKind } from '../utils/itemEffects';
 import { GM_ONLY, NO_CHARACTER, noticeRecipient, sendNotice } from './gmNotice';
@@ -266,19 +266,24 @@ export async function armourWorn(campaignId: string, inventory: Item[], db: Db =
   return { body, shield };
 }
 
-/**
- * What the compendium says each of the sheet's items is, for the normaliser.
- * `campaignId` is not used to narrow the books: an item keeps what it is when
- * its book is turned off, and a character with no campaign is read the same.
- */
-export async function inventoryHintsFor(campaignId: string | null, sheet: SheetLike): Promise<InventoryHints> {
-  return hintsFrom(await lookUp(Array.isArray(sheet?.inventory) ? sheet.inventory : [], campaignId));
-}
-
-/** The sheet as it is stored: every item with an id and a slot, ammunition in units, attacks linked. */
+/** The sheet as it is stored: every item with an id and a slot, ammunition in units, attacks linked and their ranges in feet, whatever books are on. */
 export async function normalizedSheet<T extends SheetLike>(campaignId: string | null, sheet: T): Promise<T> {
   if (!sheet || typeof sheet !== 'object' || !Array.isArray(sheet.inventory)) return sheet;
-  return normalizeInventory(sheet, await inventoryHintsFor(campaignId, sheet));
+  return normalizedWith(await lookUp(sheet.inventory, campaignId), sheet);
+}
+
+/** normalizedSheet with what the compendium and the library say already read. */
+function normalizedWith<T extends SheetLike>(known: Known, sheet: T): T {
+  const next = normalizeInventory(sheet, hintsFrom(known));
+  const rows = (next as { attacks?: unknown }).attacks;
+  if (!Array.isArray(rows)) return next;
+  const items = new Map((next.inventory ?? []).map((i) => [i.id, i]));
+  const attacks = rangesInFeet(rows as AttackRow[], (id) => {
+    const item = items.get(id);
+    const metres = item && libraryOf(known, item)?.weapon?.data.normalRange;
+    return typeof metres === 'number' ? metres : undefined;
+  });
+  return attacks === rows ? next : { ...next, attacks };
 }
 
 /** The character, when the requester may change it: the owner or the GM, a 5e sheet of this campaign. */
@@ -390,7 +395,7 @@ export async function equipItem(
       const h = held.get(characterId);
       if (!h) return refuse(NOT_FOUND_CHARACTER);
       const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
-      const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+      const sheet = normalizedWith(known, h.data as Held);
       const before = (sheet.inventory ?? []) as Item[];
       const target = before.find((i) => i.id === itemId);
       if (!target) return refuse(ITEM_NOT_FOUND);
@@ -464,7 +469,7 @@ export async function attuneItem(
     const h = held.get(characterId);
     if (!h) return refuse(NOT_FOUND_CHARACTER);
     const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
-    const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+    const sheet = normalizedWith(known, h.data as Held);
     const inventory = (sheet.inventory ?? []) as Item[];
     const target = inventory.find((i) => i.id === itemId);
     if (!target) return refuse(ITEM_NOT_FOUND);
@@ -594,7 +599,7 @@ async function refitLibraryCopies(tx: Prisma.TransactionClient, before: Campaign
   const newBase = base(after.baseWeaponRef, nowKnown.library.get(libraryId)?.weapon);
 
   for (const h of held.values()) {
-    const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+    const sheet = normalizedWith(known, h.data as Held);
     const inventory = (sheet.inventory ?? []) as Item[];
     const copies = inventory.filter((i) => i.campaignItemId === libraryId);
     // It left the campaign, or the copy left it, before its row was held.
@@ -652,7 +657,7 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
     const h = held.get(characterId);
     if (!h) return refuse(NOT_FOUND_CHARACTER);
     const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
-    const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+    const sheet = normalizedWith(known, h.data as Held);
     const items = ((sheet.inventory ?? []) as StoredItem[]).map((i) => ({ ...i }));
     const pack = items.find((i) => i.id === itemId);
     if (!pack) return refuse(ITEM_NOT_FOUND);
@@ -810,7 +815,7 @@ export async function giveItem(
     const h = held.get(characterId);
     if (!h) return refuse(NO_CHARACTER);
     const known = await lookUp(Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [], campaignId, tx);
-    const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+    const sheet = normalizedWith(known, h.data as Held);
     const items = ((sheet.inventory ?? []) as StoredItem[]).map((i) => ({ ...i }));
     const taken = new Set(items.map((i) => i.id).filter((id): id is string => !!id));
 
