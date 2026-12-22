@@ -192,6 +192,7 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirt
             effect={effect}
             number={index + 1}
             campaignId={campaignId}
+            kind={kind}
             onChange={(next) => setEffects((list) => list.map((e) => (e.id === effect.id ? next : e)))}
             onRemove={() => setEffects((list) => list.filter((e) => e.id !== effect.id))}
           />

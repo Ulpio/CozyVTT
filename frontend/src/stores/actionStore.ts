@@ -104,8 +104,8 @@ export function choosesItems(option: ActionOption): boolean {
 /** Whether the action is aimed at nobody: a self action with no area and no target list (a draining touch reads "self" but attacks someone). */
 function aimedAtNobody(option: ActionOption): boolean {
   const kind = option.targeting?.kind;
-  // A feature that is aimed at no one (Rage, Second Wind, Action Surge) has no reach.
-  if (option.resolution === 'feature' && !option.reach) return true;
+  // A feature aimed at no one (Rage, Second Wind, Action Surge) has no reach, nor an item whose use only says something.
+  if ((option.resolution === 'feature' || option.resolution === 'item') && !option.reach) return true;
   return option.reach?.kind === 'self' && kind !== 'area' && kind !== 'multi' && option.resolution !== 'attack';
 }
 
@@ -130,6 +130,13 @@ export const sentWhenPicked = (option: ActionOption): boolean => castWithoutTarg
  */
 export function waitsForTarget(option: ActionOption): boolean {
   return !sentWhenPicked(option) && !resolvesAtOnce(option);
+}
+
+/** Picks an action, sending at once the ones that name no target. */
+export function pickAction(actorTokenId: string, option: ActionOption, extra: Partial<Pick<PendingAction, 'slotLevel' | 'grip' | 'amount'>> = {}): void {
+  const store = useActionStore.getState();
+  store.begin({ actorTokenId, option, ...extra });
+  if (sentWhenPicked(option)) void store.resolvePending();
 }
 
 let errorSeq = 0;

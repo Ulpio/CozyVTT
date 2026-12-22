@@ -15,6 +15,9 @@
 // The player whose save it is gets the roll buttons on the target; the GM
 // gets Roll the rest, an Undo per target and Undo all.
 //
+// An item that fired and costs a use asks on the card, with its buttons for
+// who may answer; once answered, a line says what became of it.
+//
 // What the players' cards leave out carries one short mark, "[GM]".
 //
 // Under each number, a line for each item that brought something to it. The server sends a reader only those they may know of.
@@ -27,9 +30,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { actionsService } from '@/services/actions.service';
 import { actionErrorKey } from '@/utils/actionTargeting';
-import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierLines, modifierText, pendingSaves, signed, unusedOptionText, type CardTarget } from './actionCardText';
+import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierLines, modifierText, pendingSaves, promptOutcomeText, signed, unusedOptionText, type CardTarget } from './actionCardText';
 import Toast, { useToast } from '@/components/Toast';
 import { SaveModeButtons, useRollSave } from './actionBar/SavePrompt';
+import { EffectQuestion, useAnswerPrompt } from './actionBar/EffectPrompt';
+import { promptKey, promptStanding, useEffectPromptStore } from '@/stores/effectPromptStore';
 import type {
   ActionAbility,
   ActionAttackResult,
@@ -91,6 +96,8 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const tokens = useGameStore((s) => s.tokens);
   const { toast, showToast, hideToast } = useToast();
   const saves = useRollSave();
+  const prompts = useAnswerPrompt();
+  const answers = useEffectPromptStore((s) => s.answers);
   const isGm = userRole === 'GM';
   const gmCard = isGm ? (card as ActionCard) : null;
   const undone = card.undoneAt !== undefined;
@@ -205,6 +212,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
             {tg.damage && tg.damage.length > 0 && <p>{t('actionCard.damage', { parts: damageText(t, tg.damage) })}</p>}
             {tg.conditions?.map((c, i) => <p key={i} className="wrap-break-word">{conditionText(t, c)}</p>)}
             {tg.healing !== undefined && <p>{t('actionCard.healing', { amount: tg.healing })}</p>}
+            {tg.temporaryHealing !== undefined && <p>{t('actionCard.temporaryHealing', { amount: tg.temporaryHealing })}</p>}
             {hp ? (
               <p>{hp.temp ? t('actionCard.targetHpTemp', { name: label, current: hp.current, max: hp.max, temp: hp.temp }) : t('actionCard.targetHp', { name: label, current: hp.current, max: hp.max })}</p>
             ) : state ? (
@@ -234,8 +242,16 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       {gmCard?.gmNotes?.map((note, i) => <p key={i} className="wrap-break-word">{t('actionCard.gmOnly', { text: note })}</p>)}
       {gmCard?.extraText && <p className="text-xs opacity-80">{gmCard.extraText}</p>}
       {card.extraText && !gmCard && <p className="text-xs opacity-80">{(card as PlayerActionCard).extraText}</p>}
+      {card.prompts?.map((prompt) => {
+        const standing = promptStanding(prompt, answers[promptKey(messageId, prompt.id)], undone);
+        const outcome = promptOutcomeText(t, prompt.itemName, standing);
+        if (outcome) return <p key={prompt.id} className={DETAIL}>{outcome}</p>;
+        // A player is sent only the questions of their own characters.
+        if (userRole !== 'GM' && userRole !== 'PLAYER') return null;
+        return <EffectQuestion key={prompt.id} messageId={messageId} prompt={prompt} onAnswer={(use) => void prompts.answer(messageId, prompt, use)} />;
+      })}
       {undone ? (
-        <p className="text-xs italic">{card.undoPartial ? t('actionCard.undonePartial') : t('actionCard.undone')}</p>
+        <p className="text-xs italic">{gmCard?.undoPartialByItems ? t('actionCard.undonePartialByItems') : card.undoPartial ? t('actionCard.undonePartial') : t('actionCard.undone')}</p>
       ) : (
         isGm && (
           <div className="flex flex-wrap gap-1.5">
@@ -246,6 +262,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       )}
       <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} />
       {saves.toastElement}
+      {prompts.toastElement}
     </div>
   );
 }

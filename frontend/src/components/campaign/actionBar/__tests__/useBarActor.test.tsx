@@ -13,7 +13,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: h.userId } }) }));
 
-import { useBarActor, useBarActorChoice } from '../useBarActor';
+import { chooseBarActor, useBarActor, useBarActorChoice } from '../useBarActor';
 
 beforeEach(() => {
   h.role = 'PLAYER';
@@ -48,6 +48,14 @@ describe('useBarActor', () => {
     rerender();
     const again = renderHook(() => useBarActor());
     expect(again.result.current?.token.id).toBe('t2');
+  });
+
+  it('chosen from elsewhere on the page (an item used from the sheet), every bar follows', () => {
+    const { result } = renderHook(() => useBarActorChoice());
+    act(() => chooseBarActor('another', 't2'));
+    expect(result.current.actor?.token.id).toBe('t1');
+    act(() => chooseBarActor('camp-1', 't2'));
+    expect(result.current.actor?.token.id).toBe('t2');
   });
 
   it('is null when the player has no token here', () => {

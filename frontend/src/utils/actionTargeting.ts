@@ -28,7 +28,8 @@ export function tokenDistanceFeet(a: Token, b: Token, map: MapRules): number {
  * The ids of the tokens within an action's reach of `actor`: touch is 5 ft,
  * long range counts as in reach, self reaches no one, an option with no known
  * reach leaves every other token in. The actor is in the set only for a
- * heal, which it may cast on itself.
+ * heal, which it may cast on itself, and an item used by touch, which it may
+ * use on itself.
  */
 export function tokensInReach(
   actor: Token,
@@ -39,7 +40,7 @@ export function tokensInReach(
 ): Set<string> {
   const result = new Set<string>();
   if (reach?.kind === 'self') return result;
-  if (resolution === 'heal') result.add(actor.id);
+  if (resolution === 'heal' || (resolution === 'item' && reach?.kind === 'touch')) result.add(actor.id);
   const limit = !reach ? Infinity : reach.kind === 'feet' ? (reach.long ?? reach.normal) : 5;
   for (const token of tokens) {
     if (token.id === actor.id) continue;

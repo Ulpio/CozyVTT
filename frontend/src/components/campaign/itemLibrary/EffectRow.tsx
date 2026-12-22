@@ -6,7 +6,7 @@
 
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Trash2 } from 'lucide-react';
-import type { ItemEffect } from '@/utils/itemEffects';
+import type { ItemEffect, LibraryItemKind } from '@/utils/itemEffects';
 import { describeEffect } from '@/utils/itemEffectText';
 import { cn } from '@/utils/cn';
 import { ACTIONS, LIMITS, TRIGGERS, defaultLimit } from './effectShapes';
@@ -22,14 +22,30 @@ interface EffectRowProps {
   /** Counted from 1, for its name. */
   number: number;
   campaignId: string;
+  /** The item's kind: one that is never worn has only its use and its spells. */
+  kind: LibraryItemKind;
   onChange: (effect: ItemEffect) => void;
   onRemove: () => void;
 }
 
-export default function EffectRow({ effect, number, campaignId, onChange, onRemove }: EffectRowProps) {
+/** How far a use reaches with no distance asked, and how far a touch does: the server's own (backend/src/rules/effects/itemActions.ts, services/actionResolver/useItem.ts). */
+const USE_FEET = 60;
+const TOUCH_FEET = 5;
+
+/** Whom a use can be aimed at, for the line under the effect; null when it is aimed at nobody. */
+function reachOfUse({ when, if: conditions, do: action }: ItemEffect): { who: 'creature' | 'creatureAsked' | 'touch'; feet: number } | null {
+  if (when.on !== 'use') return null;
+  if (action.do === 'heal') return { who: 'touch', feet: TOUCH_FEET };
+  if (action.do !== 'extraDamage' && action.do !== 'applyCondition') return null;
+  const asked = conditions.flatMap((c) => (c.is === 'targetWithin' ? [c.feet] : []));
+  return asked.length > 0 ? { who: 'creatureAsked', feet: Math.min(...asked) } : { who: 'creature', feet: USE_FEET };
+}
+
+export default function EffectRow({ effect, number, campaignId, kind, onChange, onRemove }: EffectRowProps) {
   const { t } = useTranslation();
   const problem = effectProblem(effect);
-  const useless = neverApplies(effect);
+  const useless = neverApplies(effect, kind);
+  const reach = reachOfUse(effect);
   const limits = offeredLimits(effect.do);
   const triggers = offeredTriggers(effect.do);
   const someHidden = limits.length < LIMITS.length || triggers.length < TRIGGERS.length || offeredActions(effect.when).length < ACTIONS.length;
@@ -69,6 +85,8 @@ export default function EffectRow({ effect, number, campaignId, onChange, onRemo
       <IfPart value={effect.if} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
       <DoPart value={effect.do} when={effect.when} campaignId={campaignId} onChange={setAction} />
       <LimitPart value={effect.limit} offered={limits} onChange={(limit) => onChange({ ...effect, limit })} />
+      {reach && <p className="text-xs text-stone-gray">{t(`items.editor.useReach.${reach.who}`, { feet: reach.feet })}</p>}
+      {kind === 'consumable' && effect.limit.kind === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.consumableCharges')}</p>}
       {someHidden && <p className="text-[10px] text-stone-gray">
           {t('items.editor.someHidden')}{effect.when.on !== 'always' && ` ${t('items.editor.moreOnAlways')}`}
         </p>}

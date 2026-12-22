@@ -1,8 +1,9 @@
 // ============================================
-// usePendingSaveSync: keeps pendingSaveStore, which SavePrompt draws, in step
-// with the server: the saves waiting on this player are read back on each
+// usePendingSaveSync: keeps pendingSaveStore, which SavePrompt draws, and
+// effectPromptStore, which EffectPrompt draws, in step with the server: the
+// saves and the items' questions waiting on this user are read back on each
 // join of the campaign (a reload, a reconnect), then each card the chat
-// receives is handed to it. Mounted once, on the campaign page, so a change
+// receives is handed to both. Mounted once, on the campaign page, so a change
 // between its two arrangements neither empties the prompt nor asks again.
 // ============================================
 
@@ -10,22 +11,28 @@ import { useEffect } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { usePendingSaveStore } from '@/stores/pendingSaveStore';
+import { useEffectPromptStore } from '@/stores/effectPromptStore';
 import type { ChatMessageBroadcast, ChatMessageUpdated } from '@/types';
 
 export function usePendingSaveSync() {
-  // The GM rolls through the card's Roll the rest; a spectator rolls nothing.
-  const enabled = useCampaign().userRole === 'PLAYER';
+  // No save waits on the GM, who rolls through the card's Roll the rest, but questions do; nothing waits on a spectator.
+  const { userRole } = useCampaign();
+  const enabled = userRole === 'PLAYER' || userRole === 'GM';
   const { socket, joinedEpoch } = useWebSocket();
 
   useEffect(() => {
     if (!enabled || joinedEpoch < 1) return;
-    void usePendingSaveStore.getState().load();
+    void usePendingSaveStore.getState().load().then((listed) => { if (listed) useEffectPromptStore.getState().take(listed); });
   }, [enabled, joinedEpoch]);
 
   useEffect(() => {
     if (!enabled || !socket) return;
-    const onMessage = (data: ChatMessageBroadcast) => usePendingSaveStore.getState().apply(data.id, data.metadata);
-    const onUpdated = (data: ChatMessageUpdated) => usePendingSaveStore.getState().apply(data.id, data.metadata);
+    const apply = (id: string, metadata: unknown) => {
+      usePendingSaveStore.getState().apply(id, metadata);
+      useEffectPromptStore.getState().apply(id, metadata);
+    };
+    const onMessage = (data: ChatMessageBroadcast) => apply(data.id, data.metadata);
+    const onUpdated = (data: ChatMessageUpdated) => apply(data.id, data.metadata);
     socket.onChatMessage(onMessage);
     socket.onChatMessageUpdated(onUpdated);
     return () => {
@@ -34,5 +41,8 @@ export function usePendingSaveSync() {
     };
   }, [enabled, socket]);
 
-  useEffect(() => () => usePendingSaveStore.getState().clear(), []);
+  useEffect(() => () => {
+    usePendingSaveStore.getState().clear();
+    useEffectPromptStore.getState().clear();
+  }, []);
 }

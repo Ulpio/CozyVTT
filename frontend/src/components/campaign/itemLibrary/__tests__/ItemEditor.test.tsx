@@ -253,6 +253,40 @@ describe('ItemEditor', () => {
     await screen.findByText('Escolhida: Espada Longa');
   });
 
+  it('says how far a use reaches when the effect gives no distance', async () => {
+    const use = { on: 'use', cost: 'action' } as const;
+    const free = { kind: 'always' } as const;
+    editor(stored({
+      kind: 'ring', baseWeaponRef: null,
+      effects: [
+        { id: 'a', when: use, if: [], do: { do: 'extraDamage', dice: '1d6', damageType: 'fire' }, limit: free },
+        { id: 'b', when: use, if: [{ is: 'targetWithin', feet: 30 }], do: { do: 'applyCondition', condition: 'prone' }, limit: free },
+        { id: 'c', when: use, if: [], do: { do: 'heal', amount: '5', temporary: false }, limit: free },
+        { id: 'd', when: use, if: [], do: { do: 'note', text: 'Brilha.' }, limit: free },
+      ],
+    }));
+    const row = (n: number) => within(screen.getByRole('group', { name: `Efeito ${n}` }));
+    expect(row(1).getByText(/Alcance: uma criatura a até 18 m/)).toBeInTheDocument();
+    expect(row(2).getByText(/Alcance: uma criatura a até 9 m/)).toBeInTheDocument();
+    expect(row(3).getByText(/quem usa ou uma criatura a até 1,5 m/)).toBeInTheDocument();
+    expect(row(4).queryByText(/Alcance/)).toBeNull();
+  });
+
+  it('warns when the kind of item can never set the effect off, and that a consumable counts no charges', async () => {
+    const user = userEvent.setup();
+    editor(stored({
+      kind: 'ring', baseWeaponRef: null,
+      effects: [
+        { id: 'a', when: { on: 'turnStart' }, if: [], do: { do: 'heal', amount: '5', temporary: false }, limit: { kind: 'always' } },
+        { id: 'b', when: { on: 'use', cost: 'action' }, if: [], do: { do: 'heal', amount: '5', temporary: false }, limit: { kind: 'charges', max: 3, recharge: 'long' } },
+      ],
+    }));
+    expect(screen.queryByRole('note')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'consumable');
+    expect(within(screen.getByRole('group', { name: 'Efeito 1' })).getByRole('note')).toHaveTextContent(/nunca vale neste tipo de item/);
+    expect(within(screen.getByRole('group', { name: 'Efeito 2' })).getByText(/cada uso gasta um da mochila/)).toBeInTheDocument();
+  });
+
   it('finds an icon by its name and says which one is chosen', async () => {
     const user = userEvent.setup();
     editor();

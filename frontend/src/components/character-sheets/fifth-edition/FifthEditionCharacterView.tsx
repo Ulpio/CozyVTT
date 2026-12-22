@@ -79,6 +79,8 @@ interface FifthEditionCharacterViewProps {
    * the dice still roll but nothing is decremented.
    */
   onSpendHitDie?: (index: number) => void;
+  /** Called when an item was picked to use on the map, for the window the sheet is in to close. */
+  onLeaveForMap?: () => void;
   /**
    * The detail level of the character's campaign. Without it, the campaign
    * shown around the sheet decides, when the character is in it; a Flexible
@@ -109,7 +111,7 @@ function abilityRank(key: string): number {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, campaignDetailLevel }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, campaignDetailLevel, onLeaveForMap }) => {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabId>('stats');
   const sheetTabsId = useId();
@@ -622,6 +624,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         ammoToRecover={data.ammoToRecover}
         detailLevel={detailLevel}
         canAct={canActOnInventory}
+        onUse={onLeaveForMap}
       />
     </div>
   );

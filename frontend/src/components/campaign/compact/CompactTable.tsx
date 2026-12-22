@@ -51,6 +51,7 @@ import { choosesItems, useActionStore } from '@/stores/actionStore';
 import { useTranslation } from 'react-i18next';
 import ActionBar from '@/components/campaign/actionBar/ActionBar';
 import SavePrompt from '@/components/campaign/actionBar/SavePrompt';
+import EffectPrompt from '@/components/campaign/actionBar/EffectPrompt';
 import GmNoticeCards from '@/components/campaign/GmNoticeCards';
 import ConcentrationDialog from '@/components/campaign/actionBar/ConcentrationDialog';
 import HealAskDialog from '@/components/campaign/actionBar/HealAskDialog';
@@ -136,9 +137,9 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
   // The desktop's rail, or another page, shows the panels again.
   useEffect(() => () => setSessionShown(true), [setSessionShown]);
 
-  // Picking an attack hands the map the target: the sheet gets out of its way.
+  // Picking an attack, or an item from a character's sheet, hands the map the target: the sheet gets out of its way.
   useEffect(() => {
-    if (targeting) setSheet((open) => (open === 'actions' ? null : open));
+    if (targeting) setSheet(null);
   }, [targeting]);
   // The bar goes (the token is deselected) and its sheet with it.
   useEffect(() => {
@@ -216,6 +217,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
 
       {/* The saves waiting on this player, the same as on the desktop. */}
       <SavePrompt className="mx-2 my-1 shrink-0" />
+      <EffectPrompt className="mx-2 my-1 shrink-0" />
       <GmNoticeCards className="mx-2 my-1 shrink-0" />
 
       {!sideways && bar}

@@ -8,6 +8,7 @@
 import type { TFunction } from 'i18next';
 import { conditionLabel } from '@/utils/conditions';
 import { describeEffect } from '@/utils/itemEffectText';
+import type { PromptStanding } from '@/stores/effectPromptStore';
 import type {
   ActionCardCondition, ActionCardItemHealing, ActionCardModifier, ActionCardTarget, ActionCardView, ActionDamagePart, ActionMaskedName, ActionUnusedItemOption,
   PlayerActionCardTarget,
@@ -103,7 +104,15 @@ export function itemHealingText(t: TFunction, name: string, h: ActionCardItemHea
 }
 
 export function unusedOptionText(t: TFunction, o: ActionUnusedItemOption): string {
-  return t(o.unmet ? 'actionCard.itemOptionUnmet' : o.spent ? 'actionCard.itemOptionWasted' : 'actionCard.itemOptionUnused', { name: o.itemName, effect: describeEffect(o.effect, t) });
+  const key = o.unmet ? 'itemOptionUnmet' : o.spent ? 'itemOptionWasted' : o.noUses ? 'itemOptionNoUses' : 'itemOptionUnused';
+  return t(`actionCard.${key}`, { name: o.itemName, effect: describeEffect(o.effect, t) });
+}
+
+/** What became of a question: used, declined, or why it closed. Null while it is open. */
+export function promptOutcomeText(t: TFunction, item: string, { status, reason }: PromptStanding): string | null {
+  if (status === 'open') return null;
+  if (status === 'closed') return t('effectPrompt.closed', { item, reason: t(`effectPrompt.reason.${reason ?? 'unavailable'}`) });
+  return t(`effectPrompt.${status}`, { item });
 }
 
 /** How many saves the card still waits for: the player's count is projected, the GM counts them. */
@@ -121,6 +130,7 @@ function targetResult(t: TFunction, tg: CardTarget): string {
   if (tg.save?.status === 'rolled' && tg.save.success !== undefined) said.push(tg.save.success ? t('actionCard.saved') : t('actionCard.failed'));
   if (tg.damage?.length) said.push(damageText(t, tg.damage));
   if (tg.healing !== undefined) said.push(t('actionCard.healing', { amount: tg.healing }));
+  if (tg.temporaryHealing !== undefined) said.push(t('actionCard.temporaryHealing', { amount: tg.temporaryHealing }));
   return said.join(', ');
 }
 

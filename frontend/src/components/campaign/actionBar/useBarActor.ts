@@ -26,6 +26,15 @@ export interface BarActor { token: Token; kind: 'character' | 'npc' }
 
 const storageKey = (campaignId: string) => `cozyvtt-action-bar-actor:${campaignId}`;
 
+/** Every bar drawn hears a character picked for it, here or from their sheet. */
+const listeners = new Set<(campaignId: string, tokenId: string) => void>();
+
+/** Picks a player's character by its token, for every bar of the campaign, remembered. */
+export function chooseBarActor(campaignId: string, tokenId: string): void {
+  optionalStorage.setItem(storageKey(campaignId), tokenId);
+  for (const listener of [...listeners]) listener(campaignId, tokenId);
+}
+
 /** The actor, with the player's own tokens to pick from and the way to pick one. */
 export function useBarActorChoice(): { actor: BarActor | null; candidates: Token[]; choose: (tokenId: string) => void } {
   const { userRole, campaign, currentMap } = useCampaign();
@@ -41,11 +50,13 @@ export function useBarActorChoice(): { actor: BarActor | null; candidates: Token
   // A campaign of another id brings its own remembered pick.
   useEffect(() => {
     setChosen(campaignId ? optionalStorage.getItem(storageKey(campaignId)) : null);
+    const onChosen = (of: string, tokenId: string) => { if (of === campaignId) setChosen(tokenId); };
+    listeners.add(onChosen);
+    return () => { listeners.delete(onChosen); };
   }, [campaignId]);
 
   const choose = useCallback((tokenId: string) => {
-    setChosen(tokenId);
-    if (campaignId) optionalStorage.setItem(storageKey(campaignId), tokenId);
+    if (campaignId) chooseBarActor(campaignId, tokenId);
   }, [campaignId]);
 
   const candidates = useMemo(() => {

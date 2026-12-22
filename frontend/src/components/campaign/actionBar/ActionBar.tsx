@@ -21,7 +21,7 @@ import { ChevronRight } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
-import { waitsForTarget, sentWhenPicked, useActionStore } from '@/stores/actionStore';
+import { pickAction, waitsForTarget, useActionStore } from '@/stores/actionStore';
 import { healDoubt } from '@/utils/healDoubt';
 import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
 import { effectiveAttack } from '@/utils/effectiveAttacks';
@@ -49,10 +49,12 @@ import SpellMenu from './SpellMenu';
 import ChecksMenu from './ChecksMenu';
 import TargetingHint from './TargetingHint';
 import { useBarActorChoice, useActorSheet, useDropForeignPending } from './useBarActor';
-import { useActionList, useCarriedItemChanges } from './useActionOptions';
+import { useActionList, useCarriedItemChanges, useCombatKey } from './useActionOptions';
 import MissingBarNote from './MissingBarNote';
 import { weaponDetail } from './optionDetail';
 import { idleItemReason } from './idleItemReason';
+import ItemUseMenu from './ItemUseMenu';
+import { usedEntryId } from './itemOptions';
 import { useCampaignItems } from '@/hooks/useCampaignItems';
 
 type Menu = 'spells' | 'items' | 'swap' | 'checks' | 'features' | 'common';
@@ -80,7 +82,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   // A player is never sent the spent mark, so a bar with a recharge on it is listed again whenever the token comes again.
   const spentKey = (actor?.token.rechargeSpent ?? []).join(',');
   // The fight's turn and spend come with `initiative.state`: the bar is listed again when they change.
-  const combatKey = useGameStore((s) => (s.combat.active ? `${s.combat.currentTokenId}|${s.combat.round}|${JSON.stringify(s.combat.spend)}` : ''));
+  const combatKey = useCombatKey();
   const { options, combat, loading } = useActionList(currentMap?.id, actor?.token.id ?? null, `${sheet?.updatedAt ?? ''}|${spentKey}|${combatKey}|${itemChanges}`, actor?.token);
   const characterHp = useCharacterHp();
   const mode = useActionStore((s) => s.mode);
@@ -89,8 +91,8 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [gripFor, setGripFor] = useState<ActionOption | null>(null);
   const [showIdle, setShowIdle] = useState(false);
-  // What the library says of the items, read once their list is open.
-  const library = useCampaignItems(campaign?.id, menu === 'items' && showIdle ? carried.split(',') : []);
+  // What the library says of the items, read once their menu is open.
+  const library = useCampaignItems(campaign?.id, menu === 'items' ? carried.split(',') : []);
   const menuRef = useRef<HTMLDivElement>(null);
   const [swapping, setSwapping] = useState(false);
   const swapPending = useRef(false);
@@ -127,6 +129,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const features = options.filter((o) => o.group === 'feature');
   const commons = options.filter((o) => o.group === 'common');
   const spells = options.filter((o) => o.group === 'spell');
+  const itemUses = options.filter((o) => o.group === 'items');
   const rolls: CharacterRolls | null = actor.kind === 'npc'
     ? buildNpcRolls(token.statBlock, gameSystem)
     : sheet ? getCharacterRolls(sheet.gameSystem, sheet.data, changeOf) : null;
@@ -134,12 +137,8 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
 
   /** Pick an action: an attack or a heal waits for a target on the map; the rest resolve at once. */
   const run = (option: ActionOption, extra: { slotLevel?: number; grip?: 'one' | 'two'; amount?: number } = {}) => {
-    const store = useActionStore.getState();
     setPutAway(null);
-    const go = () => {
-      store.begin({ actorTokenId: token.id, option, ...extra });
-      if (sentWhenPicked(option)) void store.resolvePending();
-    };
+    const go = () => pickAction(token.id, option, extra);
     // Sent with no step to back out of, a heal of oneself asks here.
     const why = waitsForTarget(option) ? null : healDoubt(option, token, token, hp);
     if (why) useActionStore.setState({ healAsk: { name: token.name, why, go } });
@@ -216,7 +215,8 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
 
   const allItems = inventory.map((item) => ({ item, action: attacks.find((o) => o.group === 'attack' && sameName(o.name, item.name)) }));
   const usable = allItems.flatMap(({ item, action }) => (action ? [{ item, action }] : []));
-  const idle = allItems.filter(({ action }) => !action);
+  const offered = new Set(itemUses.map(usedEntryId));
+  const idle = allItems.filter(({ item, action }) => !action && !(item.id && offered.has(item.id)));
   const riders = pending?.option.riders ?? [];
   // As listed now: a use spent since the action was picked shows.
   const itemOptions = (options.find((o) => o.id === pending?.option.id) ?? pending?.option)?.itemOptions ?? [];
@@ -265,7 +265,8 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
           ))}
           {menu === 'items' && (allItems.length === 0 ? <p className="text-sm text-ink-muted">{t('actionBar.noItems')}</p> : (
             <div className="space-y-2">
-              {usable.length === 0 ? <p className="text-sm text-ink-muted">{t('actionBar.noUsableItems')}</p> : (
+              {itemUses.length > 0 && <ItemUseMenu options={itemUses} inventory={inventory} library={library} combat={combat} onUse={(option) => run(option)} />}
+              {usable.length === 0 ? itemUses.length === 0 && <p className="text-sm text-ink-muted">{t('actionBar.noUsableItems')}</p> : (
                 <div className="flex flex-wrap gap-1.5">
                   {usable.map(({ item, action }, index) => (
                     <ActionButton key={index} menu disabled={gateFor(action, combat, t) !== undefined} title={gateFor(action, combat, t)} onClick={() => pick(action)}><ItemName item={item} /></ActionButton>

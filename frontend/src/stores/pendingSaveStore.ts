@@ -31,7 +31,8 @@ interface PendingSaveState {
   entries: PendingSaveCard[];
   /** `${messageId}:${targetTokenId}` of the rolls on their way to the server. */
   rolling: Record<string, true>;
-  load: () => Promise<void>;
+  /** Resolves to every card the server listed, those of items' questions too; null when it did not answer. */
+  load: () => Promise<PendingSaveCard[] | null>;
   apply: (messageId: string, metadata: unknown) => void;
   roll: (messageId: string, targetTokenId: string, mode: ActionRollMode) => Promise<{ ok: boolean; error?: string }>;
   clear: () => void;
@@ -57,8 +58,8 @@ export const usePendingSaveStore = create<PendingSaveState>((set) => ({
   load: async () => {
     const pending = await actionsService.pendingSaves();
     // No answer: keep what is shown rather than lose a prompt.
-    if (!pending) return;
-    set({ entries: pending.filter((p) => waiting(p.card)) });
+    if (pending) set({ entries: pending.filter((p) => waiting(p.card)) });
+    return pending;
   },
 
   apply: (messageId, metadata) =>

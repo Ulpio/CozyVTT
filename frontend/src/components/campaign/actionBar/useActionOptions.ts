@@ -16,6 +16,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import socketClient from '@/services/socket';
 import type { CampaignItemChanged } from '@/types/campaignItems';
 import { actionsService } from '@/services/actions.service';
+import { useGameStore } from '@/stores/gameStore';
 import type { ActionCombatTurn, ActionList, ActionOption } from '@/types/actions';
 
 function withTurnSpent({ options, combat }: ActionList): ActionOption[] {
@@ -25,6 +26,10 @@ function withTurnSpent({ options, combat }: ActionList): ActionOption[] {
     ? { ...option, itemOptions: option.itemOptions.map((o) => (used.includes(o.key) ? { ...o, usesLeft: 0 } : o)) }
     : option));
 }
+
+/** The fight's turn and what it has spent, as part of what the options are listed again by; empty outside a fight. */
+export const useCombatKey = (): string =>
+  useGameStore((s) => (s.combat.active ? `${s.combat.currentTokenId}|${s.combat.round}|${JSON.stringify(s.combat.spend)}` : ''));
 
 /** How long a burst of library edits is waited out. */
 const ITEM_CHANGES_MS = 400;

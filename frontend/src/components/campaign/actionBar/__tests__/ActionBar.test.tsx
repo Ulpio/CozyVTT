@@ -751,7 +751,7 @@ describe('the items menu', () => {
     expect(within(panel).getByText('Rope')).toBeInTheDocument();
   });
 
-  it('says what an item with no action waits for: to be equipped, or a use the table does not have yet', async () => {
+  it('says what an item with no action waits for: to be equipped', async () => {
     const effects = [{ id: 'e', when: { on: 'use', cost: 'action' }, if: [], do: { do: 'note', text: 'x' }, limit: { kind: 'always' } }];
     h.getCampaignItem.mockImplementation(async (_c: string, id: string) => ({ item: id === 'wand' ? { id, kind: 'other', effects, archivedAt: null } : { id, kind: 'ring', effects: [], archivedAt: null } }));
     h.sheets['c-fighter'] = { ...fighterSheet, data: { ...fighterSheet.data, inventory: [
@@ -764,7 +764,8 @@ describe('the items menu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Items' }));
     fireEvent.click(await screen.findByRole('button', { name: 'No action (5)' }));
     const says = (name: string) => screen.getByText(name).closest('li')!.textContent;
-    await waitFor(() => expect(says('Wand')).toBe('Wand· the table cannot use it yet'));
+    await waitFor(() => expect(says('Ring')).toBe('Ring· equip it to use it'));
+    expect(says('Wand')).toBe('Wand');
     expect(says('Axe')).toBe('Axe· equip it to use it');
     expect(says('Ring')).toBe('Ring· equip it to use it');
     expect(says('Plate')).toBe('Plate');

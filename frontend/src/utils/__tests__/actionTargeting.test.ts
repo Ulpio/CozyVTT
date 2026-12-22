@@ -51,6 +51,10 @@ describe('tokensInReach', () => {
     expect(tokensInReach(actor, all, { kind: 'feet', normal: 60 }, map, 'heal').has('me')).toBe(true);
     expect(tokensInReach(actor, all, { kind: 'feet', normal: 60 }, map, 'attack').has('me')).toBe(false);
   });
+  it('an item used by touch reaches its user too, one used on a creature does not', () => {
+    expect([...tokensInReach(actor, all, { kind: 'touch' }, map, 'item')].sort()).toEqual(['me', 'near']);
+    expect(tokensInReach(actor, all, { kind: 'feet', normal: 60 }, map, 'item').has('me')).toBe(false);
+  });
   it('no reach known means every other token', () => {
     expect([...tokensInReach(actor, all, undefined, map)].sort()).toEqual(['far', 'near']);
   });
