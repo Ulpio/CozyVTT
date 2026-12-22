@@ -12,10 +12,11 @@
 import type { CharacterData } from '@/types';
 import type { ChangeOf } from '@/hooks/useEffectiveSheet';
 import { getCharacterRolls, type RollOption } from './characterRolls';
-import { fifthEditionSkillBonus, passiveScore } from './rules/fifthEdition';
+import { fifthEditionSkillBonus, passiveScore, type AbilityKey } from './rules/fifthEdition';
 
 export type CheckGroup = 'skills' | 'abilities' | 'savingThrows';
-export type CheckKey = { group: CheckGroup; label: string };
+/** `ability` tells a skill of the player's own from the book's of the same name, and from another of its name. */
+export type CheckKey = { group: CheckGroup; label: string; ability?: AbilityKey };
 
 const GROUPS: CheckGroup[] = ['skills', 'abilities', 'savingThrows'];
 
@@ -40,10 +41,11 @@ export function checkChoices(sheets: Array<{ gameSystem: string | null; data: un
     for (const group of GROUPS) {
       for (const option of rolls[group]) {
         const label = nameOf(option);
-        const id = `${group}|${label}`;
+        const { ability } = option;
+        const id = `${group}|${label}|${ability ?? ''}`;
         if (seen.has(id)) continue;
         seen.add(id);
-        found[group].push({ group, label });
+        found[group].push({ group, label, ...(ability ? { ability } : {}) });
       }
     }
   }
@@ -53,7 +55,7 @@ export function checkChoices(sheets: Array<{ gameSystem: string | null; data: un
 /** The roll this sheet makes for the check, worn items counted (`changeOf`), or null when it has no such check. */
 export function checkFor(gameSystem: string | null, data: unknown, key: CheckKey, changeOf?: ChangeOf): RollOption | null {
   const rolls = getCharacterRolls(gameSystem, data as CharacterData | null | undefined, changeOf);
-  return rolls[key.group].find((option) => nameOf(option) === key.label) ?? null;
+  return rolls[key.group].find((option) => nameOf(option) === key.label && option.ability === key.ability) ?? null;
 }
 
 /**

@@ -1,7 +1,8 @@
 /**
  * The mark beside a sheet value that library items changed, and where the
  * change comes from: the value on the sheet, the one with items and the
- * items' names.
+ * items' names. On a save or a skill it also tells the advantage or the
+ * disadvantage items give, which the server adds when it is rolled.
  *
  * It opens with the mouse over it, and with a click, a tap, Enter or Space,
  * which keep it open until the next press, a press elsewhere, Escape or a
@@ -15,12 +16,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Sparkles } from 'lucide-react';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import type { EffectiveChange } from '@/types/campaignItems';
+import type { EffectiveChange, EffectiveRollMode } from '@/types/campaignItems';
 
 interface ItemEffectMarkProps {
   /** What the value is, as the sheet names it. */
   name: string;
   change: EffectiveChange | undefined;
+  modes?: EffectiveRollMode[];
   /** How the sheet writes the value. */
   format?: (value: number) => string;
 }
@@ -29,18 +31,21 @@ interface ItemEffectMarkProps {
 const EDGE_PX = 8;
 const GAP_PX = 4;
 
-export function ItemEffectMark({ name, change, format }: ItemEffectMarkProps) {
-  return change ? <Mark name={name} change={change} format={format} /> : null;
+const itemNames = (sources: EffectiveChange['sources']) => [...new Set(sources.map((s) => s.itemName))].join(', ');
+
+export function ItemEffectMark({ name, change, modes = [], format }: ItemEffectMarkProps) {
+  return change || modes.length > 0 ? <Mark name={name} change={change} modes={modes} format={format} /> : null;
 }
 
-function Mark({ name, change, format = String }: ItemEffectMarkProps & { change: EffectiveChange }) {
+function Mark({ name, change, modes, format = String }: ItemEffectMarkProps & { modes: EffectiveRollMode[] }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<'hover' | 'pressed' | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const id = useId();
-  const items = [...new Set(change.sources.map((s) => s.itemName))].join(', ');
+  const items = change && itemNames(change.sources);
+  const modeWords = modes.map((m) => t(`actionCard.${m.mode}`));
 
   // Under the mark, over it where there is no room below; measured before it is painted.
   useLayoutEffect(() => {
@@ -85,7 +90,7 @@ function Mark({ name, change, format = String }: ItemEffectMarkProps & { change:
       <button
         ref={button}
         type="button"
-        aria-label={t('sheet5e.itemEffects.open', { name })}
+        aria-label={modes.length > 0 ? t('sheet5e.itemEffects.openMode', { name, modes: modeWords.join(', ') }) : t('sheet5e.itemEffects.open', { name })}
         aria-expanded={open !== null}
         aria-describedby={open ? id : undefined}
         // Not the title of the row it stands in, which tells how to roll.
@@ -102,7 +107,7 @@ function Mark({ name, change, format = String }: ItemEffectMarkProps & { change:
       >
         <span className="inline-flex items-center gap-0.5 rounded-full border border-spirit/40 bg-spirit/10 px-1.5 text-xs font-medium text-spirit-ink">
           <Sparkles className="h-3 w-3" aria-hidden="true" />
-          {t('sheet5e.itemEffects.mark')}
+          {[...(change ? [t('sheet5e.itemEffects.mark')] : []), ...modeWords].join(' · ')}
         </span>
       </button>
       {open && (
@@ -117,8 +122,9 @@ function Mark({ name, change, format = String }: ItemEffectMarkProps & { change:
             style={{ left: place?.left ?? 0, top: place?.top ?? 0, visibility: place ? 'visible' : 'hidden' }}
           >
             <p className="font-semibold">{name}</p>
-            <p>{t('sheet5e.itemEffects.values', { from: format(change.from), to: format(change.to) })}</p>
+            {change && <p>{t('sheet5e.itemEffects.values', { from: format(change.from), to: format(change.to) })}</p>}
             {items && <p>{t('sheet5e.itemEffects.from', { items })}</p>}
+            {modes.map((m, i) => <p key={m.mode}>{`${modeWords[i]} (${itemNames(m.sources)})`}</p>)}
           </div>
         </FloatingLayer>
       )}

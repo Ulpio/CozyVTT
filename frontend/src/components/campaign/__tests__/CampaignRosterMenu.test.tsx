@@ -21,6 +21,7 @@ const h = vi.hoisted(() => ({
     addToken: vi.fn(),
   },
   emitCharacterTemporaryHp: vi.fn(),
+  rollCheck: vi.fn().mockResolvedValue({ ok: true, id: 'roll-1' }),
 }));
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
@@ -34,7 +35,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
   }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useWebSocket: () => ({ socket: { on: vi.fn(), off: vi.fn(), emitCharacterTemporaryHp: h.emitCharacterTemporaryHp } }),
+  useWebSocket: () => ({ socket: { on: vi.fn(), off: vi.fn(), emitCharacterTemporaryHp: h.emitCharacterTemporaryHp, rollCheck: h.rollCheck } }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: h.seat.userId } }) }));
 vi.mock('@/services/api', () => ({ api: h.api, default: h.api }));
@@ -45,8 +46,11 @@ vi.mock('../../character/CharacterSheetEditorModal', () => ({
   default: ({ character }: { character: { id: string } }) => <div role="dialog" aria-label={`Editor of ${character.id}`} />,
 }));
 vi.mock('../CharacterRollPicker', () => ({
-  default: ({ characterId, anchorX, anchorY }: { characterId: string; anchorX: number; anchorY: number }) =>
-    <div data-testid="character-rolls">{`${characterId} at ${anchorX}, ${anchorY}`}</div>,
+  default: ({ characterId, anchorX, anchorY, onRoll }: { characterId: string; anchorX: number; anchorY: number; onRoll: (expression: string, purpose: string, name?: string, check?: unknown) => void }) =>
+    <>
+      <div data-testid="character-rolls">{`${characterId} at ${anchorX}, ${anchorY}`}</div>
+      <button onClick={() => onRoll('1d20+3', 'Stealth Check', 'Ash', { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'normal' })}>Stealth</button>
+    </>,
 }));
 
 import CampaignRoster from '../CampaignRoster';
@@ -154,6 +158,12 @@ describe("what a roster character's menu items do", () => {
   it('Roll... opens the roll picker at the menu’s point and closes the menu', async () => {
     expect(await choose('Roll...')).toBe(true);
     expect(screen.getByTestId('character-rolls')).toHaveTextContent('p1-char at 40, 60');
+  });
+
+  it('asks the server for a check chosen in the roll picker', async () => {
+    await choose('Roll...');
+    await act(async () => { fireEvent.click(screen.getByText('Stealth')); });
+    expect(h.rollCheck).toHaveBeenCalledWith({ characterId: 'p1-char', check: { kind: 'skill', skill: 'stealth' }, mode: 'normal', purpose: 'Stealth Check' });
   });
 
   it('Edit Character Sheet opens the editor and closes the menu', async () => {

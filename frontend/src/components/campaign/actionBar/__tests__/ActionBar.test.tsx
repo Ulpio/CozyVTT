@@ -123,8 +123,22 @@ describe('the action bar for a player', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Checks' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Athletics/ }));
     await waitFor(() => expect(h.roll).toHaveBeenCalled());
-    const roll = h.roll.mock.calls[0][0] as { expression: string };
-    expect(roll.expression).toMatch(/^2d20kh1/);
+    expect(h.roll.mock.calls[0][0]).toEqual({
+      expression: '2d20kh1+6', purpose: 'Athletics Check (Advantage)', characterName: 'Brienne',
+      check: { characterId: 'c-fighter', check: { kind: 'skill', skill: 'athletics' }, mode: 'advantage' },
+    });
+  });
+
+  it('files the GM\'s check for an obscured token under the name everyone may see', async () => {
+    h.role = 'GM';
+    h.userId = 'gm';
+    act(() => { useGameStore.getState().setTokens([token({ id: 'tok-fighter', characterId: 'c-fighter', name: 'Brienne', obscured: true } as never)], 'map-1'); });
+    render(<ActionBar />);
+    act(() => { useGameStore.getState().selectToken('tok-fighter'); });
+    await screen.findByText(/HP 40/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Checks' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Athletics/ }));
+    expect(h.roll).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Unknown creature', check: expect.objectContaining({ publicName: 'Unknown creature', mode: 'normal' }) }));
   });
 
   it('asks before a heal of oneself with nothing to heal, and not when wounded', async () => {

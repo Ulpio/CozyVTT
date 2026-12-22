@@ -41,9 +41,10 @@ vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'alice', platformRole: 'USER' } }),
 }));
 
+const rollCheck = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true, id: 'roll-1' }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
-    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), emitHitDiceSpend: vi.fn() },
+    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), emitHitDiceSpend: vi.fn(), rollCheck },
     isConnected: true,
   }),
 }));
@@ -59,8 +60,11 @@ vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
 // The pickers say what they were given: whose rolls, and where they stand,
 // and a creature's by which system's rules.
 vi.mock('@/components/campaign/CharacterRollPicker', () => ({
-  default: ({ characterId, anchorX, anchorY }: { characterId: string; anchorX: number; anchorY: number }) =>
-    <div data-testid="character-rolls">{`${characterId} at ${anchorX}, ${anchorY}`}</div>,
+  default: ({ characterId, anchorX, anchorY, onRoll }: { characterId: string; anchorX: number; anchorY: number; onRoll: (expression: string, purpose: string, name?: string, check?: unknown) => void }) =>
+    <>
+      <div data-testid="character-rolls">{`${characterId} at ${anchorX}, ${anchorY}`}</div>
+      <button onClick={() => onRoll('1d20+3', 'Stealth Check', 'Ash', { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'normal' })}>Stealth</button>
+    </>,
 }));
 
 vi.mock('@/components/campaign/NpcRollPicker', () => ({
@@ -108,6 +112,14 @@ describe("a combatant's right-click menu", () => {
     fireEvent.click(menuItem('Roll...')!);
 
     expect(screen.getByTestId('character-rolls')).toHaveTextContent('char-alice');
+  });
+
+  it('asks the server for a check chosen in the roll picker', async () => {
+    render(<InitiativeTracker />);
+    fireEvent.contextMenu(screen.getByText('Alice'));
+    fireEvent.click(menuItem('Roll...')!);
+    await act(async () => { fireEvent.click(screen.getByText('Stealth')); });
+    expect(rollCheck).toHaveBeenCalledWith({ characterId: 'char-alice', check: { kind: 'skill', skill: 'stealth' }, mode: 'normal', purpose: 'Stealth Check' });
   });
 
   it("opens the sheet of another player's character, with no rolls", async () => {

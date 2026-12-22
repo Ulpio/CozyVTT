@@ -21,7 +21,7 @@ import { useEffect, useMemo, useReducer, useState } from 'react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import type { Character } from '@/types';
-import type { CampaignItemChanged, EffectiveChange, EffectiveSheet } from '@/types/campaignItems';
+import type { CampaignItemChanged, EffectiveChange, EffectiveRollMode, EffectiveSheet } from '@/types/campaignItems';
 import type { FifthEditionCharacterData } from '@/types/game-systems';
 
 /** The change to `field`, from its `stored` value; undefined when it is as stored. */
@@ -29,6 +29,8 @@ export interface ChangeOf {
   (field: string, stored: number): EffectiveChange | undefined;
   /** The first answer is on its way: what the lookup leaves alone may still change. */
   loading?: boolean;
+  /** The advantage and disadvantage items give on a save or a skill (`savingThrows.dexterity`). */
+  modesOf?: (field: string) => EffectiveRollMode[];
 }
 
 /** The library ids of what the character wears; an item in the backpack does nothing. */
@@ -77,7 +79,7 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
   const socket = ws?.socket;
   const joinedEpoch = ws?.joinedEpoch;
   const [itemChanges, itemChanged] = useReducer((n: number) => n + 1, 0);
-  const [answer, setAnswer] = useState<{ id: string; key: string; changes: EffectiveChange[] } | null>(null);
+  const [answer, setAnswer] = useState<{ id: string; key: string; changes: EffectiveChange[]; rollModes: EffectiveRollMode[] } | null>(null);
   const id = character?.id ?? '';
   const worn = character ? wornLibraryIds(character) : '';
   const version = character ? versionOf(character, worn, joinedEpoch) : '';
@@ -87,8 +89,8 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
     if (!worn) return;
     let live = true;
     ask(id, version)
-      .then(({ changes }) => { if (live) setAnswer({ id, key, changes }); })
-      .catch(() => { if (live) setAnswer({ id, key, changes: [] }); });
+      .then(({ changes, rollModes = [] }) => { if (live) setAnswer({ id, key, changes, rollModes }); })
+      .catch(() => { if (live) setAnswer({ id, key, changes: [], rollModes: [] }); });
     return () => { live = false; };
   }, [id, worn, version, key]);
 
@@ -110,5 +112,8 @@ export function useEffectiveSheet(character: Character | null): ChangeOf {
     if (!change || change.to === stored) return undefined;
     if (answer.key !== key && change.from !== stored) return undefined;
     return { ...change, from: stored };
-  }, { loading }), [answer, id, key, worn, loading]);
+  }, {
+    loading,
+    modesOf: (field: string) => (worn && answer?.id === id ? answer.rollModes.filter((m) => m.field === field) : []),
+  }), [answer, id, key, worn, loading]);
 }

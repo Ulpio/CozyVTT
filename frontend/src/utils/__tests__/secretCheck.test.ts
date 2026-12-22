@@ -57,3 +57,21 @@ describe('passivePerception', () => {
     expect(passivePerception('FIFTH_EDITION', null)).toBeNull();
   });
 });
+
+describe("a skill of the player's own", () => {
+  const tools = (...customSkills: object[]) => ({ ...wizard, customSkills });
+  const sheet = tools({ name: 'Perception', ability: 'dexterity' }, { name: 'Tools', ability: 'dexterity' }, { name: 'Tools', ability: 'intelligence' });
+
+  it("is a check apart from the book's of the same name, and from another of its name with another ability", () => {
+    const choices = checkChoices([{ gameSystem: 'FIFTH_EDITION', data: sheet }]);
+    expect(choices.filter((c) => c.label === 'Perception' || c.label === 'Tools')).toEqual([
+      { group: 'skills', label: 'Perception' },
+      { group: 'skills', label: 'Perception', ability: 'dex' },
+      { group: 'skills', label: 'Tools', ability: 'dex' },
+      { group: 'skills', label: 'Tools', ability: 'int' },
+    ]);
+    expect(checkFor('FIFTH_EDITION', sheet, { group: 'skills', label: 'Tools', ability: 'int' })?.check).toEqual({ kind: 'customSkill', name: 'Tools', ability: 'int' });
+    expect(checkFor('FIFTH_EDITION', tools({ name: 'Arcana', ability: 'dexterity' }), { group: 'skills', label: 'Arcana' })?.check).toEqual({ kind: 'skill', skill: 'arcana' });
+    expect(checkFor('FIFTH_EDITION', { ...tools({ name: 'Perception', ability: 'dexterity' }), skills: {} }, { group: 'skills', label: 'Perception' })).toBeNull();
+  });
+});

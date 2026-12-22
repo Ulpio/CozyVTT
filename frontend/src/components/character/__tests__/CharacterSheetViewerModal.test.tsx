@@ -10,20 +10,24 @@ import type { Character, CampaignMembership } from '@/types';
 import CharacterSheetViewerModal from '../CharacterSheetViewerModal';
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
+const rollCheck = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'dm', platformRole: 'USER' } }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useOptionalWebSocket: () => ({ socket: { rollDice, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }),
+  useOptionalWebSocket: () => ({ socket: { rollDice, rollCheck, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }),
 }));
 vi.mock('@/services/api', () => ({
   api: { getUser: vi.fn().mockResolvedValue({ user: { displayName: 'Owner' } }) },
 }));
 vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string) => void }) => (
-    <button type="button" onClick={() => onRoll?.('1d20+3', 'Stealth')}>Stealth</button>
+  FifthEditionCharacterView: ({ onRoll }: { onRoll?: (expression: string, purpose: string, asked?: unknown) => void }) => (
+    <>
+      <button type="button" onClick={() => onRoll?.('1d20+3', 'Stealth')}>Stealth</button>
+      <button type="button" onClick={() => onRoll?.('2d20kh1+3', 'Sneak', { check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage' })}>Sneak</button>
+    </>
   ),
 }));
 
@@ -53,5 +57,18 @@ describe('CharacterSheetViewerModal rolls', () => {
     );
     fireEvent.click(screen.getByText('Stealth'));
     expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Unknown creature' }));
+  });
+
+  it('asks the server for a check of this character, under the public name when there is one', () => {
+    const open = (over: object) => render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} {...over} />);
+    rollDice.mockClear();
+    const first = open({});
+    fireEvent.click(screen.getByText('Sneak'));
+    expect(rollCheck).toHaveBeenLastCalledWith({ characterId: 'char-1', check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Sneak' });
+    first.unmount();
+    open({ publicName: 'Unknown creature', secretRolls: true });
+    fireEvent.click(screen.getByText('Sneak'));
+    expect(rollCheck).toHaveBeenLastCalledWith({ characterId: 'char-1', check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Sneak', publicName: 'Unknown creature', secret: true });
+    expect(rollDice).not.toHaveBeenCalled();
   });
 });

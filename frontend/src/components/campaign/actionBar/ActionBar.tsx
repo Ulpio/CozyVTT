@@ -18,6 +18,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
 import { waitsForTarget, sentWhenPicked, useActionStore } from '@/stores/actionStore';
@@ -30,6 +31,7 @@ import { extractCharacterHp } from '@/utils/characterHp';
 import { getCharacterRolls, type CharacterRolls, type RollOption } from '@/utils/characterRolls';
 import { buildNpcRolls } from '@/utils/npcRolls';
 import { applyRollMode, ROLL_MODES } from '@/utils/rollModes';
+import { characterRollPublicName } from '@/utils/tokenDisplayName';
 import type { ActionOption } from '@/types/actions';
 import type { FifthEditionCharacterData, FifthEditionInventoryItem } from '@/types/game-systems';
 import ItemIcon from '@/components/character-sheets/fifth-edition/components/ItemIcon';
@@ -64,6 +66,7 @@ interface ActionBarProps {
 
 export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const { t } = useTranslation();
+  const { user } = useAuth();
   const { campaign, currentMap, userRole } = useCampaign();
   const { actor, candidates, choose } = useBarActorChoice();
   const characterId = actor?.kind === 'character' ? actor.token.characterId : null;
@@ -152,7 +155,11 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
 
   const roll = (option: RollOption) => {
     const { expression, purpose } = option.supportsAdvantage ? applyRollMode(option.expression, option.purpose, mode, gameSystem) : option;
-    void tableRoll({ expression, purpose, characterName: token.name });
+    const publicName = characterRollPublicName(token, user?.id);
+    const check = option.check && characterId
+      ? { characterId, check: option.check, mode, ...(publicName !== undefined ? { publicName } : {}) }
+      : undefined;
+    void tableRoll({ expression, purpose, characterName: publicName ?? token.name, ...(check ? { check } : {}) });
     setMenu(null);
   };
 

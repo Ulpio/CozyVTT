@@ -169,7 +169,7 @@ it('shows the character picker in Portuguese and rolls with a Portuguese purpose
     expect(screen.getByText('Modo de rolagem')).toBeInTheDocument();
     expect(screen.getByText('Atributos')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'FOR +3' }));
-    expect(onRoll).toHaveBeenCalledWith('1d20+3', 'Teste de Força', 'Aria');
+    expect(onRoll).toHaveBeenCalledWith('1d20+3', 'Teste de Força', 'Aria', { characterId: 'c1', check: { kind: 'ability', ability: 'str' }, mode: 'normal' });
   });
 });
 

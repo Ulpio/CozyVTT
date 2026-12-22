@@ -41,7 +41,7 @@ import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } 
 import { NO_CAMPAIGN } from './abilityRolls';
 import { ATTUNE_LIMIT, freedFromAttunement, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
-import { shownChanges } from '../rules/effects/shownChanges';
+import { shownChanges, shownRollModes } from '../rules/effects/shownChanges';
 import { effectiveFor } from '../services/actionResolver/itemEffects';
 import type { Sheet } from '../services/actionResolver/common';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting } from '../utils/rules/fifthEdition';
@@ -500,7 +500,8 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 /**
  * GET /api/characters/:id/effective
  * A 5e character's numbers with its library items' always-on effects, and what
- * each effect changed (`changes`: the sheet field, from, to and the items).
+ * each effect changed (`changes`: the sheet field, from, to and the items),
+ * with the advantage they give on saves and skills (`rollModes`).
  * Requires: Authentication
  * Authorization: whoever may read the sheet; anyone else is answered as if it were not there
  */
@@ -539,6 +540,7 @@ router.get('/:id/effective', authenticated, async (req: AuthenticatedRequest, re
       spellSaveDc: caster ? fifthEditionSpellSaveDC(sheet) : null,
       spellAttackBonus: caster ? fifthEditionSpellAttackBonus(sheet) : null,
       changes,
+      rollModes: shownRollModes(sheet, active),
     });
   } catch (error) {
     logger.error('Error reading a character with its item effects', { err: error });

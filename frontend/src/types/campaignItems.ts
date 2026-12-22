@@ -61,6 +61,13 @@ export interface EffectiveChange {
   sources: { itemId: string; itemName: string; effectId: string }[];
 }
 
+/** Advantage or disadvantage items give on a save (`savingThrows.dexterity`) or a skill (`skills.stealth`, `customSkills.0`). */
+export interface EffectiveRollMode {
+  field: string;
+  mode: 'advantage' | 'disadvantage';
+  sources: EffectiveChange['sources'];
+}
+
 /** GET /api/characters/:id/effective: what the character's items change, beside the numbers they leave. */
 export interface EffectiveSheet {
   armorClass: number | null;
@@ -68,4 +75,5 @@ export interface EffectiveSheet {
   spellSaveDc: number | null;
   spellAttackBonus: number | null;
   changes: EffectiveChange[];
+  rollModes?: EffectiveRollMode[];
 }

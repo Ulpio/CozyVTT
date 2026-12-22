@@ -544,3 +544,35 @@ describe('custom skill rolls', () => {
     expect(skills.find((o) => o.testName === "Thieves' Tools")?.ability).toBe('dex');
   });
 });
+
+describe('the check each 5E option asks the server for', () => {
+  const stats = Object.fromEntries(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'].map((k) => [k, { score: 10, modifier: 0 }]));
+  const data = {
+    level: 1, stats,
+    savingThrows: { wisdom: { proficient: false, bonus: 0 } },
+    skills: { sleightOfHand: { proficient: false, expertise: false, bonus: 0 } },
+    customSkills: [{ name: 'Tools', ability: 'intelligence' }],
+    attacks: [{ name: 'Spear', attackBonus: 2, damageRoll: '1d6' }],
+    hitDice: [{ class: 'fighter', die: 'd10', maximum: 1, remaining: 1 }],
+  } as unknown as CharacterData;
+
+  it('names abilities, saves, skills and the player\'s own, and leaves attacks and hit dice as dice', () => {
+    const rolls = getCharacterRolls('FIFTH_EDITION', data);
+    expect(rolls.abilities.map((o) => o.check)).toEqual(['str', 'dex', 'con', 'int', 'wis', 'cha'].map((ability) => ({ kind: 'ability', ability })));
+    expect(rolls.savingThrows.map((o) => o.check)).toEqual([{ kind: 'save', ability: 'wis' }]);
+    expect(rolls.skills.map((o) => o.check)).toEqual([{ kind: 'skill', skill: 'sleightOfHand' }, { kind: 'customSkill', name: 'Tools', ability: 'int' }]);
+    for (const option of [...rolls.combat, ...rolls.hitDice]) expect(option.check).toBeUndefined();
+  });
+
+  it('shows the custom skill total the server answers, its ability in it once', () => {
+    const changes: Record<string, number> = { 'stats.intelligence.modifier': 4, 'customSkills.0.bonus': 5 };
+    const { skills } = getCharacterRolls('FIFTH_EDITION', data, (field, stored) => (field in changes ? { field, from: stored, to: changes[field], sources: [] } : undefined));
+    expect(skills[1]).toMatchObject({ label: 'Tools +5', expression: '1d20+5', withItems: true });
+  });
+
+  it('names none in another system', () => {
+    const rolls = getCharacterRolls('FANTASY_D20', fantasyD20Base as unknown as CharacterData);
+    expect(rolls.abilities.length).toBeGreaterThan(0);
+    for (const option of rolls.abilities) expect(option.check).toBeUndefined();
+  });
+});

@@ -3,12 +3,14 @@
 // the Dice panel: the stat pressed gives a short pulse, the device a short
 // buzz where the browser allows one (Chrome on Android; an iPhone lets no
 // web page vibrate), and while no Dice log is on the screen a message gives
-// the roll's purpose and total once its result arrives.
+// the roll's purpose, its total and what items and states brought to it once
+// its result arrives.
 // ============================================
 
 import { useCallback, useEffect, useRef, type SyntheticEvent } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import i18n from '@/i18n';
+import { rollOrigins } from '@/utils/rollOrigins';
 import { diceLogOnScreen } from '@/utils/diceLogOnScreen';
 import type { DiceRolledEvent } from '@/types';
 import type socketClient from '@/services/socket';
@@ -54,7 +56,8 @@ export function useRollFeedback(socket: typeof socketClient | null | undefined):
 
   const say = useCallback((label: string, roll: DiceRolledEvent) => {
     if (diceLogOnScreen()) return;
-    showToast(`${label}: ${roll.result}${roll.secret ? ` ${i18n.t('mapView.rollSecret')}` : ''}`, 'info', ROLL_MESSAGE_MS);
+    const origins = rollOrigins(i18n.t, roll.breakdown?.modifiers);
+    showToast(`${label}: ${roll.result}${roll.secret ? ` ${i18n.t('mapView.rollSecret')}` : ''}${origins ? ` · ${origins}` : ''}`, 'info', ROLL_MESSAGE_MS);
   }, [showToast]);
 
   useEffect(() => {

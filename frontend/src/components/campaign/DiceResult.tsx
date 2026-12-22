@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Dices, User, Target } from 'lucide-react';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
+import { rollOrigins } from '@/utils/rollOrigins';
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 
@@ -64,6 +65,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    * which is the part anyone actually reads.
    */
   const detail = Array.isArray(breakdown?.rolls) ? breakdown.rolls : [];
+  const origins = rollOrigins(t, breakdown?.modifiers);
   const operators = operatorsOf(breakdown?.formula, detail);
 
   // A critical is a single d20 kept, however it was written: `1d20`, `d20`,
@@ -125,7 +127,8 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
    * The compact layout's log, where a sheet half a phone's height should show
    * several rolls: two lines a roll. The first says whose it is, what for and
    * when; the second the expression and its working, the dice as plain text
-   * with a dropped die struck through. The total stands beside both, large.
+   * with a dropped die struck through. A roll that items or states changed has
+   * a third, saying so. The total stands beside them, large.
    * Long lines are cut short on the screen and read in full.
    */
   if (dense) {
@@ -177,6 +180,7 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </span>
             ))}
           </div>
+          {origins && <div data-origins className="text-ink-secondary wrap-break-word">{origins}</div>}
         </div>
         <span className={`shrink-0 text-xl leading-7 font-bold ${getResultColor()}`}>
           <span className="sr-only">= </span>
@@ -311,6 +315,9 @@ export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = fa
               </div>
             ))}
           </div>
+
+          {/* What items and states brought to it */}
+          {origins && <div data-origins className="wrap-break-word">{origins}</div>}
         </div>
       </div>
 

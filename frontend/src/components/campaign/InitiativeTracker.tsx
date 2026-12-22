@@ -54,7 +54,7 @@ import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 
-import type { Character, CombatantEntry, Token } from '@/types';
+import type { Character, CharacterCheck, CombatantEntry, Token } from '@/types';
 import { TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
@@ -776,8 +776,8 @@ export default function InitiativeTracker() {
    * alone: its name, or what it rolls, would tell the players of a map
    * being prepared. As the server does with its initiative roll.
    */
-  const rollFor = (tokenId: string) => (expression: string, purpose: string, characterName?: string) =>
-    tableRoll({ expression, purpose, characterName, ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
+  const rollFor = (tokenId: string) => (expression: string, purpose: string, characterName?: string, check?: CharacterCheck) =>
+    tableRoll({ expression, purpose, characterName, check, ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
 
   const handleSetInitiative = useCallback((tokenId: string, value: number | null) => {
     const onMap = mapOf(tokenId);

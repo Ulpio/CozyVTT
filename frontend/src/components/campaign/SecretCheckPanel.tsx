@@ -17,6 +17,7 @@ import { api } from '@/services/api';
 import { applyRollMode, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
 import { checkChoices, checkFor, passivePerception, type CheckKey } from '@/utils/secretCheck';
 import { checkName } from '@/components/campaign/actionBar/ChecksMenu';
+import { rollOrigins } from '@/utils/rollOrigins';
 import { gmToolRefusal } from '@/utils/gmToolRefusal';
 import { readEffectiveSheet, type ChangeOf } from '@/hooks/useEffectiveSheet';
 import type { RollOption } from '@/utils/characterRolls';
@@ -32,7 +33,7 @@ type Result = Extract<SecretCheckAck, { ok: true }>['results'][number];
 /** One ticked character's row in the last roll: its check, or null when its sheet has none. */
 type Row = { sheet: Sheet; option: RollOption | null; expression: string };
 
-const keyOf = (key: CheckKey) => `${key.group}|${key.label}`;
+const keyOf = (key: CheckKey) => [key.group, key.label, ...(key.ability ? [key.ability] : [])].join('|');
 
 /** The die that counted on a d20 roll: the higher of two for advantage, the lower for disadvantage. */
 function keptD20(expression: string, dice: number[]): number | null {
@@ -110,6 +111,13 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
     .map((s) => ({ sheet: s, value: passivePerception(s.gameSystem, s.data, s.changeOf) }))
     .filter((p): p is { sheet: Sheet; value: number } => p.value !== null);
 
+  /** A check's name, with its ability when another has the same one. */
+  const nameOf = (key: CheckKey) => {
+    const name = checkName(key.group, key.label, t as never);
+    const shared = key.ability && choices.some((c) => c !== key && c.group === key.group && c.label === key.label);
+    return shared ? `${name} (${t(`guidedCreation.ability.${key.ability}` as never)})` : name;
+  };
+
   const doRoll = async () => {
     if (!current) return;
     if (!socket) {
@@ -121,9 +129,10 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
       const applied = option?.supportsAdvantage ? applyRollMode(option.expression, option.purpose, mode, sheet.gameSystem) : option;
       return { sheet, option, expression: applied?.expression ?? '' };
     });
+    const purpose = `Teste secreto: ${nameOf(current)}`;
     const rolls = rows
       .filter((r) => r.option)
-      .map((r) => ({ characterId: r.sheet.id, expression: r.expression, purpose: `Teste secreto: ${checkName(current.group, current.label, t as never)}`, characterName: r.sheet.name }));
+      .map(({ sheet, option, expression }) => ({ characterId: sheet.id, purpose, characterName: sheet.name, ...(option?.check ? { check: option.check, mode } : { expression }) }));
     if (rolls.length === 0) {
       setError(t('secretCheck.pickOne'));
       return;
@@ -240,7 +249,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
                     {groups.map(({ group, items }) => (
                       <optgroup key={group} label={t(`secretCheck.groups.${group}`)}>
                         {items.map((c) => (
-                          <option key={keyOf(c)} value={keyOf(c)}>{checkName(c.group, c.label, t as never)}</option>
+                          <option key={keyOf(c)} value={keyOf(c)}>{nameOf(c)}</option>
                         ))}
                       </optgroup>
                     ))}
@@ -286,6 +295,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
               {run.rows.map(({ sheet, option, expression }) => {
                 const result = run.results.find((r) => r.characterId === sheet.id);
                 const hasPlayer = memberRole(sheet.userId) === 'PLAYER';
+                const origins = rollOrigins(t, result?.modifiers);
                 const natural = result ? keptD20(expression, result.dice) : null;
                 return (
                   <li key={sheet.id} data-testid={`result-${sheet.id}`} className="rounded-lg border border-moss-green/20 bg-parchment/50 px-3 py-2 text-sm">
@@ -303,6 +313,7 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
                         {natural === 20 || natural === 1 ? <strong className="ml-2">{t('secretCheck.natural', { n: natural })}</strong> : null}
                       </p>
                     )}
+                    {option && result && origins && <p className="text-xs text-ink-muted wrap-break-word">{origins}</p>}
                     {option && result && (
                       <div className="mt-1">
                         {hasPlayer ? (

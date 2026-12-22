@@ -11,6 +11,7 @@ import type {
   TokenMoveEvent,
   TokenMoveEndEvent,
   TokenMovedEvent,
+  CheckRollEvent,
   DiceRollEvent,
   DiceRolledEvent,
   DiceRolledSecretEvent,
@@ -542,6 +543,11 @@ class SocketClient {
    */
   rollDice(data: DiceRollEvent): Promise<DiceRollAck> {
     return this.askFor<DiceRollAck>('dice.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
+  }
+
+  /** Roll a check of a 5e sheet: the server works out the bonus. Answered, and counted as not made, as rollDice is. */
+  rollCheck(data: CheckRollEvent): Promise<DiceRollAck> {
+    return this.askFor<DiceRollAck>('check.roll', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
   }
 
   onDiceRolled(callback: EventCallback<DiceRolledEvent>) {

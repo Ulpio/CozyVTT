@@ -2,7 +2,7 @@
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
 import i18n from '@/i18n';
-import type { CharacterData } from '@/types';
+import type { CharacterData, SheetCheck } from '@/types';
 import type { ChangeOf } from '@/hooks/useEffectiveSheet';
 import { effectiveAttack } from './effectiveAttacks';
 import { characteristicMark, characteristicRollName, fantasyD20SkillName, horrorD100SkillText } from './systemWords';
@@ -13,7 +13,7 @@ import { abilityMark, abilityName, skillName, checkPurpose, savePurpose, saveSho
 
 // Re-exported so the many callers that reach for it here keep working.
 export { isValidDiceExpression };
-import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES as CUSTOM_ABILITY_NAMES, readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus, sheetAbilityModifier, type AbilityKey } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES as CUSTOM_ABILITY_NAMES, readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus, type AbilityKey, type FifthEditionCustomSkill } from '@/utils/rules/fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
   horrorD100CharacteristicRoll,
@@ -49,6 +49,8 @@ export interface RollOption {
   expression: string;
   /** Human-readable purpose shown in the dice roller history */
   purpose: string;
+  /** On a 5E ability check, save or skill: what the server is asked to roll, in place of the expression. */
+  check?: SheetCheck;
   /**
    * On a 5E ability check, saving throw or skill, the English name of what is
    * rolled ("Strength", "Sleight of Hand"), which the action bar's Checks
@@ -147,6 +149,17 @@ const FIFTH_EDITION_SKILL_NAMES: Record<string, string> = {
   survival:       'Survival',
 };
 
+/** The check for an ability or a save by the sheet's key ("strength"); undefined for a key that is no ability. */
+export function abilityCheck(kind: 'ability' | 'save', key: string): SheetCheck | undefined {
+  const ability = CUSTOM_ABILITY_NAMES.findIndex((name) => name === key);
+  return ability === -1 ? undefined : { kind, ability: ABILITY_KEYS[ability] };
+}
+
+/** The check for a skill of the player's own. */
+export function customSkillCheck({ name, ability }: FifthEditionCustomSkill): SheetCheck {
+  return { kind: 'customSkill', name, ability: ABILITY_KEYS[CUSTOM_ABILITY_NAMES.indexOf(ability)] };
+}
+
 function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: ChangeOf): CharacterRolls {
   const withItems = (field: string, stored: number) => changeOf?.(field, stored)?.to ?? stored;
   const abilities: RollOption[] = [];
@@ -164,6 +177,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
         label:             `${abilityMark(name.slice(0, 3))} ${fmt(mod)}`,
         expression:        expr,
         purpose:           checkPurpose(abilityName(name)),
+        check:             abilityCheck('ability', key),
         testName:          name,
         withItems:         mod !== stored,
         supportsAdvantage: true,
@@ -185,6 +199,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
         label:             saveLabel(abilityName(name), fmt(bonus)),
         expression:        expr,
         purpose:           savePurpose(abilityName(name)),
+        check:             abilityCheck('save', key),
         testName:          name,
         withItems:         bonus !== stored,
         supportsAdvantage: true,
@@ -204,6 +219,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
         label:             `${skillName(name)} ${fmt(bonus)}`,
         expression:        expr,
         purpose:           checkPurpose(skillName(name)),
+        check:             { kind: 'skill', skill: key },
         testName:          name,
         withItems:         bonus !== stored,
         supportsAdvantage: true,
@@ -214,14 +230,14 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
   // Skills of the player's own — tool proficiencies and anything homebrew.
   // The bonus is derived from the sheet rather than stored, so it follows the
   // character's ability scores and level without being re-entered.
-  for (const custom of readCustomSkills(data)) {
-    const modifier = sheetAbilityModifier(data, custom.ability);
+  for (const [index, custom] of readCustomSkills(data).entries()) {
     const stored = fifthEditionCustomSkillBonus(data, custom);
-    const bonus = stored + withItems(`stats.${custom.ability}.modifier`, modifier) - modifier;
+    const bonus = withItems(`customSkills.${index}.bonus`, stored);
     skills.push({
       label:             `${custom.name} ${fmt(bonus)}`,
       expression:        `1d20${fmt(bonus)}`,
       purpose:           checkPurpose(custom.name),
+      check:             customSkillCheck(custom),
       testName:          custom.name,
       withItems:         bonus !== stored,
       ability:           ABILITY_KEYS[CUSTOM_ABILITY_NAMES.indexOf(custom.ability)],

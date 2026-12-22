@@ -4,6 +4,8 @@
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { TurnSpend } from '@/utils/turnEconomy';
 import type { TokenLight } from '@/utils/tokenLights';
+import type { AbilityKey } from '@/utils/itemEffects';
+import type { RollMode } from '@/utils/rollModes';
 export type { TurnSpend };
 // ============================================
 // CozyVTT Frontend Type Definitions
@@ -1131,6 +1133,15 @@ export interface DiceRollBreakdown {
   rolls: DiceRollDetail[];
   total: number;
   formula: string;
+  /** What items and states brought, already in the roll; absent when nothing did, on an older roll, and where this viewer is not told. */
+  modifiers?: RollModifier[];
+}
+
+/** What an item or a running state brought to a roll: a bonus, or advantage or disadvantage. */
+export interface RollModifier {
+  label: string;
+  value?: number;
+  mode?: 'advantage' | 'disadvantage';
 }
 
 export interface DiceRollDetail {
@@ -1432,7 +1443,34 @@ export interface DiceRollEvent {
   secret?: boolean;
 }
 
-/** The server's answer to a `dice.roll` sent with an acknowledgement: the stored roll's id, or why not. */
+/** A check of a 5e sheet, by name: the server works out its bonus (backend/src/rules/effects/sheetChecks.ts). */
+export type SheetCheck =
+  | { kind: 'ability' | 'save'; ability: AbilityKey }
+  /** The sheet's key of one of the book's skills (`stealth`). */
+  | { kind: 'skill'; skill: string }
+  /** A skill of the player's own; two may share a name and differ in ability. */
+  | { kind: 'customSkill'; name: string; ability: AbilityKey }
+  | { kind: 'initiative' };
+
+/** A check and the mode the player asks for; the server adds those of items and states. */
+export interface AskedCheck {
+  check: SheetCheck;
+  mode: RollMode;
+}
+
+/** An asked check of one character. `publicName` files it under that name, for a token that may not be named in front of everyone. */
+export interface CharacterCheck extends AskedCheck {
+  characterId: string;
+  publicName?: string;
+}
+
+/** `check.roll`: the check, never its numbers. Answered as `dice.roll` is. */
+export interface CheckRollEvent extends CharacterCheck {
+  purpose?: string;
+  secret?: boolean;
+}
+
+/** The server's answer to a `dice.roll` or a `check.roll` sent with an acknowledgement: the stored roll's id, or why not. */
 export type DiceRollAck = { ok: true; id: string } | { ok: false; error: string };
 
 /** The server's answer to a request that returns nothing but whether it was done. */
@@ -1449,10 +1487,10 @@ export interface TokenLightSetRequest {
 }
 
 /** One character's roll in a GM secret check (`gm.secretCheck`). */
-export interface SecretCheckRoll { characterId: string; expression: string; purpose: string; characterName: string }
+export type SecretCheckRoll = { characterId: string; purpose: string; characterName: string } & ({ expression: string } | AskedCheck);
 /** What the server rolled for each, or why the whole check was refused. */
 export type SecretCheckAck =
-  | { ok: true; results: Array<{ characterId: string; total: number; dice: number[]; breakdown: string }> }
+  | { ok: true; results: Array<{ characterId: string; total: number; dice: number[]; breakdown: string; modifiers?: RollModifier[] }> }
   | { ok: false; error: string };
 
 /** The GM gives a character an item (`character.item.give`): one compendium item, one from the campaign library, or a free one. */

@@ -5,8 +5,9 @@
  * Organized in tabs for easy navigation.
  *
  * Values that worn library items change show with the items counted, a mark
- * telling where that comes from (useEffectiveSheet, ItemEffectMark), and are
- * rolled as shown. The stored sheet is never changed by them.
+ * telling where that comes from (useEffectiveSheet, ItemEffectMark). A check, a
+ * save or a skill is asked of the server by name, which works it out from the
+ * same items; the rest is rolled as shown. The stored sheet is never changed by them.
  */
 
 import React, { useState, useEffect, useId } from 'react';
@@ -54,8 +55,8 @@ import {
   fifthEditionCustomSkillBonus,
   fifthEditionSkillBonus,
   fifthEditionSaveBonus,
-  sheetAbilityModifier,
 } from '../../../utils/rules/fifthEdition';
+import { abilityCheck, customSkillCheck } from '../../../utils/characterRolls';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeModifier } from '../../../utils/rules/initiative';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { isHexColor } from '@/utils/styleAllowlists';
@@ -260,6 +261,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const modifier = (change && changeOf(`stats.${key}.modifier`, stat.modifier)?.to) ?? stat.modifier;
               const expr = modifier >= 0 ? `1d20+${modifier}` : `1d20${modifier}`;
               const purpose = checkPurpose(abilityName(fullName));
+              const check = abilityCheck('ability', key);
               return (
                 <StatBlock
                   key={key as string}
@@ -272,8 +274,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                   colorTo={themeColor.to}
                   colorHex={themeColor.hex}
                   customColor={isCustomColor ? customColorHex : undefined}
-                  onRoll={onRoll ? () => rollTest(expr, purpose) : undefined}
-                  rollAs={rollTarget(expr, purpose, character.gameSystem)}
+                  onRoll={onRoll ? () => rollTest(expr, purpose, check) : undefined}
+                  rollAs={rollTarget(expr, purpose, character.gameSystem, check)}
                 />
               );
             });
@@ -298,12 +300,13 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               const bonus = change?.to ?? stored;
               const expr = bonus >= 0 ? `1d20+${bonus}` : `1d20${bonus}`;
               const purpose = saveShortPurpose(abilityName(key.charAt(0).toUpperCase() + key.slice(1)));
+              const check = abilityCheck('save', key);
               return (
                 <div
                   key={key}
                   className={`flex items-center justify-between py-1 px-2 rounded-sm group ${onRoll ? 'cursor-pointer hover:bg-accent/10 select-none [-webkit-touch-callout:none]' : ''}`}
-                  onClick={onRoll ? () => rollTest(expr, purpose) : undefined}
-                  {...(onRoll ? rollTarget(expr, purpose, character.gameSystem) : undefined)}
+                  onClick={onRoll ? () => rollTest(expr, purpose, check) : undefined}
+                  {...(onRoll ? rollTarget(expr, purpose, character.gameSystem, check) : undefined)}
                 >
                   <div className="flex items-center gap-1">
                     {onRoll && <Dices className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
@@ -314,7 +317,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                       {formatModifier(bonus)}
                       {save.proficient && ' •'}
                     </span>
-                    <ItemEffectMark name={`${t('sheet5e.savingThrows')}, ${sheetWord(i18n, 'saveNames', key)}`} change={change} format={formatModifier} />
+                    <ItemEffectMark name={`${t('sheet5e.savingThrows')}, ${sheetWord(i18n, 'saveNames', key)}`} change={change} modes={changeOf.modesOf?.(`savingThrows.${key}`)} format={formatModifier} />
                   </span>
                 </div>
               );
@@ -335,7 +338,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 Object.entries(data.skills).map(([key, skill]) => {
                   const stored = fifthEditionSkillBonus(data, key);
                   const change = changeOf(`skills.${key}.bonus`, stored);
-                  return [key, { ...skill, bonus: change?.to ?? stored, change }];
+                  return [key, { ...skill, bonus: change?.to ?? stored, change, modes: changeOf.modesOf?.(`skills.${key}`), check: { kind: 'skill', skill: key } }];
                 })
               ) as typeof data.skills}
               // Derived from the Perception bonus shown right above it rather
@@ -351,17 +354,18 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               // Derived here for the same reason: the bonus follows the
               // character's ability scores and level rather than being stored
               // and going stale.
-              customSkills={readCustomSkills(data).map((custom) => {
+              customSkills={readCustomSkills(data).map((custom, n) => {
                 const stored = fifthEditionCustomSkillBonus(data, custom);
-                // The server does not work these out: they follow their ability's modifier.
-                const ability = changeOf(`stats.${custom.ability}.modifier`, sheetAbilityModifier(data, custom.ability));
-                const change = ability && { ...ability, from: stored, to: stored + ability.to - ability.from };
+                // The server numbers them as readCustomSkills lists them, their ability's change in the total.
+                const change = changeOf(`customSkills.${n}.bonus`, stored);
                 return {
                   name: custom.name,
                   proficient: custom.proficient === true,
                   expertise: custom.expertise === true,
                   bonus: change?.to ?? stored,
                   change,
+                  modes: changeOf.modesOf?.(`customSkills.${n}`),
+                  check: customSkillCheck(custom),
                 };
               })}
               onRoll={onRoll ? rollTest : undefined}
@@ -408,8 +412,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <Zap className="w-6 h-6 mx-auto mb-2 text-warning-ink" />
             <div className="text-xs text-ink-muted mb-1">{t('sheet5e.initiative')}</div>
             {/* Derived from Dexterity and the sheet's other-bonus field rather
-                than read from the stored total, so this matches the editor and
-                matches what is actually rolled. */}
+                than read from the stored total, so this matches the editor;
+                with items, the server's own total. */}
             <div className="text-2xl font-bold text-ink">
               {formatModifier(initiative?.to ?? fifthEditionInitiativeModifier(data))}
             </div>

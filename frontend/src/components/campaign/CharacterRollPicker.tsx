@@ -19,7 +19,7 @@ import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'rea
 import { Dices, X, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
-import type { Character } from '@/types';
+import type { Character, CharacterCheck } from '@/types';
 import {
   getCharacterRolls,
   type RollOption,
@@ -53,8 +53,11 @@ interface CharacterRollPickerProps {
    *
    * Resolves whether the roll was made, when the host can tell, so a hit die
    * is spent only for a roll that was.
+   *
+   * On a 5e check `check` names it for the server, which works out the roll;
+   * the expression is then only the one shown here.
    */
-  onRoll: (expression: string, purpose: string, characterName?: string) => void | Promise<boolean>;
+  onRoll: (expression: string, purpose: string, characterName?: string, check?: CharacterCheck) => void | Promise<boolean>;
   /**
    * The name to file rolls under in place of the character's. The dice log
    * goes to the whole table, so a picker opened from an obscured token passes
@@ -210,7 +213,10 @@ export default function CharacterRollPicker({
       ? applyRollMode(opt.expression, opt.purpose, mode, character?.gameSystem ?? null)
       : opt;
 
-    const made = onRoll(expression, purpose, publicName ?? character?.name);
+    const check: [CharacterCheck] | [] = opt.check && character
+      ? [{ characterId: character.id, check: opt.check, mode, ...(publicName !== undefined ? { publicName } : {}) }]
+      : [];
+    const made = onRoll(expression, purpose, publicName ?? character?.name, ...check);
     // Spent once the roll is made: a refused roll used to take the die
     // anyway. After the roll, so a failure to decrement cannot swallow it.
     const hitDiceIndex = opt.hitDiceIndex;

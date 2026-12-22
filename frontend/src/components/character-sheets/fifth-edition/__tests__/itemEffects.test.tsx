@@ -24,6 +24,7 @@ const CHANGES = [
   { field: 'savingThrows.strength.bonus', from: 0, to: 4, sources: from('Cinturão') },
   { field: 'skills.athletics.bonus', from: 0, to: 4, sources: from('Cinturão') },
   { field: 'skills.perception.bonus', from: 0, to: 2, sources: from('Lente') },
+  { field: 'customSkills.0.bonus', from: 0, to: 4, sources: from('Cinturão') },
   { field: 'spellcasting.spellSaveDC', from: 10, to: 11, sources: from('Cajado') },
 ];
 const worn = [{ id: 'e0', name: 'Anel', quantity: 1, slot: 'ring1', campaignItemId: 'ci-1' }];
@@ -52,7 +53,7 @@ describe('a 5e sheet with worn library items', () => {
     await mark('Passive Perception');
     expect(screen.getByText('12')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Athletics'));
-    expect(onRoll).toHaveBeenLastCalledWith('1d20+4', expect.any(String));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+4', expect.any(String), { check: { kind: 'skill', skill: 'athletics' }, mode: 'normal' });
     // Untouched values have no mark: six and Perception.
     expect(screen.getAllByRole('button', { name: /changed by items/ })).toHaveLength(6);
   });
@@ -185,17 +186,59 @@ describe('a 5e sheet with worn library items', () => {
     expect(onRoll).not.toHaveBeenCalled();
   });
 
-  it('moves initiative with Dexterity once, on a sheet that stores only the total too', async () => {
+  it('shows initiative as the server works it out, Dexterity in it once, on a sheet that stores only the total too', async () => {
     h.get.mockResolvedValue({ changes: [
       { field: 'stats.dexterity.score', from: 14, to: 18, sources: from('Luvas') },
       { field: 'stats.dexterity.modifier', from: 2, to: 4, sources: from('Luvas') },
+      { field: 'initiative', from: 7, to: 12, sources: from('Luvas', 'Sentinela') },
     ] });
     const stats = { ...(wearer().data as { stats: object }).stats, dexterity: { score: 14, modifier: 2 } };
     render(<FifthEditionCharacterView character={wearer({ stats, initiative: 7, initiativeBonus: undefined })} />);
     tab(/Combat/);
     fireEvent.click(await mark('Initiative'));
-    expect(screen.getByRole('tooltip')).toHaveTextContent('On the sheet: +7. With items: +9.');
-    expect(screen.getByText('+9')).toBeInTheDocument();
+    expect(screen.getByRole('tooltip')).toHaveTextContent('On the sheet: +7. With items: +12.Comes from: Luvas, Sentinela');
+    expect(screen.getByText('+12')).toBeInTheDocument();
+  });
+
+  it('shows a bonus to every skill on the player\'s own, same-named ones apart, and rolls the one pressed', async () => {
+    h.get.mockResolvedValue({ changes: [
+      { field: 'customSkills.0.bonus', from: 0, to: 1, sources: from('Pedra') },
+      { field: 'customSkills.1.bonus', from: 0, to: 6, sources: from('Pedra', 'Tiara') },
+    ] });
+    const onRoll = vi.fn();
+    const customSkills = [{ name: 'Tools', ability: 'dexterity' }, { name: 'Tools', ability: 'intelligence' }];
+    render(<FifthEditionCharacterView character={wearer({ customSkills })} onRoll={onRoll} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Tools +6' }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+6', 'Tools Check', { check: { kind: 'customSkill', name: 'Tools', ability: 'int' }, mode: 'normal' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tools +1' }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+1', 'Tools Check', { check: { kind: 'customSkill', name: 'Tools', ability: 'dex' }, mode: 'normal' });
+  });
+
+  it('marks the saves and skills items give advantage or disadvantage on, with where it comes from', async () => {
+    h.get.mockResolvedValue({
+      changes: [{ field: 'savingThrows.wisdom.bonus', from: 0, to: 1, sources: from('Anel') }],
+      rollModes: [
+        { field: 'savingThrows.dexterity', mode: 'advantage', sources: from('Manto') },
+        { field: 'savingThrows.wisdom', mode: 'advantage', sources: from('Manto') },
+        { field: 'skills.stealth', mode: 'disadvantage', sources: from('Cota') },
+        { field: 'customSkills.0', mode: 'advantage', sources: from('Luvas') },
+      ],
+    });
+    const onRoll = vi.fn();
+    render(<FifthEditionCharacterView character={wearer({ customSkills: [{ name: 'Tools', ability: 'dexterity' }] })} onRoll={onRoll} />);
+    const dexterity = await screen.findByRole('button', { name: 'Saving Throws, dexterity: advantage from items. See where it comes from' });
+    expect(dexterity).toHaveTextContent('advantage');
+    fireEvent.click(dexterity);
+    expect(screen.getByRole('tooltip')).toHaveTextContent('Saving Throws, dexterityadvantage (Manto)');
+    expect(screen.getByRole('tooltip')).not.toHaveTextContent('On the sheet');
+    const wisdom = screen.getByRole('button', { name: /^Saving Throws, wisdom: advantage/ });
+    fireEvent.click(wisdom);
+    expect(wisdom).toHaveAccessibleDescription('Saving Throws, wisdom On the sheet: +0. With items: +1. Comes from: Anel advantage (Manto)');
+    expect(screen.getByRole('button', { name: /^Stealth: disadvantage/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Tools: advantage/ })).toBeInTheDocument();
+    // The mode is the server's to add: the player's own is what is asked for.
+    fireEvent.click(screen.getByRole('button', { name: 'Saving Throws, dexterity +0' }));
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+0', 'Dexterity Save', { check: { kind: 'save', ability: 'dex' }, mode: 'normal' });
   });
 
   it('asks once for two views of one character opened together', async () => {

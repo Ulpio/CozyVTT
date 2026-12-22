@@ -21,7 +21,7 @@ import { useEffect, useLayoutEffect, useState, type KeyboardEvent } from 'react'
 import { Dices } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import { applyRollMode, getModeLabels, ROLL_MODES } from '@/utils/rollModes';
+import { applyRollMode, getModeLabels, ROLL_MODES, type RollMode } from '@/utils/rollModes';
 
 export interface RollPoint { clientX: number; clientY: number }
 
@@ -32,7 +32,7 @@ export interface SheetRollPopupProps {
   expression: string;
   purpose: string;
   gameSystem: string | null;
-  onRoll: (expression: string, purpose: string) => void;
+  onRoll: (expression: string, purpose: string, mode: RollMode) => void;
   onClose: () => void;
 }
 
@@ -113,7 +113,7 @@ export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, on
               type="button"
               role="menuitem"
               onClick={() => {
-                onRoll(roll.expression, roll.purpose);
+                onRoll(roll.expression, roll.purpose, mode);
                 onClose();
               }}
               className="w-full flex items-center gap-2 px-3 py-2 pointer-coarse:min-h-11 text-sm text-ink-secondary hover:bg-accent/10 focus-visible:bg-accent/10 transition-colors text-left"

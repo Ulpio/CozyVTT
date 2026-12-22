@@ -1282,6 +1282,7 @@ const ptBR: Messages = {
     itemEffects: {
       mark: 'itens',
       open: '{{name}}: alterado por itens. Ver de onde vem',
+      openMode: '{{name}}: {{modes}} por itens. Ver de onde vem',
       values: 'Na ficha: {{from}}. Com os itens: {{to}}.',
       from: 'Vem de: {{items}}',
     },

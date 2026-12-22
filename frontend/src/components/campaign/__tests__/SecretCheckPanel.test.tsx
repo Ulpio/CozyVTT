@@ -87,8 +87,8 @@ describe('rolling', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Roll' }));
     await waitFor(() => expect(h.secretCheck).toHaveBeenCalledTimes(1));
     expect(h.secretCheck).toHaveBeenCalledWith([
-      { characterId: 'c-ana', expression: '1d20+3', purpose: 'Teste secreto: Perception', characterName: 'Ana the Fighter' },
-      { characterId: 'c-bruno', expression: '1d20+1', purpose: 'Teste secreto: Perception', characterName: 'Bruno the Wizard' },
+      { characterId: 'c-ana', check: { kind: 'skill', skill: 'perception' }, mode: 'normal', purpose: 'Teste secreto: Perception', characterName: 'Ana the Fighter' },
+      { characterId: 'c-bruno', check: { kind: 'skill', skill: 'perception' }, mode: 'normal', purpose: 'Teste secreto: Perception', characterName: 'Bruno the Wizard' },
     ]);
   });
 
@@ -106,7 +106,7 @@ describe('rolling', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
     fireEvent.click(screen.getByRole('button', { name: 'Roll' }));
     await screen.findByTestId('result-c-ana');
-    expect((h.secretCheck.mock.calls[0][0] as Array<{ expression: string }>)[0].expression).toBe('2d20kh1+3');
+    expect((h.secretCheck.mock.calls[0][0] as unknown[])[0]).toEqual({ characterId: 'c-ana', check: { kind: 'skill', skill: 'perception' }, mode: 'advantage', purpose: 'Teste secreto: Perception', characterName: 'Ana the Fighter' });
     expect(screen.getByTestId('result-c-ana')).toHaveTextContent('d20 17 + 3');
     expect(screen.getByTestId('result-c-ana')).not.toHaveTextContent('natural');
     expect(screen.getByTestId('result-c-bruno')).toHaveTextContent('natural 20');
@@ -177,6 +177,18 @@ describe('passive Perception', () => {
   });
 });
 
+describe('where a result came from', () => {
+  it('is said under the total, and nothing is where the answer names nothing', async () => {
+    h.secretCheck.mockResolvedValue({ ok: true, results: [
+      { characterId: 'c-ana', total: 22, dice: [17], breakdown: '17 + 5', modifiers: [{ label: 'Boots', value: 2 }, { label: 'Rage', mode: 'advantage' }] },
+      { characterId: 'c-bruno', total: 5, dice: [4], breakdown: '4 + 1' },
+    ] });
+    await rollPerception();
+    expect(screen.getByTestId('result-c-ana')).toHaveTextContent('d20 17 + 5+2 (Boots), advantage (Rage)');
+    expect(screen.getByTestId('result-c-bruno').textContent).toBe('Bruno the Wizard5d20 4 + 1Notify…');
+  });
+});
+
 describe('notices', () => {
   it('sends the text to the character with Notify…', async () => {
     await rollPerception();
@@ -233,24 +245,24 @@ describe('a character whose worn items change its sheet', () => {
   };
   const change = { field: 'skills.perception.bonus', from: 1, to: 4, sources: [{ itemId: 'i', itemName: 'Lens', effectId: 'e' }] };
 
-  it('rolls and shows passive Perception with the items, and asks only for that character', async () => {
+  it('asks the server for the check and shows passive Perception with the items, and asks only for that character', async () => {
     wearing();
     h.getEffectiveSheet.mockResolvedValue({ changes: [change] });
     await rollPerception();
     expect(h.secretCheck.mock.calls[0][0]).toEqual([
-      expect.objectContaining({ characterId: 'c-ana', expression: '1d20+3' }),
-      expect.objectContaining({ characterId: 'c-bruno', expression: '1d20+4' }),
+      expect.objectContaining({ characterId: 'c-ana', check: { kind: 'skill', skill: 'perception' } }),
+      expect.objectContaining({ characterId: 'c-bruno', check: { kind: 'skill', skill: 'perception' } }),
     ]);
     // The sheet's own figure of 14, moved as Perception is.
     expect(within(screen.getByRole('list', { name: /passive/i })).getByText('17')).toBeInTheDocument();
     expect(h.getEffectiveSheet.mock.calls).toEqual([['c-bruno']]);
   });
 
-  it('rolls with the stored numbers when they cannot be read', async () => {
+  it('still asks for the check when they cannot be read', async () => {
     wearing();
     h.getEffectiveSheet.mockRejectedValue(new Error('offline'));
     await rollPerception();
-    expect(h.secretCheck.mock.calls[0][0][1]).toMatchObject({ characterId: 'c-bruno', expression: '1d20+1' });
+    expect(h.secretCheck.mock.calls[0][0][1]).toMatchObject({ characterId: 'c-bruno', check: { kind: 'skill', skill: 'perception' } });
     expect(screen.queryByRole('alert')).toBeNull();
   });
 });

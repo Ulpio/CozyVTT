@@ -1,7 +1,7 @@
 import type { EffectAction, ItemEffect } from '../../../utils/itemEffects';
 import type { FifthEditionCharacterData } from '../../../validators/game-systems/fifthEdition.schema';
 import { effectiveSheet } from '../effectiveSheet';
-import { shownChanges } from '../shownChanges';
+import { shownChanges, shownRollModes } from '../shownChanges';
 import type { ActiveEffect, CreatureFacts } from '../types';
 
 const nobody: CreatureFacts = { concentrating: false, conditions: [] };
@@ -63,4 +63,36 @@ it('leaves out what hangs on a condition or has a limit', () => {
     active('Varinha', { do: 'bonus', to: 'initiative', amount: 1 }, { limit: { kind: 'oncePerTurn' } }),
   ];
   expect(shown(items).changes).toEqual({});
+});
+
+describe('the advantage and disadvantage items give', () => {
+  const saver = { ...sheet, savingThrows: { dexterity: { proficient: false, bonus: 0 }, wisdom: { proficient: false, bonus: 0 } } } as unknown as FifthEditionCharacterData;
+  const modes = (items: ActiveEffect[]) => shownRollModes(saver, items).map((m) => [m.field, m.mode, m.sources.map((s) => s.itemName).join('+')]);
+
+  it('is told for each save and skill it reaches, the items of one mode together', () => {
+    expect(modes([
+      active('Capa', { do: 'rollMode', mode: 'advantage', on: 'save' }),
+      active('Anel', { do: 'rollMode', mode: 'advantage', on: 'save', ability: 'dex' }),
+      active('Cota', { do: 'rollMode', mode: 'disadvantage', on: 'skill', skill: 'stealth' }),
+    ])).toEqual([
+      ['savingThrows.dexterity', 'advantage', 'Capa+Anel'],
+      ['savingThrows.wisdom', 'advantage', 'Capa'],
+      ['skills.stealth', 'disadvantage', 'Cota'],
+    ]);
+  });
+
+  it('reaches the player\'s own skills, by the numbering of their bonuses', () => {
+    expect(modes([active('Luvas', { do: 'rollMode', mode: 'advantage', on: 'skill', ability: 'int' })])).toEqual([
+      ['skills.arcana', 'advantage', 'Luvas'],
+      ['customSkills.1', 'advantage', 'Luvas'],
+    ]);
+  });
+
+  it('leaves out attacks, and what hangs on a condition or has a limit', () => {
+    expect(modes([
+      active('Espada', { do: 'rollMode', mode: 'advantage', on: 'attack' }),
+      active('Anel', { do: 'rollMode', mode: 'advantage', on: 'save' }, { if: [{ is: 'selfHp', band: 'full' }] }),
+      active('Varinha', { do: 'rollMode', mode: 'advantage', on: 'save' }, { limit: { kind: 'oncePerTurn' } }),
+    ])).toEqual([]);
+  });
 });

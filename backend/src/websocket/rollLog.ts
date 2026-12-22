@@ -18,6 +18,11 @@ export function breakdownOf(roll: RollResult, modifiers: CheckParts['modifiers']
   return modifiers.length > 0 ? { ...roll, modifiers } : roll;
 }
 
+function withoutOrigins(breakdown: RollBreakdown): RollBreakdown {
+  const { modifiers: _origins, ...roll } = breakdown;
+  return roll;
+}
+
 /**
  * A secret roll goes to the socket that rolled it (always) as `dice.rolled`,
  * and to the sockets of every other GM as `dice.rolled.secret`. Nobody else
@@ -38,15 +43,22 @@ async function sendSecretRoll(io: Server, socket: AuthenticatedSocket, campaignI
   }
 }
 
-/** Stores a roll by the socket's user and sends it, to whoever may see it; returns the stored roll's id. */
+/**
+ * Stores a roll by the socket's user and sends it, to whoever may see it;
+ * returns the stored roll's id. With `originsToRollerOnly`, an open roll's
+ * `modifiers` go to the socket that rolled and are not stored: they would
+ * tell who is behind a public name.
+ */
 export async function logRoll(
   io: Server,
   socket: AuthenticatedSocket,
   campaignId: string,
   userName: string,
-  roll: { expression: string; breakdown: RollBreakdown; characterName: string | null; purpose: string | null; secret: boolean },
+  roll: { expression: string; breakdown: RollBreakdown; characterName: string | null; purpose: string | null; secret: boolean; originsToRollerOnly?: boolean },
 ): Promise<string> {
-  const { expression, breakdown, characterName, purpose, secret } = roll;
+  const { expression, characterName, purpose, secret } = roll;
+  const hideOrigins = roll.originsToRollerOnly === true && !secret && roll.breakdown.modifiers !== undefined;
+  const breakdown = hideOrigins ? withoutOrigins(roll.breakdown) : roll.breakdown;
   // SECURITY: Save ALL rolls to database (including secret rolls for audit)
   // Secret rolls are marked but still saved for GM oversight and dispute resolution
   const stored = await prisma.diceRoll.create({
@@ -84,6 +96,9 @@ export async function logRoll(
     secret,
   };
   if (secret) await sendSecretRoll(io, socket, campaignId, rollData);
-  else io.to(campaignId).emit('dice.rolled', rollData);
+  else if (hideOrigins) {
+    socket.emit('dice.rolled', { ...rollData, breakdown: roll.breakdown });
+    socket.to(campaignId).emit('dice.rolled', rollData);
+  } else io.to(campaignId).emit('dice.rolled', rollData);
   return stored.id;
 }

@@ -266,6 +266,7 @@ describe('a character whose worn items change its sheet', () => {
     { field: 'stats.constitution.modifier', from: 1, to: 3, sources },
     { field: 'attacks.0.attackBonus', from: 2, to: 6, sources },
     { field: 'attacks.0.damageRoll', from: 0, to: 4, sources },
+    { field: 'initiative', from: 7, to: 12, sources },
   ];
 
   it('offers its checks, attacks, hit dice and initiative with the items, asked for once', async () => {
@@ -274,14 +275,25 @@ describe('a character whose worn items change its sheet', () => {
     const onRoll = vi.fn();
     render(<CharacterRollPicker characterId="char-5e" onRoll={onRoll} onRollInitiative={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
     fireEvent.click(await screen.findByRole('button', { name: 'STR +4' }));
-    expect(onRoll).toHaveBeenLastCalledWith('1d20+4', expect.any(String), 'Lian');
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+4', expect.any(String), 'Lian', { characterId: 'char-5e', check: { kind: 'ability', ability: 'str' }, mode: 'normal' });
     for (const [name, expression] of [[/Spear.*\+6/, '1d20+6'], [/Spear.*1d6\+4/, '1d6+4'], [/d10.*3\/3/, 'd10+3']] as const) {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(onRoll).toHaveBeenLastCalledWith(expression, expect.any(String), 'Lian');
     }
-    // Stored as a total of 7, Dexterity's 2 in it: 9 with the items.
-    expect(screen.getByText('1d20+9')).toBeInTheDocument();
+    // The server's total, Dexterity's change already in it.
+    expect(screen.getByText('1d20+12')).toBeInTheDocument();
     expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for a check in the mode chosen, under the public name when it has one', () => {
+    h.getEffectiveSheet.mockReset().mockResolvedValue({ changes: [] });
+    const onRoll = vi.fn();
+    render(<CharacterRollPicker character={lian} publicName="Unknown creature" onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advantage' }));
+    fireEvent.click(screen.getByRole('button', { name: 'STR +0' }));
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+0', 'Strength Check (Advantage)', 'Unknown creature',
+      { characterId: 'char-5e', check: { kind: 'ability', ability: 'str' }, mode: 'advantage', publicName: 'Unknown creature' });
   });
 
   it('keeps the stored numbers when they cannot be read', async () => {

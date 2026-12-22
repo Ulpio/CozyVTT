@@ -10,10 +10,10 @@ const show = (onRoll?: () => void) => render(<FifthEditionCharacterView characte
 
 describe('rolling with the keyboard', () => {
   it.each([
-    ['Strength +0', 'Strength Check'],
-    ['Saving Throws, dexterity +0', 'Dexterity Save'],
-    ['Stealth +0', 'Stealth Check'],
-  ])('rolls %s once for each key', async (name, purpose) => {
+    ['Strength +0', 'Strength Check', { kind: 'ability', ability: 'str' }],
+    ['Saving Throws, dexterity +0', 'Dexterity Save', { kind: 'save', ability: 'dex' }],
+    ['Stealth +0', 'Stealth Check', { kind: 'skill', skill: 'stealth' }],
+  ])('rolls %s once for each key', async (name, purpose, check) => {
     const onRoll = vi.fn();
     show(onRoll);
     const button = screen.getByRole('button', { name });
@@ -21,7 +21,7 @@ describe('rolling with the keyboard', () => {
     expect(button).toHaveFocus();
     await userEvent.keyboard('{Enter}');
     expect(onRoll).toHaveBeenCalledTimes(1);
-    expect(onRoll).toHaveBeenLastCalledWith('1d20+0', purpose);
+    expect(onRoll).toHaveBeenLastCalledWith('1d20+0', purpose, { check, mode: 'normal' });
     await userEvent.keyboard(' ');
     expect(onRoll).toHaveBeenCalledTimes(2);
   });

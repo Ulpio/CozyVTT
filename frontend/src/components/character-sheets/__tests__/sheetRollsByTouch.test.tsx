@@ -68,7 +68,7 @@ describe('press and hold a stat', () => {
     fireEvent.click(advantage, { detail: 1 });
 
     expect(onRoll).toHaveBeenCalledTimes(1);
-    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)');
+    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)', { check: { kind: 'save', ability: 'dex' }, mode: 'advantage' });
   });
 
   it('opens nothing and rolls nothing when the finger moves 8 pixels, as a scroll begins', () => {
@@ -153,7 +153,7 @@ describe('away from the stats', () => {
     fireEvent.click(screen.getByText('dexterity'), { detail: 1 });
 
     expect(menu()).toBeNull();
-    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Dexterity Save');
+    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Dexterity Save', { check: { kind: 'save', ability: 'dex' }, mode: 'normal' });
   });
 
   it("leaves Android's own long-press there to the browser", () => {
@@ -183,7 +183,7 @@ describe('with a mouse, as before', () => {
     mouse.up(screen.getByText('dexterity'), at(40, 20));
     fireEvent.click(screen.getByText('dexterity'), { detail: 1 });
     expect(menu()).toBeNull();
-    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Dexterity Save');
+    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Dexterity Save', { check: { kind: 'save', ability: 'dex' }, mode: 'normal' });
 
     expect(fireEvent.contextMenu(screen.getByText('dexterity'), at(40, 20))).toBe(false);
     expect(screen.getByRole('menu', { name: 'Dexterity Save' })).toBeInTheDocument();

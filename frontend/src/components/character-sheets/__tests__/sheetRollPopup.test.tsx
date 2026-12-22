@@ -46,7 +46,7 @@ describe('on a 5E sheet', () => {
     expect(screen.getByRole('menu', { name: 'Dexterity Save' })).toBeInTheDocument();
     expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Advantage' }));
-    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)');
+    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)', { check: { kind: 'save', ability: 'dex' }, mode: 'advantage' });
     expect(menu()).toBeNull();
   });
 
@@ -57,7 +57,7 @@ describe('on a 5E sheet', () => {
     fireEvent.contextMenu(screen.getByText('Stealth'), at(40, 40));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Normal' }));
 
-    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Stealth Check');
+    expect(onRoll).toHaveBeenCalledWith('1d20+0', 'Stealth Check', { check: { kind: 'skill', skill: 'stealth' }, mode: 'normal' });
   });
 
   it('opens over an ability and an attack too', () => {

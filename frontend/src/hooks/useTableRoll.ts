@@ -7,8 +7,11 @@ import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import i18n from '@/i18n';
 import { diceExpressionProblem } from '@/utils/diceExpression';
-import type { DiceRollEvent } from '@/types';
+import type { CharacterCheck, DiceRollEvent } from '@/types';
 import type socketClient from '@/services/socket';
+
+/** A roll; one with a `check` of a 5e sheet is asked of the server by name, and its expression is only what was shown. */
+export type TableRoll = DiceRollEvent & { check?: CharacterCheck };
 
 /**
  * Roll from a sheet, a roll picker or the map's menus: sends the roll and,
@@ -24,13 +27,13 @@ import type socketClient from '@/services/socket';
  */
 export function useTableRoll(
   socket: typeof socketClient | null | undefined
-): (roll: DiceRollEvent, onMade?: (id: string) => void) => Promise<boolean> {
+): (roll: TableRoll, onMade?: (id: string) => void) => Promise<boolean> {
   const { showToast } = useToast();
-  return useCallback(async (roll: DiceRollEvent, onMade?: (id: string) => void) => {
-    const problem = diceExpressionProblem(roll.expression);
+  return useCallback(async ({ check, ...roll }: TableRoll, onMade?: (id: string) => void) => {
+    const problem = check ? null : diceExpressionProblem(roll.expression);
     const answer = problem !== null
       ? { ok: false as const, error: problem }
-      : socket ? await socket.rollDice(roll) : { ok: false as const, error: i18n.t('mapView.notConnected') };
+      : socket ? await (check ? socket.rollCheck({ ...check, purpose: roll.purpose, ...(roll.secret ? { secret: true } : {}) }) : socket.rollDice(roll)) : { ok: false as const, error: i18n.t('mapView.notConnected') };
     if (!answer.ok) showToast(i18n.t('mapView.rollNotMade', { error: serverText(answer.error) }), 'error');
     else onMade?.(answer.id);
     return answer.ok;

@@ -18,6 +18,7 @@ import { fantasyD20Character } from '../../character-sheets/fantasy-d20/__tests_
 import { horrorD100Character } from '../../character-sheets/horror-d100/__tests__/sheetFixture';
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
+const rollCheck = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 let atTheTable = true;
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -28,7 +29,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => (atTheTable
-    ? { socket: { rollDice, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }
+    ? { socket: { rollDice, rollCheck, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }
     : undefined),
 }));
 vi.mock('@/services/api', () => ({ api: {} }));
@@ -45,6 +46,8 @@ function open(character: Character) {
 
 const rollMode = () => screen.queryByRole('group', { name: 'Roll mode' });
 const choose = (label: string) => fireEvent.click(within(rollMode()!).getByRole('button', { name: label }));
+/** The checks asked of the server: the mode is asked for, never written in dice. */
+const asked = () => rollCheck.mock.calls.map(([roll]) => roll as unknown);
 const rolled = () => rollDice.mock.calls.map((call) => {
   const roll = call[0] as { expression: string; purpose: string };
   return [roll.expression, roll.purpose];
@@ -52,6 +55,7 @@ const rolled = () => rollDice.mock.calls.map((call) => {
 
 beforeEach(() => {
   rollDice.mockClear();
+  rollCheck.mockClear();
   atTheTable = true;
 });
 
@@ -74,12 +78,13 @@ describe('Roll mode on a 5E sheet', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Combat' }));
     fireEvent.click(screen.getByText('Spear'));
 
-    expect(rolled()).toEqual([
-      ['2d20kh1+0', 'Dexterity Save (Advantage)'],
-      ['2d20kh1+0', 'Stealth Check (Advantage)'],
-      ['2d20kh1+0', 'Strength Check (Advantage)'],
-      ['2d20kh1+4', 'Spear Attack (Advantage)'],
+    const characterId = fifthEditionCharacter().id;
+    expect(asked()).toEqual([
+      { characterId, check: { kind: 'save', ability: 'dex' }, mode: 'advantage', purpose: 'Dexterity Save (Advantage)' },
+      { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Stealth Check (Advantage)' },
+      { characterId, check: { kind: 'ability', ability: 'str' }, mode: 'advantage', purpose: 'Strength Check (Advantage)' },
     ]);
+    expect(rolled()).toEqual([['2d20kh1+4', 'Spear Attack (Advantage)']]);
   });
 
   it('stays set for a run of rolls until it is changed', () => {
@@ -91,10 +96,10 @@ describe('Roll mode on a 5E sheet', () => {
     choose('Normal');
     fireEvent.click(screen.getByText('dexterity'));
 
-    expect(rolled()).toEqual([
-      ['2d20kl1+0', 'Dexterity Save (Disadvantage)'],
-      ['2d20kl1+0', 'Dexterity Save (Disadvantage)'],
-      ['1d20+0', 'Dexterity Save'],
+    expect(asked()).toEqual([
+      expect.objectContaining({ mode: 'disadvantage', purpose: 'Dexterity Save (Disadvantage)' }),
+      expect.objectContaining({ mode: 'disadvantage', purpose: 'Dexterity Save (Disadvantage)' }),
+      expect.objectContaining({ mode: 'normal', purpose: 'Dexterity Save' }),
     ]);
   });
 
@@ -131,7 +136,7 @@ describe('Roll mode on a 5E sheet', () => {
     fireEvent.contextMenu(screen.getByText('dexterity'), { clientX: 40, clientY: 40 });
     fireEvent.click(screen.getByRole('menuitem', { name: 'Normal' }));
 
-    expect(rolled()).toEqual([['1d20+0', 'Dexterity Save']]);
+    expect(asked()).toEqual([expect.objectContaining({ mode: 'normal', purpose: 'Dexterity Save' })]);
   });
 
   it('is Normal again each time a sheet opens', () => {

@@ -13,7 +13,7 @@ import { useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
 import { api } from '@/services/api';
-import type { Campaign, Character, CampaignMembership } from '@/types';
+import type { AskedCheck, Campaign, Character, CampaignMembership } from '@/types';
 import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems';
 
 // Import view components
@@ -179,10 +179,17 @@ export default function CharacterSheetViewerModal({
   // is, not with whoever happens to be reading it.
   // The stat pressed pulses, and the result is said where the Dice log
   // cannot be seen (hooks/useRollFeedback.ts).
-  const handleRoll = (expression: string, purpose: string) => {
+  // A 5e check is asked of the server by name.
+  const handleRoll = (expression: string, purpose: string, asked?: AskedCheck) => {
     rollFeedback.sent();
     return tableRoll(
-      { expression, purpose, characterName: publicName ?? character.name, ...(secretRolls ? { secret: true } : {}) },
+      {
+        expression,
+        purpose,
+        characterName: publicName ?? character.name,
+        ...(asked ? { check: { characterId: character.id, ...asked, ...(publicName !== undefined ? { publicName } : {}) } } : {}),
+        ...(secretRolls ? { secret: true } : {}),
+      },
       (id) => rollFeedback.made(id, purpose || expression),
     );
   };

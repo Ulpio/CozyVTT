@@ -473,6 +473,7 @@ describe('GET /api/characters/:id/effective', () => {
       expect(res.body).toEqual({
         armorClass: 13, speed: 30, stats: before.stats, savingThrows: before.savingThrows, skills: before.skills, spellSaveDc: 14, spellAttackBonus: 6,
         changes: [{ field: 'armorClass', from: 12, to: 13, sources: [{ itemId: `e-${ring}`, itemName: 'Anel do Escudo', effectId: 'ac' }] }],
+        rollModes: [],
       });
     }
     expect(await stored(heroId)).toEqual(before);
@@ -486,6 +487,13 @@ describe('GET /api/characters/:id/effective', () => {
       ['skills.athletics.bonus', 0, 1], ['customSkills.0.bonus', 2, 3], ['initiative', 2, 4],
     ]);
     expect(body.skills.athletics.bonus).toBe(1);
+  });
+
+  it('answers the advantage an item gives on saves', async () => {
+    const mantle = await libraryItem('Manto', [always('save', { do: 'rollMode', mode: 'advantage', on: 'save', ability: 'dex' })]);
+    await setSheet(heroId, { ...sheetWith([worn(mantle)]), savingThrows: { dexterity: { proficient: false, bonus: 2 } } });
+    const { body } = await get(emails[0], `/api/characters/${heroId}/effective`);
+    expect(body.rollModes).toEqual([{ field: 'savingThrows.dexterity', mode: 'advantage', sources: [{ itemId: `e-${mantle}`, itemName: 'Manto', effectId: 'save' }] }]);
   });
 
   it('refuses an outsider as the sheet does', async () => {

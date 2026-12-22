@@ -19,12 +19,17 @@
 
 import { useState, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import i18n from '@/i18n';
+import type { AskedCheck, SheetCheck } from '@/types';
 import { useLongPress } from '@/hooks/useLongPress';
 import { applyRollMode, getModeLabels, type RollMode } from '@/utils/rollModes';
 import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
 
-/** Roll at the table; resolves whether the roll was made, when the host can tell. */
-export type SheetRollHandler = (expression: string, purpose: string) => void | Promise<boolean>;
+/**
+ * Roll at the table; resolves whether the roll was made, when the host can
+ * tell. `asked` names a 5e check for the server to work out, and the
+ * expression is then only the one shown.
+ */
+export type SheetRollHandler = (expression: string, purpose: string, asked?: AskedCheck) => void | Promise<boolean>;
 
 /** What marks an element as a d20 test the roll menu offers. */
 const ROLL_TARGET = '[data-roll]';
@@ -33,13 +38,15 @@ const ROLL_TARGET = '[data-roll]';
  * The attributes of a row that rolls a d20 test: its roll as a Normal one,
  * which the menu reads, and the title that says how to reach the menu. The
  * row adds `select-none [-webkit-touch-callout:none]` to its classes, so a
- * held finger selects no text and iOS shows no callout.
+ * held finger selects no text and iOS shows no callout. `check` is the 5e
+ * check the row asks of the server.
  */
-export function rollTarget(expression: string, purpose: string, gameSystem: string | null) {
+export function rollTarget(expression: string, purpose: string, gameSystem: string | null, check?: SheetCheck) {
   const labels = getModeLabels(gameSystem);
   return {
     'data-roll': expression,
     'data-roll-purpose': purpose,
+    'data-roll-check': check && JSON.stringify(check),
     title: i18n.t('sheetRolls.rollTitle', { advantage: labels.advantage, disadvantage: labels.disadvantage }),
   };
 }
@@ -67,7 +74,7 @@ export function notARoll(problem: string) {
   return { 'data-not-a-roll': '', title: problem };
 }
 
-interface OpenMenu { at: RollPoint; expression: string; purpose: string }
+interface OpenMenu { at: RollPoint; expression: string; purpose: string; check?: SheetCheck }
 
 /** For the sheet's root element. */
 export interface SheetRollRootProps {
@@ -81,8 +88,8 @@ export interface SheetRollRootProps {
 export interface SheetRolls {
   /** Rolls as written: a damage roll, a hit die. Closes the menu. */
   roll: (expression: string, purpose: string) => void | Promise<boolean>;
-  /** Rolls a d20 test, given as a Normal roll, in the sheet's Roll mode. Closes the menu. */
-  rollTest: (expression: string, purpose: string) => void | Promise<boolean>;
+  /** Rolls a d20 test, given as a Normal roll, in the sheet's Roll mode; `check` as in rollTarget. Closes the menu. */
+  rollTest: (expression: string, purpose: string, check?: SheetCheck) => void | Promise<boolean>;
   /** Spread on the sheet's root: the right-click and the press and hold, for every test in it. None where the sheet cannot roll. */
   rootProps: SheetRollRootProps;
   /** The open menu, for the sheet to render; null while none is. */
@@ -101,16 +108,22 @@ export function useSheetRolls(
     return onRoll?.(expression, purpose);
   };
 
-  const rollTest = (expression: string, purpose: string) => {
+  const rollIn = (mode: RollMode, expression: string, purpose: string, check?: SheetCheck) => {
+    if (!check) return roll(expression, purpose);
+    setOpen(null);
+    return onRoll?.(expression, purpose, { check, mode });
+  };
+
+  const rollTest = (expression: string, purpose: string, check?: SheetCheck) => {
     const inMode = applyRollMode(expression, purpose, rollMode, gameSystem);
-    return roll(inMode.expression, inMode.purpose);
+    return rollIn(rollMode, inMode.expression, inMode.purpose, check);
   };
 
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
-    const { roll: expression, rollPurpose: purpose } = target.dataset;
+    const { roll: expression, rollPurpose: purpose, rollCheck: check } = target.dataset;
     if (expression === undefined || purpose === undefined) return;
-    setOpen({ at, expression, purpose });
+    setOpen({ at, expression, purpose, check: check === undefined ? undefined : JSON.parse(check) as SheetCheck });
   };
 
   const press = useLongPress((at, on) => openFor(on, at), { within: ROLL_TARGET });
@@ -137,7 +150,7 @@ export function useSheetRolls(
       expression={open.expression}
       purpose={open.purpose}
       gameSystem={gameSystem}
-      onRoll={(expression, purpose) => { void roll(expression, purpose); }}
+      onRoll={(expression, purpose, mode) => { void rollIn(mode, expression, purpose, open.check); }}
       onClose={() => setOpen(null)}
     />
   ) : null;

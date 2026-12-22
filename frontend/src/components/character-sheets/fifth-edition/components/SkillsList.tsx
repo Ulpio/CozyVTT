@@ -8,7 +8,8 @@ import React from 'react';
 import { Circle, CheckCircle2, CircleDot, Dices } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { i18n as I18n } from 'i18next';
-import type { EffectiveChange } from '@/types/campaignItems';
+import type { SheetCheck } from '@/types';
+import type { EffectiveChange, EffectiveRollMode } from '@/types/campaignItems';
 import { rollTarget } from '../../useSheetRolls';
 import { ItemEffectMark } from './ItemEffectMark';
 import { RollName } from './RollName';
@@ -20,6 +21,10 @@ interface Skill {
   bonus: number;
   /** What items changed of the bonus, already in it. */
   change?: EffectiveChange;
+  /** The advantage or disadvantage items give, which the server adds to the roll. */
+  modes?: EffectiveRollMode[];
+  /** What the server is asked to roll. */
+  check?: SheetCheck;
 }
 
 interface SkillsListProps {
@@ -54,7 +59,7 @@ interface SkillsListProps {
    * Click to roll. Omit outside campaign context. Each row is then a d20 test
    * whose roll menu the sheet's root opens on a right-click or a press and hold.
    */
-  onRoll?: (expression: string, purpose: string) => void;
+  onRoll?: (expression: string, purpose: string, check?: SheetCheck) => void;
 }
 
 // Skill display names (camelCase to Title Case)
@@ -103,7 +108,7 @@ const SkillRow: React.FC<{
   /** The skill as the roll names it, in English: the table reads it. */
   rollName?: string;
   skill: Skill;
-  onRoll?: (expression: string, purpose: string) => void;
+  onRoll?: (expression: string, purpose: string, check?: SheetCheck) => void;
 }> = ({ name, rollName = name, skill, onRoll }) => {
   const formatBonus = (bonus: number): string => {
     return bonus >= 0 ? `+${bonus}` : `${bonus}`;
@@ -128,8 +133,8 @@ const SkillRow: React.FC<{
       className={`flex items-center justify-between py-1 px-2 rounded group ${
         isClickable ? 'cursor-pointer hover:bg-accent/10 select-none [-webkit-touch-callout:none]' : 'hover:bg-ink/5'
       }`}
-      onClick={isClickable ? () => onRoll(expression, purpose) : undefined}
-      {...(isClickable ? rollTarget(expression, purpose, 'FIFTH_EDITION') : undefined)}
+      onClick={isClickable ? () => onRoll(expression, purpose, skill.check) : undefined}
+      {...(isClickable ? rollTarget(expression, purpose, 'FIFTH_EDITION', skill.check) : undefined)}
     >
       <div className="flex items-center space-x-2">
         {getProficiencyIcon()}
@@ -142,7 +147,7 @@ const SkillRow: React.FC<{
         <span className="text-sm font-semibold text-ink min-w-12 text-right">
           {formatBonus(skill.bonus)}
         </span>
-        <ItemEffectMark name={name} change={skill.change} format={formatBonus} />
+        <ItemEffectMark name={name} change={skill.change} modes={skill.modes} format={formatBonus} />
       </div>
     </div>
   );

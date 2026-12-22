@@ -3,7 +3,9 @@
  * GET /api/characters/:id/effective): the effective sheet's changes, and with
  * them the skill and initiative bonuses that always apply. Those are added
  * when a check is rolled (sheetChecks.ts), so the effective sheet itself does
- * not have them. A bonus with a condition is left to the roll, which names it.
+ * not have them. Beside them, the advantage and disadvantage items give on saves
+ * and skills (`rollModes`). What hangs on a condition is left to the roll,
+ * which names it.
  */
 
 import type { AbilityKey } from '../../utils/itemEffects';
@@ -18,8 +20,12 @@ import {
 import { fifthEditionInitiativeModifier } from '../../utils/rules/initiative';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { movedTotal, type EffectChange } from './effectiveSheet';
+import { saveModifiers } from './modifiers';
 import { initiativeBonuses, skillModifiers } from './sheetChecks';
-import type { ActiveEffect, Sourced } from './types';
+import type { ActiveEffect, EffectSource, Sourced } from './types';
+
+const NO_MOMENT = { self: { concentrating: false, conditions: [] } };
+const withNoCondition = (active: ActiveEffect[]) => active.filter(({ effect }) => effect.if.length === 0);
 
 type Skills = FifthEditionCharacterData['skills'];
 
@@ -35,8 +41,8 @@ export function shownChanges(
   active: ActiveEffect[],
   changes: EffectChange[],
 ): { skills: Skills; changes: EffectChange[] } {
-  const unconditional = active.filter(({ effect }) => effect.if.length === 0);
-  const ctx = { self: { concentrating: false, conditions: [] } };
+  const unconditional = withNoCondition(active);
+  const ctx = NO_MOMENT;
   const shown = new Map(changes.map((c) => [c.field, c]));
   const show = (field: string, ability: AbilityKey, from: number, to: number, bonuses: Sourced<number>[]) => {
     const total = to + bonuses.reduce((sum, b) => sum + b.value, 0);
@@ -65,4 +71,35 @@ export function shownChanges(
 
   show('initiative', 'dex', fifthEditionInitiativeModifier(stored), fifthEditionInitiativeModifier(effective), initiativeBonuses(unconditional, ctx));
   return { skills, changes: [...shown.values()] };
+}
+
+/** Advantage or disadvantage that items always give on a save (`savingThrows.dexterity`) or a skill (`skills.stealth`, `customSkills.<n>`, numbered as in shownChanges). */
+export interface ShownRollMode {
+  field: string;
+  mode: 'advantage' | 'disadvantage';
+  sources: EffectSource[];
+}
+
+/** For the saves and skills on `sheet`, stored or effective: items do not change which it has. */
+export function shownRollModes(sheet: FifthEditionCharacterData, active: ActiveEffect[]): ShownRollMode[] {
+  const unconditional = withNoCondition(active);
+  const out: ShownRollMode[] = [];
+  const show = (field: string, given: Sourced<ShownRollMode['mode']>[]) => {
+    for (const mode of ['advantage', 'disadvantage'] as const) {
+      const sources = given.filter((g) => g.value === mode).map((g) => g.source);
+      if (sources.length > 0) out.push({ field, mode, sources: [...new Set(sources)] });
+    }
+  };
+  ABILITY_KEYS.forEach((ability, i) => {
+    const name = FIFTH_EDITION_ABILITY_NAMES[i];
+    if (sheet.savingThrows?.[name]) show(`savingThrows.${name}`, saveModifiers(unconditional, { ...NO_MOMENT, saveAbility: ability }).modes);
+  });
+  for (const { key, ability } of FIFTH_EDITION_SKILLS) {
+    if (sheet.skills?.[key as keyof NonNullable<Skills>]) show(`skills.${key}`, skillModifiers(unconditional, NO_MOMENT, key, ability).modes);
+  }
+  readCustomSkills(sheet).forEach((custom, n) => {
+    const ability = ABILITY_KEYS[FIFTH_EDITION_ABILITY_NAMES.indexOf(custom.ability)];
+    show(`customSkills.${n}`, skillModifiers(unconditional, NO_MOMENT, null, ability).modes);
+  });
+  return out;
 }

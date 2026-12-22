@@ -79,7 +79,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => 
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
   const noop = () => undefined;
-  const campaign = { id: 'campaign-1', name: 'Test', status: 'ACTIVE', spiritLayerEnabled: false, memberships: [], characters: [], gameSystem: 'FIFTH_EDITION' };
+  const campaign = { id: 'campaign-1', name: 'Test', status: 'ACTIVE', spiritLayerEnabled: false, memberships: [], characters: [{ id: 'char-own', userId: 'me' }], gameSystem: 'FIFTH_EDITION' };
   return {
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
@@ -123,6 +123,7 @@ vi.mock('@/contexts/WebSocketContext', async () => {
     emitInitiativeAdd: record('initiative.add'),
     sendDrawingPreview: record('drawing:preview'),
     addDrawing: (payload: unknown) => { h.sent.push(['drawing:add', payload]); return Promise.resolve({ ok: true, id: 'stored-1' }); },
+    rollCheck: (roll: unknown) => { h.sent.push(['check.roll', roll]); return Promise.resolve({ ok: true, id: 'roll-1' }); },
     rollDice: (roll: unknown) => { h.sent.push(['dice.roll', roll]); return Promise.resolve({ ok: true, id: 'roll-1' }); },
   } as Record<string, unknown>, {
     get(target, prop: string) {
@@ -146,6 +147,10 @@ vi.mock('@/services/map.service', () => ({
   default: { updateMap: h.updateMapRequest, getMaps: vi.fn().mockResolvedValue([]), getMap: vi.fn() },
 }));
 
+vi.mock('../CharacterRollPicker', () => ({
+  default: ({ characterId, onRoll }: { characterId: string; onRoll: (expression: string, purpose: string, name?: string, check?: unknown) => void }) =>
+    <button onClick={() => onRoll('1d20+3', 'Stealth Check', 'Ash', { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'normal' })}>Stealth</button>,
+}));
 vi.mock('@/services/api', () => {
   const client = new Proxy({}, {
     get: (_target, prop: string) =>
@@ -412,6 +417,15 @@ describe('on a map being prepared', () => {
     fireEvent.change(screen.getByPlaceholderText('e.g. 2d6+3'), { target: { value: '1d20' } });
     await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
     expect(sentOf('dice.roll')).toEqual([expect.objectContaining({ expression: '1d20', secret: true })]);
+  });
+
+  it("asks the server for a character's check from its Roll..., for the GM alone", async () => {
+    render(<MapCanvas />);
+    show(token('tok-hero', 0, 19, { characterId: 'char-own' }));
+    fireEvent.contextMenu(surface(), square(0, 19));
+    fireEvent.click(screen.getByText('Roll...'));
+    await act(async () => { fireEvent.click(screen.getByText('Stealth')); });
+    expect(sentOf('check.roll')).toEqual([{ characterId: 'char-own', check: { kind: 'skill', skill: 'stealth' }, mode: 'normal', purpose: 'Stealth Check', secret: true }]);
   });
 });
 

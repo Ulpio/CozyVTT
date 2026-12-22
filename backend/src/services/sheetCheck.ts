@@ -106,7 +106,7 @@ export async function planSheetChecks(campaignId: string, requester: Viewer, req
   return { ok: true, planned };
 }
 
-/** Rolls one check for whoever asked, stores it and sends it as `dice.roll` does. */
+/** Rolls one check for whoever asked, stores it and sends it as `dice.roll` does. Under a public name, only the roller is told where the bonus came from. */
 export async function rollSheetCheck(
   io: Server,
   socket: AuthenticatedSocket,
@@ -120,6 +120,13 @@ export async function rollSheetCheck(
   if (!user) return refuse('Usuário não encontrado.');
   const [{ expression, modifiers, characterName }] = plan.planned;
   const breakdown = breakdownOf(rollDice(expression), modifiers);
-  const id = await logRoll(io, socket, campaignId, user.displayName, { expression, breakdown, characterName, purpose: input.purpose || null, secret: input.secret });
+  const id = await logRoll(io, socket, campaignId, user.displayName, {
+    expression,
+    breakdown,
+    characterName: input.publicName ?? characterName,
+    purpose: input.purpose || null,
+    secret: input.secret,
+    originsToRollerOnly: input.publicName !== undefined,
+  });
   return { ok: true, id, total: breakdown.total };
 }

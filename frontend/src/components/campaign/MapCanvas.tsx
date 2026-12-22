@@ -5621,8 +5621,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           publicName={characterRollPublicName(tokens.find((t) => t.id === rollPicker.tokenId), user?.id)}
           // A token on a map the table is not on is the GM's to know of, so
           // its rolls are secret while the GM prepares that map.
-          onRoll={(expression, purpose, characterName) =>
-            tableRoll({ expression, purpose, characterName, ...(isPreparing ? { secret: true } : {}) })
+          onRoll={(expression, purpose, characterName, check) =>
+            tableRoll({ expression, purpose, characterName, check, ...(isPreparing ? { secret: true } : {}) })
           }
           // Only offered when this token is already in the initiative order and
           // this viewer may roll for it — the GM for anyone, a player for a

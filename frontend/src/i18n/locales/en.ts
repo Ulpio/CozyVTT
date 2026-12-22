@@ -1281,6 +1281,7 @@ const en = {
     itemEffects: {
       mark: 'items',
       open: '{{name}}: changed by items. See where it comes from',
+      openMode: '{{name}}: {{modes}} from items. See where it comes from',
       values: 'On the sheet: {{from}}. With items: {{to}}.',
       from: 'Comes from: {{items}}',
     },

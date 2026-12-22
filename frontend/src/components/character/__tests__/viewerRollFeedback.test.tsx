@@ -133,6 +133,15 @@ describe('the result message', () => {
     expect(h.showToast).toHaveBeenCalledWith('Perception Check: 9', 'info', 4000);
   });
 
+  it('says where the bonus and the advantage came from, when the roll tells', async () => {
+    open();
+    await act(async () => { fireEvent.click(screen.getByText('Perception')); });
+    const roll = rolledEvent('roll-1', 17, 'Perception Check');
+    roll.breakdown.modifiers = [{ label: 'Boots', value: 2 }, { label: 'Rage', mode: 'advantage' }];
+    act(() => { h.rolled.forEach((fn) => fn(roll)); });
+    expect(h.showToast).toHaveBeenCalledWith('Perception Check: 17 · +2 (Boots), advantage (Rage)', 'info', 4000);
+  });
+
   it('marks a secret roll as secret', async () => {
     open();
     await act(async () => { fireEvent.click(screen.getByText('Perception')); });

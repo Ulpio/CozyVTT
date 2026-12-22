@@ -135,6 +135,27 @@ describe('check.roll', () => {
     expect(byExpression['1d6']).not.toHaveProperty('modifiers');
   });
 
+  it('files a roll under the public name given, and tells where the bonus came from to the roller alone', async () => {
+    const seen = listen();
+    const { id } = await roll('gm', { publicName: 'criatura desconhecida' });
+    await settle();
+    expect(seen.gm).toHaveLength(1);
+    expect(seen.gm[0].roll).toMatchObject({ id, characterName: 'criatura desconhecida', expression: '1d20+7', breakdown: { modifiers: [{ label: 'Capa élfica', value: 2 }] } });
+    for (const who of ['coGm', 'ana', 'bia', 'spectator'] as const) {
+      expect(seen[who]).toHaveLength(1);
+      expect(seen[who][0].roll).toMatchObject({ id, characterName: 'criatura desconhecida', expression: '1d20+7' });
+      expect(seen[who][0].roll.breakdown).not.toHaveProperty('modifiers');
+    }
+    const [row] = await stored();
+    expect(row.characterName).toBe('criatura desconhecida');
+    expect(row.breakdown).not.toHaveProperty('modifiers');
+    // A secret one is the GMs' alone, so it keeps them.
+    await roll('gm', { publicName: 'criatura desconhecida', secret: true });
+    await settle();
+    expect(seen.coGm[1]).toMatchObject({ event: 'dice.rolled.secret', roll: { breakdown: { modifiers: [{ label: 'Capa élfica', value: 2 }] } } });
+    expect(seen.bia).toHaveLength(1);
+  });
+
   it('puts the mode asked for and an item\'s together', async () => {
     const mail = await item('Cota', always({ do: 'rollMode', mode: 'disadvantage', on: 'skill', skill: 'stealth' }));
     await setSheet(sheet({ inventory: [worn(mail)] }));
