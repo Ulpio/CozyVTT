@@ -818,14 +818,15 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `gm.notice` | 10 a second and 120 a minute; each is a stored chat message | `error` once; through the acknowledgement when there is one |
 | `gm.secretCheck` | 5 a second and 60 a minute; one call is one event, however many rolls (up to 20) it carries | `error` once; through the acknowledgement when there is one |
 | `character.equip` | 15 a second and 300 a minute; each is a write under the character's row | `error` once; through the acknowledgement when there is one |
+| `character.attune` | 10 a second and 200 a minute; each is a write under the character's row | `error` once; through the acknowledgement when there is one |
 | `character.pack.open` | 5 a second and 60 a minute; each is a write under the character's row | `error` once; through the acknowledgement when there is one |
 | `character.ammo.recover` | 5 a second and 60 a minute; each is a write under the character's row | `error` once; through the acknowledgement when there is one |
 | `token.move.start` | 30 a second | `error` once |
 | `token.move.end` | 30 a second, a budget of its own | `error` once |
 | `token.light.set` | 10 a second and 120 a minute; each is a write under the map's lock and, on a lit map, line of sight for every player | `error` once; through the acknowledgement when there is one |
 | The GM's events: `map.change`, `atmosphere.effect.set`, `atmosphere.audio.set`, `vibe.update`, `spirit_layer.toggle`, `spirit_layer.style_change`, `spirit_layer.token.toggle`, `initiative.add`, `initiative.remove`, `initiative.set`, `initiative.reorder`, `initiative.roll_missing`, `initiative.start`, `initiative.next`, `initiative.end`, `combat.restore`, the GM's own `initiative.roll`, `dice.clearHistory`, `exploration:reset` | 50 a second, each | `error` once |
-| `drawing:add` | 20 a second and 300 a minute; each is a write under the map's lock | `error` once; an add sent with an acknowledgement is refused through it, every time |
 | A player's `initiative.next` | 20 a second and 120 a minute; each reads the map to see whose the turn is | `error` once |
+| `drawing:add` | 20 a second and 300 a minute; each is a write under the map's lock | `error` once; an add sent with an acknowledgement is refused through it, every time |
 | `drawing:remove` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `drawing:clear_mine` | 5 every ten seconds | `error` once; through the acknowledgement when there is one |
 | `drawing:clear` | 5 every ten seconds, a budget of its own | `error` once; through the acknowledgement when there is one |
