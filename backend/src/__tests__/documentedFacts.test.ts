@@ -8,6 +8,7 @@
 
 import fs from 'fs';
 import path from 'path';
+import ts from 'typescript';
 import { isSmtpConfigured } from '../services/email';
 import { createApp } from '../app';
 import { LEFT_OUT_OF_BACKUP, NAME_LEFT_OUT_OF_BACKUP } from '../routes/admin';
@@ -20,6 +21,26 @@ import { SUPPORTED_GAME_SYSTEMS } from '../game-systems';
 
 const root = path.resolve(__dirname, '../../..');
 const read = (rel: string) => fs.readFileSync(path.join(root, rel), 'utf8');
+
+/** What the app shows in English for a key: read from the English locale file. */
+function english(key: string): string {
+  const file = 'frontend/src/i18n/locales/en.ts';
+  let node: ts.Expression | undefined;
+  ts.createSourceFile(file, read(file), ts.ScriptTarget.Latest, true).forEachChild((statement) => {
+    if (!ts.isVariableStatement(statement)) return;
+    for (const d of statement.declarationList.declarations) if (d.name.getText() === 'en') node = d.initializer;
+  });
+  for (const part of key.split('.')) {
+    while (node && (ts.isAsExpression(node) || ts.isSatisfiesExpression(node))) node = node.expression;
+    const found = node && ts.isObjectLiteralExpression(node)
+      ? node.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText().replace(/['"]/g, '') === part)
+      : undefined;
+    if (!found) throw new Error(`no '${key}' in ${file}`);
+    node = found.initializer;
+  }
+  if (!node || !ts.isStringLiteral(node)) throw new Error(`'${key}' is not a plain string in ${file}`);
+  return node.text;
+}
 
 /** The text of a guide from the heading that starts with `from` to the heading `to`. */
 function section(rel: string, from: string, to: string): string {
@@ -253,9 +274,9 @@ describe('the Admin Panel status card, in the deployment guide', () => {
   });
 
   it('names each thing WS can show, as the card words it', () => {
-    for (const shown of ['Working', 'Polling only', 'Down']) {
-      expect(guide).toContain(`**${shown}**`);
-      expect(card).toContain(`'${shown}'`);
+    for (const part of ['working', 'pollingOnly', 'down']) {
+      expect(guide).toContain(`**${english(`admin.health.${part}`)}**`);
+      expect(card).toContain(`'admin.health.${part}'`);
     }
   });
 });
@@ -328,14 +349,12 @@ describe('the guide on an unsupported system', () => {
     expect(guide).toContain(`**${setTo('UNSUPPORTED_SYSTEM_LABEL')}**`);
   });
 
-  it.each(['UNSUPPORTED_SYSTEM_NOTICE', 'UNSUPPORTED_SYSTEM_TEMPLATE_NOTICE'])('quotes %s as the app shows it', (name) => {
-    expect(guide).toContain(`*${setTo(name)}*`);
+  it.each(['unsupportedNotice', 'unsupportedTemplateNotice'])('quotes gameSystems.%s as the app shows it', (key) => {
+    expect(guide).toContain(`*${english(`gameSystems.${key}`)}*`);
   });
 
   it('quotes what the import window says of a character file naming that system', () => {
-    const match = /export const RETIRED_SYSTEM_FILE_NOTICE =\s*"([^"]+)";/.exec(read('frontend/src/utils/character-export.ts'));
-    if (!match) throw new Error('frontend/src/utils/character-export.ts no longer sets RETIRED_SYSTEM_FILE_NOTICE to one quoted line');
-    expect(guide).toContain(`*${match[1]}*`);
+    expect(guide).toContain(`*${english('characterFile.retiredSystem')}*`);
   });
 });
 
