@@ -21,6 +21,16 @@ import { setCondition } from './features';
 /** The mark as the token editor writes it (frontend/src/utils/conditions.ts). */
 const MARK = 'Concentrating';
 
+/** A 5e sheet with no concentration left when it is at 0 hit points; any other sheet as it is. */
+export function sheetAtZero(gameSystem: string | null, data: unknown): unknown {
+  if (gameSystem !== 'FIFTH_EDITION' || !(data as { concentratingOn?: unknown } | null)?.concentratingOn) return data;
+  const hp = extractCharacterHp(gameSystem, data as Record<string, unknown>);
+  return hp && hp.current <= 0 ? { ...(data as object), concentratingOn: null } : data;
+}
+
+/** A token's conditions without the Concentrating mark. */
+export const withoutMark = (conditions: string[]): string[] => conditions.filter((c) => c !== MARK);
+
 const isMarked = (token: TokenEdits['tokens'][number] | undefined): boolean =>
   Array.isArray(token?.conditions) && token.conditions.includes(MARK);
 

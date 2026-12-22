@@ -51,6 +51,7 @@ import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
+import { withoutMark } from '../services/actionResolver/concentration';
 import { recordMove } from '../services/combatMovement';
 import { currentMapChanged } from '../websocket/handlers/drawings';
 import { readTokens, toJson } from '../utils/prisma-json';
@@ -1621,7 +1622,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // and its current map for the read rule
     const map = await prisma.map.findUnique({
       where: { id: mapId },
-      include: { campaign: { select: { status: true, currentMapId: true } } },
+      include: { campaign: { select: { status: true, currentMapId: true, gameSystem: true } } },
     });
 
     if (!map) {
@@ -1813,6 +1814,7 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
     // between this route's read and the lock used to be judged by the old
     // token, leaving it off the map's edge or its metadata written over.
     const requested = shapes.value.position;
+    const fifthEdition = map.campaign.gameSystem === 'FIFTH_EDITION';
     const written = await withMapsLocked([mapId], async (tx): Promise<LockedEdit<{ token: Token; map: MapRow; from: { x: number; y: number } }>> => {
       const fresh = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { tokens: true, width: true, height: true } });
       const tokens = readTokens(fresh.tokens);
@@ -1848,6 +1850,10 @@ router.put('/:id/tokens/:tokenId', campaignMember, async (req: AuthenticatedRequ
       // A range the GM sets by hand is theirs: the sheet no longer writes it.
       const byHand = changes.sightRadius !== undefined && changes.sightRadius !== (current.sightRadius ?? 0);
       const token: Token = { ...current, ...changes, ...(byHand && { sightRadiusManual: true }), ...(position && { position }), ...(metadata && { metadata }) };
+      // Left at 0 hit points by this save, a 5e creature with no sheet stops concentrating.
+      if (changes.hp && changes.hp.current <= 0 && (current.hp?.current ?? 1) > 0 && !token.characterId && fifthEdition) {
+        token.conditions = withoutMark(token.conditions ?? []);
+      }
       tokens[index] = token;
       const map = await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(tokens) } });
       return { done: { token, map, from: current.position } };

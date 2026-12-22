@@ -41,6 +41,7 @@ import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } 
 import { NO_CAMPAIGN } from './abilityRolls';
 import { ATTUNE_LIMIT, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
+import { clearConcentrationMarks, sheetAtZero } from '../services/actionResolver/concentration';
 import { keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
 const router = Router();
@@ -727,7 +728,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       // Again against the sheet stored at the write, for an attunement landing in between.
       const withLibrary = withLibraryFieldsKept(kept, storedData);
       if (keepsLibraryFields && tooManyAttuned((withLibrary as SheetLike).inventory)) throw new TooManyAttuned();
-      return withLibrary;
+      // A 5e character saved at 0 hit points concentrates on nothing.
+      return sheetAtZero(character.gameSystem, withLibrary);
     };
     if (data !== undefined) {
       updateData.data = toJson(sheetToStore(character.data));
@@ -961,6 +963,15 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       } catch (error) {
         logger.error('Failed to broadcast character update', { err: error });
         // Don't fail the request if broadcast fails
+      }
+      // Saved down to 0 hit points: the tokens lose the Concentrating mark with the sheet's concentration.
+      const hpOf = (sheet: Prisma.JsonValue) => extractCharacterHp(updatedCharacter.gameSystem, readJsonObject(sheet))?.current ?? 1;
+      if (updatedCharacter.gameSystem === 'FIFTH_EDITION' && hpOf(character.data) > 0 && hpOf(updatedCharacter.data) <= 0) {
+        try {
+          await clearConcentrationMarks(sheetCampaignId, updatedCharacter.id, userId);
+        } catch (error) {
+          logger.warn('Concentration mark not taken off the tokens; the save stands', { err: error, characterId: updatedCharacter.id });
+        }
       }
     }
 
