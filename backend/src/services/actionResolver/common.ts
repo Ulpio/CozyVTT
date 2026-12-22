@@ -37,6 +37,8 @@ import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElse
 export const NOT_YOUR_TOKEN = 'Not your token';
 export const INVALID_TARGET = 'Invalid target';
 export const OUT_OF_RANGE = 'Out of range';
+/** The spell asks for targets close to each other, and two of them are not. */
+export const TARGETS_APART = 'Os alvos estão longe demais um do outro.';
 export const NO_SLOT = 'No spell slot of that level';
 export const CANNOT_RESOLVE = 'This action cannot be resolved';
 export const ALREADY_UNDONE = 'Already undone';

@@ -56,6 +56,7 @@ import {
   INVALID_TARGET,
   NOT_YOUR_TOKEN,
   OUT_OF_RANGE,
+  TARGETS_APART,
   RECHARGE_SPENT,
   actingPlayer,
   afterCommit,
@@ -344,6 +345,9 @@ export async function resolveTargetedAction(
         }
         picked.push({ token, longRange, distanceFeet: feet });
       }
+      const within = targeting?.kind === 'multi' ? targeting.withinFeet : undefined;
+      const apart = (a: Token, b: Token) => within !== undefined && tokenDistanceFeet(footprint(a), footprint(b), map) > within;
+      if (picked.some((p, i) => picked.slice(i + 1).some((q) => apart(p.token, q.token)))) return refuse(TARGETS_APART);
     }
 
     // The characters it reads or writes, locked in id order.

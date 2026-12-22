@@ -5,7 +5,7 @@ import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbil
 import type { AreaSpec } from '../../utils/areaGeometry';
 import { parseAreaText } from './areaText';
 import { parseMonsterAction, parseMonsterSaveAction, type Ability, type SaveEffect } from './monsterActions';
-import { metresToFeet, parseRangeText, selfRangeFeet } from './rangeText';
+import { metresToFeet, parseRangeText, selfRangeFeet, targetsWithinFeet, textRangeFeet } from './rangeText';
 import { cantripTier } from '../../services/actionResolver/dice';
 import type { ItemEffect } from '../../utils/itemEffects';
 import type { ActionCost } from '../../utils/turnEconomy';
@@ -20,7 +20,8 @@ export type ActionId = string;
 /** Who an action can reach: one target, a number of them, or whatever a shape covers. */
 export type ActionTargeting =
   | { kind: 'single' }
-  | { kind: 'multi'; count: number; perSlot?: number; distinct: boolean }
+  /** `withinFeet`: the most the targets may stand from each other. */
+  | { kind: 'multi'; count: number; perSlot?: number; distinct: boolean; withinFeet?: number }
   | { kind: 'area'; area: AreaSpec; origin: 'self' | 'point'; rangeFeet?: number };
 
 /** The most targets a monster save action with no area is given ("each creature"). */
@@ -141,6 +142,7 @@ export interface CompendiumSpell {
     range: string;
     castingTime?: string;
     concentration: boolean;
+    higherLevels?: string;
     mechanics?: {
       attack?: 'melee' | 'ranged';
       damage?: { dice: string; type: string }[];
@@ -152,6 +154,7 @@ export interface CompendiumSpell {
       fullOnSave?: boolean;
       targets?: number;
       targetsPerSlot?: number;
+      targetsWithinFeet?: number;
       rays?: { count: number; perSlot?: number; cantripLevels?: boolean };
       autoHit?: boolean;
       selfHeal?: 'half-damage';
@@ -338,17 +341,21 @@ function spellSpec(
       const count = mech.rays.cantripLevels ? cantripTier(level) : mech.rays.count;
       option.targeting = { kind: 'multi', count, ...(mech.rays.perSlot ? { perSlot: mech.rays.perSlot } : {}), distinct: false };
     } else if ((mech.targets ?? 1) > 1 || mech.targetsPerSlot) {
-      option.targeting = { kind: 'multi', count: mech.targets ?? 1, ...(mech.targetsPerSlot ? { perSlot: mech.targetsPerSlot } : {}), distinct: true };
+      const withinFeet = mech.targetsWithinFeet ?? targetsWithinFeet(`${entry!.text ?? ''}\n${entry!.data.higherLevels ?? ''}`);
+      option.targeting = {
+        kind: 'multi', count: mech.targets ?? 1, ...(mech.targetsPerSlot ? { perSlot: mech.targetsPerSlot } : {}), distinct: true,
+        ...(withinFeet !== undefined ? { withinFeet } : {}),
+      };
     } else if (resolution === 'save') {
       option.targeting = { kind: 'single' };
     }
     // "Pessoal" on a spell that attacks or tests a creature says where it comes
-    // from, not whom it reaches: someone else, within the distance the text
-    // gives, else 5 feet for a melee attack and no limit known for the rest.
+    // from, not whom it reaches: someone else, within the distance the range
+    // line or the text gives, else 5 feet for a melee attack and no limit known for the rest.
     // (A draining touch keeps its reach, which the resolver and the map read as touch.)
     if (reach?.kind === 'self' && !area && (resolution === 'attack' || resolution === 'save')) {
       if (!mech.selfHeal) {
-        const feet = selfRangeFeet(entry!.data.range) ?? (mech.attack === 'melee' && resolution === 'attack' ? 5 : undefined);
+        const feet = selfRangeFeet(entry!.data.range) ?? textRangeFeet(entry!.text ?? '') ?? (mech.attack === 'melee' && resolution === 'attack' ? 5 : undefined);
         if (feet === undefined) delete option.reach;
         else option.reach = { kind: 'feet', normal: feet };
       }

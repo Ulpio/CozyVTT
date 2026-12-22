@@ -17,10 +17,11 @@ export type ActionAbility = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
  * `distinct` is up to `count` different creatures; without it, one target per
  * ray, exactly `count`, repeats allowed. `count` already counts the caster's
  * level for a cantrip; `perSlot` adds one per slot above the spell's level.
+ * `withinFeet`: the most the targets may stand from each other (the server refuses more).
  */
 export type ActionTargeting =
   | { kind: 'single' }
-  | { kind: 'multi'; count: number; perSlot?: number; distinct: boolean }
+  | { kind: 'multi'; count: number; perSlot?: number; distinct: boolean; withinFeet?: number }
   | { kind: 'area'; area: AreaSpec; origin: 'self' | 'point'; rangeFeet?: number };
 
 export interface ActionOption {

@@ -59,6 +59,7 @@ describe('tokensInReach', () => {
 describe('actionErrorKey', () => {
   it('maps the server refusals and falls back to a generic key', () => {
     expect(actionErrorKey('Out of range')).toBe('actionBar.errors.outOfRange');
+    expect(actionErrorKey('Os alvos estão longe demais um do outro.')).toBe('actionBar.errors.targetsApart');
     expect(actionErrorKey('Not your token')).toBe('actionBar.errors.notYourToken');
     expect(actionErrorKey('Whatever')).toBe('actionBar.errors.generic');
     expect(actionErrorKey(undefined)).toBe('actionBar.errors.generic');

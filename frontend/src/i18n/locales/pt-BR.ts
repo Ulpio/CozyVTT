@@ -956,6 +956,7 @@ const ptBR: Messages = {
       notYourToken: 'Você só pode agir com um token que controla.',
       invalidTarget: 'Esse não é um alvo válido.',
       outOfRange: 'O alvo está fora de alcance.',
+      targetsApart: 'Os alvos estão longe demais um do outro.',
       noSpellSlot: 'Você não tem mais espaço de magia desse nível.',
       cannotResolve: 'Esta ação não pode ser rolada aqui.',
       alreadyUndone: 'Essa ação já foi desfeita.',

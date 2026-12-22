@@ -183,6 +183,8 @@ const SpellMechanics = z.object({
   targets: z.number().int().min(1).optional(),
   // Extra targets per slot level above the spell's own (Hold Person).
   targetsPerSlot: z.number().int().min(1).optional(),
+  // The most, in feet, that the chosen targets may stand from each other (Acid Splash: 5).
+  targetsWithinFeet: z.number().int().min(1).optional(),
   // One attack (or dart) per ray; cantripLevels is Eldritch Blast's 1/2/3/4.
   rays: z
     .object({

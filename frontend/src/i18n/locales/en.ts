@@ -954,6 +954,7 @@ const en = {
       notYourToken: 'You can only act with a token you control.',
       invalidTarget: 'That is not a valid target.',
       outOfRange: 'The target is out of range.',
+      targetsApart: 'The targets are too far from each other.',
       noSpellSlot: 'You have no spell slot of that level left.',
       cannotResolve: 'This action cannot be rolled here.',
       alreadyUndone: 'That action was already undone.',
