@@ -125,7 +125,7 @@ export default function CharacterTemplateEditorModal({
       if (!sheetDirty) onClose();
     } catch (err) {
       setError(
-        (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
+        apiErrorMessage(err) ??
           t('characterTemplates.updateFailed')
       );
     } finally {

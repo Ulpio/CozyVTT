@@ -11,6 +11,7 @@ import type { i18n as I18n } from 'i18next';
 import type { EffectiveChange } from '@/types/campaignItems';
 import { rollTarget } from '../../useSheetRolls';
 import { ItemEffectMark } from './ItemEffectMark';
+import { RollName } from './RollName';
 import { checkPurpose, skillNameForRoll } from '@/utils/rollText';
 
 interface Skill {
@@ -132,7 +133,7 @@ const SkillRow: React.FC<{
     >
       <div className="flex items-center space-x-2">
         {getProficiencyIcon()}
-        <span className="text-sm text-ink-secondary">{name}</span>
+        <RollName label={isClickable ? `${name} ${formatBonus(skill.bonus)}` : undefined} className="text-sm text-ink-secondary">{name}</RollName>
       </div>
       <div className="flex items-center gap-1">
         {isClickable && (

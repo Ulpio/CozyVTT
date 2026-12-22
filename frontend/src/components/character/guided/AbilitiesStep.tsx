@@ -10,7 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { Dices } from 'lucide-react';
 import Button from '@/components/ui/Button';
 import type { AbilityScoreMethod } from '@/types';
-import { ABILITY_KEYS, abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
+import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES, abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
 import {
   POINT_BUY_BUDGET,
   POINT_BUY_COST,
@@ -136,11 +136,15 @@ export default function AbilitiesStep({ data, choices, update, campaign, roll }:
                 </tr>
               </thead>
               <tbody>
-                {ABILITY_KEYS.map((k) => {
+                {ABILITY_KEYS.map((k, i) => {
                   const bonus = scores[k] - baseScores[k];
                   return (
                     <tr key={k} className="border-t border-ink/10">
-                      <th scope="row" className="py-1 pr-2 text-left font-normal text-ink">{t(`guidedCreation.ability.${k}`)}</th>
+                      <th scope="row" className="py-1 pr-2 text-left font-normal text-ink">
+                        {/* The short name on a phone, where the scores need the width. */}
+                        <span className="sm:hidden" aria-hidden="true">{t(`sheet5e.abbreviations.${FIFTH_EDITION_ABILITY_NAMES[i]}`)}</span>
+                        <span className="max-sm:sr-only">{t(`guidedCreation.ability.${k}`)}</span>
+                      </th>
                       <td className="py-1 pr-2">
                         <select
                           aria-label={`${t(`guidedCreation.ability.${k}`)} ${t('guidedCreation.abilities.base')}`}
@@ -150,10 +154,10 @@ export default function AbilitiesStep({ data, choices, update, campaign, roll }:
                               ? update({ baseScores: { ...baseScores, [k]: Number(e.target.value) } })
                               : assign(k, Number(e.target.value))
                           }
-                          className="input-cozy py-1 max-sm:px-2"
+                          className="input-cozy w-auto py-1 max-sm:px-2"
                         >
                           {options.map((v) => (
-                            <option key={v} value={v}>
+                            <option key={v} value={v} disabled={method === 'POINT_BUY' && POINT_BUY_COST[v] - POINT_BUY_COST[baseScores[k]] > Math.max(0, pointsLeft)}>
                               {method === 'POINT_BUY' ? t('guidedCreation.abilities.scoreCost', { score: v, count: POINT_BUY_COST[v] }) : v}
                             </option>
                           ))}

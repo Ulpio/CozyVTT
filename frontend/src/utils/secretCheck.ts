@@ -10,6 +10,7 @@
  */
 
 import type { CharacterData } from '@/types';
+import type { ChangeOf } from '@/hooks/useEffectiveSheet';
 import { getCharacterRolls, type RollOption } from './characterRolls';
 import { fifthEditionSkillBonus, passiveScore } from './rules/fifthEdition';
 
@@ -49,21 +50,25 @@ export function checkChoices(sheets: Array<{ gameSystem: string | null; data: un
   return GROUPS.flatMap((group) => found[group]);
 }
 
-/** The roll this sheet makes for the check, or null when it has no such check. */
-export function checkFor(gameSystem: string | null, data: unknown, key: CheckKey): RollOption | null {
-  const rolls = getCharacterRolls(gameSystem, data as CharacterData | null | undefined);
+/** The roll this sheet makes for the check, worn items counted (`changeOf`), or null when it has no such check. */
+export function checkFor(gameSystem: string | null, data: unknown, key: CheckKey, changeOf?: ChangeOf): RollOption | null {
+  const rolls = getCharacterRolls(gameSystem, data as CharacterData | null | undefined, changeOf);
   return rolls[key.group].find((option) => nameOf(option) === key.label) ?? null;
 }
 
 /**
  * 5E's passive Perception: the sheet's own figure when it has one, else 10 plus
- * the Perception bonus plus the sheet's other passive bonus. Other systems have none.
+ * the Perception bonus plus the sheet's other passive bonus. Either moves with
+ * what worn items change of the Perception bonus. Other systems have none.
  */
-export function passivePerception(gameSystem: string | null, data: unknown): number | null {
+export function passivePerception(gameSystem: string | null, data: unknown, changeOf?: ChangeOf): number | null {
   if (gameSystem !== 'FIFTH_EDITION' || !data || typeof data !== 'object') return null;
   const sheet = data as { passivePerception?: unknown; passivePerceptionBonus?: unknown; skills?: { perception?: unknown } };
-  if (typeof sheet.passivePerception === 'number' && Number.isFinite(sheet.passivePerception)) return sheet.passivePerception;
+  const perception = sheet.skills?.perception ? fifthEditionSkillBonus(data, 'perception') : 0;
+  const change = changeOf?.('skills.perception.bonus', perception);
+  const moved = change ? change.to - change.from : 0;
+  if (typeof sheet.passivePerception === 'number' && Number.isFinite(sheet.passivePerception)) return sheet.passivePerception + moved;
   if (!sheet.skills?.perception) return null;
   const extra = typeof sheet.passivePerceptionBonus === 'number' && Number.isFinite(sheet.passivePerceptionBonus) ? sheet.passivePerceptionBonus : 0;
-  return passiveScore(fifthEditionSkillBonus(data, 'perception') + extra);
+  return passiveScore(perception + moved + extra);
 }

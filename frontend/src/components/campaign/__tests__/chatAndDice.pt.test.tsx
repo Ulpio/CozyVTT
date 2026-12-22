@@ -44,6 +44,7 @@ const socket = {
 };
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket, status: 'connected', reconnectCount: 0, joinedEpoch: 1 }),
+  useOptionalWebSocket: () => null,
 }));
 vi.mock('@/services/message.service', () => ({ getMessages: vi.fn().mockResolvedValue({ messages: [], pagination: { hasMore: false, nextCursor: null } }) }));
 vi.mock('@/services/dice.service', () => ({ getDiceRolls: vi.fn().mockResolvedValue([]) }));

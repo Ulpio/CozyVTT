@@ -26,6 +26,8 @@ export interface StepProps {
   roll: AbilityRollState;
   /** The character was created (the review step). */
   onCreated?: (character: Character) => void;
+  /** The foot of the wizard, where the review step puts a second Create. */
+  finalSlot?: HTMLElement | null;
 }
 
 /** What a step's completeness is judged from. */

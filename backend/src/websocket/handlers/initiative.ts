@@ -14,9 +14,9 @@ import { prisma } from '../../config/database';
 import { restoreAction } from '../../utils/turnEconomy';
 import { rollDice, parseDiceExpression, DiceParserError } from '../../utils/dice-parser';
 import {
-  resolveCharacterInitiative,
   resolveStatBlockInitiative,
   DEFAULT_INITIATIVE_EXPRESSION,
+  type InitiativeResolution,
 } from '../../utils/rules/initiative';
 import logger from '../../utils/logger';
 import { readTokens, toJson } from '../../utils/prisma-json';
@@ -44,7 +44,7 @@ import {
 } from '../initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
 import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
-import { sheetAsRead } from '../../legacy/sheetConversion';
+import { characterInitiative, readInitiativeSheets, type InitiativeSheets } from '../../services/itemInitiative';
 import { endAllStates } from '../../services/actionResolver/features';
 import { GM_ONLY } from '../../services/gmNotice';
 
@@ -281,13 +281,15 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
    * table's screens. The order itself is sent by the caller. False when the
    * token is gone.
    */
-  async function rollAndPlace({ campaignId, mapId, token, expression, wasInOrder }: {
+  async function rollAndPlace({ campaignId, mapId, token, expression, wasInOrder, sheets }: {
     campaignId: string;
     mapId: string;
     token: ReturnType<typeof readTokens>[number];
     /** Used only for a combatant whose sheet or stat block says nothing. */
     expression?: string;
     wasInOrder: boolean;
+    /** The characters' sheets when several roll together; one not among them is read here. */
+    sheets?: InitiativeSheets;
   }): Promise<boolean> {
     const tokenId = token.id;
     // Work out what initiative actually means for this combatant.
@@ -298,20 +300,10 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     // dice expression cannot express. Deciding here also means the tracker's
     // die and the map menu produce the same number by construction rather
     // than by both remembering to compute it the same way.
-    let resolution = null as ReturnType<typeof resolveCharacterInitiative>;
+    let resolution: InitiativeResolution | null = null;
     if (token.characterId) {
-      // Only a character of this campaign. Character ids are visible to
-      // every member of any shared campaign, and anyone can be the GM of a
-      // campaign they create, so a token bound to someone else's character
-      // must not read that sheet.
-      const character = await prisma.character.findFirst({
-        where: { id: token.characterId, campaignId },
-        select: { gameSystem: true, data: true },
-      });
-      if (character) {
-        // A sheet still in an older shape is read converted, nothing written.
-        resolution = resolveCharacterInitiative(character.gameSystem, sheetAsRead(character.gameSystem, character.data));
-      }
+      const read = sheets?.characters.has(token.characterId) ? sheets : await readInitiativeSheets(campaignId, [token.characterId]);
+      resolution = characterInitiative(read, token);
     }
     if (!resolution && token.statBlock) {
       const campaign = await prisma.campaign.findUnique({
@@ -705,6 +697,12 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       rollingMissing.set(campaignId, request);
       const missing = state.combatants.filter((c) => c.initiative === null);
       try {
+        // Read together for the whole order. Should that fail, each roll reads its own.
+        const characterIds = missing.flatMap((c) => c.characterId ?? []);
+        const sheets = await readInitiativeSheets(campaignId, characterIds).catch((error) => {
+          logger.warn('initiative.roll_missing: the sheets were not read together', { err: error, campaignId });
+          return undefined;
+        });
         for (const { tokenId, mapId } of missing) {
           // Read again for each: a player may have rolled, or the GM removed it, meanwhile.
           if (getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.initiative !== null) continue;
@@ -712,7 +710,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
           try {
             const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
             const token = map ? readTokens(map.tokens).find((t) => t.id === tokenId) : undefined;
-            if (token) await rollAndPlace({ campaignId, mapId, token, wasInOrder: true });
+            if (token) await rollAndPlace({ campaignId, mapId, token, wasInOrder: true, sheets });
           } catch (error) {
             logger.warn('initiative.roll_missing: one combatant was not rolled', { err: error, tokenId, campaignId });
           }

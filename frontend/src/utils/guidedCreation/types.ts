@@ -78,7 +78,8 @@ export type Effect =
   /** A fixed tool proficiency (tool slug). */
   | { type: 'tool'; tool: string }
   /** `category`: the group(s) the picks come from (the monk: an artisan's tool or an instrument). */
-  | { type: 'toolChoice'; count: number; category?: ToolCategory | ToolCategory[] }
+  /** `from`: the only tools it may be, when the book lists them (the dwarf's three). */
+  | { type: 'toolChoice'; count: number; category?: ToolCategory | ToolCategory[]; from?: string[] }
   | { type: 'language'; language: string }
   | { type: 'languageChoice'; count: number }
   | { type: 'hpPerLevel'; amount: number }

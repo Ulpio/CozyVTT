@@ -4,7 +4,7 @@
 // system outside a campaign), page by page until each type's total.
 // ============================================
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import api from '@/services/api';
 import type { CompendiumEntry } from '@/types';
 import type { CreationData } from '@/utils/guidedCreation/buildSheet';
@@ -58,14 +58,25 @@ async function loadAll(campaignId: string | undefined): Promise<CreationData> {
   return data as unknown as CreationData;
 }
 
-export interface CreationDataState {
+interface Loaded {
   data: CreationData | null;
   loading: boolean;
   error: string | null;
 }
 
+export interface CreationDataState extends Loaded {
+  /** Load again, after a failure. */
+  retry: () => void;
+}
+
 export function useCreationData(campaignId?: string): CreationDataState {
-  const [state, setState] = useState<CreationDataState>({ data: null, loading: true, error: null });
+  const [state, setState] = useState<Loaded>({ data: null, loading: true, error: null });
+
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setState({ data: null, loading: true, error: null });
+    setAttempt((n) => n + 1);
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -80,7 +91,7 @@ export function useCreationData(campaignId?: string): CreationDataState {
     return () => {
       live = false;
     };
-  }, [campaignId]);
+  }, [campaignId, attempt]);
 
-  return state;
+  return { ...state, retry };
 }

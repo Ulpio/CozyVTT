@@ -33,6 +33,8 @@ export interface HarnessOptions {
   /** The saved roll the wizard knows of (none by default). */
   roll?: AbilityRollState;
   onCreated?: (character: Character) => void;
+  /** The foot of the wizard, where the review puts a second Create. */
+  finalSlot?: HTMLElement;
 }
 
 interface StepHarnessProps {
@@ -62,6 +64,7 @@ function StepHarness({ id, initial, campaign, out, options }: StepHarnessProps) 
         campaign={campaign}
         roll={roll}
         onCreated={options.onCreated}
+        finalSlot={options.finalSlot}
       />
       <button type="button" disabled={!complete}>
         Next

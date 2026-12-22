@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
 import { api } from '@/services/api';
+import { apiErrorMessage } from '@/utils/errors';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
 import { AssetType, GameSystem } from '@/types';
@@ -213,7 +214,7 @@ export default function EditMapModal({
       onClose();
     } catch (err: unknown) {
       setError(
-        (err as { response?: { data?: { message?: string } } }).response?.data?.message ||
+        apiErrorMessage(err) ||
           t('mapModal.updateFailed')
       );
     } finally {

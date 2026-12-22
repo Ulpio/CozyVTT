@@ -17,6 +17,7 @@ import Modal from '@/components/ui/Modal';
 import Button from '@/components/ui/Button';
 import Field from '@/components/ui/Field';
 import { Input, Textarea, Select } from '@/components/ui/Input';
+import { apiErrorMessage } from '@/utils/errors';
 import { pictureForTemplate, templatePublishedWithoutPicture } from '@/utils/templatePicture';
 
 interface NewCharacterTemplateModalProps {
@@ -87,7 +88,7 @@ export default function NewCharacterTemplateModal({
       onCreated();
     } catch (err) {
       const message =
-        (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
+        apiErrorMessage(err) ??
         t('characterTemplates.createFailed');
       setError(message);
     } finally {

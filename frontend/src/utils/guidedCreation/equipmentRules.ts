@@ -12,8 +12,11 @@ import type {
 } from './compendiumData';
 import { classArmor, type RulesEntry } from './collectEffects';
 import { proficiencyBonusFor } from './derived';
+import { normalizeName } from './names';
 import { TOOL_CATEGORIES } from './toolRules';
 import type { AbilityKey, ArmorKind, Effect } from './types';
+
+export { normalizeName };
 
 /** The compendium items equipment lines point at. Gear, tool and pack data is read for `weight` only. */
 export interface EquipmentItems {
@@ -87,14 +90,6 @@ const FINESSE = 'acuidade';
 const BUNDLE = /^(.*\S)\s*\((\d+)\)\s*$/;
 const TWO_HANDED = 'duas mãos';
 const HEAVY = 'pesada';
-
-/** Lowercase without accents, for matching a prose line to an entry name. */
-export const normalizeName = (s: string) =>
-  s
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
 
 /**
  * Armor and weapon proficiencies: the class's, the effects' and the weapons a

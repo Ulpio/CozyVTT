@@ -86,11 +86,20 @@ interface WizardProps {
 /** Mounted while the dialog is open, so each opening starts afresh (a saved roll comes back from the server). */
 function Wizard({ campaign, onCreated, onChosenChange }: WizardProps) {
   const { t } = useTranslation();
-  const { data, loading, error } = useCreationData(campaign?.id);
+  const { data, loading, error, retry } = useCreationData(campaign?.id);
   const roll = useAbilityRoll(campaign?.id);
 
   if (loading) return <p className="text-sm text-warm-gray">{t('guidedCreation.loading')}</p>;
-  if (error || !data) return <p role="alert" className="text-sm text-danger-ink">{t('guidedCreation.loadFailed')}</p>;
+  if (error || !data) {
+    return (
+      <div role="alert" className="space-y-2">
+        <p className="text-sm text-danger-ink">{t('guidedCreation.loadFailed')}</p>
+        <Button type="button" variant="secondary" onClick={retry}>
+          {t('common.tryAgain')}
+        </Button>
+      </div>
+    );
+  }
   if (!data.races.length || !data.classes.length) {
     return <p className="text-sm text-ink">{t(campaign ? 'guidedCreation.noBooks' : 'guidedCreation.noBooksOutsideCampaign')}</p>;
   }
@@ -136,6 +145,8 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
   });
   const [currentId, setCurrentId] = useState<StepId>('race');
   const [summaryOpen, setSummaryOpen] = useState(false);
+  // Where the last step puts its Create, in the place of Next.
+  const [finalSlot, setFinalSlot] = useState<HTMLElement | null>(null);
   const update = (patch: Partial<CreationChoices>) =>
     dispatch({ type: 'update', patch });
 
@@ -239,7 +250,7 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
           <h3 ref={headingRef} tabIndex={-1} className="text-xl font-semibold text-brand-ink font-heading focus:outline-hidden">
             {t(`guidedCreation.steps.${step.id}`)}
           </h3>
-          <step.Component data={data} choices={choices} update={update} campaign={campaign} roll={roll} onCreated={onCreated} />
+          <step.Component data={data} choices={choices} update={update} campaign={campaign} roll={roll} onCreated={onCreated} finalSlot={finalSlot} />
         </div>
 
         <div className="flex flex-wrap items-center gap-2 pt-3 shrink-0">
@@ -251,7 +262,9 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
             <Button type="button" variant="secondary" onClick={() => go(current - 1)} disabled={current === 0}>
               {t('guidedCreation.back')}
             </Button>
-            {!isLast && (
+            {isLast ? (
+              <div ref={setFinalSlot} />
+            ) : (
               <Button type="button" onClick={() => go(current + 1)} disabled={!canGoOn} aria-describedby={missing ? missingId : undefined}>
                 {t('guidedCreation.next')}
               </Button>

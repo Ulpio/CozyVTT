@@ -2,14 +2,15 @@
  * The compendium (rules data from the owner's books, src/compendium):
  *
  *   GET   /api/compendium/books          the books
- *   GET   /api/compendium/entries        search: ?type= &book= &q= &page= &pageSize= &full=
+ *   GET   /api/compendium/entries        search: ?type= &book= &q= &slugs= &page= &pageSize= &full=
  *   GET   /api/compendium/entries/:id    one entry, whole
  *   PATCH /api/compendium/entries/:id    the admin corrects an entry
  *
  * Every signed-in account reads it, except magic items, which only the admin
  * finds until the GM can hand one over (P6). `q` is compared with the
  * entry's name and English name, without accents or case. `full=true` adds
- * each entry's text and data to the list. A correction is
+ * each entry's text and data to the list. `slugs=a,b` keeps only the entries
+ * so named, for a sheet that reads the texts of what it holds. A correction is
  * checked against its type's schema and marked, so an import leaves it alone.
  */
 
@@ -40,6 +41,8 @@ const SearchQuery = z.object({
   // Search only the books this campaign uses; members only.
   campaignId: z.string().max(100).optional(),
   q: z.string().max(200).optional(),
+  // Only the entries with these slugs, separated by commas.
+  slugs: z.string().max(20_000).optional(),
   // true: each item also carries its text and data.
   full: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -68,11 +71,12 @@ router.get('/books', authenticated, async (_req: AuthenticatedRequest, res: Resp
 router.get('/entries', authenticated, async (req: AuthenticatedRequest, res: Response) => {
   const parsed = SearchQuery.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: 'Validation Error', message: issueMessages(parsed.error) });
-  const { type, book, campaignId, q, full, page, pageSize } = parsed.data;
+  const { type, book, campaignId, q, slugs, full, page, pageSize } = parsed.data;
 
   const where: Prisma.CompendiumEntryWhereInput = {};
   if (type) where.type = type;
   if (book) where.bookId = book;
+  if (slugs !== undefined) where.slug = { in: slugs.split(',').filter(Boolean) };
   if (!isAdmin(req)) where.NOT = { type: { in: ADMIN_ONLY_TYPES } };
   const key = q ? searchKey(q) : '';
   if (key) where.search = { contains: key };

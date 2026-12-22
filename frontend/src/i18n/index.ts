@@ -16,6 +16,7 @@ import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
 import en from './locales/en';
 import ptBR from './locales/pt-BR';
+import { metresLabel } from '@/utils/metresLabel';
 
 export const LANGUAGES = [
   { code: 'pt-BR', label: 'Português (Brasil)' },
@@ -70,5 +71,12 @@ void i18n.use(initReactI18next).init({
   },
   returnNull: false,
 });
+
+/**
+ * `{{feet, metres}}` in a text writes a distance given in feet in metres:
+ * 10 as "3", "+5" as "+1,5", "5/10" as "1,5/3". The code hands every language
+ * the same feet, and the Portuguese texts say metres.
+ */
+i18n.services.formatter?.add('metres', (value) => metresLabel(value));
 
 export default i18n;

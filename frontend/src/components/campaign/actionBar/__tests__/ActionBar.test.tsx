@@ -900,6 +900,19 @@ describe('a character whose worn items change its sheet', () => {
     expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);
   });
 
+  it('says in words that items changed a value, and of no other', async () => {
+    h.sheets['c-fighter'] = { ...worn, data: { ...worn.data, stats: { ...worn.data.stats, wisdom: { score: 10, modifier: 0 } } } };
+    render(<ActionBar />);
+    const ac = await screen.findByText('AC 19');
+    expect(ac.parentElement).toHaveTextContent('AC 19 with items');
+    expect(ac.parentElement).toHaveAttribute('title', 'with items');
+    expect(within(ac.parentElement!).getByText('with items')).toHaveClass('sr-only');
+    expect(await screen.findByRole('button', { name: /Longsword.*1d8 \+ 5.* with items$/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Checks' }));
+    expect(screen.getByRole('button', { name: 'Strength +5 with items' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Wisdom +0' })).toBeInTheDocument();
+  });
+
   it('asks for nothing more when its effective values arrive or the map comes again', async () => {
     let answer: (v: unknown) => void = () => {};
     h.getEffectiveSheet.mockReturnValue(new Promise((r) => { answer = r; }));

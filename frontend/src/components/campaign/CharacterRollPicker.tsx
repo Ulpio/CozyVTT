@@ -7,13 +7,15 @@
  * For d20 systems also shows a roll-mode selector: Normal / Advantage / Disadvantage
  * (labelled Fortune / Misfortune for Fantasy d20).
  *
+ * A 5e character's worn library items count in every number (useEffectiveSheet).
+ *
  * Drawn on the body (components/ui/FloatingLayer.tsx), where the panel
  * dividers cannot take the presses on it. On the compact layout it is a
  * full-height sheet (compact/BottomSheet.tsx) with rows a finger can press,
  * which closes itself: the popover's placing and closers are off there.
  */
 
-import React, { useEffect, useEffectEvent, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { Dices, X, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
@@ -21,9 +23,9 @@ import type { Character } from '@/types';
 import {
   getCharacterRolls,
   type RollOption,
-  type CharacterRolls,
 } from '@/utils/characterRolls';
-import { resolveCharacterInitiative } from '@/utils/rules/initiative';
+import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
+import { effectiveInitiative } from '@/utils/effectiveInitiative';
 import { applyRollMode, getModeLabels, ROLL_MODES, systemSupportsAdvantage, type RollMode } from '@/utils/rollModes';
 import CustomRollFooter from './CustomRollFooter';
 import FloatingLayer from '@/components/ui/FloatingLayer';
@@ -139,8 +141,10 @@ export default function CharacterRollPicker({
   const pickerRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
 
-  const [character, setCharacter] = useState<Character | null>(initialCharacter ?? null);
-  const [rolls, setRolls] = useState<CharacterRolls | null>(null);
+  const [fetched, setFetched] = useState<Character | null>(null);
+  const character = initialCharacter ?? fetched;
+  const changeOf = useEffectiveSheet(character);
+  const rolls = useMemo(() => (character ? getCharacterRolls(character.gameSystem, character.data, changeOf) : null), [character, changeOf]);
   const [loading, setLoading] = useState(!initialCharacter);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<RollMode>('normal');
@@ -149,18 +153,13 @@ export default function CharacterRollPicker({
   // Fetch character if not provided
   useEffect(() => {
     if (initialCharacter) {
-      const extracted = getCharacterRolls(initialCharacter.gameSystem, initialCharacter.data);
-      setRolls(extracted);
       setLoading(false);
       return;
     }
     if (!characterId) { setError(t('rollPicker.noCharacter')); setLoading(false); return; }
 
     api.getCharacter(characterId)
-      .then(({ character: c }) => {
-        setCharacter(c);
-        setRolls(getCharacterRolls(c.gameSystem, c.data));
-      })
+      .then(({ character: c }) => setFetched(c))
       .catch(() => setError(t('rollPicker.loadFailed')))
       .finally(() => setLoading(false));
   }, [initialCharacter, characterId, t]);
@@ -231,7 +230,7 @@ export default function CharacterRollPicker({
   // itself ("1d20+3", or "DEX 65" for a system that does not roll). The server
   // works the same thing out from the same shared rules when the roll is
   // actually made — this never decides the outcome.
-  const initiative = resolveCharacterInitiative(gameSystem, character?.data);
+  const initiative = effectiveInitiative(gameSystem, character?.data, changeOf);
 
   const characterName = character?.name ?? t('rollPicker.character');
   const hasAnyRolls = rolls && (

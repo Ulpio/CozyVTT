@@ -28,6 +28,7 @@ import { describeEffect, rarityLabel } from '@/utils/itemEffectText';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { itemCategory } from '@/utils/itemIcons';
 import { wornSlotsForSlug, type InventorySlot } from '@/utils/inventory';
+import { serverText } from '@/utils/serverText';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency } from '@/types/game-systems';
 import ItemIcon from './ItemIcon';
 
@@ -132,7 +133,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
     try {
       const answer = await send();
       if (!answer.ok) {
-        setReport({ text: answer.error ?? t('inventoryPanel.failed'), inDetail, refusal: true });
+        setReport({ text: answer.error === undefined ? t('inventoryPanel.failed') : serverText(answer.error), inDetail, refusal: true });
         return;
       }
       const told = [

@@ -2,7 +2,8 @@
 
 import { useTranslation } from 'react-i18next';
 import type { EffectTrigger } from '@/utils/itemEffects';
-import { DAMAGE_TYPES, SCOPES, TRIGGERS, defaultTrigger } from './effectShapes';
+import { SCOPES, TRIGGERS, defaultTrigger } from './effectShapes';
+import { DAMAGE_TYPES } from '@/constants/damageTypes';
 import { NumberField, PartLine, SelectField, TextField } from './effectFields';
 
 interface WhenPartProps {

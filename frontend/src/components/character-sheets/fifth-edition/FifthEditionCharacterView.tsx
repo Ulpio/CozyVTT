@@ -30,6 +30,7 @@ import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from '@/u
 import { abilityName, checkPurpose, saveShortPurpose, hitDiePurpose } from '@/utils/rollText';
 import type { CampaignDetailLevel, Character } from '../../../types';
 import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
+import { initiativeChange } from '@/utils/effectiveInitiative';
 import { useOptionalCampaign } from '@/contexts/CampaignContext';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import type {
@@ -37,10 +38,12 @@ import type {
   FifthEditionSavingThrow,
 } from '../../../types/game-systems';
 import { StatBlock } from './components/StatBlock';
+import { RollName } from './components/RollName';
 import { SkillsList } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { ItemEffectMark } from './components/ItemEffectMark';
 import { InventoryPanel } from './components/InventoryPanel';
+import { FeaturesList } from './components/FeaturesList';
 import { SpellcastingBlock } from './components/SpellcastingBlock';
 import {
   passiveScore,
@@ -54,7 +57,6 @@ import {
   sheetAbilityModifier,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeModifier } from '../../../utils/rules/initiative';
-import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { isHexColor } from '@/utils/styleAllowlists';
 import { COLOR_PRESETS } from './colorPresets';
@@ -230,10 +232,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const perceptionChange = data.skills && changeOf('skills.perception.bonus', perception);
   const passivePerceptionChange = perceptionChange && { ...perceptionChange, from: passivePerception, to: passiveFrom(perceptionChange.to) };
   const armorClassChange = data.armorClass === undefined ? undefined : changeOf('armorClass', data.armorClass);
-  // The server does not work initiative out: it moves with the Dexterity modifier, whatever else is in it.
-  const initiative = fifthEditionInitiativeModifier(data);
-  const dexterity = data.stats?.dexterity && changeOf('stats.dexterity.modifier', sheetAbilityModifier(data, 'dexterity'));
-  const initiativeChange = dexterity && { ...dexterity, from: initiative, to: initiative + dexterity.to - dexterity.from };
+  const initiative = initiativeChange(data, changeOf);
+  const storedCon = data.stats?.constitution?.modifier ?? 0;
+  const con = changeOf('stats.constitution.modifier', storedCon)?.to ?? storedCon;
   const speedChange = data.speed === undefined ? undefined : changeOf('speed', data.speed);
   const formatFeet = (feet: number) => t('sheet5e.feet', { feet });
 
@@ -306,7 +307,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 >
                   <div className="flex items-center gap-1">
                     {onRoll && <Dices className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
-                    <span className="text-sm capitalize">{sheetWord(i18n, 'saveNames', key)}</span>
+                    <RollName label={onRoll && `${t('sheet5e.savingThrows')}, ${sheetWord(i18n, 'saveNames', key)} ${formatModifier(bonus)}`} className="text-sm capitalize">{sheetWord(i18n, 'saveNames', key)}</RollName>
                   </div>
                   <span className="flex items-center gap-1">
                     <span className={`text-sm font-semibold ${save.proficient ? 'text-accent-ink' : 'text-ink-secondary'}`}>
@@ -410,9 +411,9 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 than read from the stored total, so this matches the editor and
                 matches what is actually rolled. */}
             <div className="text-2xl font-bold text-ink">
-              {formatModifier(initiativeChange?.to ?? initiative)}
+              {formatModifier(initiative?.to ?? fifthEditionInitiativeModifier(data))}
             </div>
-            <ItemEffectMark name={t('sheet5e.initiative')} change={initiativeChange} format={formatModifier} />
+            <ItemEffectMark name={t('sheet5e.initiative')} change={initiative} format={formatModifier} />
             {/* Worked out by the same rule the roll uses, so a level of
                 exhaustion or the poisoned condition that cancels the box is
                 shown as it is rolled. */}
@@ -449,7 +450,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       {/* Rests: for whoever may spend this character's hit dice, at a table. */}
       {onSpendHitDie && (
         <div className="flex justify-end">
-          <RestControls characterId={character.id} hitDice={data.hitDice} con={data.stats?.constitution?.modifier ?? 0} />
+          <RestControls characterId={character.id} hitDice={data.hitDice} con={con} />
         </div>
       )}
 
@@ -463,7 +464,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
               // Constitution — never the stored string, which would roll all
               // five. A pool with nothing left, or a total that is not a die,
               // stays as plain text rather than offering a roll it cannot make.
-              const con = data.stats?.constitution?.modifier ?? 0;
               const die = hitDieExpression(hd, con);
               const max = hitDiceMaximum(hd);
               const spendable = !!onRoll && canSpendHitDie(hd, con);
@@ -630,7 +630,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Druidic, anything homebrew — was shown under Weapons.
     const proficiencies = readProficiencyGroups(data);
     const hasProficiencies = Object.values(proficiencies).some((group) => group.trim().length > 0);
-    const features = collectSheetFeatures(data);
 
     return (
       <div className="space-y-6">
@@ -699,28 +698,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           or the separate field the built-in templates used to write, displays
           the same as a migrated one. Most entries are a bare name — a
           description only appears when there is one. */}
-      {features.length > 0 && (
-        <div className="bg-ink/5 border border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-semibold text-ink mb-3">{t('sheet5e.featuresAndTraits')}</h3>
-          <ul className="space-y-2">
-            {features.map((feature, idx) => (
-              <li key={idx} className="flex items-start space-x-2">
-                <span className="text-accent-ink mt-1">•</span>
-                <div className="text-ink-secondary">
-                  <span className={feature.description ? 'font-semibold' : undefined}>
-                    {feature.name}
-                  </span>
-                  {feature.description && (
-                    <p className="text-sm text-ink-secondary whitespace-pre-wrap mt-0.5">
-                      {feature.description}
-                    </p>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <FeaturesList data={data} />
 
       {/* Additional Features */}
       {data.additionalFeaturesAndTraits && (

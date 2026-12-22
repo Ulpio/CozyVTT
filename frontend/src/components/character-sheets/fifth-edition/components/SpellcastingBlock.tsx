@@ -11,7 +11,9 @@ import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { useTranslation } from 'react-i18next';
 import { sheetWord } from '../sheetWords';
 import type { ChangeOf } from '@/hooks/useEffectiveSheet';
+import { useCompendiumBySlug } from '@/hooks/useCompendiumBySlug';
 import { ItemEffectMark } from './ItemEffectMark';
+import { SpellRow } from './SpellRow';
 
 import type {
   FifthEditionSpellcasting as Spellcasting,
@@ -69,36 +71,16 @@ function readSlot(value: unknown): SpellSlot | null {
   return { total, expended: typeof expended === 'number' && Number.isFinite(expended) ? expended : 0 };
 }
 
-/**
- * SpellRow - Single spell display
- */
-const SpellRow: React.FC<{ spell: Spell }> = ({ spell }) => {
+/** The ritual and concentration marks of a spell. */
+function SpellMarks({ spell }: { spell: Spell }) {
   const { t } = useTranslation();
   return (
-    <div className="flex items-center justify-between py-1 px-2 hover:bg-ink/5 rounded-sm">
-      <div className="flex items-center space-x-2">
-        {spell.prepared ? (
-          <BookOpen className="w-4 h-4 text-info-ink" />
-        ) : (
-          <BookOpen className="w-4 h-4 text-ink-muted" />
-        )}
-        <span className={`text-sm ${spell.prepared ? 'text-ink font-medium' : 'text-ink-muted'}`}>
-          {spell.name}
-        </span>
-        {spell.ritual && (
-          <span className="px-1.5 py-0.5 text-xs bg-spirit/15 text-spirit-ink rounded-sm">
-            {t('sheet5e.ritualMark')}
-          </span>
-        )}
-        {spell.concentration && (
-          <span className="px-1.5 py-0.5 text-xs bg-warning/15 text-warning-ink rounded-sm">
-            {t('sheet5e.concentrationMark')}
-          </span>
-        )}
-      </div>
-    </div>
+    <>
+      {spell.ritual && <span className="px-1.5 py-0.5 text-xs bg-spirit/15 text-spirit-ink rounded-sm">{t('sheet5e.ritualMark')}</span>}
+      {spell.concentration && <span className="px-1.5 py-0.5 text-xs bg-warning/15 text-warning-ink rounded-sm">{t('sheet5e.concentrationMark')}</span>}
+    </>
   );
-};
+}
 
 /**
  * SpellcastingBlock - Complete spellcasting display
@@ -127,6 +109,9 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
   // and hold nothing else, and reading the missing lists threw.
   const spells: Spell[] = Array.isArray(spellcasting.spells) ? spellcasting.spells : [];
   const cantrips: string[] = Array.isArray(spellcasting.cantrips) ? spellcasting.cantrips : [];
+  const cantripRefs = Array.isArray(spellcasting.cantripRefs) ? spellcasting.cantripRefs : [];
+  const cantripSlug = (name: string) => cantripRefs.find((c) => c.name === name)?.compendiumRef?.slug;
+  const entries = useCompendiumBySlug('spell', [...cantrips.map(cantripSlug), ...spells.map((s) => s.compendiumRef?.slug)]);
   const slots = Object.entries(spellcasting.slots ?? {}).flatMap(([level, stored]) => {
     const slot = readSlot(stored);
     return slot && slot.total > 0 ? [[level, slot] as const] : [];
@@ -181,14 +166,9 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
             <Zap className="w-4 h-4 text-warning-ink" />
             <h5 className="font-semibold text-ink">{t('sheet5e.cantrips')}</h5>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="space-y-1">
             {cantrips.map((cantrip, idx) => (
-              <span
-                key={idx}
-                className="px-2 py-1 text-sm bg-warning/15 text-warning-ink rounded-sm border border-warning/30"
-              >
-                {cantrip}
-              </span>
+              <SpellRow key={idx} name={cantrip} icon={<Zap className="mt-0.5 h-4 w-4 shrink-0 text-warning-ink" />} entry={entries.get(cantripSlug(cantrip) ?? '')} />
             ))}
           </div>
         </div>
@@ -223,7 +203,14 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
                 </h6>
                 <div className="space-y-1">
                   {spellsByLevel[level].map((spell, idx) => (
-                    <SpellRow key={idx} spell={spell} />
+                    <SpellRow
+                      key={idx}
+                      name={spell.name}
+                      dim={!spell.prepared}
+                      icon={<BookOpen className={`mt-0.5 h-4 w-4 shrink-0 ${spell.prepared ? 'text-info-ink' : 'text-ink-muted'}`} />}
+                      marks={<SpellMarks spell={spell} />}
+                      entry={entries.get(spell.compendiumRef?.slug ?? '')}
+                    />
                   ))}
                 </div>
               </div>

@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   secretCheck: vi.fn(),
   sendNotice: vi.fn(),
   getCharacter: vi.fn(),
+  getEffectiveSheet: vi.fn(),
   noSocket: false,
 }));
 
@@ -39,7 +40,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ socket: h.noSocket ? null : { secretCheck: h.secretCheck, sendNotice: h.sendNotice }, isConnected: true }),
 }));
-vi.mock('@/services/api', () => ({ api: { getCharacter: h.getCharacter }, default: { getCharacter: h.getCharacter } }));
+vi.mock('@/services/api', () => ({ api: h, default: h }));
 
 import SecretCheckPanel from '../SecretCheckPanel';
 import i18n from 'i18next';
@@ -220,5 +221,36 @@ describe('notices', () => {
     const row = await screen.findByTestId('result-c-npc');
     expect(within(row).queryByRole('button', { name: 'Notify…' })).toBeNull();
     expect(within(row).getByText('This character has no player at the table.')).toBeInTheDocument();
+  });
+});
+
+describe('a character whose worn items change its sheet', () => {
+  const wearing = () => {
+    const [ana, bruno, npc] = CHARACTERS;
+    const inventory = [{ id: 'i', name: 'Lens', slot: 'head', campaignItemId: 'ci' }];
+    const sheets = [ana, { ...bruno, data: { ...bruno.data as object, inventory } }, npc];
+    h.getCharacter.mockImplementation(async (id: string) => ({ character: sheets.find((c) => c.id === id) }));
+  };
+  const change = { field: 'skills.perception.bonus', from: 1, to: 4, sources: [{ itemId: 'i', itemName: 'Lens', effectId: 'e' }] };
+
+  it('rolls and shows passive Perception with the items, and asks only for that character', async () => {
+    wearing();
+    h.getEffectiveSheet.mockResolvedValue({ changes: [change] });
+    await rollPerception();
+    expect(h.secretCheck.mock.calls[0][0]).toEqual([
+      expect.objectContaining({ characterId: 'c-ana', expression: '1d20+3' }),
+      expect.objectContaining({ characterId: 'c-bruno', expression: '1d20+4' }),
+    ]);
+    // The sheet's own figure of 14, moved as Perception is.
+    expect(within(screen.getByRole('list', { name: /passive/i })).getByText('17')).toBeInTheDocument();
+    expect(h.getEffectiveSheet.mock.calls).toEqual([['c-bruno']]);
+  });
+
+  it('rolls with the stored numbers when they cannot be read', async () => {
+    wearing();
+    h.getEffectiveSheet.mockRejectedValue(new Error('offline'));
+    await rollPerception();
+    expect(h.secretCheck.mock.calls[0][0][1]).toMatchObject({ characterId: 'c-bruno', expression: '1d20+1' });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

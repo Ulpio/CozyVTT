@@ -1,3 +1,4 @@
+import { assetNameLabel, assetTagLabel } from '@/utils/assetLabels';
 import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
@@ -199,7 +200,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
       <ConfirmDialog
         isOpen={confirmOpen}
         title={t('assets.deleteTitle')}
-        message={t('assets.deleteConfirm', { name: currentAsset.name })}
+        message={t('assets.deleteConfirm', { name: assetNameLabel(currentAsset) })}
         confirmLabel={t('assets.delete')}
         variant="danger"
         onConfirm={handleConfirmDelete}
@@ -216,7 +217,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
           <div className="flex items-start justify-between">
             <div className="flex-1 min-w-0">
               <SlideOverTitle className="text-2xl font-bold text-brand-ink mb-1 truncate">
-                {currentAsset.name}
+                {assetNameLabel(currentAsset)}
               </SlideOverTitle>
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="flex items-center gap-1 px-2 py-1 bg-parchment/50 border border-moss-green/20 rounded-md text-sm text-stone-gray">
@@ -278,7 +279,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
               ) : (
                 <img
                   src={getAssetUrl()}
-                  alt={currentAsset.name}
+                  alt={assetNameLabel(currentAsset)}
                   className="w-full h-auto"
                   onError={() => setPreviewFailed(true)}
                 />
@@ -305,7 +306,7 @@ export default function AssetDetailPanel({ asset, onClose, onDelete, onUpdate }:
                     className="inline-flex items-center gap-1 px-3 py-1 bg-warm-amber/15 text-accent-ink rounded-full text-sm"
                   >
                     <TagIcon className="w-3 h-3" />
-                    {tag}
+                    {assetTagLabel(tag)}
                   </span>
                 ))}
               </div>

@@ -5,11 +5,19 @@
  */
 
 import type { TFunction } from 'i18next';
+import { DAMAGE_TYPES } from '@/constants/damageTypes';
 import type { EffectAction, EffectCondition, EffectLimit, EffectTrigger, ItemEffect, LibraryItemKind, Rarity } from './itemEffects';
 
 /** Looks `value` up under `items.<group>`; free text the GM typed stays as written. */
 function word(t: TFunction, group: string, value: string): string {
   return (t as unknown as (key: string, options: { defaultValue: string }) => string)(`items.${group}.${value}`, { defaultValue: value });
+}
+
+/** A damage type as it follows "damage" in a sentence. An item may keep the book's own word ("necrótico"). */
+function damage(t: TFunction, type: string): string {
+  const say = t as unknown as (key: string, options?: Record<string, unknown>) => string;
+  const known = DAMAGE_TYPES.find((d) => d === type || say(`items.damageType.${d}`) === type.toLowerCase());
+  return say(`items.damageOf.${known ?? 'other'}`, { type });
 }
 
 const signed = (n: number) => (n < 0 ? `-${-n}` : `+${n}`);
@@ -25,7 +33,7 @@ function when(trigger: EffectTrigger, t: TFunction): string {
     case 'castSpell': {
       let details = '';
       if (trigger.school) details += t('items.when.castSchool', { school: trigger.school });
-      if (trigger.damageType) details += t('items.when.castDamage', { type: word(t, 'damageType', trigger.damageType) });
+      if (trigger.damageType) details += t('items.when.castDamage', { type: damage(t, trigger.damageType) });
       if (trigger.minLevel) details += t('items.when.castLevel', { level: trigger.minLevel });
       return t('items.when.castSpell', { details });
     }
@@ -62,7 +70,7 @@ function condition(c: EffectCondition, t: TFunction, followsTarget: boolean): { 
     case 'targetWithin':
       return { text: t(`items.if.targetWithin${next}`, { feet: c.feet }), target: true };
     case 'damageType':
-      return { text: t('items.if.damageType', { type: word(t, 'damageType', c.damageType) }), target: false };
+      return { text: t('items.if.damageType', { type: damage(t, c.damageType) }), target: false };
   }
 }
 
@@ -104,9 +112,9 @@ function does(a: EffectAction, t: TFunction): string {
     case 'bonus':
       return bonus(a, t);
     case 'extraDamage':
-      return t('items.do.extraDamage', { dice: `+${a.dice}`, type: word(t, 'damageType', a.damageType) });
+      return t('items.do.extraDamage', { dice: `+${a.dice}`, type: damage(t, a.damageType) });
     case 'damageDefense':
-      return t(`items.do.${a.defense}`, { type: word(t, 'damageType', a.damageType) });
+      return t(`items.do.${a.defense}`, { type: damage(t, a.damageType) });
     case 'conditionImmunity':
       return t('items.do.conditionImmunity', { condition: word(t, 'condition', a.condition) });
     case 'rollMode':

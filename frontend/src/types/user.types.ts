@@ -18,6 +18,7 @@ export type {
   MFASetupResponse,
   MFAVerifyResponse,
   RegisterRequest,
+  RegisterResponse,
   ResetPasswordRequest,
   User,
   UserPreferences,
@@ -45,7 +46,7 @@ export interface AuthContextType {
   // Actions
   login: (email: string, password: string, rememberMe?: boolean) => Promise<void>;
   logout: () => Promise<void>;
-  register: (email: string, password: string, displayName: string) => Promise<{ pendingApproval?: boolean }>;
+  register: (email: string, password: string, displayName: string) => Promise<{ pendingApproval?: boolean; signIn?: boolean }>;
   verifyMFA: (token: string) => Promise<void>;
   verifyMFAWithBackupCode: (backupCode: string) => Promise<void>;
   /** End the sign-in waiting for its two-factor code, on the server and here. */

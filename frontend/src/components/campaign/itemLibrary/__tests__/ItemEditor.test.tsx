@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '@/i18n';
 import type { CampaignItem } from '@/types/campaignItems';
@@ -192,6 +192,30 @@ describe('ItemEditor', () => {
     editor(stored({ baseWeaponRef: { bookId: 'phb', slug: 'arco-longo' } }));
     expect(await screen.findByText('Escolhida: Arco longo')).toBeInTheDocument();
     expect(screen.queryByText(/phb/)).not.toBeInTheDocument();
+  });
+
+  it('takes distances in metres, beside their unit, and keeps whole squares in feet', async () => {
+    const user = userEvent.setup();
+    editor(stored({
+      effects: [{ id: 'a', when: { on: 'hit', scope: 'thisWeapon' }, if: [{ is: 'targetWithin', feet: 30 }], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } },
+        { id: 'b', when: { on: 'always' }, if: [], do: { do: 'speed', amount: 10 }, limit: { kind: 'always' } }],
+    }));
+    const within1 = within(screen.getByRole('group', { name: 'Efeito 1' })).getByLabelText('Distância');
+    expect(within1).toHaveValue(9);
+    expect(within1).toHaveAccessibleDescription('m');
+    const speed = within(screen.getByRole('group', { name: 'Efeito 2' })).getByLabelText('Valor');
+    expect(speed).toHaveValue(3);
+    // 4 m is no whole number of squares: the nearest is 4,5 m, three of them.
+    fireEvent.change(speed, { target: { value: '4' } });
+    fireEvent.blur(speed);
+    expect(speed).toHaveValue(4.5);
+    expect(screen.getByText('Sempre: +4,5 m de deslocamento.')).toBeInTheDocument();
+    fireEvent.change(speed, { target: { value: '90' } });
+    expect(screen.getByText('De -18 a 36.')).toBeInTheDocument();
+    fireEvent.change(speed, { target: { value: '4.5' } });
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalled());
+    expect(JSON.stringify(api.updateCampaignItem.mock.calls)).toContain('"amount":15');
   });
 
   it('does not offer pairs that never apply', async () => {

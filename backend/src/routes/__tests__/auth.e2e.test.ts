@@ -81,12 +81,14 @@ describe('POST /api/auth/register', () => {
       .send({ email, password: TEST_PASSWORD, displayName: 'New User' });
 
     expect(res.status).toBe(201);
-    expect(res.body.user).toBeDefined();
-    expect(res.body.user.email).toBe(email);
-    expect(res.body.user.passwordHash).toBeUndefined(); // must be sanitized
-    expect(res.body.user.mfaSecret).toBeUndefined();
-
-    createdIds.push(res.body.user.id);
+    // Signed in by a sign-in of its own: an answer that carried the session
+    // would tell a new address from one that has an account.
+    expect(res.body).toEqual({ message: 'Registration received. Sign in with this email and password.' });
+    expect(res.headers['set-cookie']).toBeUndefined();
+    const made = await prisma.user.findUniqueOrThrow({ where: { email } });
+    createdIds.push(made.id);
+    const login = await request(app).post('/api/auth/login').send({ email, password: TEST_PASSWORD });
+    expect(login.status).toBe(200);
   });
 
   it('returns 400 when email is missing', async () => {
@@ -113,19 +115,25 @@ describe('POST /api/auth/register', () => {
     expect(res.status).toBe(400);
   });
 
-  it('returns 400 for a duplicate email', async () => {
+  it('answers an address that has an account exactly as a new one, and leaves the account alone', async () => {
     const email = testEmail('duplicate');
 
     const first = await request(app)
       .post('/api/auth/register')
       .send({ email, password: TEST_PASSWORD, displayName: 'First' });
     expect(first.status).toBe(201);
-    createdIds.push(first.body.user.id);
 
     const second = await request(app)
       .post('/api/auth/register')
-      .send({ email, password: TEST_PASSWORD, displayName: 'Second' });
-    expect(second.status).toBe(400);
+      .send({ email, password: 'AnotherGoodPass42!', displayName: 'Second' });
+    expect(second.status).toBe(first.status);
+    expect(second.body).toEqual(first.body);
+    expect(Object.keys(second.headers).sort()).toEqual(Object.keys(first.headers).sort());
+
+    const rows = await prisma.user.findMany({ where: { email } });
+    createdIds.push(...rows.map((r) => r.id));
+    expect(rows.map((r) => r.displayName)).toEqual(['First']);
+    expect((await request(app).post('/api/auth/login').send({ email, password: 'AnotherGoodPass42!' })).status).toBe(401);
   });
 
   it('returns 400 for a weak password', async () => {
