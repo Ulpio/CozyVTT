@@ -2,6 +2,7 @@
  * Text Display Component
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import type { TextSection } from '../../../../../types/flexible-character-sheet';
 
@@ -10,10 +11,11 @@ interface TextDisplayProps {
 }
 
 export const TextDisplay: React.FC<TextDisplayProps> = ({ section }) => {
+  const { t } = useTranslation();
   if (!section.value || section.value.trim() === '') {
     return (
       <div className="p-4 text-center text-stone-gray">
-        No text content. Switch to edit mode to add content.
+        {t('flexSheet.emptyText')}
       </div>
     );
   }

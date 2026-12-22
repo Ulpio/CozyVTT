@@ -8,6 +8,8 @@
  * Fantasy d20 grants feats at specific levels based on feat type.
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import React from 'react';
 import { Award, Star, Zap, Circle, Gift } from 'lucide-react';
 import type { FantasyD20Feat } from '@/types/game-systems';
@@ -37,47 +39,48 @@ const FEAT_CATEGORIES: Array<{
 }> = [
   {
     key: 'ancestryAndHeritage',
-    label: 'Ancestry & Heritage',
+    get label() { return i18n.t('d20Sheet.featsHint.ancestryTitle'); },
     icon: Star,
     color: 'text-spirit-ink',
     bgColor: 'bg-spirit/10 border-spirit/30',
-    description: 'Feats from ancestry and heritage choices',
+    get description() { return i18n.t('d20Sheet.featsHint.ancestryAndHeritage'); },
   },
   {
     key: 'class',
-    label: 'Class Feats',
+    get label() { return i18n.t('d20Sheet.feats.class'); },
     icon: Award,
     color: 'text-info-ink',
     bgColor: 'bg-info/10 border-info/30',
-    description: 'Class-specific feats and abilities',
+    get description() { return i18n.t('d20Sheet.featsHint.class'); },
   },
   {
     key: 'skill',
-    label: 'Skill Feats',
+    get label() { return i18n.t('d20Sheet.feats.skill'); },
     icon: Zap,
     color: 'text-success-ink',
     bgColor: 'bg-success/10 border-success/30',
-    description: 'Feats that enhance skills',
+    get description() { return i18n.t('d20Sheet.featsHint.skill'); },
   },
   {
     key: 'general',
-    label: 'General Feats',
+    get label() { return i18n.t('d20Sheet.feats.general'); },
     icon: Circle,
     color: 'text-ink-secondary',
     bgColor: 'bg-ink/5 border-ink/10',
-    description: 'General feats available to all characters',
+    get description() { return i18n.t('d20Sheet.featsHint.general'); },
   },
   {
     key: 'bonus',
-    label: 'Bonus Feats',
+    get label() { return i18n.t('d20Sheet.feats.bonus'); },
     icon: Gift,
     color: 'text-warning-ink',
     bgColor: 'bg-warning/10 border-warning/30',
-    description: 'Bonus feats from class or ancestry',
+    get description() { return i18n.t('d20Sheet.featsHint.bonus'); },
   },
 ];
 
 export const FeatsList: React.FC<FeatsListProps> = ({ feats }) => {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       {FEAT_CATEGORIES.map((category) => {
@@ -113,7 +116,7 @@ export const FeatsList: React.FC<FeatsListProps> = ({ feats }) => {
                           <span className="font-semibold text-ink">{feat.name}</span>
                           {feat.level != null && (
                             <span className="px-2 py-0.5 bg-ink/10 text-ink-secondary text-xs rounded-full font-medium">
-                              Level {feat.level}
+                              {t('d20Sheet.levelN', { level: feat.level })}
                             </span>
                           )}
                         </div>
@@ -138,7 +141,7 @@ export const FeatsList: React.FC<FeatsListProps> = ({ feats }) => {
       {/* Empty State */}
       {Object.values(feats).every(arr => !arr || arr.length === 0) && (
         <div className="text-center py-8 text-ink-muted italic">
-          No feats recorded yet
+          {t('d20Sheet.noFeats')}
         </div>
       )}
     </div>

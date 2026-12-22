@@ -2,6 +2,7 @@
  * Table Editor Component
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { TableSection } from '../../../../../types/flexible-character-sheet';
@@ -15,6 +16,7 @@ interface TableEditorProps {
 }
 
 export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) => {
+  const { t } = useTranslation();
   // The server keeps at most FLEXIBLE_MAX_COLUMNS columns and
   // FLEXIBLE_MAX_ROWS rows in a table, so each add button turns off there.
   const columnsFull = listIsFull(section.columns, FLEXIBLE_MAX_COLUMNS);
@@ -23,7 +25,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) =
     if (columnsFull) return;
     const newColumn = {
       id: generateId(),
-      name: 'New Column',
+      name: t('flexSheet.newColumn'),
       width: `${100 / (section.columns.length + 1)}%`,
     };
     // Update existing column widths
@@ -87,13 +89,13 @@ export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) =
                     onChange={(e) => updateColumnName(column.id, e.target.value)}
                     maxLength={SHEET_NAME_MAX}
                     className="flex-1 bg-transparent border-b border-moss-green/30 focus:border-moss-green focus:outline-hidden text-sm font-semibold text-brand-ink"
-                    placeholder="Column name"
+                    placeholder={t('flexSheet.columnName')}
                   />
                   {section.columns.length > 1 && (
                     <button
                       onClick={() => removeColumn(column.id)}
                       className="touch-target inline-flex items-center justify-center p-1 rounded-sm bg-danger/10 text-danger-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity hover:bg-danger/15"
-                      title="Remove column"
+                      title={t('flexSheet.removeColumn')}
                     >
                       <Trash2 className="w-3 h-3" />
                     </button>
@@ -106,7 +108,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) =
                 onClick={addColumn}
                 disabled={columnsFull}
                 className={`p-1 rounded-sm bg-moss-green/10 text-brand-ink hover:bg-moss-green/15 ${ADD_BUTTON_OFF}`}
-                title="Add column"
+                title={t('flexSheet.addColumn')}
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -137,7 +139,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) =
                 <button
                   onClick={() => removeRow(row.id)}
                   className="touch-target inline-flex items-center justify-center p-1 rounded-sm bg-danger/10 text-danger-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity hover:bg-danger/15"
-                  title="Remove row"
+                  title={t('flexSheet.removeRow')}
                 >
                   <Trash2 className="w-3 h-3" />
                 </button>
@@ -154,7 +156,7 @@ export const TableEditor: React.FC<TableEditorProps> = ({ section, onUpdate }) =
         className={`flex items-center gap-2 px-4 py-2 bg-moss-green/10 text-brand-ink rounded-lg hover:bg-moss-green/15 transition-colors w-full justify-center ${ADD_BUTTON_OFF}`}
       >
         <Plus className="w-4 h-4" />
-        Add Row
+        {t('flexSheet.addRow')}
       </button>
       <ListLimitNote full={rowsFull} max={FLEXIBLE_MAX_ROWS} />
     </div>

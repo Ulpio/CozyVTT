@@ -140,7 +140,7 @@ const AttackRow: React.FC<{
             .filter((entry) => entry.damageRoll?.trim())
             .map((entry, idx) => {
               const roll = (entry.damageRoll ?? '').trim();
-              const rollLabel = entry.label?.trim() || 'Alternate';
+              const rollLabel = entry.label?.trim() || t('sheet5e.alternate');
               const label = entry.label?.trim() || t('sheet5e.alternate');
               const problem = onRollDamage ? diceExpressionProblem(roll) : null;
               const rollable = !!onRollDamage && problem === null;

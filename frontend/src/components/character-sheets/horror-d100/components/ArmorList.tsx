@@ -8,6 +8,7 @@
  * which is taken off the damage of a blow, and notes.
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Shield, Plus, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -35,6 +36,7 @@ interface ArmorListProps {
  * ArmorList - the armor a character wears
  */
 export const ArmorList: React.FC<ArmorListProps> = ({ armor, editable = false, onChange, nameErrors = {} }) => {
+  const { t } = useTranslation();
   const set = <K extends keyof HorrorD100SheetArmor>(index: number, field: K, value: HorrorD100SheetArmor[K]) =>
     onChange?.(armor.map((piece, i) => (i === index ? { ...piece, [field]: value } : piece)));
 
@@ -44,23 +46,23 @@ export const ArmorList: React.FC<ArmorListProps> = ({ armor, editable = false, o
       <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         <div className="flex items-center space-x-2">
           <Shield className="w-5 h-5 text-ink-secondary" />
-          <h3 className="text-lg font-bold text-ink">Armor</h3>
+          <h3 className="text-lg font-bold text-ink">{t('horrorSheet.armor')}</h3>
         </div>
         {editable && (
           <Button
-            onClick={() => onChange?.([...armor, { name: 'New Armor', armorValue: 0, notes: '' }])}
+            onClick={() => onChange?.([...armor, { name: t('horrorSheet.newArmor'), armorValue: 0, notes: '' }])}
             disabled={full}
             variant="secondary" className="text-sm py-1 px-3 flex items-center space-x-1"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Armor</span>
+            <span>{t('horrorSheet.addArmor')}</span>
           </Button>
         )}
       </div>
       {editable && <ListLimitNote full={full} className={LIMIT_NOTE_CLASS} />}
 
       {armor.length === 0 ? (
-        <p className="text-sm text-ink-secondary italic">No armor worn</p>
+        <p className="text-sm text-ink-secondary italic">{t('horrorSheet.noArmor')}</p>
       ) : (
         <div className="space-y-2">
           {armor.map((piece, index) =>
@@ -73,18 +75,18 @@ export const ArmorList: React.FC<ArmorListProps> = ({ armor, editable = false, o
                     type="text"
                     value={piece.name}
                     onChange={(e) => set(index, 'name', e.target.value)}
-                    aria-label={`Name of armor ${index + 1}`}
+                    aria-label={t('horrorSheet.armorName', { n: index + 1 })}
                     aria-invalid={nameErrors[index] ? true : undefined}
-                    placeholder="Name"
+                    placeholder={t('sheet5eEditor.name')}
                     maxLength={SHEET_SHORT_TEXT_MAX}
                     className={`min-w-0 flex-1 px-2 py-1 rounded-sm text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand ${nameErrors[index] ? 'border-2 border-danger' : 'border border-ink/20'}`}
                   />
                   <label className="order-last w-full sm:order-none sm:w-auto flex items-center gap-2 text-xs text-ink-secondary uppercase">
-                    Armor value
+                    {t('horrorSheet.armorValue')}
                     <NumberField
                       value={piece.armorValue}
                       onChange={(v: number) => set(index, 'armorValue', v)}
-                      aria-label={`Armor value of armor ${index + 1}`}
+                      aria-label={t('horrorSheet.armorValueOf', { n: index + 1 })}
                       min={0}
                       max={HORROR_D100_VALUE_MAX}
                       fallback={piece.armorValue === undefined ? null : 0}
@@ -94,8 +96,8 @@ export const ArmorList: React.FC<ArmorListProps> = ({ armor, editable = false, o
                   <button
                     type="button"
                     onClick={() => onChange?.(armor.filter((_, i) => i !== index))}
-                    aria-label={`Remove ${piece.name || `armor ${index + 1}`}`}
-                    title="Remove"
+                    aria-label={t('sheet5eEditor.removeNamed', { name: piece.name || t('horrorSheet.armorN', { n: index + 1 }) })}
+                    title={t('sheet5eEditor.remove')}
                     className="touch-target inline-flex items-center justify-center p-1 rounded-sm text-danger-ink hover:bg-danger/10"
                   >
                     <X className="w-4 h-4" />
@@ -104,8 +106,8 @@ export const ArmorList: React.FC<ArmorListProps> = ({ armor, editable = false, o
                 <textarea
                   value={piece.notes ?? ''}
                   onChange={(e) => set(index, 'notes', e.target.value)}
-                  aria-label={`Notes on armor ${index + 1}`}
-                  placeholder="Notes"
+                  aria-label={t('horrorSheet.armorNotes', { n: index + 1 })}
+                  placeholder={t('sheet5eEditor.notes')}
                   rows={2}
                   maxLength={SHEET_LONG_TEXT_MAX}
                   className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
@@ -117,7 +119,7 @@ export const ArmorList: React.FC<ArmorListProps> = ({ armor, editable = false, o
                   <div className="font-semibold text-ink">{piece.name}</div>
                   {piece.armorValue !== undefined && (
                     <div className="shrink-0 text-sm text-ink-secondary">
-                      Armor value <span className="font-semibold text-ink">{piece.armorValue}</span>
+                      {t('horrorSheet.armorValueLine')}{' '}<span className="font-semibold text-ink">{piece.armorValue}</span>
                     </div>
                   )}
                 </div>

@@ -2,6 +2,7 @@
  * Flexible Character Sheet Edit
  */
 
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef, useState } from 'react';
 import { Save, X, Plus, User, Upload } from 'lucide-react';
 import { Reorder } from 'framer-motion';
@@ -48,6 +49,7 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
   onDone,
   allowTokenPicture = true,
 }) => {
+  const { t } = useTranslation();
   const initialData = initializeFlexibleData(character.data);
   const [sections, setSections] = useState<FlexibleSection[]>(initialData.sections || []);
   // Whatever the sheet stores beside its sections, from an import or a program
@@ -125,7 +127,7 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, character.name, character.campaignId);
         } catch (uploadError: unknown) {
           console.error('Error uploading token image:', errorSummary(uploadError));
-          setTokenError(apiErrorMessage(uploadError) || 'Failed to upload token image');
+          setTokenError(apiErrorMessage(uploadError) || t('sheet5eEditor.errors.uploadFailed'));
           setIsSaving(false);
           return;
         }
@@ -245,23 +247,23 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
 
           <div>
             <h2 className="text-2xl font-bold text-brand-ink">
-              Editing: {character.name}
+              {t('flexSheet.editing', { name: character.name })}
             </h2>
             <p className="text-sm text-stone-gray">
-              Drag sections to reorder • Add, edit, or remove sections
+              {t('flexSheet.editHint')}
             </p>
           </div>
         </div>
         <div className="flex gap-2">
           <Button onClick={handleSave} disabled={isSaving} icon={Save}>
-            {isSaving ? 'Saving...' : 'Save'}
+            {isSaving ? t('sheet5eEditor.saving') : t('sheet5eEditor.save')}
           </Button>
           <button
             onClick={onCancel}
             className="flex items-center gap-2 px-4 py-2 bg-stone-gray/10 text-stone-gray rounded-lg hover:bg-stone-gray/20 transition-colors"
           >
             <X className="w-4 h-4" />
-            Cancel
+            {t('sheet5eEditor.cancel')}
           </button>
         </div>
       </div>
@@ -277,8 +279,8 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
         </Reorder.Group>
       ) : (
         <div className="text-center py-12 mb-4">
-          <p className="text-stone-gray mb-2">No sections yet.</p>
-          <p className="text-sm text-stone-gray">Click "Add Section" below to get started.</p>
+          <p className="text-stone-gray mb-2">{t('flexSheet.noSections')}</p>
+          <p className="text-sm text-stone-gray">{t('flexSheet.noSectionsHint')}</p>
         </div>
       )}
 
@@ -290,7 +292,7 @@ export const FlexibleCharacterSheetEdit: React.FC<FlexibleCharacterSheetEditProp
           className={`flex items-center gap-2 px-4 py-2 bg-moss-green/10 text-brand-ink rounded-lg hover:bg-moss-green/15 transition-colors w-full justify-center ${ADD_BUTTON_OFF}`}
         >
           <Plus className="w-4 h-4" />
-          Add Section
+          {t('flexSheet.addSection')}
         </button>
         {showAddMenu && !sectionsFull && <AddSectionMenu onSelect={addSection} onClose={() => setShowAddMenu(false)} />}
         <ListLimitNote full={sectionsFull} max={FLEXIBLE_MAX_SECTIONS} />

@@ -10,6 +10,9 @@
  * it was stored until they change it.
  */
 
+import { characteristicMark, characteristicRollName, horrorD100ModifierText } from '@/utils/systemWords';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import React, { useState, useEffect, useRef, useId } from 'react';
 import {
   User,
@@ -27,7 +30,7 @@ import { Character } from '../../../types';
 import type { CharacterData } from '../../../types';
 import type { HorrorD100Sheet, HorrorD100SheetAppearance, HorrorD100SheetWealth } from '@/types/game-systems/horrorD100Sheet';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
-import { HORROR_D100_CONDITIONS } from '@/utils/conditions';
+import { HORROR_D100_CONDITIONS, conditionLabel } from '@/utils/conditions';
 
 /**
  * The sheet as this editor holds it: `HorrorD100Sheet`, which carries
@@ -49,7 +52,6 @@ import ListField, { parseLineList, formatLineList } from '../../ui/ListField';
 import { LIMIT_NOTE_CLASS } from './limitNoteClass';
 import { toStoredHexColor, hexColourHint, headerInk } from '@/utils/themeColor';
 import {
-  HORROR_D100_CHARACTERISTIC_ROLLS,
   horrorD100DamageModifier,
   horrorD100ExperienceBonus,
   horrorD100MajorWoundLevel,
@@ -97,27 +99,27 @@ type TabId = 'overview' | 'skills' | 'combat' | 'possessions' | 'story';
 const REQUIRED_NAMES_CHECKED = { profession: true, era: true, characteristics: true };
 
 /** "STR, CON and POW". */
-const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : i18n.t('horrorSheet.listAnd', { names: names.slice(0, -1).join(', '), last: names[names.length - 1] }));
 
 /** Where Save keeps what is wrong with a list's names: "weapons.2.name". */
 const LIST_NAME_ERROR = /^(weapons|armor)\.(\d+)\.name$/;
 
 const TABS: SheetTab<TabId>[] = [
-  { id: 'overview', label: 'Overview', icon: User },
-  { id: 'skills', label: 'Skills', icon: Target },
-  { id: 'combat', label: 'Combat', icon: Swords },
-  { id: 'possessions', label: 'Possessions', icon: Package },
-  { id: 'story', label: 'Story', icon: BookText },
+  { id: 'overview', get label() { return i18n.t('horrorSheet.tabs.overview'); }, icon: User },
+  { id: 'skills', get label() { return i18n.t('horrorSheet.tabs.skills'); }, icon: Target },
+  { id: 'combat', get label() { return i18n.t('horrorSheet.tabs.combat'); }, icon: Swords },
+  { id: 'possessions', get label() { return i18n.t('horrorSheet.tabs.possessions'); }, icon: Package },
+  { id: 'story', get label() { return i18n.t('horrorSheet.tabs.story'); }, icon: BookText },
 ];
 
 /** The appearance fields, in the order the sheet shows them. */
 const HORROR_D100_APPEARANCE_FIELDS: { key: keyof HorrorD100SheetAppearance; label: string }[] = [
-  { key: 'age', label: 'Age' },
-  { key: 'height', label: 'Height' },
-  { key: 'weight', label: 'Weight' },
-  { key: 'eyes', label: 'Eyes' },
-  { key: 'hair', label: 'Hair' },
-  { key: 'skin', label: 'Skin' },
+  { key: 'age', get label() { return i18n.t('sheet5e.age'); } },
+  { key: 'height', get label() { return i18n.t('sheet5e.height'); } },
+  { key: 'weight', get label() { return i18n.t('sheet5e.weight'); } },
+  { key: 'eyes', get label() { return i18n.t('sheet5e.eyes'); } },
+  { key: 'hair', get label() { return i18n.t('sheet5e.hair'); } },
+  { key: 'skin', get label() { return i18n.t('sheet5e.skin'); } },
 ];
 
 /**
@@ -148,6 +150,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
   onDone,
   allowTokenPicture = true,
 }) => {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   const [isSaving, setIsSaving] = useState(false);
@@ -287,16 +290,16 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
     // Names the server requires: say which are missing, and open the tab of the first.
     const blank = (value: string | undefined) => (value ?? '').trim() === '';
     const missing: Record<string, string> = {};
-    if (blank(formData.profession)) missing.profession = 'Profession is required';
-    if (blank(formData.era)) missing.era = 'Era is required';
+    if (blank(formData.profession)) missing.profession = t('horrorSheet.professionRequired');
+    if (blank(formData.era)) missing.era = t('horrorSheet.eraRequired');
     // A characteristic the sheet lacks is typed, never taken for 0.
     const absent = horrorD100MissingCharacteristics(formData);
-    if (absent.length > 0) missing.characteristics = `Type a value for each characteristic: ${listed(absent)} ${absent.length === 1 ? 'is' : 'are'} missing`;
+    if (absent.length > 0) missing.characteristics = t('horrorSheet.missingCharacteristics', { names: listed(absent.map(characteristicMark)), count: absent.length });
     (formData.weapons ?? []).forEach((weapon, i) => {
-      if (blank(weapon.name)) missing[`weapons.${i}.name`] = 'Name this weapon, or remove it';
+      if (blank(weapon.name)) missing[`weapons.${i}.name`] = t('horrorSheet.nameWeapon');
     });
     (formData.armor ?? []).forEach((piece, i) => {
-      if (blank(piece.name)) missing[`armor.${i}.name`] = 'Name this armor, or remove it';
+      if (blank(piece.name)) missing[`armor.${i}.name`] = t('horrorSheet.nameArmor');
     });
     setErrors((prev) => {
       const kept = Object.fromEntries(Object.entries(prev).filter(([key]) => !(key in REQUIRED_NAMES_CHECKED) && !LIST_NAME_ERROR.test(key)));
@@ -329,7 +332,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, formData.characterName || 'Character', character.campaignId);
         } catch (uploadError: unknown) {
           console.error('Error uploading token image:', errorSummary(uploadError));
-          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image' }));
+          setErrors((prev) => ({ ...prev, tokenImage: apiErrorMessage(uploadError) || t('sheet5eEditor.errors.uploadFailed') }));
           setIsSaving(false);
           return;
         }
@@ -340,7 +343,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
       markClean();
     } catch (error) {
       console.error('Failed to save character:', errorSummary(error));
-      setErrors((prev) => ({ ...prev, submit: 'Failed to save character. Please try again.' }));
+      setErrors((prev) => ({ ...prev, submit: t('sheet5eEditor.errors.saveFailed') }));
     } finally {
       setIsSaving(false);
     }
@@ -405,7 +408,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
         <button
           onClick={() => setShowColorPicker(!showColorPicker)}
           className={`absolute top-4 right-4 p-2 ${ink.button} rounded-lg transition-colors`}
-          title="Change theme color"
+          title={t('sheet5eEditor.changeTheme')}
         >
           <Palette className="w-5 h-5" />
         </button>
@@ -413,7 +416,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
         {/* Color Picker Dropdown */}
         {showColorPicker && (
           <div className="absolute top-16 right-4 bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-ink/10 max-w-md">
-            <h4 className="font-semibold mb-3">Theme Color</h4>
+            <h4 className="font-semibold mb-3">{t('sheet5eEditor.themeColor')}</h4>
 
             {/* Preset Colors */}
             <div className="grid grid-cols-3 gap-2 mb-4">
@@ -428,14 +431,14 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                   }`}
                 >
                   <div className={`w-full h-6 rounded-sm mb-1 bg-linear-to-r/srgb ${color.from} ${color.to}`} />
-                  <div className="text-xs">{color.name}</div>
+                  <div className="text-xs">{t(`horrorSheet.colors.${color.name.replace(/ /g, '')}` as never)}</div>
                 </button>
               ))}
             </div>
 
             {/* Custom Color Section */}
             <div className="border-t border-ink/10 pt-4 space-y-3">
-              <h5 className="text-sm font-semibold text-ink-secondary">Custom Color</h5>
+              <h5 className="text-sm font-semibold text-ink-secondary">{t('sheet5eEditor.customColor')}</h5>
 
               <div className="flex items-center space-x-2">
                 {/* Native Color Picker */}
@@ -444,7 +447,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                   value={customColorHex || '#14532d'}
                   onChange={(e) => handleCustomColorChange(e.target.value)}
                   className="w-12 h-12 rounded-sm cursor-pointer border-2 border-ink/20"
-                  title="Pick a custom color"
+                  title={t('sheet5eEditor.pickCustomColor')}
                 />
 
                 {/* Hex Code Input */}
@@ -460,10 +463,10 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                       }
                     }}
                     placeholder="#14532d"
-                    aria-label="Custom colour hex code"
+                    aria-label={t('sheet5eEditor.hexAria')}
                     className="w-full px-3 py-2 border border-ink/20 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                   />
-                  <div className="text-xs text-ink-muted mt-1">Enter hex code (e.g., #14532d)</div>
+                  <div className="text-xs text-ink-muted mt-1">{t('horrorSheet.hexHint')}</div>
                   {errors.themeColor && <div className="text-xs text-danger-ink mt-1">{errors.themeColor}</div>}
                 </div>
               </div>
@@ -475,7 +478,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                     className="w-8 h-8 rounded-sm"
                     style={{ background: `linear-gradient(to right, ${customColorHex}, ${customColorHex}dd)` }}
                   />
-                  <span className="text-sm font-medium">Custom: {customColorHex}</span>
+                  <span className="text-sm font-medium">{t('sheet5eEditor.customPreview', { hex: customColorHex })}</span>
                 </div>
               )}
             </div>
@@ -492,14 +495,14 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           className="px-4 py-2 bg-white text-black hover:bg-white/90 rounded-lg transition-colors flex items-center space-x-2 font-medium shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Save className="w-4 h-4" />
-          <span>{isSaving ? 'Saving...' : 'Save'}</span>
+          <span>{isSaving ? t('sheet5eEditor.saving') : t('sheet5eEditor.save')}</span>
         </button>
         <button
           onClick={onCancel}
           className={`px-4 py-2 ${ink.button} ${ink.text} rounded-lg transition-colors flex items-center space-x-2 font-medium shadow-lg`}
         >
           <X className="w-4 h-4" />
-          <span>Cancel</span>
+          <span>{t('sheet5eEditor.cancel')}</span>
         </button>
       </div>
 
@@ -546,8 +549,8 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             value={formData.characterName || ''}
             onChange={(e) => setFormData({ ...formData, characterName: e.target.value })}
             maxLength={SHEET_NAME_MAX}
-            placeholder="Character Name"
-            aria-label="Character name"
+            placeholder={t('sheet5eEditor.characterNamePlaceholder')}
+            aria-label={t('sheet5eEditor.characterNameAria')}
             className={`text-3xl font-bold border-2 ${box} rounded-sm px-3 py-1 w-full ${ink.text} focus:outline-hidden focus:ring-2`}
           />
 
@@ -555,14 +558,14 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             {/* Read-only: the player name is whoever owns this character,
                 filled from their display name at creation. */}
             <span className={`text-sm px-2 py-1 ${ink.text} self-center`}>
-              <span className={ink.soft}>Player:</span> {formData.playerName || '—'}
+              <span className={ink.soft}>{t('horrorSheet.playerLine')}</span> {formData.playerName || '—'}
             </span>
             <input
               type="text"
               value={formData.profession || ''}
               onChange={(e) => setFormData({ ...formData, profession: e.target.value })}
-              placeholder="Profession"
-              aria-label="Profession"
+              placeholder={t('horrorSheet.profession')}
+              aria-label={t('horrorSheet.profession')}
               maxLength={SHEET_SHORT_TEXT_MAX}
               className={`text-sm ${box} ${errors.profession ? refusedBox : 'border'} rounded-sm px-2 py-1 ${ink.text} focus:outline-hidden focus:ring-2`}
             />
@@ -570,8 +573,8 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
               type="text"
               value={formData.era || ''}
               onChange={(e) => setFormData({ ...formData, era: e.target.value })}
-              placeholder="Era (e.g., 1920s)"
-              aria-label="Era"
+              placeholder={t('horrorSheet.eraPlaceholder')}
+              aria-label={t('horrorSheet.era')}
               maxLength={SHEET_SHORT_TEXT_MAX}
               className={`text-sm ${box} ${errors.era ? refusedBox : 'border'} rounded-sm px-2 py-1 ${ink.text} focus:outline-hidden focus:ring-2`}
             />
@@ -582,8 +585,8 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             <NumberField
               value={age.number}
               onChange={(v: number) => setFormData({ ...formData, age: v })}
-              placeholder="Age"
-              aria-label="Age"
+              placeholder={t('sheet5e.age')}
+              aria-label={t('sheet5e.age')}
               className={`text-sm border ${box} rounded-sm px-2 py-1 ${ink.text} focus:outline-hidden focus:ring-2`}
               fallback={age.number === null ? null : 0}
             />
@@ -591,8 +594,8 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
               type="text"
               value={formData.sex || ''}
               onChange={(e) => setFormData({ ...formData, sex: e.target.value })}
-              placeholder="Sex"
-              aria-label="Sex"
+              placeholder={t('horrorSheet.sex')}
+              aria-label={t('horrorSheet.sex')}
               maxLength={SHEET_SHORT_TEXT_MAX}
               className={`text-sm border ${box} rounded-sm px-2 py-1 ${ink.text} focus:outline-hidden focus:ring-2`}
             />
@@ -600,15 +603,15 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
               type="text"
               value={formData.residence || ''}
               onChange={(e) => setFormData({ ...formData, residence: e.target.value })}
-              placeholder="Residence"
-              aria-label="Residence"
+              placeholder={t('horrorSheet.residence')}
+              aria-label={t('horrorSheet.residence')}
               maxLength={SHEET_SHORT_TEXT_MAX}
               className={`text-sm border ${box} rounded-sm px-2 py-1 col-span-2 ${ink.text} focus:outline-hidden focus:ring-2`}
             />
           </div>
           {age.text !== null && (
             <p className={`text-xs ${ink.soft}`}>
-              Age saved as text: <span className="font-medium">{age.text}</span>. Type a number to replace it.
+              {t('horrorSheet.ageText')}{' '}<span className="font-medium">{age.text}</span>{t('horrorSheet.ageTextHint')}
             </p>
           )}
 
@@ -616,8 +619,8 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             type="text"
             value={formData.birthplace || ''}
             onChange={(e) => setFormData({ ...formData, birthplace: e.target.value })}
-            placeholder="Birthplace"
-            aria-label="Birthplace"
+            placeholder={t('horrorSheet.birthplace')}
+            aria-label={t('horrorSheet.birthplace')}
             maxLength={SHEET_SHORT_TEXT_MAX}
             className={`text-sm border ${box} rounded-sm px-2 py-1 w-full ${ink.text} focus:outline-hidden focus:ring-2`}
           />
@@ -650,15 +653,15 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
     <div className="space-y-6">
       {/* Characteristics */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-4">Characteristics</h3>
+        <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.characteristics')}</h3>
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-8 gap-4">
           {HORROR_D100_CHARACTERISTIC_ORDER.filter((key) => key !== 'EDU' || usesEdu).map((key) => (
             <CharacteristicBlock
               key={key}
-              label={key}
+              label={characteristicMark(key)}
               value={characteristics[key]}
               invalid={missingCharacteristics.includes(key)}
-              roll={key === 'SIZ' ? undefined : HORROR_D100_CHARACTERISTIC_ROLLS[key]}
+              roll={key === 'SIZ' ? undefined : characteristicRollName(key)}
               editable
               onChange={(value) => setFormData((prev) => withHorrorD100Characteristic(prev, key, value))}
             />
@@ -676,10 +679,10 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             }}
             className="rounded-sm border-ink/20 accent-brand focus:ring-brand"
           />
-          Use EDU, the optional characteristic for education
+          {t('horrorSheet.useEdu')}
         </label>
         <p className="mt-1 text-xs text-ink-secondary">
-          Under each characteristic is the roll it gives, at five times its value. Luck is the POW roll.
+          {t('horrorSheet.rollHint')}
         </p>
       </div>
 
@@ -704,47 +707,47 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             }}
           />
           <p className="mt-1 text-xs text-ink-secondary">
-            A new character&apos;s Sanity starts at five times POW ({horrorD100StartingSanity(characteristics.POW)}).
+            {t('horrorSheet.sanityStart', { value: horrorD100StartingSanity(characteristics.POW) })}
           </p>
         </div>
       ) : (
-        <p className="text-sm text-ink-secondary italic">Sanity is worked out once POW is typed: it starts at five times POW.</p>
+        <p className="text-sm text-ink-secondary italic">{t('horrorSheet.sanityLater')}</p>
       )}
 
       {/* Derived Stats (showing auto-calculated values) */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-4">Derived Attributes (Auto-Calculated)</h3>
+        <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.derivedAuto')}</h3>
         <div className="bg-info/10 border border-info/30 rounded-lg p-4 space-y-2 text-sm">
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <div>
-              <span className="text-info-ink font-semibold">HP Max:</span>{' '}
+              <span className="text-info-ink font-semibold">{t('horrorSheet.hpMax')}</span>{' '}
               <span className="text-ink">{shown.hitPoints?.maximum ?? '—'}</span>
-              <div className="text-xs text-ink-secondary">(CON + SIZ) / 2, rounded up</div>
+              <div className="text-xs text-ink-secondary">{t('horrorSheet.hpMaxHint')}</div>
             </div>
             <div>
-              <span className="text-info-ink font-semibold">Major Wound:</span>{' '}
-              <span className="text-ink">{shown.hitPoints ? `${horrorD100MajorWoundLevel(shown.hitPoints.maximum)} HP` : '—'}</span>
-              <div className="text-xs text-ink-secondary">Half HP Max, rounded up</div>
+              <span className="text-info-ink font-semibold">{t('horrorSheet.majorWoundLine')}</span>{' '}
+              <span className="text-ink">{shown.hitPoints ? t('horrorSheet.hpValue', { value: horrorD100MajorWoundLevel(shown.hitPoints.maximum) }) : '—'}</span>
+              <div className="text-xs text-ink-secondary">{t('horrorSheet.majorWoundHint')}</div>
             </div>
             <div>
-              <span className="text-info-ink font-semibold">PP Max:</span>{' '}
+              <span className="text-info-ink font-semibold">{t('horrorSheet.ppMax')}</span>{' '}
               <span className="text-ink">{shown.powerPoints?.maximum ?? '—'}</span>
-              <div className="text-xs text-ink-secondary">Equal to POW</div>
+              <div className="text-xs text-ink-secondary">{t('horrorSheet.ppMaxHint')}</div>
             </div>
             <div>
-              <span className="text-info-ink font-semibold">Damage Modifier:</span>{' '}
-              <span className="text-ink">{has('STR', 'SIZ') ? horrorD100DamageModifier(characteristics.STR ?? 0, characteristics.SIZ ?? 0) : '—'}</span>
-              <div className="text-xs text-ink-secondary">From STR + SIZ</div>
+              <span className="text-info-ink font-semibold">{t('horrorSheet.damageModifierLine')}</span>{' '}
+              <span className="text-ink">{has('STR', 'SIZ') ? horrorD100ModifierText(horrorD100DamageModifier(characteristics.STR ?? 0, characteristics.SIZ ?? 0)) : '—'}</span>
+              <div className="text-xs text-ink-secondary">{t('horrorSheet.fromStrSiz')}</div>
             </div>
             <div>
-              <span className="text-info-ink font-semibold">Experience Bonus:</span>{' '}
+              <span className="text-info-ink font-semibold">{t('horrorSheet.experienceBonusLine')}</span>{' '}
               <span className="text-ink">{has('INT') ? `+${horrorD100ExperienceBonus(characteristics.INT ?? 0)}%` : '—'}</span>
-              <div className="text-xs text-ink-secondary">Half INT, rounded up</div>
+              <div className="text-xs text-ink-secondary">{t('horrorSheet.halfInt')}</div>
             </div>
             <div>
-              <span className="text-info-ink font-semibold">Max SAN:</span>{' '}
+              <span className="text-info-ink font-semibold">{t('horrorSheet.maxSan')}</span>{' '}
               <span className="text-ink">{shown.sanity?.maximum ?? '—'}</span>
-              <div className="text-xs text-ink-secondary">100 − Blasphemous Lore, at most 99</div>
+              <div className="text-xs text-ink-secondary">{t('horrorSheet.maxSanHint')}</div>
             </div>
           </div>
         </div>
@@ -752,10 +755,10 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
       {/* Current hit points and power points, and MOV (editable) */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-4">Current Status</h3>
+        <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.currentStatus')}</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <div className="bg-paper border border-ink/20 rounded-md p-3">
-            <label htmlFor="horror-d100-current-hp" className="text-xs text-ink-secondary uppercase block mb-1">Current HP</label>
+            <label htmlFor="horror-d100-current-hp" className="text-xs text-ink-secondary uppercase block mb-1">{t('horrorSheet.currentHp')}</label>
             {/* No lowest: hit points lost past 0 are kept track of. */}
             <NumberField
               id="horror-d100-current-hp"
@@ -769,7 +772,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
             />
           </div>
           <div className="bg-paper border border-ink/20 rounded-md p-3">
-            <label htmlFor="horror-d100-current-pp" className="text-xs text-ink-secondary uppercase block mb-1">Current PP</label>
+            <label htmlFor="horror-d100-current-pp" className="text-xs text-ink-secondary uppercase block mb-1">{t('horrorSheet.currentPp')}</label>
             <NumberField
               id="horror-d100-current-pp"
               value={shown.powerPoints?.current}
@@ -784,7 +787,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           </div>
           {/* Under hit points and power points on a phone, across both. */}
           <div className="col-span-2 sm:col-span-1 bg-paper border border-ink/20 rounded-md p-3">
-            <label htmlFor="horror-d100-move" className="text-xs text-ink-secondary uppercase block mb-1">MOV</label>
+            <label htmlFor="horror-d100-move" className="text-xs text-ink-secondary uppercase block mb-1">{t('horrorSheet.mov')}</label>
             <NumberField
               id="horror-d100-move"
               value={shown.move}
@@ -794,7 +797,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
               max={HORROR_D100_VALUE_MAX}
               fallback={0}
             />
-            <div className="text-xs text-ink-secondary text-center">10 for a human</div>
+            <div className="text-xs text-ink-secondary text-center">{t('horrorSheet.movHint')}</div>
           </div>
         </div>
       </div>
@@ -803,7 +806,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           Major Wound, Dying and Unconscious follow from hit points; Temporary
           Insanity from Sanity. */}
       <div className="mt-6">
-        <h3 className="text-lg font-bold text-ink mb-3">Current Conditions</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('horrorSheet.conditions')}</h3>
         <div className="bg-paper border border-ink/20 rounded-md p-3 grid grid-cols-2 md:grid-cols-4 gap-3">
           {HORROR_D100_CONDITIONS.map(({ key, label }) => (
             <label key={key} className="flex items-center gap-2 text-sm text-ink cursor-pointer">
@@ -813,7 +816,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                 onChange={(e) => setFormData((prev) => ({ ...prev, conditions: { ...prev.conditions, [key]: e.target.checked } }))}
                 className="rounded-sm border-ink/20 accent-danger focus:ring-brand"
               />
-              {label}
+              {conditionLabel(label)}
             </label>
           ))}
         </div>
@@ -865,22 +868,22 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
     <div className="space-y-6">
       {/* Wealth */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-4">Wealth</h3>
+        <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.wealth')}</h3>
         <div className="grid grid-cols-2 gap-4">
           <div>
-            <label htmlFor="horror-d100-wealth-level" className="text-sm text-ink-secondary font-semibold block mb-1">Wealth Level</label>
+            <label htmlFor="horror-d100-wealth-level" className="text-sm text-ink-secondary font-semibold block mb-1">{t('horrorSheet.wealthLevel')}</label>
             <input
               id="horror-d100-wealth-level"
               maxLength={SHEET_SHORT_TEXT_MAX}
               type="text"
               value={formData.wealth?.level || ''}
               onChange={(e) => setWealth('level', e.target.value)}
-              placeholder="e.g., Average, Affluent"
+              placeholder={t('horrorSheet.wealthLevelPlaceholder')}
               className="w-full bg-paper border border-ink/20 rounded-sm px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
             />
           </div>
           <div>
-            <label htmlFor="horror-d100-cash" className="text-sm text-ink-secondary font-semibold block mb-1">Cash on Hand</label>
+            <label htmlFor="horror-d100-cash" className="text-sm text-ink-secondary font-semibold block mb-1">{t('horrorSheet.cash')}</label>
             <NumberField
               id="horror-d100-cash"
               value={formData.wealth?.cash}
@@ -895,19 +898,19 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           </div>
         </div>
         <div className="mt-3">
-          <label htmlFor="horror-d100-assets" className="text-sm text-ink-secondary font-semibold block mb-1">Assets</label>
+          <label htmlFor="horror-d100-assets" className="text-sm text-ink-secondary font-semibold block mb-1">{t('horrorSheet.assetsOwned')}</label>
           <textarea
             id="horror-d100-assets"
             maxLength={SHEET_LONG_TEXT_MAX}
             value={formData.wealth?.assets || ''}
             onChange={(e) => setWealth('assets', e.target.value)}
-            placeholder="Describe assets, property, investments..."
+            placeholder={t('horrorSheet.assetsPlaceholder')}
             rows={2}
             className="w-full bg-paper border border-ink/20 rounded-sm px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
           />
         </div>
         <div className="mt-3">
-          <label htmlFor="horror-d100-wealth-notes" className="text-sm text-ink-secondary font-semibold block mb-1">Wealth notes</label>
+          <label htmlFor="horror-d100-wealth-notes" className="text-sm text-ink-secondary font-semibold block mb-1">{t('horrorSheet.wealthNotes')}</label>
           <textarea
             id="horror-d100-wealth-notes"
             value={formData.wealth?.notes || ''}
@@ -921,17 +924,17 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
       {/* Possessions — free-text field */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-4">Possessions & Equipment</h3>
+        <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.possessionsEquipment')}</h3>
         <ListField
           multiline
-          aria-label="Possessions"
+          aria-label={t('horrorSheet.possessions')}
           value={Array.isArray(formData.possessions) ? formData.possessions : []}
           onChange={(possessions) => setFormData((prev) => ({ ...prev, possessions }))}
           parse={parsePossessions}
           format={formatPossessions}
           max={SHEET_LIST_MAX}
           noteClassName={LIMIT_NOTE_CLASS}
-          placeholder="List possessions, one per line. Format: Item Name - Notes"
+          placeholder={t('horrorSheet.possessionsPlaceholder')}
           rows={8}
           className="w-full bg-paper border border-ink/20 rounded-sm px-3 py-2 text-sm font-mono focus:outline-hidden focus:ring-2 focus:ring-brand"
         />
@@ -940,15 +943,15 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
       {/* Contacts, which the read-only sheet lists on this tab. */}
       <div>
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-4">
-          <h3 className="text-lg font-bold text-ink">Contacts</h3>
+          <h3 className="text-lg font-bold text-ink">{t('horrorSheet.contacts')}</h3>
           <button
             type="button"
-            onClick={() => setFormData((prev) => ({ ...prev, contacts: [...(prev.contacts ?? []), { name: 'New contact', role: '', notes: '' }] }))}
+            onClick={() => setFormData((prev) => ({ ...prev, contacts: [...(prev.contacts ?? []), { name: t('horrorSheet.newContact'), role: '', notes: '' }] }))}
             disabled={listIsFull(formData.contacts)}
             className={`inline-flex items-center gap-1 text-sm font-medium text-ink hover:text-ink ${ADD_BUTTON_OFF}`}
           >
             <Plus className="w-4 h-4" />
-            Add Contact
+            {t('horrorSheet.addContact')}
           </button>
         </div>
         <ListLimitNote full={listIsFull(formData.contacts)} className={LIMIT_NOTE_CLASS} />
@@ -968,8 +971,8 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                     type="text"
                     value={contact.name}
                     onChange={(e) => setContact('name', e.target.value)}
-                    aria-label={`Name of contact ${index + 1}`}
-                    placeholder="Name"
+                    aria-label={t('horrorSheet.contactName', { n: index + 1 })}
+                    placeholder={t('sheet5eEditor.name')}
                     maxLength={SHEET_SHORT_TEXT_MAX}
                     className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand"
                   />
@@ -977,15 +980,15 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                     type="text"
                     value={contact.role ?? ''}
                     onChange={(e) => setContact('role', e.target.value)}
-                    aria-label={`Role of contact ${index + 1}`}
-                    placeholder="Role"
+                    aria-label={t('horrorSheet.contactRole', { n: index + 1 })}
+                    placeholder={t('horrorSheet.role')}
                     maxLength={SHEET_SHORT_TEXT_MAX}
                     className="order-last w-full sm:order-none sm:w-40 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                   />
                   <button
                     type="button"
                     onClick={() => setFormData((prev) => ({ ...prev, contacts: (prev.contacts ?? []).filter((_, i) => i !== index) }))}
-                    aria-label={`Remove ${contact.name || `contact ${index + 1}`}`}
+                    aria-label={t('sheet5eEditor.removeNamed', { name: contact.name || t('horrorSheet.contactN', { n: index + 1 }) })}
                     className="touch-target inline-flex items-center justify-center p-1 rounded-sm text-danger-ink hover:bg-danger/10"
                   >
                     <X className="w-4 h-4" />
@@ -994,8 +997,8 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
                 <textarea
                   value={contact.notes ?? ''}
                   onChange={(e) => setContact('notes', e.target.value)}
-                  aria-label={`Notes on contact ${index + 1}`}
-                  placeholder="Notes"
+                  aria-label={t('horrorSheet.contactNotes', { n: index + 1 })}
+                  placeholder={t('sheet5eEditor.notes')}
                   rows={2}
                   maxLength={SHEET_LONG_TEXT_MAX}
                   className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
@@ -1003,7 +1006,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
               </div>
             );
           })}
-          {(formData.contacts ?? []).length === 0 && <p className="text-sm text-ink-secondary italic">No contacts yet</p>}
+          {(formData.contacts ?? []).length === 0 && <p className="text-sm text-ink-secondary italic">{t('horrorSheet.noContacts')}</p>}
         </div>
       </div>
     </div>
@@ -1020,10 +1023,10 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
       {/* Distinctive features: what sets the character apart at a glance. */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-3">Distinctive Features</h3>
-        <p className="text-xs text-ink-secondary uppercase mb-1">One per line</p>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('horrorSheet.distinctiveFeatures')}</h3>
+        <p className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.onePerLine')}</p>
         <ListField
-          aria-label="Distinctive features"
+          aria-label={t('horrorSheet.distinctiveAria')}
           multiline
           rows={3}
           value={formData.distinctiveFeatures ?? []}
@@ -1032,14 +1035,14 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           format={formatLineList}
           max={SHEET_LIST_MAX}
           noteClassName={LIMIT_NOTE_CLASS}
-          placeholder={'A scar above the left eyebrow\nAlways wears a grey scarf'}
+          placeholder={t('horrorSheet.distinctivePlaceholder')}
           className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
         />
       </div>
 
       {/* Appearance */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-3">Appearance</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('sheet5e.appearance')}</h3>
         <div className="bg-paper border border-ink/20 rounded-md p-3 grid grid-cols-2 md:grid-cols-3 gap-3">
           {HORROR_D100_APPEARANCE_FIELDS.filter(({ key }) => key !== 'age' || hasAppearanceAge).map(({ key, label }) => (
             <div key={key}>
@@ -1059,10 +1062,10 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
 
       {/* The spells the character knows. */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-3">Spells</h3>
-        <p className="text-xs text-ink-secondary uppercase mb-1">One per line</p>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('sheet5eEditor.spells')}</h3>
+        <p className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.onePerLine')}</p>
         <ListField
-          aria-label="Spells"
+          aria-label={t('sheet5eEditor.spells')}
           multiline
           rows={4}
           value={formData.spells ?? []}
@@ -1071,7 +1074,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           format={formatLineList}
           max={SHEET_LIST_MAX}
           noteClassName={LIMIT_NOTE_CLASS}
-          placeholder={'Call the Grey Lantern\nWard of Ash'}
+          placeholder={t('horrorSheet.spellsPlaceholder')}
           className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
         />
       </div>
@@ -1082,14 +1085,14 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
           when the sheet arrived with the field. */}
       {gmNotesShown && (
         <div>
-          <h3 className="text-lg font-bold text-ink mb-1">GM&apos;s Notes</h3>
-          <p className="text-sm text-ink-secondary mb-3">Only you, as the GM, can see or change these.</p>
+          <h3 className="text-lg font-bold text-ink mb-1">{t('horrorSheet.gmNotes')}</h3>
+          <p className="text-sm text-ink-secondary mb-3">{t('horrorSheet.gmNotesHint')}</p>
           <textarea
             rows={4}
             value={formData.notes ?? ''}
             onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-            placeholder="Notes kept by the GM about this character"
-            aria-label="GM's Notes"
+            placeholder={t('horrorSheet.gmNotesPlaceholder')}
+            aria-label={t('horrorSheet.gmNotes')}
             maxLength={SHEET_LONG_TEXT_MAX}
             className="w-full bg-paper border border-ink/20 rounded-md p-3 text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
           />
@@ -1123,7 +1126,7 @@ export const HorrorD100CharacterEditor: React.FC<HorrorD100CharacterEditorProps>
       <SheetTabs id={sheetTabsId} tabs={TABS} active={activeTab} onSelect={setActiveTab} underline={isCustomColor ? customColorHex : themeColor.hex} />
       {refusals.length > 0 && (
         <div role="alert" className="mx-3 sm:mx-6 mt-4 px-3 py-2 text-sm text-danger-ink bg-danger/10 border border-danger/30 rounded-lg">
-          <p className="font-semibold">This sheet can&apos;t be saved yet:</p>
+          <p className="font-semibold">{t('sheet5eEditor.cantSave')}</p>
           <ul className="list-disc pl-5">
             {refusals.map((message) => (
               <li key={message}>{message}</li>

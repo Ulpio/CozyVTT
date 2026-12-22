@@ -8,6 +8,9 @@
  * auto-calculation, validation, color customization, and token upload.
  */
 
+import { asStored, attributeMark, attributeWord, bulkText, castingWord, kindWord, rankWord, saveWord, skillLabel } from './sheetWords';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import React, { useState, useEffect, useMemo, useRef, useId } from 'react';
 import {
   Target,
@@ -59,7 +62,6 @@ import {
   fantasyD20PerceptionTotal,
   fantasyD20TotalBulk,
   fantasyD20BulkLimits,
-  formatFantasyD20Bulk,
   fantasyD20MaxHitPoints,
   FANTASY_D20_ATTRIBUTE_NAMES,
 } from '@/utils/rules/fantasyD20';
@@ -149,12 +151,12 @@ function tabOfError(key: string): TabId | null {
 const NOT_IN_SUMMARY = new Set(['submit', 'tokenImage', 'themeColor']);
 
 const TABS: SheetTab<TabId>[] = [
-  { id: 'stats', label: 'Stats & Skills', icon: Target },
-  { id: 'combat', label: 'Combat', icon: Swords },
-  { id: 'spells', label: 'Spells', icon: Sparkles },
-  { id: 'inventory', label: 'Inventory', icon: Package },
-  { id: 'feats', label: 'Feats & Features', icon: BookOpen },
-  { id: 'bio', label: 'Biography', icon: User },
+  { id: 'stats', get label() { return i18n.t('d20Sheet.tabs.stats'); }, icon: Target },
+  { id: 'combat', get label() { return i18n.t('d20Sheet.tabs.combat'); }, icon: Swords },
+  { id: 'spells', get label() { return i18n.t('d20Sheet.tabs.spells'); }, icon: Sparkles },
+  { id: 'inventory', get label() { return i18n.t('d20Sheet.tabs.inventory'); }, icon: Package },
+  { id: 'feats', get label() { return i18n.t('d20Sheet.tabs.feats'); }, icon: BookOpen },
+  { id: 'bio', get label() { return i18n.t('d20Sheet.tabs.bio'); }, icon: User },
 ];
 
 const PROFICIENCY_RANKS: ProficiencyRank[] = ['untrained', 'trained', 'expert', 'master', 'legendary'];
@@ -174,10 +176,6 @@ function withFeatTextInDescription<T extends { description?: string; notes?: str
     return { ...rest, description: [feat.description, notes].filter((text) => text && text.trim()).join('\n\n') } as T;
   });
 }
-
-/** A skill's name as the sheet shows it: "sleightOfHand" as "Sleight Of Hand". */
-const skillLabel = (key: string): string =>
-  key.replace(/([A-Z])/g, ' $1').replace(/^./, (str) => str.toUpperCase()).trim();
 
 /**
  * The skills with each check penalty stored as the negative number it is. The
@@ -210,14 +208,14 @@ function changedOnOpen(sheet: FantasyD20FormData): string[] {
   for (const [key, skill] of Object.entries(sheet.skills ?? {})) {
     const penalty = (skill as { armorPenalty?: unknown } | undefined)?.armorPenalty;
     if (typeof penalty === 'number' && penalty > 0) {
-      changes.push(`${skillLabel(key)} check penalty (${penalty} to ${fantasyD20CheckPenalty(penalty)})`);
+      changes.push(i18n.t('d20Sheet.changed.penalty', { name: skillLabel(key), from: penalty, to: fantasyD20CheckPenalty(penalty) }));
     }
   }
   const spellcasting = sheet.spellcasting;
   if (spellcasting) {
     const rank = spellcasting.spellAttackBonus?.proficiencyRank ?? spellcasting.spellDC?.proficiencyRank ?? 'untrained';
     const dcRank = spellcasting.spellDC?.proficiencyRank;
-    if (dcRank && dcRank !== rank) changes.push(`spell DC rank (${dcRank} to ${rank})`);
+    if (dcRank && dcRank !== rank) changes.push(i18n.t('d20Sheet.changed.dcRank', { from: asStored(dcRank, rankWord(dcRank)), to: asStored(rank, rankWord(rank)) }));
     const dc = spellcasting.spellDC?.dc;
     // The editor works each modifier out from its score before the DC, so
     // the note does too.
@@ -225,17 +223,17 @@ function changedOnOpen(sheet: FantasyD20FormData): string[] {
       Object.entries(sheet.attributes ?? {}).map(([name, entry]) => [name, { ...entry, modifier: calculateModifier(entry?.score || 10) }])
     );
     const nowDC = fantasyD20SpellDC({ ...sheet, attributes });
-    if (typeof dc === 'number' && dc !== nowDC) changes.push(`spell DC (${dc} to ${nowDC})`);
+    if (typeof dc === 'number' && dc !== nowDC) changes.push(i18n.t('d20Sheet.changed.dc', { from: dc, to: nowDC }));
     const storedSlots = (spellcasting.slots ?? {}) as unknown as Record<string, { expended?: unknown; used?: unknown } | undefined>;
     const readSlots = readFantasyD20SpellSlots(spellcasting.slots) as unknown as Record<string, { expended: number }>;
     for (const [rank, slot] of Object.entries(readSlots)) {
       const stored = storedSlots[rank]?.expended || storedSlots[rank]?.used;
-      if (typeof stored === 'number' && stored > slot.expended) changes.push(`rank ${rank} spell slots used (${stored} to ${slot.expended})`);
+      if (typeof stored === 'number' && stored > slot.expended) changes.push(i18n.t('d20Sheet.changed.slots', { rank, from: stored, to: slot.expended }));
     }
     const points = spellcasting.focusSpells?.focusPoints;
     const inPool = withPointsInPool(spellcasting.focusSpells).focusPoints.current;
     if (points && typeof points.current === 'number' && points.current !== inPool) {
-      changes.push(`focus points left (${points.current} to ${inPool})`);
+      changes.push(i18n.t('d20Sheet.changed.focus', { from: points.current, to: inPool }));
     }
   }
   return changes;
@@ -249,6 +247,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
   onDone,
   allowTokenPicture = true,
 }) => {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabId>('stats');
   const sheetTabsId = useId();
   const [isSaving, setIsSaving] = useState(false);
@@ -800,32 +799,32 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
     const newErrors: Record<string, string> = {};
     const blank = (value: string | undefined) => (value ?? '').trim() === '';
     if (!formData.characterName || formData.characterName.trim() === '') {
-      newErrors.characterName = 'Character name is required';
+      newErrors.characterName = t('d20Sheet.nameRequired');
     }
     if (!formData.level || formData.level < 1 || formData.level > 20) {
-      newErrors.level = 'Level must be between 1 and 20';
+      newErrors.level = t('d20Sheet.levelRange');
     }
-    if (blank(formData.ancestry)) newErrors.ancestry = 'Ancestry is required';
-    if (blank(formData.heritage)) newErrors.heritage = 'Heritage is required';
-    if (blank(formData.class)) newErrors.class = 'Class is required';
+    if (blank(formData.ancestry)) newErrors.ancestry = t('d20Sheet.ancestryRequired');
+    if (blank(formData.heritage)) newErrors.heritage = t('d20Sheet.heritageRequired');
+    if (blank(formData.class)) newErrors.class = t('d20Sheet.classRequired');
 
     // Each row starts named; one whose name was cleared is the player's to
     // name again or remove.
     const named = (rows: { name?: string }[] | undefined, path: string, what: string) => {
       (rows ?? []).forEach((row, i) => {
-        if (blank(row.name)) newErrors[`${path}.${i}.name`] = `Name this ${what}, or remove it`;
+        if (blank(row.name)) newErrors[`${path}.${i}.name`] = t('d20Sheet.nameRow', { what });
       });
     };
-    named(formData.loreSkills, 'loreSkills', 'lore');
-    named(formData.strikes, 'strikes', 'strike');
-    named(formData.inventory, 'inventory', 'item');
-    named(formData.spellcasting?.cantrips, 'spellcasting.cantrips', 'cantrip');
-    named(formData.spellcasting?.spells, 'spellcasting.spells', 'spell');
-    named(formData.spellcasting?.focusSpells?.spells, 'spellcasting.focusSpells.spells', 'focus spell');
-    named(formData.spellcasting?.innateSpells, 'spellcasting.innateSpells', 'innate spell');
-    named(formData.spellcasting?.rituals, 'spellcasting.rituals', 'ritual');
+    named(formData.loreSkills, 'loreSkills', t('d20Sheet.word.lore'));
+    named(formData.strikes, 'strikes', t('d20Sheet.word.strike'));
+    named(formData.inventory, 'inventory', t('d20Sheet.word.item'));
+    named(formData.spellcasting?.cantrips, 'spellcasting.cantrips', t('d20Sheet.word.cantrip'));
+    named(formData.spellcasting?.spells, 'spellcasting.spells', t('d20Sheet.word.spell'));
+    named(formData.spellcasting?.focusSpells?.spells, 'spellcasting.focusSpells.spells', t('d20Sheet.word.focusSpell'));
+    named(formData.spellcasting?.innateSpells, 'spellcasting.innateSpells', t('d20Sheet.word.innateSpell'));
+    named(formData.spellcasting?.rituals, 'spellcasting.rituals', t('d20Sheet.word.ritual'));
     for (const [key, feats] of Object.entries(formData.feats ?? {})) {
-      named(feats as { name?: string }[] | undefined, `feats.${key}`, 'feat');
+      named(feats as { name?: string }[] | undefined, `feats.${key}`, t('d20Sheet.word.feat'));
     }
     // The server refuses a colour it cannot read, and the whole save with it.
     if (isCustomColor && customColorHex !== '' && !toStoredHexColor(customColorHex)) {
@@ -886,7 +885,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
           newTokenImageUrl = await uploadTokenPicture(tokenImageFile, formData.characterName || 'Character', character.campaignId);
         } catch (uploadError: unknown) {
           console.error('Error uploading token image:', errorSummary(uploadError));
-          setErrors({ ...errors, tokenImage: apiErrorMessage(uploadError) || 'Failed to upload token image' });
+          setErrors({ ...errors, tokenImage: apiErrorMessage(uploadError) || t('sheet5eEditor.errors.uploadFailed') });
           setIsSaving(false);
           return;
         }
@@ -897,7 +896,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
       markClean();
     } catch (error) {
       console.error('Error saving character:', errorSummary(error));
-      setErrors({ ...errors, submit: 'Failed to save character. Please try again.' });
+      setErrors({ ...errors, submit: t('sheet5eEditor.errors.saveFailed') });
     } finally {
       setIsSaving(false);
     }
@@ -931,7 +930,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
     >
       {PROFICIENCY_RANKS.map((rank) => (
         <option key={rank} value={rank}>
-          {rank.charAt(0).toUpperCase() + rank.slice(1)}
+          {rankWord(rank)}
         </option>
       ))}
     </select>
@@ -957,7 +956,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
             className="px-4 py-2 bg-white text-black hover:bg-white/90 rounded-lg transition-colors flex items-center space-x-2 font-medium shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <Save className="w-4 h-4" />
-            <span>{isSaving ? 'Saving...' : 'Save'}</span>
+            <span>{isSaving ? t('sheet5eEditor.saving') : t('sheet5eEditor.save')}</span>
           </button>
           <button
             type="button"
@@ -965,32 +964,32 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
             className={`px-4 py-2 ${ink.button} rounded-lg transition-colors flex items-center space-x-2 font-medium shadow-lg`}
           >
             <X className="w-4 h-4" />
-            <span>Cancel</span>
+            <span>{t('sheet5eEditor.cancel')}</span>
           </button>
         </div>
 
-        <button onClick={() => setShowColorPicker(!showColorPicker)} className={`absolute top-4 right-4 p-2 ${ink.button} rounded-lg transition-colors`} title="Change theme color">
+        <button onClick={() => setShowColorPicker(!showColorPicker)} className={`absolute top-4 right-4 p-2 ${ink.button} rounded-lg transition-colors`} title={t('sheet5eEditor.changeTheme')}>
           <Palette className="w-5 h-5" />
         </button>
 
         {showColorPicker && (
           <div className="absolute top-16 right-4 bg-paper text-ink rounded-lg shadow-xl p-4 z-10 border-2 border-ink/10 max-w-md">
-            <h4 className="font-semibold mb-3">Theme Color</h4>
+            <h4 className="font-semibold mb-3">{t('sheet5eEditor.themeColor')}</h4>
             <div className="grid grid-cols-3 gap-2 mb-4">
               {COLOR_PRESETS.map((color) => (
                 <button key={color.name} onClick={() => handlePresetColorSelect(color)} className={`px-2 py-2 rounded-lg text-sm font-medium transition-all ${!isCustomColor && selectedColor.name === color.name ? 'ring-2 ring-brand bg-ink/10' : 'hover:bg-ink/5'}`}>
                   <div className={`w-full h-6 rounded-sm mb-1 bg-linear-to-r/srgb ${color.from} ${color.to}`} />
-                  <div className="text-xs">{color.name}</div>
+                  <div className="text-xs">{t(`d20Sheet.colors.${color.name.replace(/ /g, '')}` as never)}</div>
                 </button>
               ))}
             </div>
             <div className="border-t border-ink/10 pt-4 space-y-3">
-              <h5 className="text-sm font-semibold text-ink-secondary">Custom Color</h5>
+              <h5 className="text-sm font-semibold text-ink-secondary">{t('sheet5eEditor.customColor')}</h5>
               <div className="flex items-center space-x-2">
-                <input type="color" value={customColorHex || '#1d4ed8'} onChange={(e) => handleCustomColorChange(e.target.value)} className="w-12 h-12 rounded-sm cursor-pointer border-2 border-ink/20" title="Pick a custom color" />
+                <input type="color" value={customColorHex || '#1d4ed8'} onChange={(e) => handleCustomColorChange(e.target.value)} className="w-12 h-12 rounded-sm cursor-pointer border-2 border-ink/20" title={t('sheet5eEditor.pickCustomColor')} />
                 <div className="flex-1">
-                  <input type="text" value={customColorHex} onChange={(e) => { const hex = e.target.value; if (hex === '' || /^#[0-9A-Fa-f]{0,6}$/.test(hex)) handleCustomColorChange(hex); }} placeholder="#1d4ed8" aria-label="Custom colour hex code" className="w-full px-3 py-2 border border-ink/20 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                  <div className="text-xs text-ink-muted mt-1">Enter hex code</div>
+                  <input type="text" value={customColorHex} onChange={(e) => { const hex = e.target.value; if (hex === '' || /^#[0-9A-Fa-f]{0,6}$/.test(hex)) handleCustomColorChange(hex); }} placeholder="#1d4ed8" aria-label={t('sheet5eEditor.hexAria')} className="w-full px-3 py-2 border border-ink/20 rounded-lg text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                  <div className="text-xs text-ink-muted mt-1">{t('d20Sheet.hexHint')}</div>
                   {errors.themeColor && <div className="text-xs text-danger-ink mt-1">{errors.themeColor}</div>}
                 </div>
               </div>
@@ -1030,7 +1029,7 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
             )}
 
             <div className="space-y-2 min-w-0">
-              <input type="text" value={formData.characterName || ''} onChange={(e) => updateField('characterName', e.target.value)} maxLength={SHEET_NAME_MAX} aria-label="Character name" placeholder="Character Name" className={`w-full text-3xl font-bold bg-white/10 border-2 ${errors.characterName ? 'border-white' : 'border-white/20'} rounded-sm px-3 py-1 ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
+              <input type="text" value={formData.characterName || ''} onChange={(e) => updateField('characterName', e.target.value)} maxLength={SHEET_NAME_MAX} aria-label={t('sheet5eEditor.characterNameAria')} placeholder={t('sheet5eEditor.characterNamePlaceholder')} className={`w-full text-3xl font-bold bg-white/10 border-2 ${errors.characterName ? 'border-white' : 'border-white/20'} rounded-sm px-3 py-1 ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
               <div className="flex items-center flex-wrap gap-2 opacity-90">
                 {/* Read-only: the player name is whoever owns the character,
                     filled from their display name at creation. */}
@@ -1038,28 +1037,28 @@ export const FantasyD20CharacterEditor: React.FC<FantasyD20CharacterEditorProps>
               </div>
               <div className="flex items-center flex-wrap gap-2 opacity-90">
                 <div className="flex items-center space-x-2">
-                  <label htmlFor="fantasy-d20-level" className="text-xs">Level</label>
+                  <label htmlFor="fantasy-d20-level" className="text-xs">{t('sheet5eEditor.level')}</label>
                   <NumberField
 id="fantasy-d20-level" min={1} max={20} value={formData.level} onChange={(v: number) => updateField('level', v)} className={`w-16 bg-white/10 ${errors.level ? 'border-2 border-white' : 'border border-white/20'} rounded-sm px-2 py-0.5 text-sm ${headerTextColor} focus:outline-hidden focus:border-white/40`} fallback={1} />
                 </div>
-                <input type="text" value={formData.class || ''} onChange={(e) => updateField('class', e.target.value)} aria-label="Class" maxLength={SHEET_SHORT_TEXT_MAX} placeholder="Class" className={`bg-white/10 ${errors.class ? 'border-2 border-white' : 'border border-white/20'} rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
-                <input type="text" value={formData.ancestry || ''} onChange={(e) => updateField('ancestry', e.target.value)} aria-label="Ancestry" maxLength={SHEET_SHORT_TEXT_MAX} placeholder="Ancestry" className={`bg-white/10 ${errors.ancestry ? 'border-2 border-white' : 'border border-white/20'} rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
-                <input type="text" value={formData.heritage || ''} onChange={(e) => updateField('heritage', e.target.value)} aria-label="Heritage" maxLength={SHEET_SHORT_TEXT_MAX} placeholder="Heritage" className={`bg-white/10 ${errors.heritage ? 'border-2 border-white' : 'border border-white/20'} rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
-                <input type="text" value={formData.background || ''} onChange={(e) => updateField('background', e.target.value)} aria-label="Background" maxLength={SHEET_SHORT_TEXT_MAX} placeholder="Background" className={`bg-white/10 border border-white/20 rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
+                <input type="text" value={formData.class || ''} onChange={(e) => updateField('class', e.target.value)} aria-label={t('sheet5eEditor.class')} maxLength={SHEET_SHORT_TEXT_MAX} placeholder={t('sheet5eEditor.class')} className={`bg-white/10 ${errors.class ? 'border-2 border-white' : 'border border-white/20'} rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
+                <input type="text" value={formData.ancestry || ''} onChange={(e) => updateField('ancestry', e.target.value)} aria-label={t('d20Sheet.ancestry')} maxLength={SHEET_SHORT_TEXT_MAX} placeholder={t('d20Sheet.ancestry')} className={`bg-white/10 ${errors.ancestry ? 'border-2 border-white' : 'border border-white/20'} rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
+                <input type="text" value={formData.heritage || ''} onChange={(e) => updateField('heritage', e.target.value)} aria-label={t('d20Sheet.heritage')} maxLength={SHEET_SHORT_TEXT_MAX} placeholder={t('d20Sheet.heritage')} className={`bg-white/10 ${errors.heritage ? 'border-2 border-white' : 'border border-white/20'} rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
+                <input type="text" value={formData.background || ''} onChange={(e) => updateField('background', e.target.value)} aria-label={t('sheet5eEditor.background')} maxLength={SHEET_SHORT_TEXT_MAX} placeholder={t('sheet5eEditor.background')} className={`bg-white/10 border border-white/20 rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
                 {/* Deity and alignment are part of the sheet the schema
                     describes, and matter for a cleric, champion or oracle, but
                     had no field anywhere in the app until now. */}
-                <input type="text" value={formData.deity || ''} onChange={(e) => updateField('deity', e.target.value)} aria-label="Deity" maxLength={SHEET_SHORT_TEXT_MAX} placeholder="Deity" className={`bg-white/10 border border-white/20 rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
-                <input type="text" value={formData.alignment || ''} onChange={(e) => updateField('alignment', e.target.value)} aria-label="Alignment" maxLength={SHEET_SHORT_TEXT_MAX} placeholder="Alignment" className={`bg-white/10 border border-white/20 rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
+                <input type="text" value={formData.deity || ''} onChange={(e) => updateField('deity', e.target.value)} aria-label={t('d20Sheet.deity')} maxLength={SHEET_SHORT_TEXT_MAX} placeholder={t('d20Sheet.deity')} className={`bg-white/10 border border-white/20 rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
+                <input type="text" value={formData.alignment || ''} onChange={(e) => updateField('alignment', e.target.value)} aria-label={t('sheet5eEditor.alignment')} maxLength={SHEET_SHORT_TEXT_MAX} placeholder={t('sheet5eEditor.alignment')} className={`bg-white/10 border border-white/20 rounded-sm px-2 py-0.5 text-sm ${headerTextColor} placeholder-current/50 focus:outline-hidden focus:border-white/40`} />
               </div>
             </div>
           </div>
 
           <div className="sm:text-right space-y-2">
-            <label htmlFor="fantasy-d20-experience" className="block text-xs opacity-70">Experience Points</label>
+            <label htmlFor="fantasy-d20-experience" className="block text-xs opacity-70">{t('sheet5eEditor.experiencePoints')}</label>
             <NumberField
 id="fantasy-d20-experience" min={0} value={formData.experiencePoints} onChange={(v: number) => updateField('experiencePoints', v)} className={`w-24 text-xl font-bold bg-white/10 border border-white/20 rounded-sm px-2 py-1 ${headerTextColor} text-right focus:outline-hidden focus:border-white/40`} fallback={0} />
-            <label htmlFor="fantasy-d20-hero-points" className="block text-xs opacity-70">Hero Points</label>
+            <label htmlFor="fantasy-d20-hero-points" className="block text-xs opacity-70">{t('d20Sheet.heroPoints')}</label>
             <NumberField
 id="fantasy-d20-hero-points" min={0} max={3} value={formData.heroPoints} onChange={(v: number) => updateField('heroPoints', Math.min(v, 3))} className={`w-16 text-lg font-bold bg-white/10 border border-white/20 rounded-sm px-2 py-1 ${headerTextColor} text-right focus:outline-hidden focus:border-white/40`} fallback={0} />
           </div>
@@ -1072,18 +1071,18 @@ id="fantasy-d20-hero-points" min={0} max={3} value={formData.heroPoints} onChang
     <div className="space-y-6">
       {/* Attributes */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-4">Ability Scores</h3>
+        <h3 className="text-lg font-bold text-ink mb-4">{t('d20Sheet.abilityScores')}</h3>
         <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
           {(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const).map((ability) => {
             const abilityData = formData.attributes?.[ability] || { score: 10, modifier: 0 };
             return (
               <div key={ability} className="flex flex-col items-center">
-                <div className="text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1">{ability.slice(0, 3)}</div>
+                <div className="text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1">{attributeMark(ability)}</div>
                 <div className="w-16 h-16 rounded-full bg-accent flex items-center justify-center shadow-lg border-2 border-accent-hover">
                   <span className="text-2xl font-bold text-accent-text">{formatModifier(abilityData.modifier)}</span>
                 </div>
                 <NumberField
-aria-label={`${ability.charAt(0).toUpperCase()}${ability.slice(1)} score`} min={1} max={30} value={abilityData.score} onChange={(v: number) => updateField(`attributes.${ability}.score`, v)} className="w-16 px-2 py-1 text-center font-semibold border-2 border-ink/20 rounded-sm mt-2 focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={10} />
+aria-label={t('sheet5eEditor.abilityScore', { ability: attributeWord(ability) })} min={1} max={30} value={abilityData.score} onChange={(v: number) => updateField(`attributes.${ability}.score`, v)} className="w-16 px-2 py-1 text-center font-semibold border-2 border-ink/20 rounded-sm mt-2 focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={10} />
               </div>
             );
           })}
@@ -1092,7 +1091,7 @@ aria-label={`${ability.charAt(0).toUpperCase()}${ability.slice(1)} score`} min={
 
       {/* Saving Throws */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Saving Throws</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.savingThrows')}</h3>
         <div className="space-y-3">
           {(['fortitude', 'reflex', 'will'] as const).map((save) => {
             const saveData = formData.savingThrows?.[save] || { proficiencyRank: 'untrained', bonus: 0, itemBonus: 0 };
@@ -1103,12 +1102,12 @@ aria-label={`${ability.charAt(0).toUpperCase()}${ability.slice(1)} score`} min={
               // From sm up the row is the one line it was.
               <div key={save} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 sm:flex sm:justify-between bg-paper border border-ink/10 rounded-lg p-3">
                 <div className="contents sm:flex sm:items-center sm:space-x-3">
-                  <span className="font-semibold text-ink capitalize w-24">{save}</span>
-                  {renderProficiencySelector(`savingThrows.${save}.proficiencyRank`, saveData.proficiencyRank as ProficiencyRank, `Proficiency in ${save.charAt(0).toUpperCase()}${save.slice(1)} saves`)}
+                  <span className="font-semibold text-ink capitalize w-24">{asStored(save, saveWord(save))}</span>
+                  {renderProficiencySelector(`savingThrows.${save}.proficiencyRank`, saveData.proficiencyRank as ProficiencyRank, t('d20Sheet.profInSaves', { name: saveWord(save) }))}
                   <div className="flex items-center space-x-2">
-                    <label className="text-xs text-ink-secondary">Item:</label>
+                    <label className="text-xs text-ink-secondary">{t('d20Sheet.itemLine')}</label>
                     <NumberField
-aria-label={`Item bonus to ${save.charAt(0).toUpperCase()}${save.slice(1)} saves`} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={saveData.itemBonus} onChange={(v: number) => updateField(`savingThrows.${save}.itemBonus`, v)} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.itemToSaves', { name: saveWord(save) })} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={saveData.itemBonus} onChange={(v: number) => updateField(`savingThrows.${save}.itemBonus`, v)} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
                   </div>
                 </div>
                 <span className="col-start-2 row-start-1 justify-self-end text-2xl font-bold text-accent-ink">{formatModifier(saveData.bonus)}</span>
@@ -1120,27 +1119,27 @@ aria-label={`Item bonus to ${save.charAt(0).toUpperCase()}${save.slice(1)} saves
 
       {/* Perception */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Perception</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.perception')}</h3>
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-2 bg-paper border border-ink/10 rounded-lg p-3 mb-3">
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 min-w-0">
-            {renderProficiencySelector('perception.proficiencyRank', formData.perception?.proficiencyRank as ProficiencyRank || 'untrained', 'Proficiency in Perception')}
+            {renderProficiencySelector('perception.proficiencyRank', formData.perception?.proficiencyRank as ProficiencyRank || 'untrained', t('d20Sheet.profIn', { name: t('d20Sheet.perception') }))}
             <div className="flex items-center space-x-2">
-              <label className="text-xs text-ink-secondary">Item:</label>
+              <label className="text-xs text-ink-secondary">{t('d20Sheet.itemLine')}</label>
               <NumberField
-aria-label="Item bonus to Perception" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.perception?.itemBonus} onChange={(v: number) => updateField('perception.itemBonus', v)} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.itemTo', { name: t('d20Sheet.perception') })} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.perception?.itemBonus} onChange={(v: number) => updateField('perception.itemBonus', v)} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
             </div>
           </div>
           <span className="text-2xl font-bold text-accent-ink">{formatModifier(formData.perception?.bonus || 0)}</span>
         </div>
         <div>
-          <label className="text-sm font-semibold text-ink-secondary mb-2 block">Senses (comma-separated)</label>
-          <ListField max={SHEET_LIST_MAX} aria-label="Senses" value={formData.perception?.senses || []} onChange={(items) => updateField('perception.senses', items)} parse={parseCommaList} format={formatCommaList} placeholder="low-light vision, darkvision 60 ft." className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
+          <label className="text-sm font-semibold text-ink-secondary mb-2 block">{t('d20Sheet.sensesHint')}</label>
+          <ListField max={SHEET_LIST_MAX} aria-label={t('d20Sheet.senses')} value={formData.perception?.senses || []} onChange={(items) => updateField('perception.senses', items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.sensesPlaceholder')} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
         </div>
       </div>
 
       {/* Skills */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Skills</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.skills')}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {(Object.keys(formData.skills ?? {}) as (keyof FantasyD20Skills)[]).map((skillName) => {
             const skillData = formData.skills![skillName];
@@ -1152,18 +1151,18 @@ aria-label="Item bonus to Perception" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANT
                   <span className="text-lg font-bold text-accent-ink">{formatModifier(skillData.bonus)}</span>
                 </div>
                 <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                  {renderProficiencySelector(`skills.${skillName}.proficiencyRank`, skillData.proficiencyRank as ProficiencyRank, `Proficiency in ${displayName}`)}
+                  {renderProficiencySelector(`skills.${skillName}.proficiencyRank`, skillData.proficiencyRank as ProficiencyRank, t('d20Sheet.profIn', { name: displayName }))}
                   <NumberField
-aria-label={`Item bonus to ${displayName}`} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={skillData.itemBonus} onChange={(v: number) => updateField(`skills.${skillName}.itemBonus`, v)} placeholder="Item" className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.itemTo', { name: displayName })} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={skillData.itemBonus} onChange={(v: number) => updateField(`skills.${skillName}.itemBonus`, v)} placeholder={t('d20Sheet.item')} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
                   {/* A penalty, so 0 or below, as armor prints it (-1 to -3). */}
                   <NumberField
-                    aria-label={`Check penalty for ${displayName}`}
-                    title="Check penalty"
+                    aria-label={t('d20Sheet.penaltyFor', { name: displayName })}
+                    title={t('d20Sheet.checkPenalty')}
                     min={FANTASY_D20_ITEM_BONUS_MIN}
                     max={0}
                     value={skillData.armorPenalty}
                     onChange={(v: number) => updateField(`skills.${skillName}.armorPenalty`, fantasyD20CheckPenalty(v))}
-                    placeholder="Penalty"
+                    placeholder={t('d20Sheet.penalty')}
                     className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                     fallback={0}
                   />
@@ -1177,10 +1176,10 @@ aria-label={`Item bonus to ${displayName}`} min={FANTASY_D20_ITEM_BONUS_MIN} max
       {/* Lore Skills */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-          <h3 className="text-lg font-bold text-ink">Lore Skills</h3>
-          <Button variant="primary" size="sm" onClick={() => { const newLore = [...(formData.loreSkills || []), { name: 'New Lore', attribute: 'intelligence', proficiencyRank: 'trained', itemBonus: 0, bonus: 0 }]; updateField('loreSkills', newLore); }} disabled={listIsFull(formData.loreSkills)} className="flex items-center space-x-1">
+          <h3 className="text-lg font-bold text-ink">{t('d20Sheet.loreSkills')}</h3>
+          <Button variant="primary" size="sm" onClick={() => { const newLore = [...(formData.loreSkills || []), { name: t('d20Sheet.newLore'), attribute: 'intelligence', proficiencyRank: 'trained', itemBonus: 0, bonus: 0 }]; updateField('loreSkills', newLore); }} disabled={listIsFull(formData.loreSkills)} className="flex items-center space-x-1">
             <Plus className="w-4 h-4" />
-            <span>Add Lore</span>
+            <span>{t('d20Sheet.addLore')}</span>
           </Button>
         </div>
         <ListLimitNote full={listIsFull(formData.loreSkills)} />
@@ -1188,21 +1187,21 @@ aria-label={`Item bonus to ${displayName}`} min={FANTASY_D20_ITEM_BONUS_MIN} max
           {(formData.loreSkills || []).map((lore, index) => (
             <div key={index} className="bg-paper border border-ink/10 rounded-lg p-2">
               <div className="flex items-center justify-between mb-2">
-                <input type="text" aria-label={`Name of lore skill ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={lore.name} onChange={(e) => updateField(`loreSkills.${index}.name`, e.target.value)} placeholder="Lore Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <button onClick={() => { const newLoreSkills = formData.loreSkills!.filter((_, i) => i !== index); updateField('loreSkills', newLoreSkills); }} aria-label={`Remove ${lore.name || 'lore skill'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10 font-bold">
+                <input type="text" aria-label={t('d20Sheet.nameOfLore', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={lore.name} onChange={(e) => updateField(`loreSkills.${index}.name`, e.target.value)} placeholder={t('d20Sheet.loreName')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <button onClick={() => { const newLoreSkills = formData.loreSkills!.filter((_, i) => i !== index); updateField('loreSkills', newLoreSkills); }} aria-label={t('sheet5eEditor.removeNamed', { name: lore.name || t('d20Sheet.word.loreSkill') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10 font-bold">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-                {renderProficiencySelector(`loreSkills.${index}.proficiencyRank`, lore.proficiencyRank as ProficiencyRank, `Proficiency in lore skill ${index + 1}`)}
+                {renderProficiencySelector(`loreSkills.${index}.proficiencyRank`, lore.proficiencyRank as ProficiencyRank, t('d20Sheet.profInLore', { n: index + 1 }))}
                 <NumberField
-aria-label={`Item bonus to lore skill ${index + 1}`} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={lore.itemBonus} onChange={(v: number) => updateField(`loreSkills.${index}.itemBonus`, v)} placeholder="Item" className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.itemToLore', { n: index + 1 })} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={lore.itemBonus} onChange={(v: number) => updateField(`loreSkills.${index}.itemBonus`, v)} placeholder={t('d20Sheet.item')} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
                 <span className="text-lg font-bold text-accent-ink">{formatModifier(lore.bonus)}</span>
               </div>
             </div>
           ))}
           {(!formData.loreSkills || formData.loreSkills.length === 0) && (
-            <div className="text-sm text-ink-muted italic text-center py-4">No lore skills added yet</div>
+            <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noLore')}</div>
           )}
         </div>
       </div>
@@ -1214,41 +1213,41 @@ aria-label={`Item bonus to lore skill ${index + 1}`} min={FANTASY_D20_ITEM_BONUS
       {/* AC, Class DC, Initiative, Speed */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Armor Class</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.armorClass')}</h3>
           <div className="space-y-2">
-            {renderProficiencySelector('armorClass.proficiencyRank', formData.armorClass?.proficiencyRank as ProficiencyRank || 'untrained', 'Proficiency in armor')}
+            {renderProficiencySelector('armorClass.proficiencyRank', formData.armorClass?.proficiencyRank as ProficiencyRank || 'untrained', t('d20Sheet.profInArmor'))}
             <div className="flex items-center space-x-2">
-              <label className="text-sm text-ink-secondary sm:w-24">DEX Cap:</label>
-              <input type="number" aria-label="DEX Cap" min="-1" value={formData.armorClass?.capDex === null ? '' : formData.armorClass?.capDex} onChange={(e) => updateField('armorClass.capDex', e.target.value === '' ? null : parseInt(e.target.value))} placeholder="null" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
+              <label className="text-sm text-ink-secondary sm:w-24">{t('d20Sheet.dexCapLine')}</label>
+              <input type="number" aria-label={t('d20Sheet.dexCap')} min="-1" value={formData.armorClass?.capDex === null ? '' : formData.armorClass?.capDex} onChange={(e) => updateField('armorClass.capDex', e.target.value === '' ? null : parseInt(e.target.value))} placeholder={t('d20Sheet.noCap')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
             </div>
             <div className="flex items-center space-x-2">
-              <label className="text-sm text-ink-secondary sm:w-24">Item Bonus:</label>
+              <label className="text-sm text-ink-secondary sm:w-24">{t('d20Sheet.itemBonusLine')}</label>
               <NumberField
-aria-label="Armor item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.armorClass?.itemBonus} onChange={(v: number) => updateField('armorClass.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.armorItemBonus')} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.armorClass?.itemBonus} onChange={(v: number) => updateField('armorClass.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
             </div>
             <div className="text-center pt-2 border-t border-ink/20">
-              <div className="text-xs text-ink-secondary mb-1">Total AC</div>
+              <div className="text-xs text-ink-secondary mb-1">{t('d20Sheet.totalAc')}</div>
               <div className="text-4xl font-bold text-info-ink">{formData.armorClass?.total || 10}</div>
             </div>
           </div>
         </div>
 
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Class DC</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.classDc')}</h3>
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
-              <label className="text-sm text-ink-secondary sm:w-32">Key Attribute:</label>
-              <select aria-label="Key Attribute" value={formData.classDC?.keyAttribute ?? ''} onChange={(e) => chooseClassKeyAttribute(e.target.value)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+              <label className="text-sm text-ink-secondary sm:w-32">{t('d20Sheet.keyAttributeLine')}</label>
+              <select aria-label={t('d20Sheet.keyAttribute')} value={formData.classDC?.keyAttribute ?? ''} onChange={(e) => chooseClassKeyAttribute(e.target.value)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
                 {/* Offered only while nothing is chosen; a key attribute once chosen can be changed but not cleared. */}
-                {!formData.classDC && <option value="" disabled>Choose one</option>}
+                {!formData.classDC && <option value="" disabled>{t('d20Sheet.chooseOne')}</option>}
                 {FANTASY_D20_ATTRIBUTE_NAMES.map((attr) => (
-                  <option key={attr} value={attr}>{attr.charAt(0).toUpperCase() + attr.slice(1)}</option>
+                  <option key={attr} value={attr}>{attributeWord(attr)}</option>
                 ))}
               </select>
             </div>
-            {renderProficiencySelector('classDC.proficiencyRank', formData.classDC?.proficiencyRank as ProficiencyRank || 'untrained', 'Proficiency in Class DC', !formData.classDC)}
+            {renderProficiencySelector('classDC.proficiencyRank', formData.classDC?.proficiencyRank as ProficiencyRank || 'untrained', t('d20Sheet.profInClassDc'), !formData.classDC)}
             <div className="text-center pt-2 border-t border-ink/20">
-              <div className="text-xs text-ink-secondary mb-1">Total DC</div>
+              <div className="text-xs text-ink-secondary mb-1">{t('d20Sheet.totalDc')}</div>
               {/* Worked out as the read-only sheet does, so the two agree. */}
               <div className="text-4xl font-bold text-spirit-ink">{fantasyD20ClassDC(formData)}</div>
             </div>
@@ -1256,33 +1255,33 @@ aria-label="Armor item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_
         </div>
 
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Initiative</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.initiative')}</h3>
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
-              <label className="text-sm text-ink-secondary sm:w-24">Uses:</label>
-              <select aria-label="Initiative uses" value={formData.initiative?.usedStat || 'perception'} onChange={(e) => updateField('initiative.usedStat', e.target.value)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
-                <option value="perception">Perception</option>
-                <option value="stealth">Stealth</option>
+              <label className="text-sm text-ink-secondary sm:w-24">{t('d20Sheet.usesLine')}</label>
+              <select aria-label={t('d20Sheet.initiativeUses')} value={formData.initiative?.usedStat || 'perception'} onChange={(e) => updateField('initiative.usedStat', e.target.value)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                <option value="perception">{t('d20Sheet.perception')}</option>
+                <option value="stealth">{t('d20Sheet.stealth')}</option>
               </select>
             </div>
             <div className="text-center pt-2 border-t border-ink/20">
-              <div className="text-xs text-ink-secondary mb-1">Initiative Bonus</div>
+              <div className="text-xs text-ink-secondary mb-1">{t('d20Sheet.initiativeBonus')}</div>
               <div className="text-4xl font-bold text-warning-ink">{formatModifier(formData.initiative?.bonus || 0)}</div>
             </div>
           </div>
         </div>
 
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Speed</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.speed')}</h3>
           <div className="space-y-2">
             <div className="flex items-center space-x-2">
-              <label className="text-sm text-ink-secondary sm:w-24">Land (ft):</label>
+              <label className="text-sm text-ink-secondary sm:w-24">{t('d20Sheet.landLine')}</label>
               <NumberField
-min={0} aria-label="Land speed (ft)" value={formData.speed?.land} onChange={(v: number) => updateField('speed.land', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={30} />
+min={0} aria-label={t('d20Sheet.landSpeed')} value={formData.speed?.land} onChange={(v: number) => updateField('speed.land', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={30} />
             </div>
             <div>
-              <label className="text-sm text-ink-secondary mb-1 block">Other (comma-separated):</label>
-              <ListField max={SHEET_LIST_MAX} aria-label="Other speeds" value={formData.speed?.other || []} onChange={(items) => updateField('speed.other', items)} parse={parseCommaList} format={formatCommaList} placeholder="fly 30 ft., swim 20 ft." className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+              <label className="text-sm text-ink-secondary mb-1 block">{t('d20Sheet.otherSpeedsLine')}</label>
+              <ListField max={SHEET_LIST_MAX} aria-label={t('d20Sheet.otherSpeeds')} value={formData.speed?.other || []} onChange={(items) => updateField('speed.other', items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.speedsPlaceholder')} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
             </div>
           </div>
         </div>
@@ -1290,98 +1289,98 @@ min={0} aria-label="Land speed (ft)" value={formData.speed?.land} onChange={(v: 
 
       {/* HP, Death/Dying */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Hit Points</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.hitPoints')}</h3>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-3">
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Ancestry HP</label>
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.ancestryHp')}</label>
             <NumberField
-min={0} aria-label="Ancestry HP" value={formData.hp?.ancestryHp} onChange={(v: number) => updateField('hp.ancestryHp', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={6} />
+min={0} aria-label={t('d20Sheet.ancestryHp')} value={formData.hp?.ancestryHp} onChange={(v: number) => updateField('hp.ancestryHp', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={6} />
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Class HP/Level</label>
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.classHp')}</label>
             <NumberField
-min={0} aria-label="Class HP per level" value={formData.hp?.classHpPerLevel} onChange={(v: number) => updateField('hp.classHpPerLevel', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={6} />
+min={0} aria-label={t('d20Sheet.classHpAria')} value={formData.hp?.classHpPerLevel} onChange={(v: number) => updateField('hp.classHpPerLevel', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={6} />
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Maximum</label>
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('sheet5eEditor.hpMaximum')}</label>
             <div className="text-2xl font-bold text-danger-ink text-center py-1">{formData.hp?.maximum || 0}</div>
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Current</label>
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('sheet5eEditor.hpCurrent')}</label>
             <NumberField
-min={0} aria-label="Current HP" value={formData.hp?.current} onChange={(v: number) => updateField('hp.current', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center text-danger-ink font-bold focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+min={0} aria-label={t('d20Sheet.currentHp')} value={formData.hp?.current} onChange={(v: number) => updateField('hp.current', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center text-danger-ink font-bold focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Temporary</label>
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('sheet5eEditor.hpTemporary')}</label>
             <NumberField
-min={0} aria-label="Temporary HP" value={formData.hp?.temporary} onChange={(v: number) => updateField('hp.temporary', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center text-info-ink font-bold focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+min={0} aria-label={t('d20Sheet.temporaryHp')} value={formData.hp?.temporary} onChange={(v: number) => updateField('hp.temporary', v)} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center text-info-ink font-bold focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Resistances (comma-sep)</label>
-            <ListField max={SHEET_LIST_MAX} aria-label="Resistances" value={formData.hp?.resistances || []} onChange={(items) => updateField('hp.resistances', items)} parse={parseCommaList} format={formatCommaList} placeholder="fire 5" className="w-full px-2 py-1 border border-ink/20 rounded-sm text-xs focus:outline-hidden focus:ring-2 focus:ring-brand" />
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.resistancesHint')}</label>
+            <ListField max={SHEET_LIST_MAX} aria-label={t('d20Sheet.resistances')} value={formData.hp?.resistances || []} onChange={(items) => updateField('hp.resistances', items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.resistancesPlaceholder')} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-xs focus:outline-hidden focus:ring-2 focus:ring-brand" />
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Immunities (comma-sep)</label>
-            <ListField max={SHEET_LIST_MAX} aria-label="Immunities" value={formData.hp?.immunities || []} onChange={(items) => updateField('hp.immunities', items)} parse={parseCommaList} format={formatCommaList} placeholder="poison" className="w-full px-2 py-1 border border-ink/20 rounded-sm text-xs focus:outline-hidden focus:ring-2 focus:ring-brand" />
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.immunitiesHint')}</label>
+            <ListField max={SHEET_LIST_MAX} aria-label={t('d20Sheet.immunities')} value={formData.hp?.immunities || []} onChange={(items) => updateField('hp.immunities', items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.immunitiesPlaceholder')} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-xs focus:outline-hidden focus:ring-2 focus:ring-brand" />
           </div>
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Weaknesses (comma-sep)</label>
-            <ListField max={SHEET_LIST_MAX} aria-label="Weaknesses" value={formData.hp?.weaknesses || []} onChange={(items) => updateField('hp.weaknesses', items)} parse={parseCommaList} format={formatCommaList} placeholder="cold 5" className="w-full px-2 py-1 border border-ink/20 rounded-sm text-xs focus:outline-hidden focus:ring-2 focus:ring-brand" />
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.weaknessesHint')}</label>
+            <ListField max={SHEET_LIST_MAX} aria-label={t('d20Sheet.weaknesses')} value={formData.hp?.weaknesses || []} onChange={(items) => updateField('hp.weaknesses', items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.weaknessesPlaceholder')} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-xs focus:outline-hidden focus:ring-2 focus:ring-brand" />
           </div>
         </div>
       </div>
 
       {/* Death & Dying */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Death & Dying</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.deathAndDying')}</h3>
         <div className="grid grid-cols-3 gap-4">
           <div>
-            <label className="text-sm font-semibold text-danger-ink mb-1 block">Dying (0-4)</label>
+            <label className="text-sm font-semibold text-danger-ink mb-1 block">{t('d20Sheet.dyingRange')}</label>
             <NumberField
-min={0} max={4} aria-label="Dying" value={formData.deathAndDying?.dying} onChange={(v: number) => updateField('deathAndDying.dying', Math.min(v, 4))} className="w-full px-3 py-2 border border-ink/20 rounded-sm text-center text-xl font-bold text-danger-ink focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+min={0} max={4} aria-label={t('d20Sheet.dying')} value={formData.deathAndDying?.dying} onChange={(v: number) => updateField('deathAndDying.dying', Math.min(v, 4))} className="w-full px-3 py-2 border border-ink/20 rounded-sm text-center text-xl font-bold text-danger-ink focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
           </div>
           <div>
-            <label className="text-sm font-semibold text-warning-ink mb-1 block">Wounded (0+)</label>
+            <label className="text-sm font-semibold text-warning-ink mb-1 block">{t('d20Sheet.woundedRange')}</label>
             <NumberField
-min={0} aria-label="Wounded" value={formData.deathAndDying?.wounded} onChange={(v: number) => updateField('deathAndDying.wounded', v)} className="w-full px-3 py-2 border border-ink/20 rounded-sm text-center text-xl font-bold text-warning-ink focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+min={0} aria-label={t('d20Sheet.wounded')} value={formData.deathAndDying?.wounded} onChange={(v: number) => updateField('deathAndDying.wounded', v)} className="w-full px-3 py-2 border border-ink/20 rounded-sm text-center text-xl font-bold text-warning-ink focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
           </div>
           <div>
-            <label className="text-sm font-semibold text-spirit-ink mb-1 block">Doomed (0+)</label>
+            <label className="text-sm font-semibold text-spirit-ink mb-1 block">{t('d20Sheet.doomedRange')}</label>
             <NumberField
-min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v: number) => updateField('deathAndDying.doomed', v)} className="w-full px-3 py-2 border border-ink/20 rounded-sm text-center text-xl font-bold text-spirit-ink focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+min={0} aria-label={t('d20Sheet.doomed')} value={formData.deathAndDying?.doomed} onChange={(v: number) => updateField('deathAndDying.doomed', v)} className="w-full px-3 py-2 border border-ink/20 rounded-sm text-center text-xl font-bold text-spirit-ink focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
           </div>
         </div>
       </div>
 
       {/* Conditions */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Conditions (comma-separated)</h3>
-        <ListField max={SHEET_LIST_MAX} aria-label="Conditions" value={formData.conditions || []} onChange={(items) => updateField('conditions', items)} parse={parseCommaList} format={formatCommaList} placeholder="frightened, sickened, etc." className="w-full px-3 py-2 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.conditionsHint')}</h3>
+        <ListField max={SHEET_LIST_MAX} aria-label={t('d20Sheet.conditions')} value={formData.conditions || []} onChange={(items) => updateField('conditions', items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.conditionsPlaceholder')} className="w-full px-3 py-2 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
       </div>
 
       {/* Proficiencies */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Weapon Proficiencies</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.weaponProfs')}</h3>
           <div className="space-y-2">
             {(['simple', 'martial', 'advanced', 'unarmed'] as const).map((weapon) => (
               <div key={weapon} className="flex items-center justify-between">
-                <span className="text-sm font-medium text-ink capitalize">{weapon}</span>
-                {renderProficiencySelector(`proficiencies.weapons.${weapon}`, formData.proficiencies?.weapons?.[weapon] as ProficiencyRank || 'untrained', `Proficiency with ${weapon} weapons`)}
+                <span className="text-sm font-medium text-ink capitalize">{kindWord(weapon)}</span>
+                {renderProficiencySelector(`proficiencies.weapons.${weapon}`, formData.proficiencies?.weapons?.[weapon] as ProficiencyRank || 'untrained', t('d20Sheet.profWithWeapons', { kind: kindWord(weapon) }))}
               </div>
             ))}
           </div>
         </div>
 
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Armor Proficiencies</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.armorProfs')}</h3>
           <div className="space-y-2">
             {(['unarmored', 'light', 'medium', 'heavy'] as const).map((armor) => (
               <div key={armor} className="flex items-center justify-between">
-                <span className="text-sm font-medium text-ink capitalize">{armor}</span>
-                {renderProficiencySelector(`proficiencies.armor.${armor}`, formData.proficiencies?.armor?.[armor] as ProficiencyRank || 'untrained', `Proficiency in ${armor} armor`)}
+                <span className="text-sm font-medium text-ink capitalize">{kindWord(armor)}</span>
+                {renderProficiencySelector(`proficiencies.armor.${armor}`, formData.proficiencies?.armor?.[armor] as ProficiencyRank || 'untrained', t('d20Sheet.profWithArmor', { kind: kindWord(armor) }))}
               </div>
             ))}
           </div>
@@ -1391,10 +1390,10 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
       {/* Strikes */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-          <h3 className="text-lg font-bold text-ink">Strikes & Attacks</h3>
-          <Button variant="primary" size="sm" onClick={() => { const newStrikes = [...(formData.strikes || []), { name: 'New Attack', type: 'melee', attackBonus: 0, damageRoll: '1d6', damageType: 'bludgeoning', attributeModifier: 'strength', proficiencyRank: 'trained', itemBonus: 0, traits: [], range: null, notes: '' }]; updateField('strikes', newStrikes); }} disabled={listIsFull(formData.strikes)} className="flex items-center space-x-1">
+          <h3 className="text-lg font-bold text-ink">{t('d20Sheet.strikes')}</h3>
+          <Button variant="primary" size="sm" onClick={() => { const newStrikes = [...(formData.strikes || []), { name: t('d20Sheet.newAttack'), type: 'melee', attackBonus: 0, damageRoll: '1d6', damageType: 'bludgeoning', attributeModifier: 'strength', proficiencyRank: 'trained', itemBonus: 0, traits: [], range: null, notes: '' }]; updateField('strikes', newStrikes); }} disabled={listIsFull(formData.strikes)} className="flex items-center space-x-1">
             <Plus className="w-4 h-4" />
-            <span>Add Strike</span>
+            <span>{t('d20Sheet.addStrike')}</span>
           </Button>
         </div>
         <ListLimitNote full={listIsFull(formData.strikes)} />
@@ -1402,40 +1401,40 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
           {(formData.strikes || []).map((strike, index) => (
             <div key={index} className="bg-paper border border-ink/10 rounded-lg p-3">
               <div className="flex items-center justify-between mb-2">
-                <input type="text" aria-label={`Name of strike ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.name} onChange={(e) => updateField(`strikes.${index}.name`, e.target.value)} placeholder="Attack Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <button onClick={() => { const newStrikes = formData.strikes!.filter((_, i) => i !== index); updateField('strikes', newStrikes); }} aria-label={`Remove ${strike.name || 'strike'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                <input type="text" aria-label={t('d20Sheet.nameOfStrike', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.name} onChange={(e) => updateField(`strikes.${index}.name`, e.target.value)} placeholder={t('sheet5eEditor.attackNamePlaceholder')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <button onClick={() => { const newStrikes = formData.strikes!.filter((_, i) => i !== index); updateField('strikes', newStrikes); }} aria-label={t('sheet5eEditor.removeNamed', { name: strike.name || t('d20Sheet.word.strike') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <select aria-label={`Type of strike ${index + 1}`} value={strike.type} onChange={(e) => updateField(`strikes.${index}.type`, e.target.value)} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
-                  <option value="melee">Melee</option>
-                  <option value="ranged">Ranged</option>
+                <select aria-label={t('d20Sheet.typeOfStrike', { n: index + 1 })} value={strike.type} onChange={(e) => updateField(`strikes.${index}.type`, e.target.value)} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                  <option value="melee">{t('d20Sheet.melee')}</option>
+                  <option value="ranged">{t('d20Sheet.ranged')}</option>
                 </select>
-                {renderProficiencySelector(`strikes.${index}.proficiencyRank`, strike.proficiencyRank as ProficiencyRank, `Proficiency for strike ${index + 1}`)}
+                {renderProficiencySelector(`strikes.${index}.proficiencyRank`, strike.proficiencyRank as ProficiencyRank, t('d20Sheet.profForStrike', { n: index + 1 }))}
                 <div>
                   <NumberField
-                    aria-label={`Attack bonus of strike ${index + 1}`}
+                    aria-label={t('d20Sheet.bonusOfStrike', { n: index + 1 })}
                      value={strike.attackBonus}
                     onChange={(v: number) => updateField(`strikes.${index}.attackBonus`, v)}
-                    placeholder="Attack Bonus"
+                    placeholder={t('sheet5eEditor.attackBonus')}
                     className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                     fallback={0}
                   />
                   {/* The bonus stays as typed; this says what the rank gives
                       with the strike's attribute and item bonus, to check it. */}
-                  <p className="mt-0.5 text-xs text-ink-muted">Rank, attribute and item give {formatModifier(strikeFromRank(strike))}</p>
+                  <p className="mt-0.5 text-xs text-ink-muted">{t('d20Sheet.strikeFromRank', { bonus: formatModifier(strikeFromRank(strike)) })}</p>
                 </div>
-                <input type="text" aria-label={`Damage roll of strike ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.damageRoll} onChange={(e) => updateField(`strikes.${index}.damageRoll`, e.target.value)} placeholder="1d6" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <input type="text" aria-label={`Damage type of strike ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.damageType} onChange={(e) => updateField(`strikes.${index}.damageType`, e.target.value)} placeholder="Damage Type" className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <input type="number" min="0" aria-label={`Range of strike ${index + 1}`} value={strike.range ?? ''} onChange={(e) => updateField(`strikes.${index}.range`, e.target.value === '' ? null : parseInt(e.target.value))} placeholder="Range (ft)" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <input type="text" aria-label={t('d20Sheet.damageOfStrike', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.damageRoll} onChange={(e) => updateField(`strikes.${index}.damageRoll`, e.target.value)} placeholder="1d6" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <input type="text" aria-label={t('d20Sheet.damageTypeOfStrike', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={strike.damageType} onChange={(e) => updateField(`strikes.${index}.damageType`, e.target.value)} placeholder={t('sheet5eEditor.damageType')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <input type="number" min="0" aria-label={t('d20Sheet.rangeOfStrike', { n: index + 1 })} value={strike.range ?? ''} onChange={(e) => updateField(`strikes.${index}.range`, e.target.value === '' ? null : parseInt(e.target.value))} placeholder={t('sheet5eEditor.rangeFt')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
               </div>
-              <ListField max={SHEET_ROW_TAGS_MAX} aria-label={`Traits of strike ${index + 1}`} value={strike.traits || []} onChange={(items) => updateField(`strikes.${index}.traits`, items)} parse={parseCommaList} format={formatCommaList} placeholder="Traits (comma-separated)" className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-              <input type="text" aria-label={`Notes for strike ${index + 1}`} maxLength={SHEET_LONG_TEXT_MAX} value={strike.notes || ''} onChange={(e) => updateField(`strikes.${index}.notes`, e.target.value)} placeholder="Notes" className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+              <ListField max={SHEET_ROW_TAGS_MAX} aria-label={t('d20Sheet.traitsOfStrike', { n: index + 1 })} value={strike.traits || []} onChange={(items) => updateField(`strikes.${index}.traits`, items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.traitsHint')} className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+              <input type="text" aria-label={t('d20Sheet.notesForStrike', { n: index + 1 })} maxLength={SHEET_LONG_TEXT_MAX} value={strike.notes || ''} onChange={(e) => updateField(`strikes.${index}.notes`, e.target.value)} placeholder={t('sheet5eEditor.notes')} className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
             </div>
           ))}
           {(!formData.strikes || formData.strikes.length === 0) && (
-            <div className="text-sm text-ink-muted italic text-center py-4">No strikes added yet</div>
+            <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noStrikes')}</div>
           )}
         </div>
       </div>
@@ -1447,9 +1446,9 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
     if (!formData.spellcasting) {
       return (
         <div className="bg-warning/10 border-2 border-warning/30 rounded-lg p-6 text-center">
-          <p className="text-warning-ink mb-4">No spellcasting configured</p>
+          <p className="text-warning-ink mb-4">{t('d20Sheet.noSpellcasting')}</p>
           <Button variant="primary" onClick={() => updateField('spellcasting', newFantasyD20Spellcasting())}>
-            Enable Spellcasting
+            {t('d20Sheet.enableSpellcasting')}
           </Button>
         </div>
       );
@@ -1459,35 +1458,35 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
       <div className="space-y-6">
         {/* Spellcasting Config */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Spellcasting Configuration</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.spellcastingSetup')}</h3>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div>
-              <label className="text-sm font-semibold text-ink-secondary mb-1 block">Tradition</label>
-              <select aria-label="Tradition" value={formData.spellcasting!.tradition} onChange={(e) => updateField('spellcasting.tradition', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
-                {['arcane', 'divine', 'primal', 'occult'].map((t) => (
-                  <option key={t} value={t}>{t.charAt(0).toUpperCase() + t.slice(1)}</option>
+              <label className="text-sm font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.tradition')}</label>
+              <select aria-label={t('d20Sheet.tradition')} value={formData.spellcasting!.tradition} onChange={(e) => updateField('spellcasting.tradition', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                {['arcane', 'divine', 'primal', 'occult'].map((kind) => (
+                  <option key={kind} value={kind}>{castingWord(kind)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="text-sm font-semibold text-ink-secondary mb-1 block">Type</label>
-              <select aria-label="Type" value={formData.spellcasting!.type} onChange={(e) => updateField('spellcasting.type', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
-                <option value="prepared">Prepared</option>
-                <option value="spontaneous">Spontaneous</option>
+              <label className="text-sm font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.type')}</label>
+              <select aria-label={t('d20Sheet.type')} value={formData.spellcasting!.type} onChange={(e) => updateField('spellcasting.type', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                <option value="prepared">{t('d20Sheet.casting.prepared')}</option>
+                <option value="spontaneous">{t('d20Sheet.casting.spontaneous')}</option>
               </select>
             </div>
             <div>
-              <label className="text-sm font-semibold text-ink-secondary mb-1 block">Key Attribute</label>
-              <select aria-label="Spellcasting Key Attribute" value={formData.spellcasting!.keyAttribute} onChange={(e) => updateField('spellcasting.keyAttribute', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+              <label className="text-sm font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.keyAttribute')}</label>
+              <select aria-label={t('d20Sheet.spellKeyAttribute')} value={formData.spellcasting!.keyAttribute} onChange={(e) => updateField('spellcasting.keyAttribute', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
                 {['intelligence', 'wisdom', 'charisma'].map((attr) => (
-                  <option key={attr} value={attr}>{attr.charAt(0).toUpperCase() + attr.slice(1)}</option>
+                  <option key={attr} value={attr}>{attributeWord(attr)}</option>
                 ))}
               </select>
             </div>
             {/* One rank for spell attack rolls and spell DCs, as a class
                 gives it in the rules. */}
             <div>
-              <label htmlFor="fantasy-d20-spellcasting-rank" className="text-sm font-semibold text-ink-secondary mb-1 block">Spellcasting proficiency</label>
+              <label htmlFor="fantasy-d20-spellcasting-rank" className="text-sm font-semibold text-ink-secondary mb-1 block">{t('d20Sheet.spellProf')}</label>
               <select
                 id="fantasy-d20-spellcasting-rank"
                 value={formData.spellcasting!.spellAttackBonus?.proficiencyRank || 'untrained'}
@@ -1495,7 +1494,7 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
                 className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
               >
                 {PROFICIENCY_RANKS.map((rank) => (
-                  <option key={rank} value={rank}>{rank.charAt(0).toUpperCase() + rank.slice(1)}</option>
+                  <option key={rank} value={rank}>{rankWord(rank)}</option>
                 ))}
               </select>
             </div>
@@ -1505,30 +1504,30 @@ min={0} aria-label="Doomed" value={formData.deathAndDying?.doomed} onChange={(v:
         {/* Spell Attack & DC */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-            <h3 className="text-lg font-bold text-ink mb-3">Spell Attack</h3>
+            <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.spellAttack')}</h3>
             <div className="space-y-2">
               <div className="flex items-center space-x-2">
-                <label className="text-sm text-ink-secondary">Item Bonus:</label>
+                <label className="text-sm text-ink-secondary">{t('d20Sheet.itemBonusLine')}</label>
                 <NumberField
-aria-label="Spell attack item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.spellcasting!.spellAttackBonus?.itemBonus} onChange={(v: number) => updateField('spellcasting.spellAttackBonus.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.spellAttackItem')} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.spellcasting!.spellAttackBonus?.itemBonus} onChange={(v: number) => updateField('spellcasting.spellAttackBonus.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
               </div>
               <div className="text-center pt-2 border-t border-ink/20">
-                <div className="text-xs text-ink-secondary mb-1">Total Attack</div>
+                <div className="text-xs text-ink-secondary mb-1">{t('d20Sheet.totalAttack')}</div>
                 <div className="text-4xl font-bold text-spirit-ink">{formatModifier(formData.spellcasting!.spellAttackBonus?.bonus || 0)}</div>
               </div>
             </div>
           </div>
 
           <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-            <h3 className="text-lg font-bold text-ink mb-3">Spell DC</h3>
+            <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.spellDc')}</h3>
             <div className="space-y-2">
               <div className="flex items-center space-x-2">
-                <label className="text-sm text-ink-secondary">Item Bonus:</label>
+                <label className="text-sm text-ink-secondary">{t('d20Sheet.itemBonusLine')}</label>
                 <NumberField
-aria-label="Spell DC item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.spellcasting!.spellDC?.itemBonus} onChange={(v: number) => updateField('spellcasting.spellDC.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.spellDcItem')} min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D20_ITEM_BONUS_MAX} value={formData.spellcasting!.spellDC?.itemBonus} onChange={(v: number) => updateField('spellcasting.spellDC.itemBonus', v)} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
               </div>
               <div className="text-center pt-2 border-t border-ink/20">
-                <div className="text-xs text-ink-secondary mb-1">Total DC</div>
+                <div className="text-xs text-ink-secondary mb-1">{t('d20Sheet.totalDc')}</div>
                 <div className="text-4xl font-bold text-spirit-ink">{formData.spellcasting!.spellDC?.dc || 10}</div>
               </div>
             </div>
@@ -1538,42 +1537,42 @@ aria-label="Spell DC item bonus" min={FANTASY_D20_ITEM_BONUS_MIN} max={FANTASY_D
         {/* Cantrips */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-lg font-bold text-ink">Cantrips</h3>
+            <h3 className="text-lg font-bold text-ink">{t('d20Sheet.cantrips')}</h3>
             <Button variant="primary" size="sm" onClick={() => { const newCantrips = [...(formData.spellcasting!.cantrips || []), newFantasyD20Cantrip()]; updateField('spellcasting.cantrips', newCantrips); }} disabled={listIsFull(formData.spellcasting!.cantrips)} className="flex items-center space-x-1">
               <Plus className="w-4 h-4" />
-              <span>Add Cantrip</span>
+              <span>{t('d20Sheet.addCantrip')}</span>
             </Button>
           </div>
           <ListLimitNote full={listIsFull(formData.spellcasting!.cantrips)} />
           <div className="space-y-2">
             {(formData.spellcasting!.cantrips || []).map((cantrip, index) => (
               <div key={index} className="flex items-center justify-between bg-paper border border-ink/10 rounded-lg p-2">
-                <input type="text" aria-label={`Name of cantrip ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={cantrip.name} onChange={(e) => updateField(`spellcasting.cantrips.${index}.name`, e.target.value)} placeholder="Cantrip Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <button onClick={() => { const newCantrips = formData.spellcasting!.cantrips!.filter((_, i) => i !== index); updateField('spellcasting.cantrips', newCantrips); }} aria-label={`Remove ${cantrip.name || 'cantrip'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                <input type="text" aria-label={t('d20Sheet.nameOfCantrip', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={cantrip.name} onChange={(e) => updateField(`spellcasting.cantrips.${index}.name`, e.target.value)} placeholder={t('d20Sheet.cantripName')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <button onClick={() => { const newCantrips = formData.spellcasting!.cantrips!.filter((_, i) => i !== index); updateField('spellcasting.cantrips', newCantrips); }} aria-label={t('sheet5eEditor.removeNamed', { name: cantrip.name || t('d20Sheet.word.cantrip') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ))}
             {(!formData.spellcasting!.cantrips || formData.spellcasting!.cantrips.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No cantrips added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noCantrips')}</div>
             )}
           </div>
         </div>
 
         {/* Spell Slots */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Spell Slots (Rank 1-10)</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.slotsHint')}</h3>
           <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-10 gap-2">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rank) => {
               const slots = formData.spellcasting!.slots?.[String(rank) as keyof FantasyD20SpellSlots] ?? { total: 0, expended: 0 };
               return (
                 <div key={rank} className="bg-paper border border-ink/10 rounded-lg p-2">
-                  <div className="text-xs font-semibold text-center text-ink-secondary mb-1">Rank {rank}</div>
+                  <div className="text-xs font-semibold text-center text-ink-secondary mb-1">{t('d20Sheet.rankN', { rank })}</div>
                   <div className="flex flex-col space-y-1">
                     <NumberField
-aria-label={`Rank ${rank} slots`} min={0} max={SPELL_SLOTS_MAX} value={slots.total} onChange={(v: number) => updateField(`spellcasting.slots.${rank}`, { total: v, expended: Math.min(slots.expended, Math.max(0, v)) })} placeholder="Total" className="w-full px-1 py-0.5 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-1 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.rankSlots', { rank })} min={0} max={SPELL_SLOTS_MAX} value={slots.total} onChange={(v: number) => updateField(`spellcasting.slots.${rank}`, { total: v, expended: Math.min(slots.expended, Math.max(0, v)) })} placeholder={t('sheet5eEditor.total')} className="w-full px-1 py-0.5 border border-ink/20 rounded-sm text-xs text-center focus:outline-hidden focus:ring-1 focus:ring-brand" fallback={0} />
                     <NumberField
-aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slots.expended} onChange={(v: number) => updateField(`spellcasting.slots.${rank}.expended`, Math.min(v, slots.total || 0))} placeholder="Used" className="w-full px-1 py-0.5 border border-spirit/30 rounded-sm text-xs text-center text-spirit-ink focus:outline-hidden focus:ring-1 focus:ring-brand" fallback={0} />
+aria-label={t('d20Sheet.rankSlotsUsed', { rank })} min={0} max={slots.total || 0} value={slots.expended} onChange={(v: number) => updateField(`spellcasting.slots.${rank}.expended`, Math.min(v, slots.total || 0))} placeholder={t('sheet5eEditor.used')} className="w-full px-1 py-0.5 border border-spirit/30 rounded-sm text-xs text-center text-spirit-ink focus:outline-hidden focus:ring-1 focus:ring-brand" fallback={0} />
                   </div>
                 </div>
               );
@@ -1584,10 +1583,10 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
         {/* Spells Known/Prepared */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-lg font-bold text-ink">Spells {formData.spellcasting!.type === 'prepared' ? 'Prepared' : 'Known'}</h3>
+            <h3 className="text-lg font-bold text-ink">{formData.spellcasting!.type === 'prepared' ? t('d20Sheet.spellsPrepared') : t('d20Sheet.spellsKnown')}</h3>
             <Button variant="primary" size="sm" onClick={() => { const newSpells = [...(formData.spellcasting!.spells || []), newFantasyD20Spell(formData.spellcasting!.type === 'prepared')]; updateField('spellcasting.spells', newSpells); }} disabled={listIsFull(formData.spellcasting!.spells)} className="flex items-center space-x-1">
               <Plus className="w-4 h-4" />
-              <span>Add Spell</span>
+              <span>{t('d20Sheet.addSpell')}</span>
             </Button>
           </div>
           <ListLimitNote full={listIsFull(formData.spellcasting!.spells)} />
@@ -1595,28 +1594,28 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
             {(formData.spellcasting!.spells || []).map((spell, index) => (
               <div key={index} className="bg-paper border border-ink/10 rounded-lg p-2">
                 <div className="flex items-center justify-between mb-2">
-                  <input type="text" aria-label={`Name of spell ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.name} onChange={(e) => updateField(`spellcasting.spells.${index}.name`, e.target.value)} placeholder="Spell Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                  <button onClick={() => { const newSpells = (formData.spellcasting?.spells ?? []).filter((_, i) => i !== index); updateField('spellcasting.spells', newSpells); }} aria-label={`Remove ${spell.name || 'spell'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                  <input type="text" aria-label={t('d20Sheet.nameOfSpell', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.name} onChange={(e) => updateField(`spellcasting.spells.${index}.name`, e.target.value)} placeholder={t('d20Sheet.spellName')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                  <button onClick={() => { const newSpells = (formData.spellcasting?.spells ?? []).filter((_, i) => i !== index); updateField('spellcasting.spells', newSpells); }} aria-label={t('sheet5eEditor.removeNamed', { name: spell.name || t('d20Sheet.word.spell') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
                 <div className="flex items-center space-x-2">
-                  <select aria-label={`Rank of spell ${index + 1}`} value={spell.rank} onChange={(e) => updateField(`spellcasting.spells.${index}.rank`, parseInt(e.target.value))} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                  <select aria-label={t('d20Sheet.rankOfSpell', { n: index + 1 })} value={spell.rank} onChange={(e) => updateField(`spellcasting.spells.${index}.rank`, parseInt(e.target.value))} className="px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => (
-                      <option key={r} value={r}>Rank {r}</option>
+                      <option key={r} value={r}>{t('d20Sheet.rankN', { rank: r })}</option>
                     ))}
                   </select>
                   {formData.spellcasting!.type === 'prepared' && (
                     <label className="flex items-center text-sm">
                       <input type="checkbox" checked={spell.prepared || false} onChange={(e) => updateField(`spellcasting.spells.${index}.prepared`, e.target.checked)} className="mr-1" />
-                      Prepared
+                      {t('d20Sheet.preparedSpell')}
                     </label>
                   )}
                 </div>
               </div>
             ))}
             {(!formData.spellcasting!.spells || formData.spellcasting!.spells.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No spells added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noSpells')}</div>
             )}
           </div>
         </div>
@@ -1624,16 +1623,16 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
         {/* Focus Spells */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-lg font-bold text-ink">Focus Spells</h3>
+            <h3 className="text-lg font-bold text-ink">{t('d20Sheet.focusSpells')}</h3>
             <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2">
               {/* Points left, out of the pool. The pool is 1 with the first
                   focus spell and at most 3, in the rules;
                   feats that add a spell typically add a point, which the
                   player sets here. */}
               <div className="flex items-center space-x-2">
-                <span className="text-sm font-semibold text-ink-secondary">Focus Points:</span>
+                <span className="text-sm font-semibold text-ink-secondary">{t('d20Sheet.focusPointsLine')}</span>
                 <NumberField
-                  aria-label="Focus points left"
+                  aria-label={t('d20Sheet.focusLeft')}
                   min={0}
                   max={focusPool}
                   value={formData.spellcasting!.focusSpells?.focusPoints?.current}
@@ -1643,7 +1642,7 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
                 />
                 <span className="text-sm text-ink-secondary">/</span>
                 <NumberField
-                  aria-label="Focus point total"
+                  aria-label={t('d20Sheet.focusTotal')}
                   min={0}
                   max={3}
                   value={focusPool}
@@ -1660,7 +1659,7 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
               </div>
               <Button variant="primary" size="sm" onClick={() => { const newFocusSpells = [...(formData.spellcasting!.focusSpells?.spells || []), newFantasyD20FocusSpell()]; updateField('spellcasting.focusSpells.spells', newFocusSpells); if (focusPool === 0) updateField('spellcasting.focusSpells.focusPoints.total', 1); }} disabled={listIsFull(formData.spellcasting!.focusSpells?.spells)} className="flex items-center space-x-1">
                 <Plus className="w-4 h-4" />
-                <span>Add Focus Spell</span>
+                <span>{t('d20Sheet.addFocusSpell')}</span>
               </Button>
             </div>
           </div>
@@ -1668,14 +1667,14 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
           <div className="space-y-2">
             {(formData.spellcasting!.focusSpells?.spells || []).map((spell, index) => (
               <div key={index} className="flex items-center justify-between bg-paper border border-ink/10 rounded-lg p-2">
-                <input type="text" aria-label={`Name of focus spell ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.name} onChange={(e) => updateField(`spellcasting.focusSpells.spells.${index}.name`, e.target.value)} placeholder="Focus Spell Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <button onClick={() => { const newFocusSpells = (formData.spellcasting?.focusSpells?.spells ?? []).filter((_, i) => i !== index); updateField('spellcasting.focusSpells.spells', newFocusSpells); }} aria-label={`Remove ${spell.name || 'focus spell'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                <input type="text" aria-label={t('d20Sheet.nameOfFocusSpell', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.name} onChange={(e) => updateField(`spellcasting.focusSpells.spells.${index}.name`, e.target.value)} placeholder={t('d20Sheet.focusSpellName')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <button onClick={() => { const newFocusSpells = (formData.spellcasting?.focusSpells?.spells ?? []).filter((_, i) => i !== index); updateField('spellcasting.focusSpells.spells', newFocusSpells); }} aria-label={t('sheet5eEditor.removeNamed', { name: spell.name || t('d20Sheet.word.focusSpell') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ))}
             {(!formData.spellcasting!.focusSpells?.spells || formData.spellcasting!.focusSpells.spells.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No focus spells added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noFocusSpells')}</div>
             )}
           </div>
         </div>
@@ -1683,10 +1682,10 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
         {/* Innate Spells */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-lg font-bold text-ink">Innate Spells</h3>
-            <Button variant="primary" size="sm" onClick={() => { const newInnateSpells = [...(formData.spellcasting!.innateSpells || []), { name: 'New Innate Spell', tradition: formData.spellcasting!.tradition, frequency: 'at will' }]; updateField('spellcasting.innateSpells', newInnateSpells); }} disabled={listIsFull(formData.spellcasting!.innateSpells)} className="flex items-center space-x-1">
+            <h3 className="text-lg font-bold text-ink">{t('d20Sheet.innateSpells')}</h3>
+            <Button variant="primary" size="sm" onClick={() => { const newInnateSpells = [...(formData.spellcasting!.innateSpells || []), { name: t('d20Sheet.newInnateSpell'), tradition: formData.spellcasting!.tradition, frequency: t('d20Sheet.atWill') }]; updateField('spellcasting.innateSpells', newInnateSpells); }} disabled={listIsFull(formData.spellcasting!.innateSpells)} className="flex items-center space-x-1">
               <Plus className="w-4 h-4" />
-              <span>Add Innate Spell</span>
+              <span>{t('d20Sheet.addInnateSpell')}</span>
             </Button>
           </div>
           <ListLimitNote full={listIsFull(formData.spellcasting!.innateSpells)} />
@@ -1694,17 +1693,17 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
             {(formData.spellcasting!.innateSpells || []).map((spell, index) => (
               <div key={index} className="bg-paper border border-ink/10 rounded-lg p-2">
                 <div className="flex items-center justify-between mb-2">
-                  <input type="text" aria-label={`Name of innate spell ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.name} onChange={(e) => updateField(`spellcasting.innateSpells.${index}.name`, e.target.value)} placeholder="Innate Spell Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                  <button onClick={() => { const newInnateSpells = (formData.spellcasting?.innateSpells ?? []).filter((_, i) => i !== index); updateField('spellcasting.innateSpells', newInnateSpells); }} aria-label={`Remove ${spell.name || 'innate spell'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                  <input type="text" aria-label={t('d20Sheet.nameOfInnateSpell', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.name} onChange={(e) => updateField(`spellcasting.innateSpells.${index}.name`, e.target.value)} placeholder={t('d20Sheet.innateSpellName')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                  <button onClick={() => { const newInnateSpells = (formData.spellcasting?.innateSpells ?? []).filter((_, i) => i !== index); updateField('spellcasting.innateSpells', newInnateSpells); }} aria-label={t('sheet5eEditor.removeNamed', { name: spell.name || t('d20Sheet.word.innateSpell') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
-                <input type="text" aria-label={`Frequency of innate spell ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.frequency} onChange={(e) => updateField(`spellcasting.innateSpells.${index}.frequency`, e.target.value)} placeholder="Frequency (e.g., at will, 1/day)" className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <textarea maxLength={SHEET_LONG_TEXT_MAX} value={spell.notes || ''} onChange={(e) => updateField(`spellcasting.innateSpells.${index}.notes`, e.target.value)} placeholder="Notes (e.g., where it comes from)" aria-label={`Notes for innate spell ${index + 1}`} rows={2} className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <input type="text" aria-label={t('d20Sheet.frequencyOf', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={spell.frequency} onChange={(e) => updateField(`spellcasting.innateSpells.${index}.frequency`, e.target.value)} placeholder={t('d20Sheet.frequencyPlaceholder')} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <textarea maxLength={SHEET_LONG_TEXT_MAX} value={spell.notes || ''} onChange={(e) => updateField(`spellcasting.innateSpells.${index}.notes`, e.target.value)} placeholder={t('d20Sheet.innateNotes')} aria-label={t('d20Sheet.notesForInnate', { n: index + 1 })} rows={2} className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
               </div>
             ))}
             {(!formData.spellcasting!.innateSpells || formData.spellcasting!.innateSpells.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No innate spells added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noInnateSpells')}</div>
             )}
           </div>
         </div>
@@ -1712,29 +1711,29 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
         {/* Rituals */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-lg font-bold text-ink">Rituals</h3>
-            <Button variant="primary" size="sm" onClick={() => { const newRituals = [...(formData.spellcasting!.rituals || []), { name: 'New Ritual', rank: 1 }]; updateField('spellcasting.rituals', newRituals); }} disabled={listIsFull(formData.spellcasting!.rituals)} className="flex items-center space-x-1">
+            <h3 className="text-lg font-bold text-ink">{t('d20Sheet.rituals')}</h3>
+            <Button variant="primary" size="sm" onClick={() => { const newRituals = [...(formData.spellcasting!.rituals || []), { name: t('d20Sheet.newRitual'), rank: 1 }]; updateField('spellcasting.rituals', newRituals); }} disabled={listIsFull(formData.spellcasting!.rituals)} className="flex items-center space-x-1">
               <Plus className="w-4 h-4" />
-              <span>Add Ritual</span>
+              <span>{t('d20Sheet.addRitual')}</span>
             </Button>
           </div>
           <ListLimitNote full={listIsFull(formData.spellcasting!.rituals)} />
           <div className="space-y-2">
             {(formData.spellcasting!.rituals || []).map((ritual, index) => (
               <div key={index} className="flex items-center justify-between bg-paper border border-ink/10 rounded-lg p-2">
-                <input type="text" aria-label={`Name of ritual ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={ritual.name} onChange={(e) => updateField(`spellcasting.rituals.${index}.name`, e.target.value)} placeholder="Ritual Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <select aria-label={`Rank of ritual ${index + 1}`} value={ritual.rank} onChange={(e) => updateField(`spellcasting.rituals.${index}.rank`, parseInt(e.target.value))} className="ml-2 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
+                <input type="text" aria-label={t('d20Sheet.nameOfRitual', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={ritual.name} onChange={(e) => updateField(`spellcasting.rituals.${index}.name`, e.target.value)} placeholder={t('d20Sheet.ritualName')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <select aria-label={t('d20Sheet.rankOfRitual', { n: index + 1 })} value={ritual.rank} onChange={(e) => updateField(`spellcasting.rituals.${index}.rank`, parseInt(e.target.value))} className="ml-2 px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand">
                   {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((r) => (
-                    <option key={r} value={r}>Rank {r}</option>
+                    <option key={r} value={r}>{t('d20Sheet.rankN', { rank: r })}</option>
                   ))}
                 </select>
-                <button onClick={() => { const newRituals = formData.spellcasting!.rituals!.filter((_, i) => i !== index); updateField('spellcasting.rituals', newRituals); }} aria-label={`Remove ${ritual.name || 'ritual'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                <button onClick={() => { const newRituals = formData.spellcasting!.rituals!.filter((_, i) => i !== index); updateField('spellcasting.rituals', newRituals); }} aria-label={t('sheet5eEditor.removeNamed', { name: ritual.name || t('d20Sheet.word.ritual') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ))}
             {(!formData.spellcasting!.rituals || formData.spellcasting!.rituals.length === 0) && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No rituals added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noRituals')}</div>
             )}
           </div>
         </div>
@@ -1746,9 +1745,9 @@ aria-label={`Rank ${rank} slots used`} min={0} max={slots.total || 0} value={slo
     <div className="space-y-6">
       {/* Currency */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Currency</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.currency')}</h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {([{ key: 'pp', label: 'Platinum' }, { key: 'gp', label: 'Gold' }, { key: 'sp', label: 'Silver' }, { key: 'cp', label: 'Copper' }] as const).map((currency) => (
+          {([{ key: 'pp', label: t('d20Sheet.platinum') }, { key: 'gp', label: t('d20Sheet.gold') }, { key: 'sp', label: t('d20Sheet.silver') }, { key: 'cp', label: t('d20Sheet.copper') }] as const).map((currency) => (
             <div key={currency.key}>
               <label className="text-sm font-semibold text-ink-secondary mb-1 block">{currency.label}</label>
               <NumberField
@@ -1760,21 +1759,19 @@ min={0} aria-label={currency.label} value={formData.currency?.[currency.key]} on
 
       {/* Bulk Summary */}
       <div className="bg-info/10 border-2 border-info/30 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-info-ink mb-2">Bulk Summary</h3>
+        <h3 className="text-lg font-bold text-info-ink mb-2">{t('d20Sheet.bulkSummary')}</h3>
         <div className="text-sm text-info-ink">
-          <span className="font-semibold">{formatFantasyD20Bulk(fantasyD20TotalBulk(formData.inventory, formData.currency))}</span> / Encumbered above:{' '}
-          {fantasyD20BulkLimits(formData.attributes?.strength?.modifier ?? 0).encumbered} / Max:{' '}
-          {fantasyD20BulkLimits(formData.attributes?.strength?.modifier ?? 0).maximum}
+          <span className="font-semibold">{bulkText(fantasyD20TotalBulk(formData.inventory, formData.currency))}</span>{t('d20Sheet.bulkLimits', fantasyD20BulkLimits(formData.attributes?.strength?.modifier ?? 0))}
         </div>
       </div>
 
       {/* Inventory Items */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-          <h3 className="text-lg font-bold text-ink">Inventory Items</h3>
-          <Button variant="primary" size="sm" onClick={() => { const newInventory = [...(formData.inventory || []), { name: 'New Item', quantity: 1, bulk: 'L', equippable: false, equipped: false, requiresAttunement: false, attuned: false, invested: false, value: 0, notes: '' }]; updateField('inventory', newInventory); }} disabled={listIsFull(formData.inventory)} className="flex items-center space-x-1">
+          <h3 className="text-lg font-bold text-ink">{t('d20Sheet.inventoryItems')}</h3>
+          <Button variant="primary" size="sm" onClick={() => { const newInventory = [...(formData.inventory || []), { name: t('d20Sheet.newItem'), quantity: 1, bulk: 'L', equippable: false, equipped: false, requiresAttunement: false, attuned: false, invested: false, value: 0, notes: '' }]; updateField('inventory', newInventory); }} disabled={listIsFull(formData.inventory)} className="flex items-center space-x-1">
             <Plus className="w-4 h-4" />
-            <span>Add Item</span>
+            <span>{t('d20Sheet.addItem')}</span>
           </Button>
         </div>
         <ListLimitNote full={listIsFull(formData.inventory)} />
@@ -1782,34 +1779,34 @@ min={0} aria-label={currency.label} value={formData.currency?.[currency.key]} on
           {(formData.inventory || []).map((item, index) => (
             <div key={index} className="bg-paper border border-ink/10 rounded-lg p-3">
               <div className="flex items-center justify-between mb-2">
-                <input type="text" aria-label={`Name of item ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={item.name} onChange={(e) => updateField(`inventory.${index}.name`, e.target.value)} placeholder="Item Name" className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
-                <button onClick={() => { const newInventory = formData.inventory!.filter((_, i) => i !== index); updateField('inventory', newInventory); }} aria-label={`Remove ${item.name || 'item'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                <input type="text" aria-label={t('d20Sheet.nameOfItem', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={item.name} onChange={(e) => updateField(`inventory.${index}.name`, e.target.value)} placeholder={t('d20Sheet.itemName')} className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                <button onClick={() => { const newInventory = formData.inventory!.filter((_, i) => i !== index); updateField('inventory', newInventory); }} aria-label={t('sheet5eEditor.removeNamed', { name: item.name || t('d20Sheet.word.item') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <NumberField
-min={0} aria-label={`Quantity of item ${index + 1}`} value={item.quantity} onChange={(v: number) => updateField(`inventory.${index}.quantity`, v)} placeholder="Qty" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={1} />
-                <input type="text" aria-label={`Bulk of item ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={item.bulk} onChange={(e) => updateField(`inventory.${index}.bulk`, e.target.value)} placeholder="Bulk" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
+min={0} aria-label={t('d20Sheet.quantityOfItem', { n: index + 1 })} value={item.quantity} onChange={(v: number) => updateField(`inventory.${index}.quantity`, v)} placeholder={t('d20Sheet.qty')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={1} />
+                <input type="text" aria-label={t('d20Sheet.bulkOfItem', { n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={item.bulk} onChange={(e) => updateField(`inventory.${index}.bulk`, e.target.value)} placeholder={t('d20Sheet.bulk')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" />
                 {/* Prices run to silver and copper: 5 sp is 0.5 gp. */}
                 <NumberField
-min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} value={item.value} onChange={(v: number) => updateField(`inventory.${index}.value`, v)} placeholder="Value" className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
+min={0} step="0.01" integer={false} aria-label={t('d20Sheet.valueOfItem', { n: index + 1 })} value={item.value} onChange={(v: number) => updateField(`inventory.${index}.value`, v)} placeholder={t('d20Sheet.value')} className="px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={0} />
                 <div className="flex items-center space-x-1 text-xs">
                   <label className="flex items-center">
                     <input type="checkbox" checked={item.equipped || false} onChange={(e) => updateField(`inventory.${index}.equipped`, e.target.checked)} className="mr-1" />
-                    Equip
+                    {t('d20Sheet.equip')}
                   </label>
                   <label className="flex items-center">
                     <input type="checkbox" checked={item.invested || false} onChange={(e) => updateField(`inventory.${index}.invested`, e.target.checked)} className="mr-1" />
-                    Invest
+                    {t('d20Sheet.invest')}
                   </label>
                 </div>
               </div>
-              <input type="text" aria-label={`Notes for item ${index + 1}`} maxLength={SHEET_LONG_TEXT_MAX} value={item.notes || ''} onChange={(e) => updateField(`inventory.${index}.notes`, e.target.value)} placeholder="Notes" className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+              <input type="text" aria-label={t('d20Sheet.notesForItem', { n: index + 1 })} maxLength={SHEET_LONG_TEXT_MAX} value={item.notes || ''} onChange={(e) => updateField(`inventory.${index}.notes`, e.target.value)} placeholder={t('sheet5eEditor.notes')} className="w-full px-2 py-1 mt-2 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
             </div>
           ))}
           {(!formData.inventory || formData.inventory.length === 0) && (
-            <div className="text-sm text-ink-muted italic text-center py-4">No items in inventory</div>
+            <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noItems')}</div>
           )}
         </div>
       </div>
@@ -1818,11 +1815,11 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
 
   const renderFeatsTab = () => {
     const featCategories: { key: keyof FantasyD20Feats; word: string; label: string }[] = [
-      { key: 'ancestryAndHeritage', word: 'ancestry and heritage', label: 'Ancestry & Heritage Feats' },
-      { key: 'class', word: 'class', label: 'Class Feats' },
-      { key: 'skill', word: 'skill', label: 'Skill Feats' },
-      { key: 'general', word: 'general', label: 'General Feats' },
-      { key: 'bonus', word: 'bonus', label: 'Bonus Feats' },
+      { key: 'ancestryAndHeritage', word: t('d20Sheet.featKind.ancestryAndHeritage'), label: t('d20Sheet.feats.ancestryAndHeritage') },
+      { key: 'class', word: t('d20Sheet.featKind.class'), label: t('d20Sheet.feats.class') },
+      { key: 'skill', word: t('d20Sheet.featKind.skill'), label: t('d20Sheet.feats.skill') },
+      { key: 'general', word: t('d20Sheet.featKind.general'), label: t('d20Sheet.feats.general') },
+      { key: 'bonus', word: t('d20Sheet.featKind.bonus'), label: t('d20Sheet.feats.bonus') },
     ];
 
     return (
@@ -1830,10 +1827,10 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
         {/* Class Features */}
         <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
           <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-lg font-bold text-ink">Class Features</h3>
+            <h3 className="text-lg font-bold text-ink">{t('d20Sheet.classFeatures')}</h3>
             <Button variant="primary" size="sm" onClick={() => updateField('classFeatures', [...classFeatureRows, { name: '', description: '' }])} disabled={listIsFull(classFeatureRows)} className="flex items-center space-x-1">
               <Plus className="w-4 h-4" />
-              <span>Add Feature</span>
+              <span>{t('d20Sheet.addFeature')}</span>
             </Button>
           </div>
           <ListLimitNote full={listIsFull(classFeatureRows)} />
@@ -1849,11 +1846,11 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
                     value={feature.name}
                     onChange={(e) => updateField('classFeatures', classFeatureRows.map((f, i) => i === index ? { ...f, name: e.target.value } : f))}
                     maxLength={SHEET_SHORT_TEXT_MAX}
-                     placeholder="Class Feature Name"
-                    aria-label={`Class feature ${index + 1} name`}
+                     placeholder={t('d20Sheet.featureName')}
+                    aria-label={t('d20Sheet.nameOfFeature', { n: index + 1 })}
                     className="min-w-0 flex-1 px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                   />
-                  <button onClick={() => updateField('classFeatures', classFeatureRows.filter((_, i) => i !== index))} aria-label={`Remove ${feature.name || 'class feature'}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                  <button onClick={() => updateField('classFeatures', classFeatureRows.filter((_, i) => i !== index))} aria-label={t('sheet5eEditor.removeNamed', { name: feature.name || t('d20Sheet.word.classFeature') })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
@@ -1861,15 +1858,15 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
                   value={feature.description}
                   onChange={(e) => updateField('classFeatures', classFeatureRows.map((f, i) => i === index ? { ...f, description: e.target.value } : f))}
                   maxLength={SHEET_LONG_TEXT_MAX}
-                   placeholder="Description (optional)"
-                  aria-label={`Class feature ${index + 1} description`}
+                   placeholder={t('d20Sheet.descriptionOptional')}
+                  aria-label={t('d20Sheet.descriptionOfFeature', { n: index + 1 })}
                   rows={2}
                   className="w-full px-2 py-1 text-sm border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                 />
               </div>
             ))}
             {classFeatureRows.length === 0 && (
-              <div className="text-sm text-ink-muted italic text-center py-4">No class features added yet</div>
+              <div className="text-sm text-ink-muted italic text-center py-4">{t('d20Sheet.noFeatures')}</div>
             )}
           </div>
         </div>
@@ -1879,9 +1876,9 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
           <div key={key} className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
             <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 mb-3">
               <h3 className="text-lg font-bold text-ink">{label}</h3>
-              <Button variant="primary" size="sm" onClick={() => { const currentFeats = formData.feats?.[key] || []; const newFeats = [...currentFeats, { name: 'New Feat', level: formData.level || 1, description: '' }]; updateField(`feats.${key}`, newFeats); }} disabled={listIsFull(formData.feats?.[key])} className="flex items-center space-x-1">
+              <Button variant="primary" size="sm" onClick={() => { const currentFeats = formData.feats?.[key] || []; const newFeats = [...currentFeats, { name: t('d20Sheet.newFeat'), level: formData.level || 1, description: '' }]; updateField(`feats.${key}`, newFeats); }} disabled={listIsFull(formData.feats?.[key])} className="flex items-center space-x-1">
                 <Plus className="w-4 h-4" />
-                <span>Add Feat</span>
+                <span>{t('d20Sheet.addFeat')}</span>
               </Button>
             </div>
             <ListLimitNote full={listIsFull(formData.feats?.[key])} />
@@ -1889,21 +1886,21 @@ min={0} step="0.01" integer={false} aria-label={`Value of item ${index + 1}`} va
               {(formData.feats?.[key] || []).map((feat, index) => (
                 <div key={index} className="bg-paper border border-ink/10 rounded-lg p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2 sm:flex-nowrap sm:gap-0">
-                    <input type="text" aria-label={`Name of ${word} feat ${index + 1}`} maxLength={SHEET_SHORT_TEXT_MAX} value={feat.name} onChange={(e) => updateField(`feats.${key}.${index}.name`, e.target.value)} placeholder="Feat Name" className="min-w-0 flex-1 basis-full sm:basis-0 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                    <input type="text" aria-label={t('d20Sheet.nameOfFeat', { kind: word, n: index + 1 })} maxLength={SHEET_SHORT_TEXT_MAX} value={feat.name} onChange={(e) => updateField(`feats.${key}.${index}.name`, e.target.value)} placeholder={t('d20Sheet.featName')} className="min-w-0 flex-1 basis-full sm:basis-0 px-2 py-1 border border-ink/20 rounded-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand" />
                     <div className="flex items-center space-x-2 sm:ml-2">
-                      <label className="text-xs text-ink-secondary">Level:</label>
+                      <label className="text-xs text-ink-secondary">{t('d20Sheet.levelLine')}</label>
                       <NumberField
-aria-label={`Level of ${word} feat ${index + 1}`} min={1} max={20} value={feat.level} onChange={(v: number) => updateField(`feats.${key}.${index}.level`, v)} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={1} />
+aria-label={t('d20Sheet.levelOfFeat', { kind: word, n: index + 1 })} min={1} max={20} value={feat.level} onChange={(v: number) => updateField(`feats.${key}.${index}.level`, v)} className="w-16 px-2 py-1 border border-ink/20 rounded-sm text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand" fallback={1} />
                     </div>
-                    <button onClick={() => { const newFeats = formData.feats![key].filter((_, i) => i !== index); updateField(`feats.${key}`, newFeats); }} aria-label={`Remove ${feat.name || `${word} feat`}`} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
+                    <button onClick={() => { const newFeats = formData.feats![key].filter((_, i) => i !== index); updateField(`feats.${key}`, newFeats); }} aria-label={t('sheet5eEditor.removeNamed', { name: feat.name || t('d20Sheet.word.featOf', { kind: word }) })} className="touch-target inline-flex items-center justify-center ml-2 px-2 py-1 rounded-sm text-danger-ink hover:bg-danger/10">
                       <Trash2 className="w-4 h-4" />
                     </button>
                   </div>
-                  <textarea aria-label={`Description of ${word} feat ${index + 1}`} maxLength={SHEET_LONG_TEXT_MAX} value={feat.description || ''} onChange={(e) => updateField(`feats.${key}.${index}.description`, e.target.value)} placeholder="Feat description or benefits..." rows={2} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+                  <textarea aria-label={t('d20Sheet.descriptionOfFeat', { kind: word, n: index + 1 })} maxLength={SHEET_LONG_TEXT_MAX} value={feat.description || ''} onChange={(e) => updateField(`feats.${key}.${index}.description`, e.target.value)} placeholder={t('d20Sheet.featDescription')} rows={2} className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
                 </div>
               ))}
               {(!formData.feats?.[key] || formData.feats![key].length === 0) && (
-                <div className="text-sm text-ink-muted italic text-center py-4">No {label.toLowerCase()} added yet</div>
+                <div className="text-sm text-ink-muted italic text-center py-4">{t(`d20Sheet.noFeatsOf.${key}`)}</div>
               )}
             </div>
           </div>
@@ -1916,16 +1913,16 @@ aria-label={`Level of ${word} feat ${index + 1}`} min={1} max={20} value={feat.l
     <div className="space-y-6">
       {/* Appearance */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Appearance</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('sheet5e.appearance')}</h3>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           <div>
-            <label className="text-xs font-semibold text-ink-secondary mb-1 block">Age</label>
-            <input type="text" aria-label="Age" maxLength={SHEET_SHORT_TEXT_MAX} value={formData.appearance?.age || ''} onChange={(e) => updateField('appearance.age', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+            <label className="text-xs font-semibold text-ink-secondary mb-1 block">{t('sheet5e.age')}</label>
+            <input type="text" aria-label={t('sheet5e.age')} maxLength={SHEET_SHORT_TEXT_MAX} value={formData.appearance?.age || ''} onChange={(e) => updateField('appearance.age', e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
           </div>
           {(['height', 'weight', 'eyes', 'skin', 'hair'] as const).map((field) => (
             <div key={field}>
-              <label className="text-xs font-semibold text-ink-secondary mb-1 block capitalize">{field}</label>
-              <input type="text" aria-label={field.charAt(0).toUpperCase() + field.slice(1)} maxLength={SHEET_SHORT_TEXT_MAX} value={formData.appearance?.[field] || ''} onChange={(e) => updateField(`appearance.${field}`, e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+              <label className="text-xs font-semibold text-ink-secondary mb-1 block capitalize">{t(`sheet5e.${field}`)}</label>
+              <input type="text" aria-label={t(`sheet5e.${field}`)} maxLength={SHEET_SHORT_TEXT_MAX} value={formData.appearance?.[field] || ''} onChange={(e) => updateField(`appearance.${field}`, e.target.value)} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
             </div>
           ))}
         </div>
@@ -1933,12 +1930,12 @@ aria-label={`Level of ${word} feat ${index + 1}`} min={1} max={20} value={feat.l
 
       {/* Personality */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Personality</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.personality')}</h3>
         <div className="space-y-3">
           {(['traits', 'ideals', 'bonds', 'flaws'] as const).map((field) => (
             <div key={field}>
-              <label className="text-sm font-semibold text-ink-secondary mb-1 block capitalize">{field}</label>
-              <textarea aria-label={field.charAt(0).toUpperCase() + field.slice(1)} maxLength={SHEET_LONG_TEXT_MAX} value={formData.personality?.[field] || ''} onChange={(e) => updateField(`personality.${field}`, e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
+              <label className="text-sm font-semibold text-ink-secondary mb-1 block capitalize">{t(`d20Sheet.personalityWords.${field}`)}</label>
+              <textarea aria-label={t(`d20Sheet.personalityWords.${field}`)} maxLength={SHEET_LONG_TEXT_MAX} value={formData.personality?.[field] || ''} onChange={(e) => updateField(`personality.${field}`, e.target.value)} rows={2} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
             </div>
           ))}
         </div>
@@ -1946,34 +1943,34 @@ aria-label={`Level of ${word} feat ${index + 1}`} min={1} max={20} value={feat.l
 
       {/* Languages */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Languages (comma-separated)</h3>
-        <ListField max={SHEET_LIST_MAX} aria-label="Languages" value={formData.languages || []} onChange={(items) => updateField('languages', items)} parse={parseCommaList} format={formatCommaList} placeholder="Common, Elven, Draconic" className="w-full px-3 py-2 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.languagesHint')}</h3>
+        <ListField max={SHEET_LIST_MAX} aria-label={t('d20Sheet.languages')} value={formData.languages || []} onChange={(items) => updateField('languages', items)} parse={parseCommaList} format={formatCommaList} placeholder={t('d20Sheet.languagesPlaceholder')} className="w-full px-3 py-2 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
       </div>
 
       {/* Backstory */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Backstory</h3>
-        <textarea aria-label="Backstory" maxLength={SHEET_LONG_TEXT_MAX} value={formData.backstory || ''} onChange={(e) => updateField('backstory', e.target.value)} rows={6} placeholder="Tell your character's story..." className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.backstory')}</h3>
+        <textarea aria-label={t('d20Sheet.backstory')} maxLength={SHEET_LONG_TEXT_MAX} value={formData.backstory || ''} onChange={(e) => updateField('backstory', e.target.value)} rows={6} placeholder={t('d20Sheet.backstoryPlaceholder')} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
       </div>
 
       {/* Allies & Organizations */}
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Allies & Organizations</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.allies')}</h3>
         <div className="space-y-2">
-          <input type="text" aria-label="Organization" maxLength={SHEET_LONG_TEXT_MAX} value={formData.alliesAndOrganizations?.name || ''} onChange={(e) => updateField('alliesAndOrganizations.name', e.target.value)} placeholder="Organization Name" className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
-          <textarea aria-label="Organization description" maxLength={SHEET_LONG_TEXT_MAX} value={formData.alliesAndOrganizations?.description || ''} onChange={(e) => updateField('alliesAndOrganizations.description', e.target.value)} rows={3} placeholder="Description" className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+          <input type="text" aria-label={t('d20Sheet.organization')} maxLength={SHEET_LONG_TEXT_MAX} value={formData.alliesAndOrganizations?.name || ''} onChange={(e) => updateField('alliesAndOrganizations.name', e.target.value)} placeholder={t('d20Sheet.organizationName')} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
+          <textarea aria-label={t('d20Sheet.organizationDescription')} maxLength={SHEET_LONG_TEXT_MAX} value={formData.alliesAndOrganizations?.description || ''} onChange={(e) => updateField('alliesAndOrganizations.description', e.target.value)} rows={3} placeholder={t('d20Sheet.description')} className="w-full px-2 py-1 border border-ink/20 rounded-sm focus:outline-hidden focus:ring-2 focus:ring-brand" />
         </div>
       </div>
 
       {/* Notes & Treasure */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="bg-ink/5 border border-ink/10 rounded-lg p-4">
-          <h3 className="text-md font-bold text-ink mb-2">Notes</h3>
-          <textarea aria-label="Notes" maxLength={SHEET_LONG_TEXT_MAX} value={formData.notes || ''} onChange={(e) => updateField('notes', e.target.value)} rows={4} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
+          <h3 className="text-md font-bold text-ink mb-2">{t('sheet5eEditor.notes')}</h3>
+          <textarea aria-label={t('sheet5eEditor.notes')} maxLength={SHEET_LONG_TEXT_MAX} value={formData.notes || ''} onChange={(e) => updateField('notes', e.target.value)} rows={4} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
         </div>
         <div className="bg-ink/5 border border-ink/10 rounded-lg p-4">
-          <h3 className="text-md font-bold text-ink mb-2">Treasure</h3>
-          <textarea aria-label="Treasure" maxLength={SHEET_LONG_TEXT_MAX} value={formData.treasure || ''} onChange={(e) => updateField('treasure', e.target.value)} rows={4} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
+          <h3 className="text-md font-bold text-ink mb-2">{t('d20Sheet.treasure')}</h3>
+          <textarea aria-label={t('d20Sheet.treasure')} maxLength={SHEET_LONG_TEXT_MAX} value={formData.treasure || ''} onChange={(e) => updateField('treasure', e.target.value)} rows={4} className="w-full px-3 py-2 border border-ink/20 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-brand" />
         </div>
       </div>
     </div>
@@ -1992,7 +1989,7 @@ aria-label={`Level of ${word} feat ${index + 1}`} min={1} max={20} value={feat.l
       <SheetTabs id={sheetTabsId} tabs={TABS} active={activeTab} onSelect={setActiveTab} underline={isCustomColor ? customColorHex : selectedColor.hex} />
       {refusals.length > 0 && (
         <div role="alert" className="mx-3 sm:mx-6 mt-4 px-3 py-2 text-sm text-danger-ink bg-danger/10 border border-danger/30 rounded-lg">
-          <p className="font-semibold">This sheet can&apos;t be saved yet:</p>
+          <p className="font-semibold">{t('sheet5eEditor.cantSave')}</p>
           <ul className="list-disc pl-5">
             {refusals.map((message) => (
               <li key={message}>{message}</li>
@@ -2002,8 +1999,7 @@ aria-label={`Level of ${word} feat ${index + 1}`} min={1} max={20} value={feat.l
       )}
       {openingChanges.length > 0 && (
         <p role="status" className="mx-3 sm:mx-6 mt-4 px-3 py-2 text-sm text-warning-ink bg-warning/10 border border-warning/30 rounded-lg">
-          Some numbers on this sheet changed to follow the rules as it opened: {openingChanges.join(', ')}. Saving
-          keeps the new values.
+          {t('d20Sheet.changedOnOpen', { changes: openingChanges.join(', ') })}
         </p>
       )}
       <div data-sheet-body {...sheetTabPanel(sheetTabsId, activeTab)} className="p-3 sm:p-6">

@@ -11,6 +11,9 @@
  * control for all its skills that come in specialties, under its rows.
  */
 
+import { horrorD100SkillLabel, horrorD100SpecialtyLabel } from '@/utils/systemWords';
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import React from 'react';
 import { Check, Dices, NotebookPen, Plus, X } from 'lucide-react';
 import NumberField from '../../../ui/NumberField';
@@ -25,14 +28,13 @@ import {
   SHEET_SHORT_TEXT_MAX,
 } from '@/constants/sheetLimits';
 import {
-  HORROR_D100_OWN_LANGUAGE_NAME,
+  horrorD100OwnLanguageName,
   HORROR_D100_SKILL_CATEGORIES,
   horrorD100SpecialtyName,
   horrorD100TakesExperienceCheck,
   type HorrorD100SkillEntry,
 } from '@/constants/horrorD100SkillNames';
 import {
-  HORROR_D100_FIXED_SKILLS,
   HORROR_D100_SPECIALISED_SKILLS,
   horrorD100FixedSkillBase,
   horrorD100LanguageOwnBase,
@@ -79,9 +81,6 @@ interface RowTextBox {
 
 /** The fields every skill row can change. */
 type SkillPatch = Partial<Pick<HorrorD100SheetSkill, 'value' | 'experienceCheck' | 'notes'>>;
-
-/** The choice that adds a specialty to be named. */
-const OTHER = 'Other';
 
 /** How many entries a list of skills holds at most. */
 function listMax(key: HorrorD100SpecialisedSkillKey | 'own'): number {
@@ -136,6 +135,7 @@ const SkillRow: React.FC<{
   /** What the row's controls are named after, where it differs from its name. */
   controlName?: string;
 }> = ({ displayName, skill, base, takesCheck, editable, tickColour, onChange, onRoll, nameBox, detailBox, detail, onRemove, controlName = displayName }) => {
+  const { t } = useTranslation();
   const ticked = takesCheck && skill.experienceCheck === true;
   const hasNotes = typeof skill.notes === 'string' && skill.notes !== '';
   const [notesOpen, setNotesOpen] = React.useState(hasNotes);
@@ -149,14 +149,14 @@ const SkillRow: React.FC<{
   const tickClass = tickColour && !shouldUseWhiteText(tickColour) ? 'text-black' : 'text-white';
 
   const isClickable = !!onRoll && !editable;
-  const purpose = `${displayName} — target: ${skill.value}%`;
+  const purpose = t('rollText.d100Skill', { name: displayName, target: skill.value });
 
   return (
     <div className={`rounded-sm group ${isClickable ? 'cursor-pointer hover:bg-ink/5 select-none' : 'hover:bg-ink/5'}`}>
       <div
         className={`${ROW} py-1.5`}
         onClick={isClickable ? () => onRoll!('1d100', purpose) : undefined}
-        title={isClickable ? `Click to roll ${displayName} (target: ${skill.value}%)` : undefined}
+        title={isClickable ? t('horrorSheet.clickToRoll', { name: displayName, target: skill.value }) : undefined}
         {...(isClickable ? sheetRoll : undefined)}
       >
         {/* Experience check: a checkbox the keyboard reaches in the editor, a
@@ -169,7 +169,7 @@ const SkillRow: React.FC<{
             type="button"
             role="checkbox"
             aria-checked={ticked}
-            aria-label={`Experience check for ${controlName}`}
+            aria-label={t('horrorSheet.checkFor', { name: controlName })}
             onClick={() => onChange?.({ experienceCheck: !ticked })}
             className={`${COLUMN.tick} h-5 rounded border-2 flex items-center justify-center transition-all cursor-pointer hover:scale-110 focus:outline-hidden focus:ring-2 focus:ring-brand ${boxClasses}`}
             style={boxStyle}
@@ -181,7 +181,7 @@ const SkillRow: React.FC<{
             className={`${COLUMN.tick} h-5 rounded border-2 flex items-center justify-center transition-all cursor-default ${boxClasses}`}
             style={boxStyle}
             role="img"
-            aria-label={ticked ? 'Experience check ticked' : 'No experience check'}
+            aria-label={ticked ? t('horrorSheet.checkTicked') : t('horrorSheet.noCheck')}
           >
             {ticked && <Check className={`w-3.5 h-3.5 font-bold stroke-3 ${tickClass}`} />}
           </div>
@@ -229,7 +229,7 @@ const SkillRow: React.FC<{
         <div className={COLUMN.value}>
           {editable ? (
             <NumberField
-              aria-label={`Value of ${controlName}`}
+              aria-label={t('horrorSheet.valueOf', { name: controlName })}
               value={skill.value}
               onChange={(v: number) => onChange?.({ value: v })}
               className="w-full text-center text-sm font-semibold text-ink bg-paper border border-ink/20 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-2 focus:ring-brand"
@@ -249,8 +249,8 @@ const SkillRow: React.FC<{
             type="button"
             onClick={() => setNotesOpen((open) => !open)}
             aria-expanded={notesOpen}
-            aria-label={`${notesOpen ? 'Hide' : 'Show'} notes on ${controlName}`}
-            title="Notes"
+            aria-label={t(notesOpen ? 'horrorSheet.hideNotesOn' : 'horrorSheet.showNotesOn', { name: controlName })}
+            title={t('sheet5eEditor.notes')}
             className={`${COLUMN.button} touch-target inline-flex items-center justify-center p-0.5 rounded-sm hover:bg-ink/10 ${hasNotes ? 'text-ink' : 'text-ink-muted'}`}
           >
             <NotebookPen className="w-4 h-4" />
@@ -261,8 +261,8 @@ const SkillRow: React.FC<{
           <button
             type="button"
             onClick={onRemove}
-            aria-label={`Remove ${controlName}`}
-            title="Remove"
+            aria-label={t('sheet5eEditor.removeNamed', { name: controlName })}
+            title={t('sheet5eEditor.remove')}
             className={`${COLUMN.button} touch-target inline-flex items-center justify-center p-0.5 rounded-sm text-danger-ink hover:bg-danger/10`}
           >
             <X className="w-4 h-4" />
@@ -280,8 +280,8 @@ const SkillRow: React.FC<{
           <textarea
             value={skill.notes ?? ''}
             onChange={(e) => onChange?.({ notes: e.target.value })}
-            aria-label={`Notes on ${controlName}`}
-            placeholder="Notes"
+            aria-label={t('horrorSheet.notesOn', { name: controlName })}
+            placeholder={t('sheet5eEditor.notes')}
             rows={1}
             maxLength={SHEET_LONG_TEXT_MAX}
             className="w-full text-xs text-ink bg-paper border border-ink/20 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-2 focus:ring-brand"
@@ -322,9 +322,10 @@ const AddToCategory: React.FC<{
   /** Called with the skill and the specialty chosen, or null for one to be named. */
   onAdd: (key: HorrorD100SpecialisedSkillKey, choice: HorrorD100Specialisation | null) => void;
 }> = ({ category, lists, onAdd }) => {
+  const { t } = useTranslation();
   const choices = lists.flatMap((list) => [
-    ...(list.options ?? []).map((option) => ({ value: `${list.key}:${option.name}`, text: `${list.label} (${option.name}), ${option.base}%`, list, option })),
-    { value: `${list.key}:`, text: list.options ? `${list.label} (${OTHER})` : list.label, list, option: null },
+    ...(list.options ?? []).map((option) => ({ value: `${list.key}:${option.name}`, text: `${list.label} (${horrorD100SpecialtyLabel(option.name)}), ${option.base}%`, list, option })),
+    { value: `${list.key}:`, text: list.options ? `${list.label} (${t('horrorSheet.otherSpecialty')})` : list.label, list, option: null },
   ]);
   const [chosen, setChosen] = React.useState(choices[0]?.value ?? '');
   const choice = choices.find((found) => found.value === chosen) ?? choices[0];
@@ -336,7 +337,7 @@ const AddToCategory: React.FC<{
         <select
           value={choice.value}
           onChange={(e) => setChosen(e.target.value)}
-          aria-label={`${category} skill to add`}
+          aria-label={t('horrorSheet.categorySkill', { category })}
           className="min-w-0 max-w-full text-xs bg-paper border border-ink/20 rounded-sm px-1 py-1 pointer-coarse:min-h-11 focus:outline-hidden focus:ring-2 focus:ring-brand"
         >
           {lists.map((list) => {
@@ -349,11 +350,11 @@ const AddToCategory: React.FC<{
           type="button"
           disabled={full}
           onClick={() => onAdd(choice.list.key, choice.option)}
-          aria-label={`Add ${category} skill`}
+          aria-label={t('horrorSheet.addCategorySkill', { category })}
           className={ADD_BUTTON}
         >
           <Plus className="w-3.5 h-3.5" />
-          Add
+          {t('sheet5eEditor.add')}
         </button>
       </div>
       <ListLimitNote full={full} max={choice.list.max} className={LIMIT_NOTE_CLASS} />
@@ -368,13 +369,14 @@ function isSkill(entry: unknown): entry is HorrorD100SheetSkill {
 
 /** Names that repeat in a list are told apart by their place in it. */
 function controlNames(names: string[]): string[] {
-  return names.map((name, index) => (names.indexOf(name) === names.lastIndexOf(name) ? name : `${name}, row ${index + 1}`));
+  return names.map((name, index) => (names.indexOf(name) === names.lastIndexOf(name) ? name : i18n.t('horrorSheet.rowName', { name, n: index + 1 })));
 }
 
 /**
  * SkillsList - every skill, by category
  */
 export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics = {}, tickColour, editable = false, onChange, onRoll }) => {
+  const { t } = useTranslation();
   const change = (part: Partial<HorrorD100SheetSkills>) => onChange?.(part);
 
   const specialties = (key: HorrorD100SpecialisedSkillKey): HorrorD100SheetSpecialty[] => {
@@ -389,7 +391,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
     return (
       <SkillRow
         key={key}
-        displayName={HORROR_D100_FIXED_SKILLS[key].name}
+        displayName={horrorD100SkillLabel(key)}
         skill={skill}
         base={horrorD100FixedSkillBase(key, characteristics)}
         takesCheck={horrorD100TakesExperienceCheck(key)}
@@ -407,7 +409,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
     return (
       <SkillRow
         key="languageOwn"
-        displayName={HORROR_D100_OWN_LANGUAGE_NAME}
+        displayName={horrorD100OwnLanguageName()}
         skill={skill}
         base={horrorD100LanguageOwnBase(characteristics.INT ?? 0, characteristics.EDU)}
         takesCheck
@@ -418,8 +420,8 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
         detail={skill.language}
         detailBox={{
           value: skill.language ?? '',
-          label: 'Own language',
-          placeholder: 'Language',
+          label: t('horrorSheet.ownLanguage'),
+          placeholder: t('horrorSheet.language'),
           onChange: (language) => change({ languageOwn: { ...skill, language } }),
         }}
       />
@@ -428,7 +430,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
 
   const listRows = (key: HorrorD100SpecialisedSkillKey) => {
     const entries = specialties(key);
-    const { name } = HORROR_D100_SPECIALISED_SKILLS[key];
+    const name = horrorD100SkillLabel(key);
     const language = key === 'languageOther';
     const names = entries.map((entry) => horrorD100SpecialtyName(key, typeof entry.specialty === 'string' ? entry.specialty : ''));
     const controls = controlNames(names);
@@ -451,10 +453,10 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
               onRoll={onRoll}
               onChange={(patch) => set(index, patch)}
               nameBox={{
-                prefix: language ? 'Language' : name,
+                prefix: language ? t('horrorSheet.language') : name,
                 value: entry.specialty ?? '',
-                label: language ? `Name of language ${index + 1}` : `Specialty of ${name} ${index + 1}`,
-                placeholder: language ? 'Language' : 'Specialty',
+                label: language ? t('horrorSheet.languageName', { n: index + 1 }) : t('horrorSheet.specialtyOf', { name, n: index + 1 }),
+                placeholder: language ? t('horrorSheet.language') : t('horrorSheet.specialty'),
                 onChange: (specialty) => set(index, { specialty }),
               }}
               onRemove={() => change({ [key]: entries.filter((_, i) => i !== index) })}
@@ -471,7 +473,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       entry.kind === 'list'
         ? [{
             key: entry.key,
-            label: entry.key === 'languageOther' ? 'Language' : HORROR_D100_SPECIALISED_SKILLS[entry.key].name,
+            label: entry.key === 'languageOther' ? t('horrorSheet.language') : horrorD100SkillLabel(entry.key),
             options: HORROR_D100_SPECIALTIES_OFFERED[entry.key],
             count: specialties(entry.key).length,
             max: listMax(entry.key),
@@ -488,7 +490,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       ],
     });
 
-  const ownNames = own.map((entry, index) => (typeof entry.name === 'string' && entry.name.trim() !== '' ? entry.name : `Own skill ${index + 1}`));
+  const ownNames = own.map((entry, index) => (typeof entry.name === 'string' && entry.name.trim() !== '' ? entry.name : t('horrorSheet.ownSkillN', { n: index + 1 })));
   const ownControls = controlNames(ownNames);
 
   return (
@@ -496,9 +498,9 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       {/* Header */}
       <div className={`${ROW} pb-2 border-b-2 border-ink/20 text-xs text-ink-secondary font-semibold uppercase`}>
         <span className={`${COLUMN.tick} text-center`}>✓</span>
-        <span className={COLUMN.name}>Skill Name</span>
-        <span className={`${COLUMN.base} text-center`}>Base</span>
-        <span className={`${COLUMN.value} text-center`}>Value</span>
+        <span className={COLUMN.name}>{t('horrorSheet.skillName')}</span>
+        <span className={`${COLUMN.base} text-center`}>{t('horrorSheet.base')}</span>
+        <span className={`${COLUMN.value} text-center`}>{t('horrorSheet.value')}</span>
         {editable && <span aria-hidden="true" className={COLUMN.button} />}
         {editable && <span aria-hidden="true" className={COLUMN.button} />}
       </div>
@@ -526,7 +528,7 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
       {(editable || own.length > 0) && (
         <div>
           <h4 className="text-sm font-bold text-ink uppercase tracking-wider mb-2 px-2">
-            Own Skills
+            {t('horrorSheet.ownSkills')}
           </h4>
           <div className="space-y-0.5">
             {own.map((entry, index) =>
@@ -545,8 +547,8 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
                   nameBox={{
                     prefix: '',
                     value: entry.name ?? '',
-                    label: `Name of own skill ${index + 1}`,
-                    placeholder: 'Skill',
+                    label: t('horrorSheet.ownSkillName', { n: index + 1 }),
+                    placeholder: t('horrorSheet.skill'),
                     onChange: (name) => change({ own: own.map((skill, i) => (i === index ? { ...skill, name } : skill)) }),
                   }}
                   onRemove={() => change({ own: own.filter((_, i) => i !== index) })}
@@ -559,12 +561,12 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
               <button
                 type="button"
                 disabled={own.length >= listMax('own')}
-                onClick={() => change({ own: [...own, { name: 'New skill', value: 0, experienceCheck: false }] })}
-                aria-label="Add Skill"
+                onClick={() => change({ own: [...own, { name: t('horrorSheet.newSkill'), value: 0, experienceCheck: false }] })}
+                aria-label={t('horrorSheet.addSkill')}
                 className={ADD_BUTTON}
               >
                 <Plus className="w-3.5 h-3.5" />
-                Add Skill
+                {t('horrorSheet.addSkill')}
               </button>
               <ListLimitNote full={own.length >= listMax('own')} max={listMax('own')} className={LIMIT_NOTE_CLASS} />
             </div>
@@ -579,14 +581,13 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, characteristics 
             <div className="w-4 h-4 rounded-sm border border-ink/20 bg-paper flex items-center justify-center shrink-0">
               <Check className="w-3 h-3 text-ink-secondary" />
             </div>
-            <span>Tick a skill&apos;s experience check when you use it successfully and something is at stake, to roll for improvement later.</span>
+            <span>{t('horrorSheet.checkHint')}</span>
           </div>
           <div className="pl-6">
             <ul className="list-disc pl-5 mt-1 space-y-0.5">
-              <li><strong>Base:</strong> the chance a skill starts at. A value can be set anywhere from 0 up.</li>
-              <li><strong>Status</strong> and <strong>Knowledge (Blasphemous Lore)</strong> take no experience check.</li>
-              <li><strong>Knowledge (Blasphemous Lore)</strong> lowers maximum Sanity point for point.</li>
-              <li><strong>Dodge</strong> starts at twice DEX, <strong>Gaming</strong> at INT plus POW, and <strong>Language (Own)</strong> at five times INT, or EDU if higher.</li>
+              {(['legendBase', 'legendNoCheck', 'legendLore', 'legendBases'] as const).map((line) => (
+                <li key={line}><Trans i18nKey={`horrorSheet.${line}`} components={{ b: <strong /> }} /></li>
+              ))}
             </ul>
           </div>
         </div>

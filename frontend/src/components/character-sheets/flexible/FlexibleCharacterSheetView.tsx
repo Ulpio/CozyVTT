@@ -2,6 +2,7 @@
  * Flexible Character Sheet View
  */
 
+import { useTranslation } from 'react-i18next';
 import React, { useState } from 'react';
 import { Edit, User } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -24,6 +25,7 @@ export const FlexibleCharacterSheetView: React.FC<FlexibleCharacterSheetViewProp
   character,
   onEdit,
 }) => {
+  const { t } = useTranslation();
   const data = initializeFlexibleData(character.data);
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(new Set());
 
@@ -84,12 +86,12 @@ export const FlexibleCharacterSheetView: React.FC<FlexibleCharacterSheetViewProp
           )}
           <div>
             <h2 className="text-2xl font-bold text-brand-ink">{character.name}</h2>
-            <p className="text-sm text-stone-gray">Flexible Character Sheet</p>
+            <p className="text-sm text-stone-gray">{t('flexSheet.title')}</p>
           </div>
         </div>
         {onEdit && (
           <Button onClick={onEdit} icon={Edit}>
-            Edit
+            {t('flexSheet.edit')}
           </Button>
         )}
       </div>
@@ -98,11 +100,11 @@ export const FlexibleCharacterSheetView: React.FC<FlexibleCharacterSheetViewProp
       {data.sections.length === 0 ? (
         <div className="text-center py-12">
           <p className="text-stone-gray mb-4">
-            This character sheet has no sections yet.
+            {t('flexSheet.emptySheet')}
           </p>
           {onEdit && (
             <Button onClick={onEdit}>
-              Add Sections
+              {t('flexSheet.addSections')}
             </Button>
           )}
         </div>

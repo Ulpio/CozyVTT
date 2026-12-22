@@ -9,6 +9,7 @@
  * against the starting value. The four states' names are CozyVTT's own.
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Brain, AlertTriangle, Skull } from 'lucide-react';
 import NumberField from '../../../ui/NumberField';
@@ -47,6 +48,7 @@ export const SanityTracker: React.FC<SanityTrackerProps> = ({
   editable = false,
   onChange,
 }) => {
+  const { t } = useTranslation();
   // The state and the bar say how much of the Sanity the character started
   // with is left. Against the maximum they would call a character healthy
   // whose maximum has fallen to what little is left: 1 of 1 would read as
@@ -59,10 +61,10 @@ export const SanityTracker: React.FC<SanityTrackerProps> = ({
   // on them; Shaken and Fragile share the warning colour, Fragile at the
   // stronger tint and with the warning icon.
   const getDangerLevel = () => {
-    if (ratio > 0.75) return { level: 'Stable', color: 'bg-success/50', text: 'text-success-ink' };
-    if (ratio > 0.5) return { level: 'Shaken', color: 'bg-warning/35', text: 'text-warning-ink' };
-    if (ratio > 0.25) return { level: 'Fragile', color: 'bg-warning/70', text: 'text-warning-ink' };
-    return { level: 'Breaking', color: 'bg-danger/50', text: 'text-danger-ink' };
+    if (ratio > 0.75) return { level: t('horrorSheet.sanityLevel.stable'), color: 'bg-success/50', text: 'text-success-ink' };
+    if (ratio > 0.5) return { level: t('horrorSheet.sanityLevel.shaken'), color: 'bg-warning/35', text: 'text-warning-ink' };
+    if (ratio > 0.25) return { level: t('horrorSheet.sanityLevel.fragile'), color: 'bg-warning/70', text: 'text-warning-ink' };
+    return { level: t('horrorSheet.sanityLevel.breaking'), color: 'bg-danger/50', text: 'text-danger-ink' };
   };
 
   const dangerLevel = getDangerLevel();
@@ -73,7 +75,7 @@ export const SanityTracker: React.FC<SanityTrackerProps> = ({
       <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         <div className="flex items-center space-x-2">
           <Brain className="w-5 h-5 text-spirit-ink" />
-          <h3 className="text-lg font-bold text-spirit-ink">Sanity Points</h3>
+          <h3 className="text-lg font-bold text-spirit-ink">{t('horrorSheet.sanityPoints')}</h3>
         </div>
         <div className="flex items-center space-x-3">
           <span className="text-sm font-bold text-ink">
@@ -101,10 +103,10 @@ export const SanityTracker: React.FC<SanityTrackerProps> = ({
       <div className="grid grid-cols-3 gap-3">
         {/* Current */}
         <div className="bg-paper rounded-md p-2 border border-spirit/30">
-          <div className="text-xs text-spirit-ink uppercase tracking-wide mb-1">Current</div>
+          <div className="text-xs text-spirit-ink uppercase tracking-wide mb-1">{t('horrorSheet.current')}</div>
           {editable ? (
             <NumberField
-              aria-label="Current Sanity"
+              aria-label={t('horrorSheet.currentSanity')}
               value={current}
               onChange={(v: number) => onChange?.current(Math.min(v, maximum))}
               className="w-full text-center text-xl font-bold text-ink bg-transparent border-none focus:outline-hidden focus:ring-2 focus:ring-brand rounded-sm"
@@ -121,10 +123,10 @@ export const SanityTracker: React.FC<SanityTrackerProps> = ({
 
         {/* Starting */}
         <div className="bg-paper rounded-md p-2 border border-spirit/30">
-          <div className="text-xs text-spirit-ink uppercase tracking-wide mb-1">Start</div>
+          <div className="text-xs text-spirit-ink uppercase tracking-wide mb-1">{t('horrorSheet.start')}</div>
           {editable ? (
             <NumberField
-              aria-label="Starting Sanity"
+              aria-label={t('horrorSheet.startingSanity')}
               value={starting}
               onChange={(v: number) => onChange?.starting(Math.min(v, 99))}
               className="w-full text-center text-xl font-bold text-ink bg-transparent border-none focus:outline-hidden focus:ring-2 focus:ring-brand rounded-sm"
@@ -139,11 +141,11 @@ export const SanityTracker: React.FC<SanityTrackerProps> = ({
 
         {/* Maximum */}
         <div className="bg-paper rounded-md p-2 border border-spirit/30">
-          <div className="text-xs text-spirit-ink uppercase tracking-wide mb-1">Max</div>
+          <div className="text-xs text-spirit-ink uppercase tracking-wide mb-1">{t('horrorSheet.max')}</div>
           <div className="text-xl font-bold text-ink">{maximum}</div>
           {blasphemousLore > 0 && (
             <div className="text-[10px] text-ink-muted mt-0.5">
-              (100 − {blasphemousLore} Blasphemous Lore)
+              {t('horrorSheet.loreLowers', { lore: blasphemousLore })}
             </div>
           )}
         </div>
@@ -155,7 +157,7 @@ export const SanityTracker: React.FC<SanityTrackerProps> = ({
           <div className="flex items-center space-x-2 text-danger-ink text-xs">
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>
-              Sanity is running low. A character whose Sanity reaches 0 is lost to madness for good.
+              {t('horrorSheet.sanityLow')}
             </span>
           </div>
         </div>

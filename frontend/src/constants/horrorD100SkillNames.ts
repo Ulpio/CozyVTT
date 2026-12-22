@@ -8,10 +8,10 @@
  * called the same, and comes in the same place, in both.
  */
 
+import i18n from '@/i18n';
+import { horrorD100SkillLabel, horrorD100SpecialtyLabel } from '@/utils/systemWords';
 import {
   HORROR_D100_BLASPHEMOUS_LORE,
-  HORROR_D100_FIXED_SKILLS,
-  HORROR_D100_SPECIALISED_SKILLS,
   type HorrorD100FixedSkillKey,
   type HorrorD100SpecialisedSkillKey,
 } from '@/utils/rules/horrorD100';
@@ -33,39 +33,39 @@ const list = (key: HorrorD100SpecialisedSkillKey): HorrorD100SkillEntry => ({ ki
  */
 export const HORROR_D100_SKILL_CATEGORIES: readonly { name: string; skills: readonly HorrorD100SkillEntry[] }[] = [
   {
-    name: 'Combat',
+    get name() { return i18n.t('horrorD100Words.categories.combat'); },
     skills: [
       list('artillery'), fixed('brawl'), list('energyWeapon'), list('firearm'), fixed('grapple'), list('heavyWeapon'),
       fixed('martialArts'), list('meleeWeapon'), list('missileWeapon'), list('parry'), list('shield'),
     ],
   },
   {
-    name: 'Communication',
+    get name() { return i18n.t('horrorD100Words.categories.communication'); },
     skills: [
       fixed('bargain'), fixed('command'), fixed('disguise'), list('etiquette'), fixed('fastTalk'), { kind: 'languageOwn' },
       list('languageOther'), fixed('perform'), fixed('persuade'), fixed('status'), fixed('teach'),
     ],
   },
   {
-    name: 'Manipulation',
+    get name() { return i18n.t('horrorD100Words.categories.manipulation'); },
     skills: [
       list('art'), list('craft'), fixed('demolition'), fixed('fineManipulation'), list('heavyMachine'), list('repair'),
       fixed('sleightOfHand'),
     ],
   },
   {
-    name: 'Mental',
+    get name() { return i18n.t('horrorD100Words.categories.mental'); },
     skills: [
       fixed('appraise'), fixed('firstAid'), fixed('gaming'), list('knowledge'), fixed('medicine'), fixed('psychotherapy'),
       list('science'), fixed('strategy'), list('technicalSkill'),
     ],
   },
   {
-    name: 'Perception',
+    get name() { return i18n.t('horrorD100Words.categories.perception'); },
     skills: [fixed('insight'), fixed('listen'), fixed('navigate'), fixed('research'), fixed('sense'), fixed('spot'), fixed('track')],
   },
   {
-    name: 'Physical',
+    get name() { return i18n.t('horrorD100Words.categories.physical'); },
     skills: [
       fixed('climb'), fixed('dodge'), list('drive'), fixed('hide'), fixed('jump'), list('pilot'), list('ride'),
       fixed('stealth'), fixed('swim'), fixed('throw'),
@@ -74,15 +74,15 @@ export const HORROR_D100_SKILL_CATEGORIES: readonly { name: string; skills: read
 ];
 
 /** The name the character's own language is listed under. */
-export const HORROR_D100_OWN_LANGUAGE_NAME = 'Language (Own)';
+export const horrorD100OwnLanguageName = () => horrorD100SkillLabel('languageOwn');
 
 /**
  * The name of one specialty of a skill: "Knowledge (Occult)", "Language
  * (Latin)". A specialty not yet named is listed under the skill's own name.
  */
 export function horrorD100SpecialtyName(key: HorrorD100SpecialisedSkillKey, specialty: string): string {
-  if (specialty.trim() === '') return HORROR_D100_SPECIALISED_SKILLS[key].name;
-  return key === 'languageOther' ? `Language (${specialty})` : `${HORROR_D100_SPECIALISED_SKILLS[key].name} (${specialty})`;
+  if (specialty.trim() === '') return horrorD100SkillLabel(key);
+  return `${horrorD100SkillLabel(key === 'languageOther' ? 'language' : key)} (${horrorD100SpecialtyLabel(specialty)})`;
 }
 
 /** Whether a Knowledge specialty is Blasphemous Lore, however it was typed. */
@@ -121,8 +121,8 @@ export function horrorD100NamedSkills(skills: unknown): { name: string; value: n
   };
   for (const category of HORROR_D100_SKILL_CATEGORIES) {
     for (const skill of category.skills) {
-      if (skill.kind === 'fixed') add(HORROR_D100_FIXED_SKILLS[skill.key].name, skills[skill.key]);
-      else if (skill.kind === 'languageOwn') add(HORROR_D100_OWN_LANGUAGE_NAME, skills.languageOwn);
+      if (skill.kind === 'fixed') add(horrorD100SkillLabel(skill.key), skills[skill.key]);
+      else if (skill.kind === 'languageOwn') add(horrorD100OwnLanguageName(), skills.languageOwn);
       else {
         for (const entry of entries(skill.key)) {
           add(horrorD100SpecialtyName(skill.key, isRecord(entry) && typeof entry.specialty === 'string' ? entry.specialty : ''), entry);

@@ -9,6 +9,8 @@
  * roll.
  */
 
+import i18n from '@/i18n';
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import NumberField from '../../../ui/NumberField';
 import { Dices } from 'lucide-react';
@@ -55,15 +57,16 @@ export const CharacteristicBlock: React.FC<CharacteristicBlockProps> = ({
   onChange,
   onRoll,
 }) => {
+  const { t } = useTranslation();
   const chance = roll !== undefined && typeof value === 'number' ? horrorD100CharacteristicRoll(value) : null;
   const isClickable = !!onRoll && !editable && chance !== null;
-  const purpose = `${roll} (${label}×5) — target: ${chance}%`;
+  const purpose = i18n.t('rollText.d100Characteristic', { name: roll, mark: label, target: chance });
 
   return (
     <div
       className={`flex flex-col items-center space-y-1 rounded-lg p-1 transition-colors group ${isClickable ? 'cursor-pointer hover:bg-ink/5 select-none' : ''}`}
       onClick={isClickable ? () => onRoll!('1d100', purpose) : undefined}
-      title={isClickable ? `Click to roll ${roll} (target: ${chance}%)` : undefined}
+      title={isClickable ? t('horrorSheet.clickToRoll', { name: roll, target: chance }) : undefined}
       {...(isClickable ? sheetRoll : undefined)}
     >
       {/* Label */}

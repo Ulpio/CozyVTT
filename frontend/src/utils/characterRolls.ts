@@ -1,18 +1,19 @@
 // This file holds material under the ORC License, beside CozyVTT's own code under the AGPL-3.0.
 // See GAME_CONTENT_NOTICES.md for the notice and credits.
 
+import i18n from '@/i18n';
 import type { CharacterData } from '@/types';
+import { characteristicMark, characteristicRollName, fantasyD20SkillName, horrorD100SkillText } from './systemWords';
 import { hitDieExpression, hitDiceMaximum, spendRoll, canSpendHitDie } from './hitDice';
 import { isValidDiceExpression } from './diceExpression';
 import { attackPurpose, damagePurpose, strikePurpose } from './rollPurposes';
-import { abilityMark, abilityName, skillName, checkPurpose, savePurpose, saveLabel, attackLabel, damageLabel, alternateLabel, hitDiePurpose, hitDiceLeft } from './rollText';
+import { abilityMark, abilityName, skillName, checkPurpose, savePurpose, saveShortPurpose, saveLabel, attackLabel, damageLabel, alternateLabel, hitDiePurpose, hitDiceLeft } from './rollText';
 
 // Re-exported so the many callers that reach for it here keep working.
 export { isValidDiceExpression };
 import { ABILITY_KEYS, FIFTH_EDITION_ABILITY_NAMES as CUSTOM_ABILITY_NAMES, readCustomSkills, fifthEditionCustomSkillBonus, fifthEditionSkillBonus, fifthEditionSaveBonus, type AbilityKey } from '@/utils/rules/fifthEdition';
 import { fantasyD20PerceptionTotal, fantasyD20SaveTotal, fantasyD20SkillTotal } from '@/utils/rules/fantasyD20';
 import {
-  HORROR_D100_CHARACTERISTIC_ROLLS,
   horrorD100CharacteristicRoll,
   horrorD100DamageModifier,
   horrorD100DamageWithModifier,
@@ -26,7 +27,6 @@ import type {
   FifthEditionSavingThrows,
   FantasyD20CharacterData,
   FantasyD20Attributes,
-  FantasyD20SavingThrows,
   FantasyD20Skills,
   HorrorD100Sheet,
 } from '@/types/game-systems';
@@ -295,11 +295,7 @@ const FANTASY_D20_ABILITY_NAMES: Record<string, string> = {
   charisma:     'Charisma',
 };
 
-const FANTASY_D20_SAVE_NAMES: Record<string, string> = {
-  fortitude: 'Fortitude',
-  reflex:    'Reflex',
-  will:      'Will',
-};
+const FANTASY_D20_SAVE_KEYS = ['fortitude', 'reflex', 'will'] as const;
 
 const FANTASY_D20_SKILL_NAMES: Record<string, string> = {
   acrobatics:     'Acrobatics',
@@ -325,7 +321,7 @@ const FANTASY_D20_SKILL_NAMES: Record<string, string> = {
  * already ends in Lore, as the rules write them ("Warfare Lore"), as it is.
  */
 export function fantasyD20LoreName(name: string): string {
-  return /\blore$/i.test(name.trim()) ? name.trim() : `${name.trim()} Lore`;
+  return /\blore$/i.test(name.trim()) ? name.trim() : i18n.t('rollText.lore', { name: name.trim() });
 }
 
 function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
@@ -340,9 +336,9 @@ function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
       const mod = data.attributes[key as keyof FantasyD20Attributes]?.modifier ?? 0;
       const expr = `1d20${fmt(mod)}`;
       abilities.push({
-        label:             `${name.slice(0, 3).toUpperCase()} ${fmt(mod)}`,
+        label:             `${abilityMark(name.slice(0, 3))} ${fmt(mod)}`,
         expression:        expr,
-        purpose:           `${name} Check`,
+        purpose:           checkPurpose(abilityName(name)),
         supportsAdvantage: true, // Fantasy d20 Fortune/Misfortune ≈ Adv/Dis
       });
     }
@@ -350,16 +346,16 @@ function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
 
   // Saving throws
   if (data.savingThrows) {
-    for (const [key, name] of Object.entries(FANTASY_D20_SAVE_NAMES)) {
-      const save = data.savingThrows[key as keyof FantasyD20SavingThrows];
+    for (const key of FANTASY_D20_SAVE_KEYS) {
+      const save = data.savingThrows[key];
       if (!save) continue;
       // Worked out from the parts, as the sheet shows them.
-      const bonus = fantasyD20SaveTotal(data, key as keyof FantasyD20SavingThrows);
+      const bonus = fantasyD20SaveTotal(data, key);
       const expr = `1d20${fmt(bonus)}`;
       saves.push({
-        label:             `${name} ${fmt(bonus)}`,
+        label:             `${i18n.t(`fantasyD20Words.saves.${key}`)} ${fmt(bonus)}`,
         expression:        expr,
-        purpose:           `${name} Save`,
+        purpose:           saveShortPurpose(i18n.t(`fantasyD20Words.saves.${key}`)),
         supportsAdvantage: true,
       });
     }
@@ -369,9 +365,9 @@ function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
   if (data.perception) {
     const bonus = fantasyD20PerceptionTotal(data);
     saves.push({
-      label:             `Perception ${fmt(bonus)}`,
+      label:             `${skillName('Perception')} ${fmt(bonus)}`,
       expression:        `1d20${fmt(bonus)}`,
-      purpose:           'Perception Check',
+      purpose:           checkPurpose(skillName('Perception')),
       supportsAdvantage: true,
     });
   }
@@ -384,9 +380,9 @@ function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
       const total = fantasyD20SkillTotal(data, skill);
       const expr = `1d20${fmt(total)}`;
       skills.push({
-        label:             `${name} ${fmt(total)}`,
+        label:             `${fantasyD20SkillName(name)} ${fmt(total)}`,
         expression:        expr,
-        purpose:           `${name} Check`,
+        purpose:           checkPurpose(fantasyD20SkillName(name)),
         supportsAdvantage: true,
       });
     }
@@ -400,7 +396,7 @@ function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
       skills.push({
         label:             `${fantasyD20LoreName(lore.name)} ${fmt(total)}`,
         expression:        `1d20${fmt(total)}`,
-        purpose:           `${fantasyD20LoreName(lore.name)} Check`,
+        purpose:           checkPurpose(fantasyD20LoreName(lore.name)),
         supportsAdvantage: true,
       });
     }
@@ -414,7 +410,7 @@ function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
       if (strike.attackBonus !== null && typeof strike.attackBonus === 'number') {
         const bonus = strike.attackBonus;
         combat.push({
-          label:             `${strike.name} Strike ${fmt(bonus)}`,
+          label:             i18n.t('rollText.strikeLabel', { name: strike.name, bonus: fmt(bonus) }),
           expression:        `1d20${fmt(bonus)}`,
           purpose:           strikePurpose(strike.name),
           supportsAdvantage: true,
@@ -422,7 +418,7 @@ function extractFantasyD20Rolls(data: FantasyD20CharacterData): CharacterRolls {
       }
       if (strike.damageRoll && isValidDiceExpression(strike.damageRoll)) {
         combat.push({
-          label:             `${strike.name} Damage (${strike.damageRoll})`,
+          label:             i18n.t('rollText.sheetDamageLabel', { name: strike.name, roll: strike.damageRoll }),
           expression:        strike.damageRoll,
           purpose:           damagePurpose(strike.name),
           supportsAdvantage: false,
@@ -454,12 +450,13 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
   for (const key of HORROR_D100_ROLLED_CHARACTERISTICS) {
     const value = characteristics[key];
     if (typeof value !== 'number' || !Number.isFinite(value)) continue;
-    const name = HORROR_D100_CHARACTERISTIC_ROLLS[key];
+    const name = characteristicRollName(key);
+    const mark = characteristicMark(key);
     const target = horrorD100CharacteristicRoll(value);
     abilities.push({
-      label:             `${name} (${key}×5, target: ${target}%)`,
+      label:             i18n.t('rollText.d100CharacteristicLabel', { name, mark, target }),
       expression:        '1d100',
-      purpose:           `${name} (${key}×5) — target: ${target}%`,
+      purpose:           i18n.t('rollText.d100Characteristic', { name, mark, target }),
       supportsAdvantage: false,
     });
   }
@@ -467,9 +464,9 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
   // Skills, named and ordered as the sheet lists them.
   for (const { name, value } of horrorD100NamedSkills(data.skills)) {
     skills.push({
-      label:             `${name} — target: ${value}%`,
+      label:             i18n.t('rollText.d100Skill', { name, target: value }),
       expression:        '1d100',
-      purpose:           `${name} — target: ${value}%`,
+      purpose:           i18n.t('rollText.d100Skill', { name, target: value }),
       supportsAdvantage: false,
     });
   }
@@ -487,10 +484,11 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
       // neither has nothing to roll at, on the sheet as here.
       const target = horrorD100WeaponSkillRating(data.skills, w.skill ?? '', typeof w.skillValue === 'number' ? w.skillValue : Number.NaN);
       if (!Number.isNaN(target)) {
+        const skill = w.skill ? horrorD100SkillText(w.skill) : i18n.t('rollText.skillWord');
         combat.push({
-          label:             `${w.name} (${w.skill || 'Skill'}, target: ${target}%)`,
+          label:             i18n.t('rollText.d100WeaponLabel', { name: w.name, skill, target }),
           expression:        '1d100',
-          purpose:           `${w.name} Attack — ${w.skill || 'Skill'} target: ${target}%`,
+          purpose:           i18n.t('rollText.d100WeaponAttack', { name: w.name, skill, target }),
           supportsAdvantage: false,
         });
       }
@@ -498,7 +496,7 @@ function extractHorrorD100Rolls(data: HorrorD100Sheet): CharacterRolls {
       const damage = w.damage ? horrorD100DamageWithModifier(w.damage, damageModifier) : '';
       if (damage && isValidDiceExpression(damage)) {
         combat.push({
-          label:             `${w.name} Damage (${damage})`,
+          label:             i18n.t('rollText.sheetDamageLabel', { name: w.name, roll: damage }),
           expression:        damage,
           purpose:           damagePurpose(w.name),
           supportsAdvantage: false,

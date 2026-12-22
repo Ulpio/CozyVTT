@@ -99,12 +99,12 @@ const InventoryItemRow: React.FC<{ item: InventoryItem; showWeight: boolean }> =
         {showWeight && (
           <div className="text-right">
             <div className="text-xs text-ink-muted">{t('sheet5e.weightShort')}</div>
-            <div>{item.weight != null ? `${item.weight} lb` : '—'}</div>
+            <div>{item.weight != null ? t('sheet5e.pounds', { value: item.weight }) : '—'}</div>
           </div>
         )}
         <div className="text-right">
           <div className="text-xs text-ink-muted">{t('sheet5e.value')}</div>
-          <div>{item.value != null ? `${item.value} gp` : '—'}</div>
+          <div>{item.value != null ? t('sheet5e.goldPieces', { value: item.value }) : '—'}</div>
         </div>
       </div>
     </div>
@@ -170,7 +170,7 @@ export const InventoryList: React.FC<InventoryListProps> = ({ inventory, currenc
             <h4 className="font-semibold text-ink">{t('sheet5e.equipmentAndItems')}</h4>
             {showWeight && (
               <span className="text-sm text-ink-secondary">
-                {t('sheet5e.totalWeight')}{' '}<span className="font-semibold">{totalWeight.toFixed(1)} lb</span>
+                {t('sheet5e.totalWeight')}{' '}<span className="font-semibold">{t('sheet5e.pounds', { value: totalWeight.toFixed(1) })}</span>
               </span>
             )}
           </div>
