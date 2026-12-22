@@ -11,6 +11,7 @@ import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma, createTestUser, createTestCampaign, cleanupCampaigns, cleanupUsers, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, waitForEvent, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { prisma as serverPrisma } from '../../config/database';
 import { NO_CHARACTER } from '../../services/gmNotice';
 import { toJson } from '../../utils/prisma-json';
 import { clearState, setState } from '../initiativeState';
@@ -41,6 +42,9 @@ const sheet = (over: object = {}) => ({
   inventory: [], ...over,
 });
 const stealth = { kind: 'skill', skill: 'stealth' };
+/** A Stealth bonus the sheet may store and the dice parser refuses. */
+const tooBig = () => sheet({ skills: { stealth: { proficient: true, expertise: false, bonus: 20005, otherBonus: 20000 } } });
+const TOO_BIG = 'A ficha de Ana tem um bônus inválido ou grande demais para esse teste (o máximo é 9999).';
 
 const send = (who: keyof typeof ids, event: string, payload: unknown): Promise<Answer> => sockets[who].timeout(5000).emitWithAck(event, payload);
 const roll = (who: keyof typeof ids, payload: object = {}) => send(who, 'check.roll', { characterId: anaChar, check: stealth, ...payload });
@@ -197,6 +201,28 @@ describe('check.roll', () => {
     expect(await stored()).toEqual([]);
   });
 
+  it('refuses a bonus the dice cannot take, in Portuguese', async () => {
+    await setSheet(tooBig());
+    expect(await roll('ana')).toEqual({ ok: false, error: TOO_BIG });
+    expect(await stored()).toEqual([]);
+  });
+
+  it('refuses a character that leaves the campaign while the roll waits for its sheet', async () => {
+    const transaction = serverPrisma.$transaction.bind(serverPrisma) as (...args: unknown[]) => Promise<unknown>;
+    const spy = jest.spyOn(serverPrisma, '$transaction').mockImplementationOnce((async (...args: unknown[]) => {
+      await prisma.character.update({ where: { id: anaChar }, data: { campaignId: otherCampaignId } });
+      return transaction(...args);
+    }) as never);
+    try {
+      expect(await roll('ana')).toEqual({ ok: false, error: NO_CHARACTER });
+      expect(spy).toHaveBeenCalled();
+      expect(await stored()).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      await prisma.character.update({ where: { id: anaChar }, data: { campaignId } });
+    }
+  });
+
   it('sends a secret roll, origins included, to its roller and the GMs alone', async () => {
     const seen = listen();
     expect((await roll('ana', { secret: true })).ok).toBe(true);
@@ -240,6 +266,16 @@ describe('gm.secretCheck with typed checks', () => {
     }
     expect(await stored()).toEqual([]);
   });
+
+  it('stores and sends nothing when a later check has a bonus the dice cannot take', async () => {
+    await setSheet(tooBig());
+    const seen = listen();
+    const rolls = [typed({ check: { kind: 'ability', ability: 'dex' } }), { characterId: anaChar, expression: '1d20', purpose: 'Livre', characterName: 'Ana' }, typed()];
+    expect(await send('gm', 'gm.secretCheck', { rolls })).toEqual({ ok: false, error: TOO_BIG });
+    await settle();
+    expect(await stored()).toEqual([]);
+    expect(Object.values(seen).flat()).toEqual([]);
+  });
 });
 
 describe('the initiative tracker', () => {
@@ -266,6 +302,15 @@ describe('the initiative tracker', () => {
       expect(row.expression).toBe('2d20kh1+6');
       for (const breakdown of [live.breakdown, row.breakdown]) expect(breakdown).toMatchObject({ modifiers: [{ label: 'Sentinela', value: 3 }] });
     }
+  });
+
+  it('names no item when the bonus cannot be rolled and a plain d20 is', async () => {
+    const sentinel = await item('Sentinela', always({ do: 'bonus', to: 'initiative', amount: 3 }));
+    await setSheet(sheet({ inventory: [worn(sentinel)], initiativeBonus: 20000 }));
+    await setTokens(token());
+    const { live, row } = await tracked('initiative.roll', { tokenId: 't1', mapId });
+    expect(row.expression).toBe('1d20');
+    for (const breakdown of [live.breakdown, row.breakdown]) expect(breakdown).not.toHaveProperty('modifiers');
   });
 
   it('does not name the items of a combatant the table sees under a placeholder', async () => {

@@ -48,7 +48,7 @@ export interface ItemRules {
 }
 
 /** The library items a sheet has in a slot. */
-const wornLibraryItems = (sheet: Sheet) =>
+export const wornLibraryItems = (sheet: Sheet) =>
   Array.isArray(sheet?.inventory) ? sheet.inventory.filter((i) => i?.slot !== undefined && typeof i.campaignItemId === 'string') : [];
 
 /** The campaign's library items these sheets wear, by id, in one read; no query when they wear none. */

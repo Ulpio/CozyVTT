@@ -326,6 +326,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     let rolledValue: number;
     let rollResult: ReturnType<typeof rollDice> | null = null;
     let usedExpression = '';
+    let modifiers = resolution?.modifiers;
 
     if (resolution && resolution.kind === 'fixed') {
       // No dice. The value *is* the answer.
@@ -341,6 +342,8 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
           usedExpression, campaignId,
         });
         usedExpression = DEFAULT_INITIATIVE_EXPRESSION;
+        // The plain d20 has none of them.
+        modifiers = undefined;
       }
       rollResult = rollDice(usedExpression);
       rolledValue = rollResult.total;
@@ -400,7 +403,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       // An obscured token is stored and sent under the placeholder, except
       // to the player who rolled for it, who knows it.
       // Its items are left out with its name: they would tell who it is.
-      const full = breakdownOf(roll, resolution?.modifiers);
+      const full = breakdownOf(roll, modifiers);
       const shown = token.obscured === true ? roll : full;
       const publicName = token.obscured === true ? 'criatura desconhecida' : token.name;
       // A token some player is not sent makes a secret roll: the roller

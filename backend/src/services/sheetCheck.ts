@@ -10,7 +10,7 @@ import { prisma } from '../config/database';
 import type { Viewer } from '../rules/actions/actionCard';
 import { checkExpression, sheetCheck, type CheckParts, type SheetCheck } from '../rules/effects/sheetChecks';
 import type { RollMode } from '../rules/actions/types';
-import { rollDice } from '../utils/dice-parser';
+import { DiceParserError, parseDiceExpression, rollDice } from '../utils/dice-parser';
 import { readTokens } from '../utils/prisma-json';
 import { canActOnTokenPlane } from '../utils/spirit-layer';
 import type { CheckRollSchema } from '../validators/sheetCheck';
@@ -23,6 +23,7 @@ import { NO_CHARACTER } from './gmNotice';
 
 export const NOT_FIFTH_EDITION = 'Só fichas de D&D 5e rolam testes por aqui.';
 export const NO_SUCH_CHECK = 'Essa ficha não tem esse teste.';
+const unrollable = (name: string) => `A ficha de ${name} tem um bônus inválido ou grande demais para esse teste (o máximo é 9999).`;
 
 /** One secret check may read 20 sheets, each waiting for an action that holds it. */
 const READ_LIMITS = { timeout: 15_000, maxWait: 10_000 };
@@ -39,6 +40,16 @@ export interface PlannedCheck {
   characterName: string;
   expression: string;
   modifiers: CheckParts['modifiers'];
+}
+
+/** Whether the dice take an expression. A sheet may store a bonus they refuse. */
+function rolls(expression: string): boolean {
+  try {
+    return parseDiceExpression(expression);
+  } catch (error) {
+    if (error instanceof DiceParserError) return false;
+    throw error;
+  }
 }
 
 /** Whether a player controls this token and may act on its plane, as an action through it asks. */
@@ -82,12 +93,15 @@ export async function planSheetChecks(campaignId: string, requester: Viewer, req
   const planned: PlannedCheck[] = [];
   for (const { characterId, check, mode } of requests) {
     const sheet = held.get(characterId);
-    if (!sheet) return refuse(NO_CHARACTER);
+    // It may have left the campaign while this waited for its row.
+    if (!sheet || sheet.character.campaignId !== campaignId) return refuse(NO_CHARACTER);
     const token = tokens.get(characterId);
     const { sheet: effective, changes } = effectiveOf(sheet, token);
     const parts = sheetCheck(effective, sheet.active ?? [], sheet.states ?? [], check, mode, factsOf(token, sheet.data), changes);
     if (!parts) return refuse(NO_SUCH_CHECK);
-    planned.push({ characterId, characterName: sheet.character.name, expression: checkExpression(parts), modifiers: parts.modifiers });
+    const expression = checkExpression(parts);
+    if (!rolls(expression)) return refuse(unrollable(sheet.character.name));
+    planned.push({ characterId, characterName: sheet.character.name, expression, modifiers: parts.modifiers });
   }
   return { ok: true, planned };
 }
