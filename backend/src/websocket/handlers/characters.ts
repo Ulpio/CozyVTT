@@ -15,11 +15,13 @@ import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
 import { toJson } from '../../utils/prisma-json';
 import { sheetAsRead } from '../../legacy/sheetConversion';
-import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { withinCeiling } from '../shared';
-import { ackFrom, refuseRequest } from '../ack';
+import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import { z } from 'zod';
 import { takeRest } from '../../services/rest';
+import { spendHitDie } from '../../services/hitDie';
+import { HitDieSpendSchema } from '../../validators/hitDie';
+import { checkRefusal } from '../../validators/sheetCheck';
 import { clearConcentrationMarks } from '../../services/actionResolver/concentration';
 import { endStatesAtZero } from '../../services/actionResolver/features';
 import { runTriggers } from '../../services/actionResolver/triggered';
@@ -92,12 +94,6 @@ interface HpBlock {
   maximum?: unknown;
   temporary?: unknown;
 }
-/** One hit dice pool as it sits in the blob, read loosely: only `remaining` is touched. */
-type HitDiceEntry = Partial<Record<keyof NonNullable<FifthEditionCharacterData['hitDice']>[number], unknown>>;
-interface CharacterHitDiceData {
-  hitDice?: unknown;
-  [key: string]: unknown;
-}
 interface CharacterHpData {
   /** 5E and Fantasy d20 keep HP here. */
   hp?: HpBlock;
@@ -159,17 +155,6 @@ export function applyHpDelta(
   }
 }
 
-/** The sheet with one die spent from the pool at `index`, or why it cannot be. */
-function spendHitDie(stored: unknown, index: number): { data: CharacterHitDiceData } | Refusal {
-  const charData = stored as CharacterHitDiceData;
-  const pools = Array.isArray(charData?.hitDice) ? (charData.hitDice as HitDiceEntry[]) : null;
-  if (!pools || !pools[index]) return { error: 'Não há reserva de dados de vida nessa posição.' };
-  const remaining = typeof pools[index].remaining === 'number' ? (pools[index].remaining as number) : 0;
-  if (remaining <= 0) return { error: 'Não restam dados de vida para gastar.' };
-  const hitDice = pools.map((entry, at) => (at === index ? { ...entry, remaining: remaining - 1 } : entry));
-  return { data: { ...charData, hitDice } };
-}
-
 /**
  * The sheet with `temporary` temporary hit points in place of any it had, or
  * why it cannot be. They never add together (grantTemporaryHitPoints): the
@@ -199,25 +184,25 @@ function takeTemporaryHp(
  * it is the GM's; a spectator changes none. Otherwise the refusal is sent,
  * `notYours` to a player on someone else's character, and the answer is null.
  */
-async function characterToChange(socket: AuthenticatedSocket, campaignId: string, characterId: string, notYours: string): Promise<Character | null> {
+async function characterToChange(socket: AuthenticatedSocket, campaignId: string, characterId: string, notYours: string, ack: SocketAck | null = null): Promise<Character | null> {
   const character = await prisma.character.findUnique({ where: { id: characterId } });
   if (!character) {
-    socket.emit('error', { message: 'Personagem não encontrado.' });
+    refuseRequest(socket, ack, 'Personagem não encontrado.');
     return null;
   }
   if (!(await characterInCampaign(character, campaignId))) {
-    socket.emit('error', { message: 'Esse personagem não está nesta campanha.' });
+    refuseRequest(socket, ack, 'Esse personagem não está nesta campanha.');
     return null;
   }
   // A spectator is watching, not playing: not even a character they own,
   // since a token bound to it follows the sheet on every screen. The GM
   // can still cover for them.
   if (socket.role === 'SPECTATOR') {
-    socket.emit('error', { message: 'Espectadores não podem alterar personagens.' });
+    refuseRequest(socket, ack, 'Espectadores não podem alterar personagens.');
     return null;
   }
   if (character.userId !== socket.userId && socket.role !== 'GM') {
-    socket.emit('error', { message: notYours });
+    refuseRequest(socket, ack, notYours);
     return null;
   }
   return character;
@@ -354,68 +339,41 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
   });
 
   /**
-   * CHARACTER.HITDICE.SPEND — spend one 5E hit die.
-   *
-   * The roll itself goes through `dice.roll` like every other roll; this only
-   * decrements the pool, so the count cannot be inflated by a client that
-   * simply declines to send it. Same permission rule as HP: the character's
-   * owner, or the GM covering for an absent player.
+   * CHARACTER.HITDICE.SPEND - spend one 5E hit die: the server rolls it, heals
+   * what it rolled and takes it off the pool in one change (services/hitDie.ts).
+   * Same permission rule as HP: the character's owner, or the GM covering for
+   * an absent player. Answered as `dice.roll` is, with the stored roll's id.
    */
-  socket.on('character.hitdice.spend', async (data: { characterId: string; index: number }) => {
+  socket.on('character.hitdice.spend', async (data: unknown, ackArg?: unknown) => {
+    const ack = ackFrom(ackArg);
+    const refuse = (message: string) => refuseRequest(socket, ack, message);
     try {
-      if (!socket.campaignId) {
-        socket.emit('error', { message: 'Você não está em uma campanha.' });
+      if (!socket.campaignId || !socket.userId) {
+        refuse('Você não está em uma campanha.');
         return;
       }
-
-      if (!withinCeiling(socket, 'character.hitdice.spend')) return;
-
-      const { characterId, index } = data ?? {};
-
-      if (!characterId || typeof index !== 'number' || !Number.isInteger(index) || index < 0) {
-        socket.emit('error', { message: 'Informe o personagem e a posição (um número inteiro).' });
+      if (!withinCeiling(socket, 'character.hitdice.spend', ack)) return;
+      const parsed = HitDieSpendSchema.safeParse(data);
+      if (!parsed.success) {
+        const purpose = parsed.error.issues.every((issue) => issue.path[0] === 'purpose');
+        refuse(purpose ? checkRefusal(parsed.error) : 'Informe o personagem e a posição (um número inteiro).');
         return;
       }
-
-      // As for hit points: the character's owner, or the GM.
-      const character = await characterToChange(socket, socket.campaignId, characterId, 'Você não tem permissão para gastar os dados de vida deste personagem.');
+      const character = await characterToChange(socket, socket.campaignId, parsed.data.characterId, 'Você não tem permissão para gastar os dados de vida deste personagem.', ack);
       if (!character) return;
-
       if (character.gameSystem !== 'FIFTH_EDITION') {
-        socket.emit('error', { message: 'Este sistema de jogo não controla dados de vida.' });
+        refuse('Este sistema de jogo não controla dados de vida.');
         return;
       }
-
-      // Under the row's lock and read afresh, for the reason given for hit
-      // points above.
-      const outcome = await prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${characterId} FOR UPDATE`;
-        const fresh = await tx.character.findUnique({ where: { id: characterId }, select: { data: true } });
-        if (!fresh) return { error: 'Personagem não encontrado.' } as const;
-        const spent = spendHitDie(fresh.data, index);
-        if ('error' in spent) return spent;
-        return { updated: await tx.character.update({ where: { id: characterId }, data: { data: toJson(spent.data) } }) };
-      });
-      if ('error' in outcome) {
-        socket.emit('error', { message: outcome.error });
+      const spent = await spendHitDie(io, socket, socket.campaignId, viewerOf(socket.role, socket.userId), parsed.data);
+      if (!spent.ok) {
+        refuse(spent.error);
         return;
       }
-      const updated = outcome.updated;
-
-      // The sheet blob changed, so this goes out as `character.updated` — the
-      // event an open character sheet already refreshes on — rather than a
-      // narrow one of its own that nothing would listen to. No token art or
-      // name changed, so nothing needs to repaint the map.
-      // The sheet as each member may read it: the GM's Notes to the GM alone.
-      await emitCharacterUpdated(socket.campaignId, updated, {
-        characterId,
-        userId: socket.userId,
-        tokensChanged: false,
-      });
-
+      ack?.(spent);
     } catch (error) {
       logger.error('character.hitdice.spend failed', { err: error });
-      socket.emit('error', { message: 'Não foi possível gastar o dado de vida.' });
+      refuse('Não foi possível gastar o dado de vida.');
     }
   });
 

@@ -24,7 +24,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
       on: (event: string, handler: Handler) => handlers.set(event, handler),
       off: (event: string) => handlers.delete(event),
       rollDice: vi.fn().mockResolvedValue({ ok: true, id: "r" }),
-      emitHitDiceSpend: vi.fn(),
+      spendHitDie: vi.fn(),
     },
   }),
 }));

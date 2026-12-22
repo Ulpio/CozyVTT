@@ -1308,7 +1308,7 @@ const en = {
     hitPoints: 'Hit Points',
     temporaryHp: '+{{temp}} temp',
     hitDice: 'Hit Dice',
-    spendHitDie: 'Spend one hit die: roll {{expression}}',
+    spendHitDie: 'Spend one hit die: roll {{expression}} and regain that many hit points',
     deathSaves: 'Death Saves',
     successes: 'Successes',
     failures: 'Failures',

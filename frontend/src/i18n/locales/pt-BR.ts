@@ -1309,7 +1309,7 @@ const ptBR: Messages = {
     hitPoints: 'Pontos de vida',
     temporaryHp: '+{{temp}} temp.',
     hitDice: 'Dados de vida',
-    spendHitDie: 'Gastar um dado de vida: rolar {{expression}}',
+    spendHitDie: 'Gastar um dado de vida: rolar {{expression}} e recuperar esse tanto de PV',
     deathSaves: 'Salvaguardas contra a morte',
     successes: 'Sucessos',
     failures: 'Falhas',

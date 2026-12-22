@@ -19,6 +19,7 @@ import { horrorD100Character } from '../../character-sheets/horror-d100/__tests_
 
 const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 const rollCheck = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
+const spendHitDie = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 let atTheTable = true;
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
@@ -29,7 +30,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => (atTheTable
-    ? { socket: { rollDice, rollCheck, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }
+    ? { socket: { rollDice, rollCheck, spendHitDie, on: vi.fn(), off: vi.fn() } }
     : undefined),
 }));
 vi.mock('@/services/api', () => ({ api: {} }));
@@ -56,6 +57,7 @@ const rolled = () => rollDice.mock.calls.map((call) => {
 beforeEach(() => {
   rollDice.mockClear();
   rollCheck.mockClear();
+  spendHitDie.mockClear();
   atTheTable = true;
 });
 
@@ -111,10 +113,8 @@ describe('Roll mode on a 5E sheet', () => {
     fireEvent.click(screen.getByTitle('Click to roll damage: 1d6+2'));
     fireEvent.click(screen.getByTitle(/^Spend one hit die/));
 
-    const [damage, hitDie] = rolled();
-    expect(damage).toEqual(['1d6+2', 'Spear Damage']);
-    expect(hitDie[0]).not.toMatch(/2d20/);
-    expect(hitDie[1]).toBe('Spend a Hit Die (Fighter)');
+    expect(rolled()).toEqual([['1d6+2', 'Spear Damage']]);
+    expect(spendHitDie.mock.calls).toEqual([[expect.objectContaining({ index: 0, purpose: 'Spend a Hit Die (Fighter)' })]]);
   });
 
   it('is marked while it is set to anything but Normal', () => {

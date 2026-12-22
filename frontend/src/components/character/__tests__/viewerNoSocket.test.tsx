@@ -17,11 +17,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
 }));
 vi.mock('@/services/api', () => ({ api: {} }));
 vi.mock('../../character-sheets/fifth-edition/FifthEditionCharacterView', () => ({
-  FifthEditionCharacterView: ({ onRoll, onSpendHitDie }: { onRoll?: unknown; onSpendHitDie?: unknown }) => (
-    <div>
-      {onRoll ? <button type="button">Roll Stealth</button> : <span>Stealth</span>}
-      {onSpendHitDie ? <button type="button">Spend hit die</button> : null}
-    </div>
+  FifthEditionCharacterView: ({ onRoll }: { onRoll?: unknown }) => (
+    onRoll ? <button type="button">Roll Stealth</button> : <span>Stealth</span>
   ),
 }));
 
@@ -30,10 +27,9 @@ const character = {
 } as unknown as Character;
 
 describe('CharacterSheetViewerModal with no table', () => {
-  it('offers no rolls and no hit dice to spend', () => {
+  it('offers no rolls, and no hit die to spend', () => {
     render(<CharacterSheetViewerModal character={character} onClose={() => {}} />);
     expect(screen.getByText('Stealth')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Roll Stealth' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Spend hit die' })).toBeNull();
   });
 });

@@ -1225,7 +1225,6 @@ export default function InitiativeTracker() {
       {characterRolls && (
         <CharacterRollPicker
           characterId={characterRolls.characterId}
-          onSpendHitDie={(index) => socket?.emitHitDiceSpend({ characterId: characterRolls.characterId, index })}
           anchorX={characterRolls.x}
           anchorY={characterRolls.y}
           publicName={characterRollPublicName(tokenOf(characterRolls.tokenId), user?.id)}

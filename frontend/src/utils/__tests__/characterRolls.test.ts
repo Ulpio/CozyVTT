@@ -261,7 +261,7 @@ describe('5E hit dice', () => {
       { class: 'fighter', total: '5d10', remaining: 3 },
       { class: 'rogue',   total: '2d8',  remaining: 2 },
     ]));
-    expect(hitDice.map((h) => h.hitDiceIndex)).toEqual([0, 1]);
+    expect(hitDice.map((h) => h.check)).toEqual([{ kind: 'hitDie', index: 0 }, { kind: 'hitDie', index: 1 }]);
     expect(hitDice[1].expression).toBe('1d8+2');
   });
 
@@ -556,12 +556,12 @@ describe('the check each 5E option asks the server for', () => {
     hitDice: [{ class: 'fighter', die: 'd10', maximum: 1, remaining: 1 }],
   } as unknown as CharacterData;
 
-  it('names abilities, saves, skills and the player\'s own, and leaves attacks and hit dice as dice', () => {
+  it('names abilities, saves, skills and the player\'s own, and leaves attacks as dice', () => {
     const rolls = getCharacterRolls('FIFTH_EDITION', data);
     expect(rolls.abilities.map((o) => o.check)).toEqual(['str', 'dex', 'con', 'int', 'wis', 'cha'].map((ability) => ({ kind: 'ability', ability })));
     expect(rolls.savingThrows.map((o) => o.check)).toEqual([{ kind: 'save', ability: 'wis' }]);
     expect(rolls.skills.map((o) => o.check)).toEqual([{ kind: 'skill', skill: 'sleightOfHand' }, { kind: 'customSkill', name: 'Tools', ability: 'int' }]);
-    for (const option of [...rolls.combat, ...rolls.hitDice]) expect(option.check).toBeUndefined();
+    for (const option of rolls.combat) expect(option.check).toBeUndefined();
   });
 
   it('shows the custom skill total the server answers, its ability in it once', () => {

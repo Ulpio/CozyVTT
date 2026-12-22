@@ -1241,7 +1241,7 @@ describe('hit dice', () => {
         campaignId,
         name: 'Hit Dice Test',
         gameSystem: 'FIFTH_EDITION',
-        data: toJson({ hitDice: [{ class: 'fighter', ...pool, remaining }] }),
+        data: toJson({ hp: { current: 5, maximum: 40, temporary: 0 }, hitDice: [{ class: 'fighter', ...pool, remaining }] }),
       },
     });
     // The handler looks the character up through the membership, the same way

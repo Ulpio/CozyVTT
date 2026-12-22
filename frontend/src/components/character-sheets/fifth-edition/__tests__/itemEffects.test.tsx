@@ -10,6 +10,7 @@ vi.mock('@/services/api', () => {
 });
 const socket = vi.hoisted(() => ({ on: vi.fn(), off: vi.fn() }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ({ socket, joinedEpoch: 1 }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
 import { FifthEditionCharacterView } from '../FifthEditionCharacterView';
 import { fifthEditionCharacter } from './fifthEditionFixture';
@@ -254,6 +255,6 @@ describe('a 5e sheet with worn library items', () => {
     tab(/Combat/);
     await mark('Armor Class');
     fireEvent.click(screen.getByText('mage'));
-    expect(onRoll).toHaveBeenLastCalledWith('d6+4', expect.any(String));
+    expect(onRoll).toHaveBeenLastCalledWith('d6+4', expect.any(String), { check: { kind: 'hitDie', index: 0 }, mode: 'normal' });
   });
 });

@@ -26,7 +26,7 @@ vi.mock('@/contexts/AuthContext', () => ({
   useOptionalAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useOptionalWebSocket: () => ({ socket: { rollDice, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }),
+  useOptionalWebSocket: () => ({ socket: { rollDice, spendHitDie: vi.fn(), on: vi.fn(), off: vi.fn() } }),
 }));
 vi.mock('@/services/api', () => ({ api: {} }));
 

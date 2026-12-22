@@ -44,7 +44,7 @@ vi.mock('@/contexts/AuthContext', () => ({
 const rollCheck = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true, id: 'roll-1' }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({
-    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), emitHitDiceSpend: vi.fn(), rollCheck },
+    socket: { emit: vi.fn(), on: vi.fn(), off: vi.fn(), emitInitiativeRoll: vi.fn(), spendHitDie: vi.fn(), rollCheck },
     isConnected: true,
   }),
 }));

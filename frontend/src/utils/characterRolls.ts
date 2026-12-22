@@ -49,7 +49,7 @@ export interface RollOption {
   expression: string;
   /** Human-readable purpose shown in the dice roller history */
   purpose: string;
-  /** On a 5E ability check, save or skill: what the server is asked to roll, in place of the expression. */
+  /** On a 5E ability check, save or skill, and on a hit die: what the server is asked to roll, in place of the expression. */
   check?: SheetCheck;
   /**
    * On a 5E ability check, saving throw or skill, the English name of what is
@@ -66,12 +66,6 @@ export interface RollOption {
    * "2d20kh1" (advantage) or "2d20kl1" (disadvantage) in place of "1d20".
    */
   supportsAdvantage: boolean;
-  /**
-   * Set when rolling this spends a hit die: the position of the pool it comes
-   * out of. The host tells the server, so the count is decremented once and
-   * server-side rather than trusted from whoever rolled.
-   */
-  hitDiceIndex?: number;
 }
 
 export interface CharacterRolls {
@@ -305,7 +299,7 @@ function extractFifthEditionRolls(data: FifthEditionCharacterData, changeOf?: Ch
         expression:        spendRoll(die, con),
         purpose:           hitDiePurpose(hd.class),
         supportsAdvantage: false,
-        hitDiceIndex:      index,
+        check:             { kind: 'hitDie', index },
       });
     });
   }

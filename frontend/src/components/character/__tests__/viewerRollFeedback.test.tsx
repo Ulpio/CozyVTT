@@ -22,7 +22,7 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => ({
     socket: {
       rollDice: (roll: unknown) => h.rollDice(roll),
-      emitHitDiceSpend: vi.fn(),
+      spendHitDie: vi.fn(),
       on: (event: string, fn: (e: DiceRolledEvent) => void) => {
         if (event.startsWith('dice.rolled')) h.rolled.push(fn);
       },

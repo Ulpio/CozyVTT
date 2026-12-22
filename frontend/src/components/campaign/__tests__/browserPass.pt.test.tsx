@@ -49,7 +49,7 @@ vi.mock('@/contexts/ToastContext', () => ({
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useWebSocket: () => ({ status: state.ws, error: null, reconnect: vi.fn(), socket: { emitVibeUpdate: vi.fn() } }),
-  useOptionalWebSocket: () => ({ socket: { rollDice: vi.fn(), emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }),
+  useOptionalWebSocket: () => ({ socket: { rollDice: vi.fn(), spendHitDie: vi.fn(), on: vi.fn(), off: vi.fn() } }),
 }));
 vi.mock('@/services/api', () => {
   const client = { leaveCampaign: vi.fn(), checkSetupStatus: vi.fn(() => new Promise(() => undefined)), getRegistrationStatus: vi.fn(() => new Promise(() => undefined)), getUser: vi.fn() };

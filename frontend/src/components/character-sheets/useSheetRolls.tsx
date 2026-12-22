@@ -26,7 +26,7 @@ import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
 
 /**
  * Roll at the table; resolves whether the roll was made, when the host can
- * tell. `asked` names a 5e check for the server to work out, and the
+ * tell. `asked` names a 5e check, or a hit die to spend, for the server to work out, and the
  * expression is then only the one shown and the purpose has no mode, which
  * the server adds.
  */
@@ -87,8 +87,8 @@ export interface SheetRollRootProps {
 }
 
 export interface SheetRolls {
-  /** Rolls as written: a damage roll, a hit die. Closes the menu. */
-  roll: (expression: string, purpose: string) => void | Promise<boolean>;
+  /** Rolls as written: a damage roll, or a hit die, which `check` names for the server to spend. Closes the menu. */
+  roll: (expression: string, purpose: string, check?: SheetCheck) => void | Promise<boolean>;
   /** Rolls a d20 test, given as a Normal roll, in the sheet's Roll mode; `check` as in rollTarget. Closes the menu. */
   rollTest: (expression: string, purpose: string, check?: SheetCheck) => void | Promise<boolean>;
   /** Spread on the sheet's root: the right-click and the press and hold, for every test in it. None where the sheet cannot roll. */
@@ -104,9 +104,9 @@ export function useSheetRolls(
 ): SheetRolls {
   const [open, setOpen] = useState<OpenMenu | null>(null);
 
-  const roll = (expression: string, purpose: string) => {
+  const roll = (expression: string, purpose: string, check?: SheetCheck) => {
     setOpen(null);
-    return onRoll?.(expression, purpose);
+    return check ? onRoll?.(expression, purpose, { check, mode: 'normal' }) : onRoll?.(expression, purpose);
   };
 
   /** Rolls a test, given as a Normal roll, in `mode`. */

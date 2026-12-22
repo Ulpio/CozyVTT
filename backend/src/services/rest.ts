@@ -26,6 +26,7 @@ import { rechargeItems } from '../rules/effects/recharge';
 import type { LibraryEffects } from '../rules/effects/types';
 import type { Item } from '../utils/inventory';
 import type { ItemEffect } from '../utils/itemEffects';
+import type { RollResult } from '../utils/dice-parser';
 import { poolMaximum, rollHitDie, type HitDicePool } from '../utils/hitDice';
 import { extractCharacterHp } from '../utils/characterHp';
 import { applyHpDelta } from '../websocket/handlers/characters';
@@ -75,11 +76,11 @@ export interface HitDiceSpend {
   count: number;
 }
 
-/** Spends hit dice of a held sheet and heals what they roll, up to the maximum; returns the words for the card, or why it cannot. */
-function spendHitDice(held: HeldSheet, spends: HitDiceSpend[], rng?: Rng): { came: string } | Refusal {
+/** Spends hit dice of a held sheet and heals what they roll, up to the maximum; returns the words for the card and the rolls, or why it cannot. */
+export function spendHitDice(held: HeldSheet, spends: HitDiceSpend[], rng?: Rng): { came: string; rolls: RollResult[] } | Refusal {
   const pools = (Array.isArray(held.data.hitDice) ? [...held.data.hitDice] : []) as HitDicePool[];
   const con = effectiveOf(held).sheet.stats?.constitution?.modifier ?? 0;
-  const rolls: { healed: number; text: string }[] = [];
+  const rolls: { healed: number; text: string; roll: RollResult }[] = [];
   for (const { index, count } of spends) {
     const pool = pools[index];
     const remaining = typeof pool?.remaining === 'number' ? pool.remaining : 0;
@@ -98,7 +99,7 @@ function spendHitDice(held: HeldSheet, spends: HitDiceSpend[], rng?: Rng): { cam
   held.data = { ...(applied.data as Sheet), hitDice: pools as Sheet['hitDice'] };
   held.changed = true;
   if (applied.hp.current !== before) held.hpChanged = true;
-  return { came: `recuperou ${applied.hp.current - before} PV (${rolls.map((r) => r.text).join('; ')})` };
+  return { came: `recuperou ${applied.hp.current - before} PV (${rolls.map((r) => r.text).join('; ')})`, rolls: rolls.map((r) => r.roll) };
 }
 
 /** The name a pool goes by on the card: the feature that declares it. */

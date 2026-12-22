@@ -276,10 +276,12 @@ describe('a character whose worn items change its sheet', () => {
     render(<CharacterRollPicker characterId="char-5e" onRoll={onRoll} onRollInitiative={() => undefined} onClose={() => undefined} anchorX={0} anchorY={0} />);
     fireEvent.click(await screen.findByRole('button', { name: 'STR +4' }));
     expect(onRoll).toHaveBeenLastCalledWith('1d20+4', expect.any(String), 'Lian', { characterId: 'char-5e', check: { kind: 'ability', ability: 'str' }, mode: 'normal' });
-    for (const [name, expression] of [[/Spear.*\+6/, '1d20+6'], [/Spear.*1d6\+4/, '1d6+4'], [/d10.*3\/3/, 'd10+3']] as const) {
+    for (const [name, expression] of [[/Spear.*\+6/, '1d20+6'], [/Spear.*1d6\+4/, '1d6+4']] as const) {
       fireEvent.click(screen.getByRole('button', { name }));
       expect(onRoll).toHaveBeenLastCalledWith(expression, expect.any(String), 'Lian');
     }
+    fireEvent.click(screen.getByRole('button', { name: /d10.*3\/3/ }));
+    expect(onRoll).toHaveBeenLastCalledWith('d10+3', expect.any(String), 'Lian', { characterId: 'char-5e', check: { kind: 'hitDie', index: 0 }, mode: 'normal' });
     // The server's total, Dexterity's change already in it.
     expect(screen.getByText('1d20+12')).toBeInTheDocument();
     expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);

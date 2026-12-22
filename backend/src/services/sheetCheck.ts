@@ -67,7 +67,7 @@ async function controls(campaignId: string, { role, userId }: Viewer, token: Tok
  * and an obscured one with its character only when they control it. Whether
  * they may roll for the character is planSheetChecks' to say.
  */
-async function askedToken(campaignId: string, { role, userId }: Viewer, characterId: string, { tokenId, mapId }: { tokenId: string; mapId: string }): Promise<Token | null> {
+export async function askedToken(campaignId: string, { role, userId }: Viewer, characterId: string, { tokenId, mapId }: { tokenId: string; mapId: string }): Promise<Token | null> {
   const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
   const token = map ? readTokens(map.tokens).find((t) => t.id === tokenId) : undefined;
   if (!token || token.characterId !== characterId) return null;

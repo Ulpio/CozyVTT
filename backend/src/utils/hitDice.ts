@@ -3,7 +3,7 @@
  * many it holds. The sheet reads them the same way (frontend/src/utils/hitDice.ts).
  */
 
-import { rollDice } from './dice-parser';
+import { parseDiceExpression, rollDice, type RollResult } from './dice-parser';
 import type { Rng } from '../rules/actions/types';
 
 export interface HitDicePool {
@@ -30,12 +30,16 @@ function dieOf(pool: HitDicePool): string | null {
 }
 
 /** One hit die spent: the die plus the Constitution modifier, 0 at least; null when the die cannot be read. */
-export function rollHitDie(pool: HitDicePool, con: number, rng?: Rng): { healed: number; text: string } | null {
+export function rollHitDie(pool: HitDicePool, con: number, rng?: Rng): { healed: number; text: string; roll: RollResult } | null {
   const die = dieOf(pool);
   if (!die) return null;
   try {
-    const healed = Math.max(0, rollDice(die, rng).total + con);
-    return { healed, text: `${die}${con < 0 ? '-' : '+'}${Math.abs(con)}: ${healed}` };
+    // The die on its own too: one that ends in a sign would roll with Constitution after it, and not as a sum.
+    parseDiceExpression(die);
+    const expression = `${die}${con < 0 ? '-' : '+'}${Math.abs(con)}`;
+    const roll = rollDice(expression, rng);
+    const healed = Math.max(0, roll.total);
+    return { healed, text: `${expression}: ${healed}`, roll };
   } catch {
     return null;
   }

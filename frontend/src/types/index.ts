@@ -1450,7 +1450,9 @@ export type SheetCheck =
   | { kind: 'skill'; skill: string }
   /** A skill of the player's own; two may share a name and differ in ability. */
   | { kind: 'customSkill'; name: string; ability: AbilityKey }
-  | { kind: 'initiative' };
+  | { kind: 'initiative' }
+  /** One hit die off the pool at `index` (a multiclass character has several), sent as `character.hitdice.spend`: the server rolls it and heals. */
+  | { kind: 'hitDie'; index: number };
 
 /** A check and the mode the player asks for; the server adds those of items and states. */
 export interface AskedCheck {
@@ -1702,10 +1704,14 @@ export interface MessageHistoryPage {
   pagination: MessagePageInfo;
 }
 
+/** `character.hitdice.spend`: the server rolls the die, heals and takes it off the pool. Answered as `dice.roll` is. */
 export interface HitDiceSpendEvent {
   characterId: string;
   /** Which pool it comes out of — a multiclass character has several. */
   index: number;
+  token?: CheckToken;
+  purpose?: string;
+  secret?: boolean;
 }
 
 export interface CharacterHpUpdateEvent {

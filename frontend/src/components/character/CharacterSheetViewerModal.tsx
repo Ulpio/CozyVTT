@@ -202,12 +202,6 @@ export default function CharacterSheetViewerModal({
   // advantage: 5E, and Fantasy d20's fortune and misfortune.
   const offersRollMode = !!rollHandler && systemSupportsAdvantage(character.gameSystem);
 
-  // Spending follows the same rule as rolling. The server checks it again
-  // (owner or GM), so this only decides whether the control is offered.
-  const spendHitDie = canRoll && socket
-    ? (index: number) => socket.emitHitDiceSpend({ characterId: character.id, index })
-    : undefined;
-
   // Render appropriate character sheet view based on game system
   const renderCharacterSheet = () => {
     // A system CozyVTT no longer supports: its data, read-only.
@@ -216,7 +210,7 @@ export default function CharacterSheetViewerModal({
     }
     switch (character.gameSystem) {
       case 'FIFTH_EDITION':
-        return <FifthEditionCharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} onSpendHitDie={spendHitDie} />;
+        return <FifthEditionCharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} />;
       case 'FANTASY_D20':
         return <FantasyD20CharacterView character={character} onEdit={canEdit ? handleEdit : undefined} onRoll={rollHandler} rollMode={rollMode} />;
       case 'HORROR_D100':

@@ -75,11 +75,6 @@ interface FifthEditionCharacterViewProps {
   /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
   rollMode?: RollMode;
   /**
-   * Called when a hit die is spent, with the position of the pool. Omit and
-   * the dice still roll but nothing is decremented.
-   */
-  onSpendHitDie?: (index: number) => void;
-  /**
    * The detail level of the character's campaign. Without it, the campaign
    * shown around the sheet decides, when the character is in it; a Flexible
    * campaign leaves weight out of the inventory.
@@ -109,7 +104,7 @@ function abilityRank(key: string): number {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, onSpendHitDie, campaignDetailLevel }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, campaignDetailLevel }) => {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabId>('stats');
   const sheetTabsId = useId();
@@ -125,14 +120,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
   const [isCustomColor, setIsCustomColor] = useState(false);
   const [customColorHex, setCustomColorHex] = useState('');
   const { roll: handleRoll, rollTest, rootProps: rollRoot, menu: rollMenu } = useSheetRolls(onRoll, character.gameSystem, rollMode);
-
-  // A hit die is spent once its roll is made: a roll refused (too many rolls,
-  // no connection) used to take the die anyway.
-  const spendHitDie = (expression: string, purpose: string, index: number) => {
-    void Promise.resolve(handleRoll(expression, purpose)).then((made) => {
-      if (made !== false) onSpendHitDie?.(index);
-    });
-  };
 
   // Load saved color preference from character metadata
   useEffect(() => {
@@ -452,7 +439,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
       </div>
 
       {/* Rests: for whoever may spend this character's hit dice, at a table. */}
-      {onSpendHitDie && (
+      {onRoll && (
         <div className="flex justify-end">
           <RestControls characterId={character.id} hitDice={data.hitDice} con={con} />
         </div>
@@ -479,7 +466,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                   className={`px-4 py-2 bg-paper border border-ink/20 rounded-lg group ${
                     spendable ? 'cursor-pointer hover:bg-accent/10 select-none' : ''
                   }`}
-                  onClick={spendable ? () => spendHitDie(expr, purpose, idx) : undefined}
+                  onClick={spendable ? () => handleRoll(expr, purpose, { kind: 'hitDie', index: idx }) : undefined}
                   title={spendable ? t('sheet5e.spendHitDie', { expression: expr }) : undefined}
                   {...(spendable ? sheetRoll : undefined)}
                 >

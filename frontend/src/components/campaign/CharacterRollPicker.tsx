@@ -51,10 +51,9 @@ interface CharacterRollPickerProps {
    * component that already holds the character; three call sites looking it up
    * for themselves is how the roll menu got its ownership check wrong.
    *
-   * Resolves whether the roll was made, when the host can tell, so a hit die
-   * is spent only for a roll that was.
+   * Resolves whether the roll was made, when the host can tell.
    *
-   * On a 5e check `check` names it for the server, which works out the roll;
+   * On a 5e check, or a hit die to spend, `check` names it for the server, which works out the roll;
    * the expression is then only the one shown here, and the purpose has no
    * mode, which the server adds.
    */
@@ -67,11 +66,6 @@ interface CharacterRollPickerProps {
   publicName?: string;
   /** The token this was opened from: the server names, and hides, its checks by it. */
   token?: CheckToken;
-  /**
-   * Called when the chosen roll spends a hit die, with the position of the
-   * pool. The roll itself still goes through `onRoll`; this is the decrement.
-   */
-  onSpendHitDie?: (index: number) => void;
   /**
    * Roll initiative for the token this picker was opened from, sending the
    * result to the initiative tracker rather than only to the dice log.
@@ -137,7 +131,6 @@ export default function CharacterRollPicker({
   onRoll,
   publicName,
   token,
-  onSpendHitDie,
   onRollInitiative,
   onClose,
   anchorX,
@@ -220,15 +213,7 @@ export default function CharacterRollPicker({
     const check: [CharacterCheck] | [] = opt.check && character
       ? [{ characterId: character.id, check: opt.check, mode, ...(token ? { token } : {}) }]
       : [];
-    const made = onRoll(expression, opt.check ? opt.purpose : purpose, publicName ?? character?.name, ...check);
-    // Spent once the roll is made: a refused roll used to take the die
-    // anyway. After the roll, so a failure to decrement cannot swallow it.
-    const hitDiceIndex = opt.hitDiceIndex;
-    if (hitDiceIndex !== undefined) {
-      void Promise.resolve(made).then((ok) => {
-        if (ok !== false) onSpendHitDie?.(hitDiceIndex);
-      });
-    }
+    void onRoll(expression, opt.check ? opt.purpose : purpose, publicName ?? character?.name, ...check);
     onClose();
   };
 

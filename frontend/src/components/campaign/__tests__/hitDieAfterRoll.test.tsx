@@ -1,16 +1,20 @@
 /**
- * A hit die is spent only when its roll is made.
+ * A hit die is spent by one request to the server.
  *
- * Spending a hit die sends the roll, then the decrement. The decrement went
- * out whatever happened to the roll, so a roll refused for too many rolls,
- * or lost with the connection, still took the die away. The roll's answer now
- * comes first.
+ * Spending one used to be a dice roll followed by a decrement, which healed
+ * nothing. The server now rolls, heals and takes the die off the pool, so
+ * every place that spends one asks for just that, naming the pool.
  */
 
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, renderHook, screen, fireEvent } from '@testing-library/react';
 import CharacterRollPicker from '../CharacterRollPicker';
+import { useTableRoll } from '@/hooks/useTableRoll';
+import type socketClient from '@/services/socket';
 import type { Character, CharacterData, GameSystem } from '@/types';
+
+const showToast = vi.hoisted(() => vi.fn());
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 const corvel: Character = {
   id: 'char-2',
@@ -31,48 +35,48 @@ const corvel: Character = {
   updatedAt: '',
 };
 
-async function spendWith(made: boolean) {
-  const onSpendHitDie = vi.fn();
-  const onRoll = vi.fn().mockResolvedValue(made);
-  render(
-    <CharacterRollPicker character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} onClose={() => undefined} anchorX={0} anchorY={0} />
-  );
+const spend = { check: { kind: 'hitDie', index: 0 }, mode: 'normal' };
+
+it('names the pool from a roll window, with the token it was opened from', () => {
+  const onRoll = vi.fn();
+  render(<CharacterRollPicker character={corvel} token={{ tokenId: 't1', mapId: 'm1' }} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
   fireEvent.click(screen.getByRole('button', { name: /Fighter 1d10/ }));
-  expect(onRoll).toHaveBeenCalledWith('1d10+2', 'Spend a Hit Die (Fighter)', 'Corvel');
-  await waitFor(() => expect(onRoll.mock.results[0]?.value).toBeDefined());
-  await Promise.resolve();
-  return onSpendHitDie;
-}
-
-it('spends the hit die once its roll is made', async () => {
-  const onSpendHitDie = await spendWith(true);
-  await waitFor(() => expect(onSpendHitDie).toHaveBeenCalledWith(0));
+  expect(onRoll.mock.calls).toEqual([['1d10+2', 'Spend a Hit Die (Fighter)', 'Corvel', { characterId: 'char-2', ...spend, token: { tokenId: 't1', mapId: 'm1' } }]]);
 });
 
-it('keeps the hit die when its roll is refused', async () => {
-  const onSpendHitDie = await spendWith(false);
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  expect(onSpendHitDie).not.toHaveBeenCalled();
+it('names the pool from the 5E sheet', async () => {
+  const { FifthEditionCharacterView } = await import('@/components/character-sheets/fifth-edition/FifthEditionCharacterView');
+  const onRoll = vi.fn();
+  render(<FifthEditionCharacterView character={corvel} onRoll={onRoll} />);
+  fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
+  fireEvent.click(screen.getByTitle('Spend one hit die: roll 1d10+2 and regain that many hit points'));
+  expect(onRoll.mock.calls).toEqual([['1d10+2', 'Spend a Hit Die (Fighter)', spend]]);
 });
 
-describe('on the 5E sheet', () => {
-  async function clickHitDie(made: boolean) {
-    const { FifthEditionCharacterView } = await import('@/components/character-sheets/fifth-edition/FifthEditionCharacterView');
-    const onSpendHitDie = vi.fn();
-    const onRoll = vi.fn().mockResolvedValue(made);
-    render(<FifthEditionCharacterView character={corvel} onRoll={onRoll} onSpendHitDie={onSpendHitDie} />);
-    fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
-    fireEvent.click(screen.getByTitle('Spend one hit die: roll 1d10+2'));
-    expect(onRoll).toHaveBeenCalledWith('1d10+2', 'Spend a Hit Die (Fighter)');
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    return onSpendHitDie;
-  }
+describe('at the table', () => {
+  const rollDice = vi.fn();
+  const rollCheck = vi.fn();
+  const spendHitDie = vi.fn();
+  const table = { rollDice, rollCheck, spendHitDie } as unknown as typeof socketClient;
+  const ask = { check: { characterId: 'char-2', check: { kind: 'hitDie' as const, index: 1 }, mode: 'normal' as const, token: { tokenId: 't1', mapId: 'm1' } }, purpose: 'Spend a Hit Die' };
 
-  it('spends the hit die once its roll is made', async () => {
-    expect(await clickHitDie(true)).toHaveBeenCalledWith(0);
+  beforeEach(() => { for (const f of [rollDice, rollCheck, spendHitDie, showToast]) f.mockReset(); });
+
+  it('sends the one request, and no roll beside it', async () => {
+    spendHitDie.mockResolvedValue({ ok: true, id: 'roll-1' });
+    const onMade = vi.fn();
+    const { result } = renderHook(() => useTableRoll(table));
+    expect(await result.current({ ...ask, secret: true }, onMade)).toBe(true);
+    expect(spendHitDie.mock.calls).toEqual([[{ characterId: 'char-2', index: 1, token: { tokenId: 't1', mapId: 'm1' }, purpose: 'Spend a Hit Die', secret: true }]]);
+    expect(onMade).toHaveBeenCalledWith('roll-1');
+    expect(rollDice).not.toHaveBeenCalled();
+    expect(rollCheck).not.toHaveBeenCalled();
   });
 
-  it('keeps the hit die when its roll is refused', async () => {
-    expect(await clickHitDie(false)).not.toHaveBeenCalled();
+  it('says why it was refused', async () => {
+    spendHitDie.mockResolvedValue({ ok: false, error: 'Dados de vida só são gastos fora do combate.' });
+    const { result } = renderHook(() => useTableRoll(table));
+    expect(await result.current(ask)).toBe(false);
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining('Dados de vida só são gastos fora do combate.'), 'error');
   });
 });

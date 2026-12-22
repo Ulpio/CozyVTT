@@ -5623,9 +5623,6 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {rollPicker && (
         <CharacterRollPicker
           characterId={rollPicker.characterId}
-          onSpendHitDie={(index) =>
-            socket?.emitHitDiceSpend({ characterId: rollPicker.characterId, index })
-          }
           anchorX={rollPicker.at.x}
           anchorY={rollPicker.at.y}
           // The dice log goes to the whole table, so an obscured token's

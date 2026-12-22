@@ -833,13 +833,9 @@ class SocketClient {
     this.addListener('campaign.role.changed', callback);
   }
 
-  /**
-   * Spend one hit die. The roll goes through rollDice like any other; this
-   * is only the decrement, which the server applies so the count cannot be
-   * kept up by a client that declines to send it.
-   */
-  emitHitDiceSpend(data: HitDiceSpendEvent) {
-    this.socket?.emit('character.hitdice.spend', data);
+  /** Spend one hit die: the server rolls it, heals and takes it off the pool. Answered, and counted as not made, as rollDice is. */
+  spendHitDie(data: HitDiceSpendEvent): Promise<DiceRollAck> {
+    return this.askFor<DiceRollAck>('character.hitdice.spend', data, ROLL_ANSWER_TIMEOUT_MS, "That roll didn't come back. Check your connection and try again.");
   }
 
   // ============================================

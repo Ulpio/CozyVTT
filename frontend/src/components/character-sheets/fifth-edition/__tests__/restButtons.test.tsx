@@ -5,13 +5,13 @@ import { fifthEditionCharacter } from './fifthEditionFixture';
 import { useGameStore } from '@/stores/gameStore';
 
 vi.mock('@/contexts/WebSocketContext', () => ({
-  useOptionalWebSocket: () => ({ socket: { takeRest: vi.fn(), emitHitDiceSpend: vi.fn(), rollDice: vi.fn() } }),
+  useOptionalWebSocket: () => ({ socket: { takeRest: vi.fn(), spendHitDie: vi.fn(), rollDice: vi.fn() } }),
 }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 
 describe('the 5E sheet and rests', () => {
-  it('offers both rests to a viewer who may spend its hit dice', () => {
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onSpendHitDie={vi.fn()} />);
+  it('offers both rests to a viewer who may roll from it', () => {
+    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
     expect(screen.getByRole('button', { name: 'Short rest' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Long rest' })).toBeEnabled();
@@ -19,7 +19,7 @@ describe('the 5E sheet and rests', () => {
 
   it('turns them off, with the refusal, while a fight is on', () => {
     useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: null, combatants: [], spend: {} });
-    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onSpendHitDie={vi.fn()} />);
+    render(<FifthEditionCharacterView character={fifthEditionCharacter()} onRoll={vi.fn()} />);
     fireEvent.click(screen.getByRole('tab', { name: /Combat/ }));
     const long = screen.getByRole('button', { name: 'Long rest' });
     // Off, but still tappable, so a tap can say why.
