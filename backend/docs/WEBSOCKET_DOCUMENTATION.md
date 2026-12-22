@@ -317,6 +317,7 @@ All game events require campaign authentication:
 Specific events also check role:
 - GM can move any token
 - Player can only move tokens they control
+- Player can end the turn of a combatant they play (`initiative.next`): its token is theirs, or its character is. Everything else about the order is the GM's, but for a player's own `initiative.roll` before the fight starts
 - Spectator can send chat messages, whispers among them, and map pings but cannot roll dice, roll initiative, move tokens, open or close doors, draw on the map or erase a drawing, or change a character's hit points or hit dice
 
 ---
@@ -824,6 +825,7 @@ Three things decide what a player's map shows, and each has one source of truth.
 | `token.light.set` | 10 a second and 120 a minute; each is a write under the map's lock and, on a lit map, line of sight for every player | `error` once; through the acknowledgement when there is one |
 | The GM's events: `map.change`, `atmosphere.effect.set`, `atmosphere.audio.set`, `vibe.update`, `spirit_layer.toggle`, `spirit_layer.style_change`, `spirit_layer.token.toggle`, `initiative.add`, `initiative.remove`, `initiative.set`, `initiative.reorder`, `initiative.roll_missing`, `initiative.start`, `initiative.next`, `initiative.end`, `combat.restore`, the GM's own `initiative.roll`, `dice.clearHistory`, `exploration:reset` | 50 a second, each | `error` once |
 | `drawing:add` | 20 a second and 300 a minute; each is a write under the map's lock | `error` once; an add sent with an acknowledgement is refused through it, every time |
+| A player's `initiative.next` | 20 a second and 120 a minute; each reads the map to see whose the turn is | `error` once |
 | `drawing:remove` | 20 a second | `error` once; through the acknowledgement when there is one |
 | `drawing:clear_mine` | 5 every ten seconds | `error` once; through the acknowledgement when there is one |
 | `drawing:clear` | 5 every ten seconds, a budget of its own | `error` once; through the acknowledgement when there is one |

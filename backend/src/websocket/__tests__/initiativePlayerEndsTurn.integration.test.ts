@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { PLAYER_NEXT_CEILING } from '../shared';
 import { clearState, freshSpend, getState, setState, type CombatantEntry } from '../initiativeState';
 import { createTestUser } from '../../__tests__/helpers/db';
 
@@ -108,8 +109,8 @@ describe('initiative.next from a player', () => {
     fight('cle');
     clients.ana.emit('initiative.next', { round: 1, currentTokenId: 'cle' });
     await ends(clients.ana, { round: 1, currentTokenId: 'cle' });
-    // A refused one is answered after both have been handled.
-    await refusalOf(clients.ana);
+    // Both are in the database at once; time for the second to come back too.
+    await new Promise((r) => setTimeout(r, 500));
     expect(now()).toBe('1:rog');
   });
 
@@ -138,5 +139,28 @@ describe('initiative.next from a player', () => {
     fight('cle');
     await ends(clients.gm, { round: 1, currentTokenId: 'cle' });
     expect(now()).toBe('1:rog');
+  });
+
+  it('about a turn that is over reads nothing from the database', async () => {
+    fight('rog');
+    const read = jest.spyOn(prisma.map, 'findFirst');
+    clients.beto.emit('initiative.next', { round: 1, currentTokenId: 'war' });
+    // The answer to this one comes after the one above was handled.
+    await refusalOf(clients.beto);
+    expect(read).not.toHaveBeenCalled();
+    read.mockRestore();
+    expect(now()).toBe('1:rog');
+  });
+
+  // Last: it spends the budget of the member who sends.
+  it('has a ceiling of its own, well under the GM\'s', async () => {
+    fight('cle');
+    const told: string[] = [];
+    clients.beto.on('error', (e: { message: string }) => told.push(e.message));
+    for (let i = 0; i < 2 * PLAYER_NEXT_CEILING.windows[0].limit; i += 1) clients.beto.emit('initiative.next');
+    await new Promise((r) => setTimeout(r, 300));
+    expect(told.filter((m) => m === 'Informe o turno que termina.').length).toBeLessThanOrEqual(PLAYER_NEXT_CEILING.windows[0].limit);
+    expect(told.filter((m) => m === PLAYER_NEXT_CEILING.refusal)).toHaveLength(1);
+    expect(now()).toBe('1:cle');
   });
 });

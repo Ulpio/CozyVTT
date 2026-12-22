@@ -42,7 +42,7 @@ import {
   type CombatState,
 } from '../initiativeState';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
-import { stateRequestAllowed, withinCeiling } from '../shared';
+import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
 import { sheetAsRead } from '../../legacy/sheetConversion';
 import { endAllStates } from '../../services/actionResolver/features';
 import { GM_ONLY } from '../../services/gmNotice';
@@ -704,7 +704,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       rollingMissing.set(campaignId, request);
       const missing = state.combatants.filter((c) => c.initiative === null);
       try {
-        for (const { tokenId, mapId } of state.combatants.filter((c) => c.initiative === null)) {
+        for (const { tokenId, mapId } of missing) {
           // Read again for each: a player may have rolled, or the GM removed it, meanwhile.
           if (getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.initiative !== null) continue;
           // One that fails leaves the others to be rolled and sent.
@@ -799,29 +799,37 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   socket.on('initiative.next', async (from?: { round?: unknown; currentTokenId?: unknown } | null) => {
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Você não está em uma campanha.' }); return; }
-      if (!withinCeiling(socket, 'initiative.next')) return;
+      if (!withinCeiling(socket, 'initiative.next', null, socket.role === 'GM' ? undefined : PLAYER_NEXT_CEILING)) return;
+      const campaignId = socket.campaignId;
+      /** The fight, while the turn the client ends is still the current one. */
+      const fightAtThatTurn = () => {
+        const state = getCombatState(campaignId);
+        if (!state.active || state.combatants.length === 0) { socket.emit('error', { message: 'Não há combate em andamento.' }); return null; }
+        const over = (from?.round !== undefined && from.round !== state.round)
+          || (from?.currentTokenId !== undefined && from.currentTokenId !== state.currentTokenId);
+        return over ? null : state;
+      };
       if (socket.role !== 'GM') {
         if (socket.role !== 'PLAYER') { socket.emit('error', { message: GM_ONLY }); return; }
         if (typeof from?.round !== 'number' || typeof from.currentTokenId !== 'string') {
           socket.emit('error', { message: 'Informe o turno que termina.' });
           return;
         }
-        if (!(await playsCombatant(socket.campaignId, from.currentTokenId, socket.userId))) {
+        if (!fightAtThatTurn()) return;
+        if (!(await playsCombatant(campaignId, from.currentTokenId, socket.userId))) {
           socket.emit('error', { message: 'Não é a sua vez.' });
           return;
         }
       }
 
-      // Read after the wait above: from here to the write nothing else runs.
-      const state = getCombatState(socket.campaignId);
-      if (!state.active || state.combatants.length === 0) { socket.emit('error', { message: 'Não há combate em andamento.' }); return; }
-      if (from?.round !== undefined && from.round !== state.round) return;
-      if (from?.currentTokenId !== undefined && from.currentTokenId !== state.currentTokenId) return;
+      // Read again after the wait above: from here to the write nothing else runs.
+      const state = fightAtThatTurn();
+      if (!state) return;
 
       const moved = nextTurn(state);
-      setCombatState(socket.campaignId, moved);
-      await broadcastInitiativeState(socket.campaignId);
-      logger.debug('initiative.next', { round: moved.round, current: moved.currentTokenId, campaignId: socket.campaignId });
+      setCombatState(campaignId, moved);
+      await broadcastInitiativeState(campaignId);
+      logger.debug('initiative.next', { round: moved.round, current: moved.currentTokenId, campaignId });
     } catch (error) {
       logger.error('initiative.next failed', { err: error });
       socket.emit('error', { message: 'Não foi possível avançar a iniciativa.' });
