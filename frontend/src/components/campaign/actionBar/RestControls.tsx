@@ -16,6 +16,7 @@ import { actionErrorKey } from '@/utils/actionTargeting';
 import { hitDieExpression, spendRoll, canSpendHitDie } from '@/utils/hitDice';
 import type { FifthEditionHitDice } from '@/types/game-systems/fifthEdition';
 import Modal from '@/components/ui/Modal';
+import { expectOwnRest } from './ownRests';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 
 interface RestControlsProps {
@@ -46,7 +47,9 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
 
   const take = async (kind: 'short' | 'long') => {
     setBusy(true);
+    const answered = expectOwnRest();
     const answer = await socket.takeRest({ characterIds: [characterId], kind });
+    answered(answer.ok ? answer.messageId : undefined);
     setBusy(false);
     setLongAsked(false);
     if (!answer.ok) {

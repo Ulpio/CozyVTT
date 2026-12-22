@@ -3,14 +3,14 @@
 // monster action whose recharge is spent, which rolls the recharge instead.
 // ============================================
 
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ActionOption } from '@/types/actions';
 import { cn } from '@/utils/cn';
 
 interface ActionButtonProps {
   children: ReactNode;
-  onClick: () => void;
+  onClick: (e: MouseEvent<HTMLButtonElement>) => void;
   disabled?: boolean;
   /** Smaller print under the label (a monster action's bonus and dice, for the GM). */
   detail?: ReactNode;

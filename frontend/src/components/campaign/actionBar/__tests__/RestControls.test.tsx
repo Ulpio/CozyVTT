@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import RestControls from '../RestControls';
+import { claimOwnRest } from '../ownRests';
 import ActorSummary from '../ActorSummary';
 import { useGameStore } from '@/stores/gameStore';
 import { token } from './barHarness';
@@ -48,6 +49,16 @@ describe('RestControls', () => {
     expect(await screen.findByText(/^Spend hit dice to recover hit points/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Take the short rest' }));
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('Short rest done.', 'success'));
+  });
+
+  it('claims the card of the rest it took, so no toast says it twice', async () => {
+    takeRest.mockResolvedValue({ ok: true, messageId: 'rest-1' });
+    render(<RestControls characterId="c1" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Take the long rest' }));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Long rest done.', 'success'));
+    expect(claimOwnRest('rest-1')).toBe(true);
+    expect(claimOwnRest('rest-2')).toBe(false);
   });
 
   it('is off, with the refusal as its text, while a fight is on', () => {

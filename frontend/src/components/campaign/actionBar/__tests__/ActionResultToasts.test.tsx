@@ -18,6 +18,7 @@ vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me' } 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
 import ActionResultToasts from '../ActionResultToasts';
+import { expectOwnRest } from '../ownRests';
 
 const target = (over: object) => ({ tokenId: 'g', name: 'Goblin', isCharacter: false, ...over });
 const card = (targets: object[], over: object = {}) => ({ kind: 'action', actor: { tokenId: 'a', name: 'Mara' }, actionName: 'Mace', mode: 'normal', targets, ...over });
@@ -80,10 +81,33 @@ describe('the result of an action while the chat is not open', () => {
     expect(showToast).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves one's own rest to the rest buttons, and says another's", () => {
-    arrive(card([], { actionName: 'Descanso longo' }));
+  it('leaves an undone target out, and says nothing when none is left', () => {
+    const waiting = (tokenId: string, name: string, over: object = {}) => target({ tokenId, name, save: { status: 'pending', ability: 'dex', dc: 13 }, ...over });
+    const undoneAt = '2026-01-01T00:00:00Z';
+    arrive(card([waiting('g', 'Goblin')], { pendingSaves: 1 }));
+    showToast.mockReset();
+    change(card([waiting('g', 'Goblin', { undoneAt })], { pendingSaves: 0 }));
     expect(showToast).not.toHaveBeenCalled();
-    arrive(card([], { actionName: 'Descanso longo' }), { userId: 'other' });
-    expect(said()).toEqual(['Mara · Descanso longo']);
+
+    arrive(card([waiting('g', 'Goblin'), waiting('o', 'Orc')], { pendingSaves: 2 }));
+    showToast.mockReset();
+    change(card([target({ save: { status: 'rolled', success: true, ability: 'dex', dc: 13 } }), waiting('o', 'Orc', { undoneAt })], { pendingSaves: 0 }));
+    expect(said()).toEqual(['Mara → Goblin · Mace: saved']);
+  });
+
+  it('leaves a rest to the rest buttons where they took it, whichever of the card and the answer comes first', () => {
+    const rest = card([], { actionName: 'Descanso longo' });
+    const first = expectOwnRest();
+    arrive(rest, { id: 'r1' });
+    first('r1');
+    const second = expectOwnRest();
+    second('r2');
+    arrive(rest, { id: 'r2' });
+    expect(showToast).not.toHaveBeenCalled();
+    // A refused rest leaves nothing expected; the initiative panel's party rest is said.
+    expectOwnRest()(undefined);
+    arrive(rest, { id: 'r3' });
+    arrive(rest, { id: 'r4', userId: 'other' });
+    expect(said()).toEqual(['Mara · Descanso longo', 'Mara · Descanso longo']);
   });
 });

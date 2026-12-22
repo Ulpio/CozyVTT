@@ -4,12 +4,13 @@
 // only circles from its own level up that have a free slot can be chosen. The
 // question takes the keyboard and is scrolled into view; Esc, or the spell
 // pressed again, closes it. With one circle to choose it is skipped, unless
-// the spell would be sent at once: a slip must not spend a slot. The slots are the caster's
+// the spell would be sent at once: a slip must not spend a slot, nor may the
+// second click of a double click that lands on a circle. The slots are the caster's
 // own sheet's; without them (a sheet not read yet, or one with no slots) a
 // leveled spell cannot be cast from here, as the server would refuse it.
 // ============================================
 
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ActionOption } from '@/types/actions';
 import type { FifthEditionSpellSlots } from '@/types/game-systems';
@@ -43,10 +44,14 @@ function castCircles(slots: SlotsByCircle, level: number): number[] {
   return CIRCLES.filter((circle) => circle >= level && slotsOf(slots, circle).total > 0);
 }
 
+/** How long after the question opens a press on a circle is taken as meant for what was there before. */
+const SETTLE_MS = 400;
+
 export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProps) {
   const { t } = useTranslation();
   const [asking, setAsking] = useState<ActionOption | null>(null);
   const question = useRef<HTMLDivElement>(null);
+  const openedAt = useRef(0);
 
   useEffect(() => {
     if (!asking) return;
@@ -54,13 +59,22 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
     question.current?.scrollIntoView?.({ block: 'nearest' });
   }, [asking]);
 
-  const press = (spell: ActionOption) => {
+  const press = (spell: ActionOption, e: MouseEvent) => {
     const level = spell.spellLevel ?? 0;
     if (level === 0) return onCast(spell);
-    if (asking?.id === spell.id) return setAsking(null);
+    // The second click of a double click does not close what the first opened.
+    if (asking?.id === spell.id) return e.detail > 1 ? undefined : setAsking(null);
     const free = castCircles(slots, level).filter((circle) => slotsOf(slots, circle).free > 0);
     if (free.length === 1 && waitsForTarget(spell)) return onCast(spell, free[0]);
+    openedAt.current = performance.now();
     setAsking(spell);
+  };
+
+  const choose = (spell: ActionOption, circle: number, e: MouseEvent) => {
+    // A pointer's press only: one from the keyboard has no click count, and a held Enter is refused below.
+    if (e.detail > 1 || (e.detail === 1 && performance.now() - openedAt.current < SETTLE_MS)) return;
+    onCast(spell, circle);
+    setAsking(null);
   };
 
   const onKeyDown = (e: KeyboardEvent) => {
@@ -92,7 +106,7 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
           title={why}
           pressed={asking?.id === spell.id}
           detail={spellDetail(spell, t)}
-          onClick={() => press(spell)}
+          onClick={(e) => press(spell, e)}
         >
           <span className="flex min-w-0 items-center gap-1.5"><ActionIcon icon={actionIconFor(spell)} /><span className="min-w-0 truncate">{spell.name}</span></span>
         </ActionButton>
@@ -102,7 +116,7 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
             {castCircles(slots, level).map((circle) => {
               const { total, free: left } = slotsOf(slots, circle);
               return (
-                <ActionButton key={circle} menu disabled={left === 0} onClick={() => { onCast(spell, circle); setAsking(null); }}>
+                <ActionButton key={circle} menu disabled={left === 0} onClick={(e) => choose(spell, circle, e)}>
                   {t('actionBar.circleOption', { level: circle, free: left, total })}
                 </ActionButton>
               );

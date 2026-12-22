@@ -50,8 +50,15 @@ const BUTTON = 'rounded-sm border border-spirit/40 bg-spirit/10 px-2 py-0.5 text
 
 const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
 
+/** Whether the record holds this target's hit points: temporary ones that took the damage leave the current ones as they were. */
+const hpRecorded = (undo: unknown, tokenId: string) => {
+  const hp = (undo as { hp?: unknown } | null | undefined)?.hp;
+  return Array.isArray(hp) && hp.some((entry: { tokenId?: unknown } | null) => entry?.tokenId === tokenId);
+};
+
 /** Whether the GM's Undo would change this target: its hit points moved, or its save is still waited for. */
-const targetChanged = (tg: ActionCardTarget) => tg.hpBefore !== tg.hpAfter || tg.save?.status === 'pending';
+const targetChanged = (undo: unknown, tg: ActionCardTarget) =>
+  tg.hpBefore !== tg.hpAfter || tg.save?.status === 'pending' || hpRecorded(undo, tg.tokenId);
 
 /** Whether the record holds anything to give back beside hit points: a slot, an arrow, the turn's action. */
 const spentSomething = (undo: unknown) =>
@@ -72,7 +79,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const targets = card.targets as Target[];
   const perTarget = isGm && targets.length > 1;
   // A miss that spent nothing has nothing to take back.
-  const undoable = gmCard !== null && (gmCard.targets.some(targetChanged) || spentSomething(gmCard.undo));
+  const undoable = gmCard !== null && (gmCard.targets.some((tg) => targetChanged(gmCard.undo, tg)) || spentSomething(gmCard.undo));
 
   const mine = new Set((campaign?.characters ?? []).filter((c) => c.userId === user?.id).map((c) => c.id));
   const isMine = (tokenId: string) => {
@@ -180,7 +187,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
                 {t('actionCard.concentration', { dc })}
               </button>
             )}
-            {perTarget && gm && targetChanged(gm) && !undone && !targetUndone && (
+            {perTarget && gm && targetChanged(gmCard?.undo, gm) && !undone && !targetUndone && (
               <button type="button" className={BUTTON} aria-label={t('actionCard.undoTarget', { name: label })} onClick={() => void undoTarget(tg.tokenId)}>
                 {t('actionCard.undo')}
               </button>

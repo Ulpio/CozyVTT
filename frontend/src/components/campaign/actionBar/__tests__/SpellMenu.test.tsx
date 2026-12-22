@@ -85,6 +85,31 @@ describe('which circle to cast at', () => {
     expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter', repeat: true })).toBe(false);
     expect(fireEvent.keyDown(document.activeElement!, { key: 'Enter' })).toBe(true);
   });
+
+  it('is not answered by the second click of a double click, nor by a tap that lands as it opens', () => {
+    const now = vi.spyOn(performance, 'now').mockReturnValue(1000);
+    const onCast = vi.fn();
+    render(<SpellMenu spells={[cureWounds]} slots={twoCircles} onCast={onCast} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Cure Wounds/ }), { detail: 1 });
+    const circle = within(question('Cure Wounds')!).getByRole('button', { name: /Circle 1/ });
+    now.mockReturnValue(1150);
+    fireEvent.click(circle, { detail: 1 });
+    now.mockReturnValue(3000);
+    fireEvent.click(circle, { detail: 2 });
+    expect(onCast).not.toHaveBeenCalled();
+    expect(question('Cure Wounds')).not.toBeNull();
+    fireEvent.click(circle, { detail: 1 });
+    expect(onCast).toHaveBeenCalledWith(cureWounds, 1);
+    now.mockRestore();
+  });
+
+  it('stays open under a double click on the spell', () => {
+    render(<SpellMenu spells={[cureWounds]} slots={twoCircles} onCast={vi.fn()} />);
+    const pressed = screen.getByRole('button', { name: /^Cure Wounds/ });
+    fireEvent.click(pressed, { detail: 1 });
+    fireEvent.click(pressed, { detail: 2 });
+    expect(question('Cure Wounds')).not.toBeNull();
+  });
 });
 
 describe('what a spell says of itself', () => {

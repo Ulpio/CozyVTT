@@ -298,4 +298,12 @@ describe("a GM's card for an action that changed nothing", () => {
     render(<ChatMessage message={msg(miss({ hp: [] }, { attack: undefined, save: { ability: 'dex', dc: 15, bonus: 2, status: 'pending' } }))} />);
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument();
   });
+
+  it('keeps a target\'s own Undo where temporary hit points took the damage', () => {
+    const base = miss({ hp: [{ tokenId: 'c1t', before: { current: 30, temp: 8 }, after: { current: 30, temp: 3 } }] });
+    const other = { ...base.targets[0], tokenId: 'o1', name: 'Orc' };
+    render(<ChatMessage message={msg({ ...base, targets: [...base.targets, other] })} />);
+    expect(screen.getByRole('button', { name: /Undo.*Mara/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Undo.*Orc/ })).toBeNull();
+  });
 });

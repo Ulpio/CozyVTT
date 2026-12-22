@@ -11,11 +11,12 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore, chatOnScreen } from '@/stores/gameStore';
+import { claimOwnRest } from './ownRests';
 import { cardSummary, pendingSaves } from '../actionCardText';
 import type { ActionCardView } from '@/types/actions';
 import type { ChatMessageBroadcast, ChatMessageUpdated } from '@/types';
 
-/** The names the server gives a rest's card (services/rest.ts): the rest buttons tell whoever took it. */
+/** The names the server gives a rest's card (services/rest.ts): the rest buttons say the ones they took. */
 const RESTS = ['Descanso curto', 'Descanso longo'];
 
 const actionCardOf = (metadata: unknown): ActionCardView | null =>
@@ -37,7 +38,7 @@ export default function ActionResultToasts() {
     };
     const onMessage = (data: ChatMessageBroadcast) => {
       const card = actionCardOf(data.metadata);
-      if (!card || (data.userId === userId && RESTS.includes(card.actionName))) return;
+      if (!card || (data.userId === userId && RESTS.includes(card.actionName) && claimOwnRest(data.id))) return;
       if (pendingSaves(card) > 0) waiting.add(data.id);
       say(card);
     };
@@ -45,7 +46,8 @@ export default function ActionResultToasts() {
       const card = waiting.has(data.id) ? actionCardOf(data.metadata) : null;
       if (!card || pendingSaves(card) > 0) return;
       waiting.delete(data.id);
-      if (!card.undoneAt) say(card);
+      // Undone, whole or target by target, there is no result to say.
+      if (!card.undoneAt && card.targets.some((tg) => !tg.undoneAt)) say(card);
     };
     socket.onChatMessage(onMessage);
     socket.onChatMessageUpdated(onUpdated);

@@ -50,8 +50,9 @@ function targetResult(t: TFunction, tg: CardTarget): string {
   return said.join(', ');
 }
 
-/** The card in one line: its header, then each target's result, named where there are several. */
-export function cardSummary(t: TFunction, card: ActionCardView): string {
+/** The card in one line: its header, then each target's result, named where there are several. A target undone is left out. */
+export function cardSummary(t: TFunction, whole: ActionCardView): string {
+  const card = { ...whole, targets: (whole.targets as CardTarget[]).filter((tg) => !tg.undoneAt) } as ActionCardView;
   const waiting = pendingSaves(card);
   const targets = card.targets as CardTarget[];
   const results = waiting > 0
