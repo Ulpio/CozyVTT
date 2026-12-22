@@ -181,3 +181,33 @@ describe('each bulk action asking Confirm?', () => {
     expect(low).toEqual([]);
   });
 });
+
+// Confirm? used to lapse when the button lost focus, and nothing said the map
+// had been revealed, so the button looked as if it had not worked.
+describe('a bulk action waiting to be confirmed', () => {
+  it('stays until answered, says what the second click does, and says when it is done', () => {
+    const props = renderPanel();
+    const button = screen.getByLabelText('Reveal entire map');
+    fireEvent.click(button);
+    fireEvent.blur(button);
+    expect(button).toHaveTextContent('Confirm?');
+    expect(screen.getByText('Click again to confirm: reveal entire map')).toBeVisible();
+    expect(props.onRevealAll).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    expect(props.onRevealAll).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Entire map revealed.')).toBeVisible();
+    expect(button).toHaveTextContent('Reveal all');
+  });
+
+  it('can be cancelled, and gives way to another one', () => {
+    const props = renderPanel();
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByLabelText('Reveal entire map')).toHaveTextContent('Reveal all');
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    fireEvent.click(screen.getByLabelText('Hide entire map'));
+    expect(screen.getByLabelText('Reveal entire map')).toHaveTextContent('Reveal all');
+    expect(props.onRevealAll).not.toHaveBeenCalled();
+    expect(props.onHideAll).not.toHaveBeenCalled();
+  });
+});

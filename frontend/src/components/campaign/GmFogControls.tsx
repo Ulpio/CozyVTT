@@ -44,6 +44,8 @@ function ConfirmPulse({ ring }: { ring: 'ring-brand' | 'ring-accent' }) {
   return <span aria-hidden="true" className={`absolute inset-0 rounded ring-2 ${ring} animate-pulse pointer-events-none`} />;
 }
 
+type BulkAction = 'revealAll' | 'hideAll' | 'reset';
+
 export default function GmFogControls({
   fogMode,
   onFogModeChange,
@@ -55,31 +57,40 @@ export default function GmFogControls({
   onCollapse,
 }: GmFogControlsProps) {
   const { t } = useTranslation();
-  const [confirmRevealAll, setConfirmRevealAll] = useState(false);
-  const [confirmHideAll, setConfirmHideAll] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  // The one bulk action waiting for its second click. It waits until it is
+  // confirmed or cancelled: one that lapsed by itself looked like a dead button.
+  const [asking, setAsking] = useState<BulkAction | null>(null);
+  /** The bulk action just done, said until the next one. */
+  const [done, setDone] = useState<BulkAction | null>(null);
+  const confirmRevealAll = asking === 'revealAll';
+  const confirmHideAll = asking === 'hideAll';
+  const confirmReset = asking === 'reset';
 
-  const handleResetExploration = () => {
-    if (!confirmReset) { setConfirmReset(true); return; }
-    setConfirmReset(false);
-    onResetExploration?.();
+  const press = (action: BulkAction, run: () => void) => {
+    if (asking !== action) { setAsking(action); setDone(null); return; }
+    setAsking(null);
+    setDone(action);
+    run();
   };
   // Folded away to begin with, like the other map tools: a GM arriving at the
   // table wants to see the map, not three open panels over it.
   const [collapsed, setCollapsed] = useState(true);
   const bodyId = useId();
 
-  const handleRevealAll = () => {
-    if (!confirmRevealAll) { setConfirmRevealAll(true); return; }
-    setConfirmRevealAll(false);
-    onRevealAll();
-  };
-
-  const handleHideAll = () => {
-    if (!confirmHideAll) { setConfirmHideAll(true); return; }
-    setConfirmHideAll(false);
-    onHideAll();
-  };
+  /** What the second click does, with a way back; then that it was done. */
+  const bulkStatus = (actions: BulkAction[]) => (
+    <div role="status" className="px-1 text-xs leading-snug text-ink">
+      {asking && actions.includes(asking) && (
+        <span className="flex items-center justify-between gap-2">
+          <span>{t(`gmFog.${asking}ConfirmHint`)}</span>
+          <button type="button" onClick={() => setAsking(null)} className="touch-target shrink-0 rounded px-2 py-1 font-medium text-brand-ink underline hover:bg-moss-green/10">
+            {t('common.cancel')}
+          </button>
+        </span>
+      )}
+      {done && actions.includes(done) && t(`gmFog.${done}Done`)}
+    </div>
+  );
 
   return (
     <div className="flex flex-col gap-0 bg-surface/95 rounded-lg border border-moss-green/25 min-w-[160px] overflow-hidden">
@@ -92,6 +103,8 @@ export default function GmFogControls({
         onClick={() => {
           const next = !collapsed;
           setCollapsed(next);
+          setAsking(null);
+          setDone(null);
           if (next) onCollapse?.();
         }}
       >
@@ -110,6 +123,8 @@ export default function GmFogControls({
           checked={fogEnabled}
           onChange={(e) => {
             const next = e.target.checked;
+            setAsking(null);
+            setDone(null);
             if (!next) onFogModeChange(null);
             onFogEnabledChange(next);
           }}
@@ -168,34 +183,33 @@ export default function GmFogControls({
         {/* Each Confirm? state takes dark text on its light fill, readable
             in every theme, and pulses a ring round it, never its label. */}
         <button
-          onClick={handleRevealAll}
-          className={`touch-target relative flex-1 px-2 py-1 rounded text-xs font-medium transition-colors ${
+          onClick={() => press('revealAll', onRevealAll)}
+          className={`touch-target relative flex-1 px-2 py-1 rounded font-medium transition-colors ${
             confirmRevealAll
-              ? 'bg-brand text-brand-text'
-              : 'bg-surface-light/60 text-ink border border-moss-green/30 hover:bg-success/20 hover:text-success-ink'
+              ? 'bg-brand text-brand-text text-sm font-semibold'
+              : 'text-xs bg-surface-light/60 text-ink border border-moss-green/30 hover:bg-success/20 hover:text-success-ink'
           }`}
           title={confirmRevealAll ? t('gmFog.revealAllConfirmHint') : t('gmFog.revealAllHint')}
           aria-label={t('gmFog.revealAllLabel')}
-          onBlur={() => setConfirmRevealAll(false)}
         >
           {confirmRevealAll && <ConfirmPulse ring="ring-brand" />}
           {confirmRevealAll ? t('gmFog.confirm') : t('gmFog.revealAll')}
         </button>
         <button
-          onClick={handleHideAll}
-          className={`touch-target relative flex-1 px-2 py-1 rounded text-xs font-medium transition-colors ${
+          onClick={() => press('hideAll', onHideAll)}
+          className={`touch-target relative flex-1 px-2 py-1 rounded font-medium transition-colors ${
             confirmHideAll
-              ? 'bg-accent text-accent-text'
-              : 'bg-surface-light/60 text-ink border border-moss-green/30 hover:bg-accent/20 hover:text-accent-ink'
+              ? 'bg-accent text-accent-text text-sm font-semibold'
+              : 'text-xs bg-surface-light/60 text-ink border border-moss-green/30 hover:bg-accent/20 hover:text-accent-ink'
           }`}
           title={confirmHideAll ? t('gmFog.hideAllConfirmHint') : t('gmFog.hideAllHint')}
           aria-label={t('gmFog.hideAllLabel')}
-          onBlur={() => setConfirmHideAll(false)}
         >
           {confirmHideAll && <ConfirmPulse ring="ring-accent" />}
           {confirmHideAll ? t('gmFog.confirm') : t('gmFog.hideAll')}
         </button>
       </div>
+      {bulkStatus(['revealAll', 'hideAll'])}
       </>)}
 
       {/* Explored memory is separate from fog: it is what players' own
@@ -203,19 +217,19 @@ export default function GmFogControls({
       {onResetExploration && (
         <div className="pt-1 border-t border-moss-green/20">
           <button
-            onClick={handleResetExploration}
-            className={`touch-target relative w-full px-2 py-1 rounded text-xs font-medium transition-colors ${
+            onClick={() => press('reset', () => onResetExploration?.())}
+            className={`touch-target relative w-full px-2 py-1 rounded font-medium transition-colors ${
               confirmReset
-                ? 'bg-accent text-accent-text'
-                : 'bg-surface-light/60 text-ink border border-moss-green/30 hover:bg-accent/20 hover:text-accent-ink'
+                ? 'bg-accent text-accent-text text-sm font-semibold'
+                : 'text-xs bg-surface-light/60 text-ink border border-moss-green/30 hover:bg-accent/20 hover:text-accent-ink'
             }`}
             title={confirmReset ? t('gmFog.resetConfirmHint') : t('gmFog.resetHint')}
             aria-label={t('gmFog.reset')}
-            onBlur={() => setConfirmReset(false)}
           >
             {confirmReset && <ConfirmPulse ring="ring-accent" />}
             {confirmReset ? t('gmFog.confirm') : t('gmFog.reset')}
           </button>
+          {bulkStatus(['reset'])}
           <p className="px-1 mt-1 text-[10px] leading-snug text-ink-muted">
             {t('gmFog.resetNote')}
           </p>
