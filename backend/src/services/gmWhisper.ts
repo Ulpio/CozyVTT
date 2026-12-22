@@ -4,14 +4,18 @@ import { prisma } from '../config/database';
 import { campaignSockets, getSocketInstance } from '../websocket/utils';
 import type { AuthenticatedSocket } from '../websocket/auth';
 
-/** Tell the GM, and only the GM, something: a stored whisper from the GM to themself, sent live to their sockets. */
-export async function whisperGm(campaignId: string, content: string): Promise<void> {
+/** Who a message for the GM alone goes to: the campaign's owner when a GM, else its first GM. */
+export async function gmOf(campaignId: string): Promise<string | undefined> {
   const campaign = await prisma.campaign.findUnique({
     where: { id: campaignId },
     select: { ownerId: true, memberships: { where: { role: 'GM' }, select: { userId: true } } },
   });
-  if (!campaign) return;
-  const gmId = campaign.memberships.some((m) => m.userId === campaign.ownerId) ? campaign.ownerId : campaign.memberships[0]?.userId;
+  return campaign?.memberships.some((m) => m.userId === campaign.ownerId) ? campaign.ownerId : campaign?.memberships[0]?.userId;
+}
+
+/** Tell the GM, and only the GM, something: a stored whisper from the GM to themself, sent live to their sockets. */
+export async function whisperGm(campaignId: string, content: string): Promise<void> {
+  const gmId = await gmOf(campaignId);
   if (!gmId) return;
   const message = await prisma.message.create({
     data: { campaignId, userId: gmId, type: 'WHISPER', recipientId: gmId, content },

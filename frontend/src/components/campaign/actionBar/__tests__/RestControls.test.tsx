@@ -83,17 +83,32 @@ describe('RestControls', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalledWith('You cannot rest during a fight.', 'error'));
   });
 
-  it('lists the hit dice left in the short rest and spends one per click', async () => {
-    const hitDice = [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 2 }, { class: 'Rogue', die: 'd8', maximum: 1, remaining: 0 }];
+  const hitDice = [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 2 }, { class: 'Rogue', die: 'd8', maximum: 1, remaining: 0 }];
+
+  it('sends the hit dice chosen with the short rest, for the server to roll, and rolls none itself', async () => {
     render(<RestControls characterId="c1" hitDice={hitDice} con={2} />);
     fireEvent.click(screen.getByRole('button', { name: 'Short rest' }));
     const spend = screen.getAllByRole('button', { name: /^Spend/ });
     expect(spend).toHaveLength(1);
     fireEvent.click(spend[0]);
-    await waitFor(() => expect(emitHitDiceSpend).toHaveBeenCalledWith({ characterId: 'c1', index: 0 }));
-    expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ expression: 'd10+2' }));
-    expect(takeRest).not.toHaveBeenCalled();
+    fireEvent.click(spend[0]);
+    expect(screen.getByText('spending 2')).toBeInTheDocument();
+    expect(spend[0]).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Keep one Fighter' }));
+    expect(screen.getByText('spending 1')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Take the short rest' }));
+    await waitFor(() => expect(takeRest).toHaveBeenCalledWith({ characterIds: ['c1'], kind: 'short', hitDice: [{ characterId: 'c1', index: 0, count: 1 }] }));
+    expect(rollDice).not.toHaveBeenCalled();
+    expect(emitHitDiceSpend).not.toHaveBeenCalled();
+  });
+
+  it('sends none when none was chosen, and forgets the choice when closed', async () => {
+    render(<RestControls characterId="c1" hitDice={hitDice} con={2} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Short rest' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Spend/ }));
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Short rest' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Take the short rest' }));
     await waitFor(() => expect(takeRest).toHaveBeenCalledWith({ characterIds: ['c1'], kind: 'short' }));
   });
 });

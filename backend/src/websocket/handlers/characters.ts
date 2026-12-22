@@ -21,6 +21,8 @@ import { ackFrom, refuseRequest } from '../ack';
 import { z } from 'zod';
 import { takeRest } from '../../services/rest';
 import { clearConcentrationMarks } from '../../services/actionResolver/concentration';
+import { endStatesAtZero } from '../../services/actionResolver/features';
+import { runTriggers } from '../../services/actionResolver/triggered';
 import {
   COMPENDIUM_ITEM_NOT_FOUND, GIVE_NAME, GIVE_NOTES, GIVE_ONE_OF, GIVE_QUANTITY, attuneItem, equipItem, giveItem, openPack, recoverAmmo, type GiveTarget,
 } from '../../services/inventory';
@@ -28,7 +30,7 @@ import { GM_ONLY, NOTICE_LENGTH, NO_CHARACTER, sendNotice } from '../../services
 import { getState } from '../initiativeState';
 import { resendInitiative } from './initiative';
 import { viewerOf } from '../../services/actionMessages';
-import { announceMessage } from './actions';
+import { announceMessage } from '../cardMessages';
 import { emitCharacterUpdated } from '../utils';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import { applyHitPointChange, grantTemporaryHitPoints } from '../../utils/rules/hitPoints';
@@ -40,6 +42,12 @@ const MAX_HP_DELTA = 100_000;
 const CharacterRestSchema = z.object({
   characterIds: z.array(z.string().min(1).max(100)).min(1, 'Informe ao menos um personagem.').max(50),
   kind: z.enum(['short', 'long']),
+  /** Hit dice to spend in a short rest; the server rolls them and heals. */
+  hitDice: z.array(z.object({
+    characterId: z.string().min(1).max(100),
+    index: z.number().int().min(0).max(50),
+    count: z.number().int().min(1).max(100),
+  })).max(50).optional(),
 });
 
 const CharacterEquipSchema = z.object({
@@ -280,8 +288,16 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         } catch (err) {
           logger.warn('Concentration mark not taken off the tokens; the change of hit points stands', { err, characterId });
         }
+        try {
+          await endStatesAtZero(socket.campaignId, characterId, socket.userId!);
+        } catch (err) {
+          logger.warn('States not ended at 0 hit points; the change of hit points stands', { err, characterId });
+        }
       }
-
+      // Hit points the GM takes are damage, dealt by nobody the table knows; a player's own change is a correction.
+      if (delta < 0 && socket.role === 'GM') {
+        await runTriggers(socket.campaignId, [{ characterId, moment: { on: 'takeDamage', damageTypes: [], amount: -delta } }], {});
+      }
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Não foi possível atualizar os PV do personagem.' });
@@ -421,14 +437,14 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'Pedido inválido.');
         return;
       }
-      const outcome = await takeRest(socket.campaignId, viewerOf(socket.role, socket.userId), parsed.data.characterIds, parsed.data.kind);
+      const outcome = await takeRest(socket.campaignId, viewerOf(socket.role, socket.userId), parsed.data.characterIds, parsed.data.kind, parsed.data.hitDice);
       if (!outcome.ok) {
         refuseRequest(socket, ack, outcome.error);
         return;
       }
       // The rest is stored: a failure to tell the table must not read as a failed rest.
       try {
-        await announceMessage(io, socket.campaignId, outcome.messageId, outcome.card);
+        await announceMessage(io, socket.campaignId, outcome.messageId);
       } catch (err) {
         logger.warn('character.rest: card not announced; the rest stands', { err, messageId: outcome.messageId });
       }
@@ -557,7 +573,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
       await sheetChanged(socket.campaignId, characterId, socket.userId);
       if (outcome.messageId) {
         try {
-          await announceMessage(io, socket.campaignId, outcome.messageId, outcome.card);
+          await announceMessage(io, socket.campaignId, outcome.messageId);
         } catch (err) {
           logger.warn('character.ammo.recover: card not announced; the recovery stands', { err, messageId: outcome.messageId });
         }

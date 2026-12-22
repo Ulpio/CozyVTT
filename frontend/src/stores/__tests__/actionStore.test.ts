@@ -225,6 +225,16 @@ describe('actionStore: riders and amounts', () => {
     expect(h.resolve.mock.calls[0][0]).toMatchObject({ actionId: 'feature:b/x/y', amount: 3 });
   });
 
+  it('asks to end a state that runs, and only then', async () => {
+    const rage: ActionOption = { id: 'feature:b/x/rage', name: 'Rage', group: 'feature', resolution: 'feature', cost: 'bonus' };
+    useActionStore.getState().begin({ actorTokenId: 'a', option: rage });
+    await vi.waitFor(() => expect(h.resolve).toHaveBeenCalledTimes(1));
+    expect(h.resolve.mock.calls[0][0]).not.toHaveProperty('end');
+    useActionStore.getState().begin({ actorTokenId: 'a', option: { ...rage, active: true } });
+    await vi.waitFor(() => expect(h.resolve).toHaveBeenCalledTimes(2));
+    expect(h.resolve.mock.calls[1][0]).toMatchObject({ actionId: 'feature:b/x/rage', end: true });
+  });
+
   it('unarmed strikes take one target per strike, repeats allowed', async () => {
     const flurry: ActionOption = { id: 'feature:b/m/f', name: 'Flurry', group: 'feature', resolution: 'feature', cost: 'bonus', reach: { kind: 'touch' }, targeting: { kind: 'multi', count: 2, distinct: false } };
     useActionStore.getState().begin({ actorTokenId: 'a', option: flurry });

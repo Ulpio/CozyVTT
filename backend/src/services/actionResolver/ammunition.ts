@@ -27,7 +27,7 @@ function setPending(sheet: Sheet, counts: Record<string, number>): void {
 }
 
 /** A new item id that no item of the list has. */
-function freshId(items: Stack[]): string {
+export function freshId(items: { id?: string }[]): string {
   const taken = new Set(items.map((i) => i.id));
   let id = `inv-${randomUUID().slice(0, 8)}`;
   while (taken.has(id)) id = `inv-${randomUUID().slice(0, 8)}`;

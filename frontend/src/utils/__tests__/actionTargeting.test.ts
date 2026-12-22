@@ -59,6 +59,15 @@ describe('tokensInReach', () => {
 describe('actionErrorKey', () => {
   it('maps the server refusals and falls back to a generic key', () => {
     expect(actionErrorKey('Out of range')).toBe('actionBar.errors.outOfRange');
+    expect(actionErrorKey('Os alvos estão longe demais um do outro.')).toBe('actionBar.errors.targetsApart');
+    expect(actionErrorKey('Esse estado já está ativo.')).toBe('actionBar.errors.stateRunning');
+    expect(actionErrorKey('Esse estado não está ativo.')).toBe('actionBar.errors.stateNotRunning');
+    expect(actionErrorKey('Com 0 pontos de vida não dá para entrar nesse estado.')).toBe('actionBar.errors.stateAtZero');
+    expect(actionErrorKey('Equipe o item antes de usar.')).toBe('actionBar.errors.itemNotWorn');
+    expect(actionErrorKey('Sintonize o item antes de usar.')).toBe('actionBar.errors.itemNotAttuned');
+    expect(actionErrorKey('Esse item acabou.')).toBe('actionBar.errors.itemUsedUp');
+    expect(actionErrorKey('Essa pergunta já foi respondida.')).toBe('actionBar.errors.alreadyAnswered');
+    expect(actionErrorKey('As condições do item não valem agora.')).toBe('actionBar.errors.itemConditions');
     expect(actionErrorKey('Not your token')).toBe('actionBar.errors.notYourToken');
     expect(actionErrorKey('Whatever')).toBe('actionBar.errors.generic');
     expect(actionErrorKey(undefined)).toBe('actionBar.errors.generic');

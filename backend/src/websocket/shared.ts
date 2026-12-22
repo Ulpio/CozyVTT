@@ -280,6 +280,11 @@ export const SOCKET_CEILINGS = {
     windows: [{ limit: 10, windowMs: SECOND }, { limit: 200, windowMs: MINUTE }],
     refusal: 'Muitos pedidos de desfazer de uma vez. Espere um momento e tente de novo.',
   },
+  // A yes to an item's effect is a write under the map's lock like a save.
+  'effect.answer': {
+    windows: [{ limit: 10, windowMs: SECOND }, { limit: 200, windowMs: MINUTE }],
+    refusal: 'Muitas respostas de uma vez. Espere um momento e tente de novo.',
+  },
   // Asked once per join and reconnect; a recharge is one click.
   'action.pendingSaves': {
     windows: [{ limit: 20, windowMs: SECOND }, { limit: 300, windowMs: MINUTE }],

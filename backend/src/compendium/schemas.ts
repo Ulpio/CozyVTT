@@ -105,6 +105,8 @@ export const FeatureActionSchema = z
     advantageOn: z.array(Ability).min(1).optional(),
     // state: nothing it gives (damageBonus included) counts in heavy armour.
     unlessHeavyArmor: z.literal(true).optional(),
+    // state: it cannot start at 0 hit points, and ends when its character falls to 0 (Rage).
+    endsAtZeroHp: z.literal(true).optional(),
     attacks: z
       .object({
         count: z.number().int().min(1),
@@ -167,6 +169,13 @@ const EquipmentBundle = z.object({ items: z.array(EquipmentItem), gp: z.number()
 /** One "(a) ... or (b) ..." choice; a single option is fixed equipment. */
 const EquipmentChoice = z.object({ options: z.array(EquipmentBundle).min(1) });
 
+const WeaponHitSchema = z.object({
+  dice: z.string().regex(DICE, 'dice such as 1d4'),
+  type: z.enum(DAMAGE_TYPES).optional(),
+  marked: z.boolean().optional(),
+});
+export type WeaponHit = z.infer<typeof WeaponHitSchema>;
+
 const SpellMechanics = z.object({
   attack: z.enum(['melee', 'ranged']).optional(),
   save: Ability.optional(),
@@ -183,6 +192,8 @@ const SpellMechanics = z.object({
   targets: z.number().int().min(1).optional(),
   // Extra targets per slot level above the spell's own (Hold Person).
   targetsPerSlot: z.number().int().min(1).optional(),
+  // The most, in feet, that the chosen targets may stand from each other (Acid Splash: 5).
+  targetsWithinFeet: z.number().int().min(1).optional(),
   // One attack (or dart) per ray; cantripLevels is Eldritch Blast's 1/2/3/4.
   rays: z
     .object({
@@ -195,6 +206,10 @@ const SpellMechanics = z.object({
   autoHit: z.boolean().optional(),
   // The caster heals for half the damage dealt (Vampiric Touch).
   selfHeal: z.literal('half-damage').optional(),
+  // While the caster concentrates on it, damage added to the caster's weapon hits
+  // (Divine Favor). `marked`: only against the creature the spell marked (Hunter's
+  // Mark), so the player ticks it on the attack. With no type it deals the weapon's.
+  weaponHit: WeaponHitSchema.optional(),
   // Width is the line's width text ("1,5 m").
   area: z.object({ shape: z.string(), size: z.string(), width: z.string().optional() }).optional(),
   // Why the spell stays "conjurar"; the catalogue treats it as 'cast'.

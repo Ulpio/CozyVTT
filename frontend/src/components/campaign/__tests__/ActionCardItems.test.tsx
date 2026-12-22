@@ -120,7 +120,7 @@ describe('items on an action card', () => {
       notes: ['Corrente: o alvo pode cair.'], ridersUnused: ['Ataque Furtivo'],
       itemOptionsUnused: [{ key: 'i:f', itemName: 'Lâmina', effect: fire }, { key: 'i:g', itemName: 'Varinha', effect: fire, spent: true }],
     };
-    const gmOver = { ...over, gmNotes: ['Lanterna: há algo ali.'], gmItemOptionsUnused: [{ key: 'i:h', itemName: 'Estaca', effect: fire }] };
+    const gmOver = { ...over, gmNotes: ['Lanterna: há algo ali.'], gmItemOptionsUnused: [{ key: 'i:h', itemName: 'Estaca', effect: fire }, { key: 'i:v', itemName: 'Vara', effect: fire, spent: true, unmet: true }] };
     const lines = await read(card({}, over));
     expect(lines).toEqual(expect.arrayContaining([
       'Mara recupera 3 PV (Espada Rubra) · rolou 8', 'Mara ganha 5 PV temporários (Broche)', 'Corrente: o alvo pode cair.', 'Errou, não usado: Ataque Furtivo',
@@ -132,6 +132,7 @@ describe('items on an action card', () => {
     const gm = await read(card(gmTarget, gmOver));
     expect(gm).toContain('[mestre] Lanterna: há algo ali.');
     expect(gm.some((l) => l?.startsWith('[mestre] Não usado: Estaca'))).toBe(true);
+    expect(gm.some((l) => l?.startsWith('[mestre] Gasto, mas não se aplicou: Vara'))).toBe(true);
   });
 
   it('draws a card from before items as it was', async () => {

@@ -58,7 +58,9 @@ export default function FeatureMenu({ features, combat, onUse }: FeatureMenuProp
               title={why}
               pressed={asking?.id === option.id || option.active === true}
               detail={option.uses ? <UsePips uses={option.uses} /> : undefined}
-              onClick={() => {
+              onClick={(e) => {
+                // The second click of a double click on the state's start does not end it.
+                if (option.active && e.detail > 1) return;
                 if (option.chosenAmount && !option.active) { setAsking(option); setAmount(Math.min(1, option.uses?.left ?? 1)); } else onUse(option);
               }}
             >

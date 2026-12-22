@@ -23,7 +23,8 @@ import type { Ability } from '../../rules/actions/monsterActions';
 import { ABILITY_NAMES, characterSaveBonus } from '../../rules/actions/savingThrow';
 import type { RollMode } from '../../rules/actions/types';
 import { extractCharacterHp } from '../../utils/characterHp';
-import type { ItemEffect } from '../../utils/itemEffects';
+import type { Item } from '../../utils/inventory';
+import type { ItemEffect, LibraryItemKind } from '../../utils/itemEffects';
 import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { runningStates, statesInArmour, type ActorFeature } from '../../rules/actions/features';
@@ -51,17 +52,34 @@ export interface ItemRules {
 export const wornLibraryItems = (sheet: Sheet) =>
   Array.isArray(sheet?.inventory) ? sheet.inventory.filter((i) => i?.slot !== undefined && typeof i.campaignItemId === 'string') : [];
 
-/** The campaign's library items these sheets wear, by id, in one read; no query when they wear none. */
-export async function libraryFor(campaignId: string, sheets: Sheet[], db: Db = prisma): Promise<Map<string, LibraryEffects>> {
-  const worn = sheets.flatMap(wornLibraryItems);
-  if (worn.length === 0) return new Map();
+type KnownItem = LibraryEffects & { kind: LibraryItemKind };
+
+/** The campaign's library items these entries are, by id, in one read; no query for none. */
+async function readLibrary(campaignId: string, entries: Item[], db: Db): Promise<Map<string, KnownItem>> {
+  if (entries.length === 0) return new Map();
   const rows = await db.campaignItem.findMany({
-    where: { campaignId, id: { in: [...new Set(worn.map((i) => i.campaignItemId as string))] } },
-    select: { id: true, name: true, requiresAttunement: true, effects: true },
+    where: { campaignId, id: { in: [...new Set(entries.map((i) => i.campaignItemId as string))] } },
+    select: { id: true, name: true, kind: true, requiresAttunement: true, effects: true },
   });
-  return new Map<string, LibraryEffects>(
-    rows.map((row) => [row.id, { name: row.name, requiresAttunement: row.requiresAttunement, effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[] }]),
+  return new Map<string, KnownItem>(
+    rows.map((row) => [row.id, {
+      name: row.name,
+      kind: row.kind as LibraryItemKind,
+      requiresAttunement: row.requiresAttunement,
+      effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[],
+    }]),
   );
+}
+
+/** The campaign's library items these sheets wear, by id, in one read; no query when they wear none. */
+export function libraryFor(campaignId: string, sheets: Sheet[], db: Db = prisma): Promise<Map<string, LibraryEffects>> {
+  return readLibrary(campaignId, sheets.flatMap(wornLibraryItems), db);
+}
+
+/** Those a sheet carries, in a slot or not; no query when it carries none. */
+export function carriedLibrary(campaignId: string, sheet: Pick<Sheet, 'inventory'>, db: Db = prisma): Promise<Map<string, KnownItem>> {
+  const inventory = Array.isArray(sheet?.inventory) ? sheet.inventory : [];
+  return readLibrary(campaignId, inventory.filter((i) => typeof i?.campaignItemId === 'string'), db);
 }
 
 /** The effects in force of the campaign's library items on a sheet; no query when it wears none. */
@@ -130,13 +148,11 @@ export function statsWithItems(sheet: Sheet, library: Map<string, LibraryEffects
 }
 
 /** A character's running states whose benefits count now; no query with none running. */
-async function statesFor(campaignId: string, sheet: Sheet, db: Db): Promise<ActorFeature[]> {
-  if ((sheet.activeStates ?? []).length === 0) return [];
-  const states = runningStates(await featuresFor(campaignId, sheet, db), sheet);
-  if (!states.some((s) => s.action.unlessHeavyArmor)) return states;
+async function statesFor(campaignId: string, running: ActorFeature[], sheet: Sheet, db: Db): Promise<ActorFeature[]> {
+  if (!running.some((s) => s.action.unlessHeavyArmor)) return running;
   // An armour the books do not know is not taken for a heavy one.
   const { body } = await armourWorn(campaignId, Array.isArray(sheet.inventory) ? sheet.inventory : [], db);
-  return statesInArmour(states, typeof body === 'object' && body.category === 'heavy');
+  return statesInArmour(running, typeof body === 'object' && body.category === 'heavy');
 }
 
 /** holdSheets with the effects of each sheet's items and its running states, for what reads numbers off them; nothing is set on a sheet with none. */
@@ -145,8 +161,11 @@ export async function holdSheetsWithItems(tx: Prisma.TransactionClient, ids: str
   for (const sheet of held.values()) {
     const { campaignId, gameSystem } = sheet.character;
     if (!campaignId || gameSystem !== 'FIFTH_EDITION') continue;
-    const states = await statesFor(campaignId, sheet.data, tx);
+    const running = (sheet.data.activeStates ?? []).length > 0 ? runningStates(await featuresFor(campaignId, sheet.data, tx), sheet.data) : [];
+    const states = await statesFor(campaignId, running, sheet.data, tx);
     if (states.length > 0) sheet.states = states;
+    const falling = running.filter((s) => s.action.endsAtZeroHp);
+    if (falling.length > 0) sheet.endAtZero = falling;
     const active = await activeEffectsFor(campaignId, sheet.data, tx);
     if (active.length === 0) continue;
     sheet.active = active;
@@ -254,10 +273,10 @@ function changeEffectUses(held: HeldSheet, itemId: string, effectId: string, del
   return true;
 }
 
-/** Spends one use of an item's effect on the held sheet, recorded on `undo`. */
-export function useEffect(held: HeldSheet, { itemId, effectId }: EffectSource, undo: UndoRecord): void {
-  if (!changeEffectUses(held, itemId, effectId, 1)) return;
-  undo.effectUses = [...(undo.effectUses ?? []), { characterId: held.character.id, itemId, effectId, amount: 1 }];
+/** Spends uses of an item's effect on the held sheet, recorded on `undo`. */
+export function useEffect(held: HeldSheet, { itemId, effectId }: EffectSource, undo: UndoRecord, amount = 1): void {
+  if (!changeEffectUses(held, itemId, effectId, amount)) return;
+  undo.effectUses = [...(undo.effectUses ?? []), { characterId: held.character.id, itemId, effectId, amount }];
 }
 
 /** Gives back what useEffect spent, whatever the library says of the item now. */

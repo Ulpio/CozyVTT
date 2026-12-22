@@ -22,9 +22,9 @@ export function spellOf(spec: ResolvedActionSpec, slotLevel?: number): MomentCon
   return { school: spec.option.school, level: slotLevel ?? spec.option.spellLevel ?? 0, damageTypes };
 }
 
-/** The limited effects that can be chosen for the cast. The slot is not known yet, so one that asks for a higher level is offered. */
+/** The limited effects that can be chosen for the cast. The slot is not known yet, so one that asks for a higher level is offered; an item casts at the spell's own. */
 export function offeredForSpell(active: ActiveEffect[], spec: ResolvedActionSpec): ActiveEffect[] {
-  const spell = spellOf(spec, (spec.option.spellLevel ?? 0) > 0 ? MAX_SLOT : 0);
+  const spell = spellOf(spec, (spec.option.spellLevel ?? 0) > 0 && !spec.granted ? MAX_SLOT : undefined);
   return optionalSpellEffects(active, spell, { damage: spec.damage.length > 0, save: spec.save !== undefined });
 }
 

@@ -3,12 +3,17 @@
  * route a D&D 5e character's `concentratingOn` and the mark on its tokens, on
  * the token route the mark of a creature with no sheet. Requires PostgreSQL
  * at DATABASE_URL.
+ *
+ * Rage ends with them, whether the sheet is saved at 0 or a change of hit
+ * points outside an action leaves it there.
  */
 
 import request from 'supertest';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { randomUUID } from 'crypto';
 import { readTokens } from '../../utils/prisma-json';
+import { createWsTestServer, waitForEvent } from '../../__tests__/helpers/websocket-test-server';
 
 const app = createTestApp();
 const SPELL = { name: 'Teia inventada' };
@@ -78,6 +83,49 @@ describe('a sheet saved at 0 hit points', () => {
     expect((await save(sheet(1))).status).toBe(200);
     expect((await stored()).concentratingOn).toEqual(SPELL);
     expect(await conditionsOf('hero')).toEqual(['Blessed', 'Concentrating']);
+  });
+});
+
+describe('Rage outside an action', () => {
+  const BOOK = `zero-rage-${randomUUID().slice(0, 8)}`;
+  const id = (key: string) => `feature:${BOOK}/barbaro/${key}`;
+  const state = (key: string, stateName: string) => ({ name: stateName, level: 1, description: 'Inventada.', mechanics: { action: { key, kind: 'state', cost: 'bonus', stateName } } });
+  const raging = (current: number) => ({ ...sheet(current), class: 'Bárbaro', concentratingOn: null, activeStates: [id('rage'), id('transe')] });
+
+  beforeAll(async () => {
+    await prisma.compendiumBook.create({ data: { id: BOOK, name: 'Zero rage', gameSystem: 'FIFTH_EDITION' } });
+    await prisma.compendiumEntry.create({ data: { bookId: BOOK, type: 'class', slug: 'barbaro', name: 'Bárbaro', search: 'barbaro', text: '', data: { features: [state('rage', 'Fúria'), state('transe', 'Transe')] } } });
+    await prisma.campaignBook.create({ data: { campaignId, bookId: BOOK } });
+  });
+  beforeEach(async () => {
+    await prisma.character.update({ where: { id: characterId }, data: { data: raging(5) } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: [token('hero', { characterId, type: 'player', conditions: ['Fúria', 'Transe'] })] } });
+  });
+  afterAll(async () => { await prisma.compendiumBook.delete({ where: { id: BOOK } }); });
+
+  it('ends when the sheet is saved at 0, and only it', async () => {
+    expect((await save(raging(1))).status).toBe(200);
+    expect((await stored()).activeStates).toHaveLength(2);
+    expect((await save(raging(0))).status).toBe(200);
+    expect((await stored()).activeStates).toEqual([id('transe')]);
+    expect(await conditionsOf('hero')).toEqual(['Transe']);
+    // A page that still had it running saves again.
+    expect((await save(raging(0))).status).toBe(200);
+    expect((await stored()).activeStates).toEqual([id('transe')]);
+  });
+
+  it('ends when a change of hit points leaves the character at 0', async () => {
+    const server = await createWsTestServer();
+    try {
+      const socket = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+      const told = waitForEvent(socket, 'character.updated');
+      socket.emit('character.hp.update', { characterId, delta: -9 });
+      await told;
+      expect((await stored()).activeStates).toEqual([id('transe')]);
+      expect(await conditionsOf('hero')).toEqual(['Transe']);
+    } finally {
+      await server.close();
+    }
   });
 });
 

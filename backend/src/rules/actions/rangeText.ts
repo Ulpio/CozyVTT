@@ -29,3 +29,24 @@ export function selfRangeFeet(text: string): number | undefined {
   const m = text.trim().toLowerCase().match(/^pessoal\s*\([^)]*?(\d+(?:[.,]\d+)?)\s*(?:m|metros?)\b[^)]*\)/);
   return m ? metresToFeet(parseFloat(m[1].replace(',', '.'))) : undefined;
 }
+
+const metres = (text: string) => metresToFeet(parseFloat(text.replace(',', '.')));
+
+/**
+ * The distance a spell's text gives between the caster and the creature it
+ * reaches ("uma criatura a até 9 metros de você"), in feet. Distances that are
+ * not a creature's (how far a light shines) are not read.
+ */
+export function textRangeFeet(text: string): number | undefined {
+  const m = text.match(/criaturas?\b[^.;]{0,40}?\ba até (?:de )?(\d+(?:[.,]\d+)?) metros? de você/i);
+  return m ? metres(m[1]) : undefined;
+}
+
+/**
+ * The most a spell's text lets its targets stand from each other ("estejam a
+ * 1,5 metro uma da outra", "estar a 9 metros entre si"), in feet.
+ */
+export function targetsWithinFeet(text: string): number | undefined {
+  const m = text.match(/(?:estejam|estar) a (?:até )?(\d+(?:[.,]\d+)?) metros? (?:entre si|umas? das? outras?|uns? dos? outros?)/i);
+  return m ? metres(m[1]) : undefined;
+}

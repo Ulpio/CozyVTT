@@ -103,7 +103,7 @@ export function itemHealingText(t: TFunction, name: string, h: ActionCardItemHea
 }
 
 export function unusedOptionText(t: TFunction, o: ActionUnusedItemOption): string {
-  return t(o.spent ? 'actionCard.itemOptionWasted' : 'actionCard.itemOptionUnused', { name: o.itemName, effect: describeEffect(o.effect, t) });
+  return t(o.unmet ? 'actionCard.itemOptionUnmet' : o.spent ? 'actionCard.itemOptionWasted' : 'actionCard.itemOptionUnused', { name: o.itemName, effect: describeEffect(o.effect, t) });
 }
 
 /** How many saves the card still waits for: the player's count is projected, the GM counts them. */

@@ -24,6 +24,9 @@ const ENTRIES: { bookId?: string; type: string; slug: string; name: string; data
   { type: 'gear', slug: 'flechas-20', name: 'Flechas (20)', data: { cost: '1 po', weight: 0.5 } },
   { type: 'gear', slug: 'tocha', name: 'Tocha', data: { cost: '1 pc', weight: 0.5 } },
   { type: 'weapon', slug: 'arco-longo', name: 'Arco Longo', data: { category: 'martial', range: 'ranged', damage: { dice: '1d8', type: 'perfurante' }, properties: ['munição'], ammunition: 'flechas-20', weight: 1 } },
+  { type: 'weapon', slug: 'lanca', name: 'Lança', data: { category: 'simple', range: 'melee', damage: { dice: '1d6', type: 'perfurante' }, properties: ['arremesso', 'versátil'], versatile: '1d8', normalRange: 6, longRange: 18, weight: 1.5 } },
+  { type: 'weapon', slug: 'rede', name: 'Rede', data: { category: 'martial', range: 'ranged', damage: { dice: '0d0', type: 'concussão' }, properties: ['especial', 'arremesso'], normalRange: 1.5, longRange: 4.5, weight: 1.5 } },
+  { type: 'pack', slug: 'pacote-armado', name: 'Pacote Armado', data: { cost: '1 po', contents: ['inventado'], items: [{ ref: { type: 'weapon', slug: 'lanca' }, quantity: 2 }, { ref: { type: 'gear', slug: 'tocha' }, quantity: 1 }] } },
   { type: 'magicItem', slug: 'anel-de-protecao', name: 'Anel de Proteção', data: {} },
   { type: 'pack', slug: 'pacote-de-explorador', name: 'Pacote de Explorador', data: { cost: '10 po', contents: ['inventado'], items: [{ ref: { type: 'gear', slug: 'tocha' }, quantity: 3 }, { name: 'Pederneira', quantity: 1 }] } },
   { type: 'spell', slug: 'bola-de-fogo', name: 'Bola de Fogo', data: {} },
@@ -153,6 +156,73 @@ it('does not stack onto a weapon held in a hand', async () => {
   expect(items).toHaveLength(2);
   expect(items.find((i) => i.id === 'bow').slot).toBe('both');
   expect(items.find((i) => i.id !== 'bow').slot).toBeUndefined();
+});
+
+describe('the attack row of a compendium weapon', () => {
+  const fighter = (over: Record<string, unknown> = {}) => prisma.character.update({
+    where: { id: anaCharId },
+    data: { data: { proficiencyBonus: 2, stats: { strength: { score: 16, modifier: 3 }, dexterity: { score: 12, modifier: 1 } }, inventory: [], ...over } as any },
+  });
+  const rows = async (): Promise<any[]> => ((await prisma.character.findUniqueOrThrow({ where: { id: anaCharId } })).data as any).attacks ?? [];
+  const giveWeapon = (slug: string, quantity = 1) => give(gm, { characterId: anaCharId, ref: ref(slug), quantity });
+  const spear = {
+    name: 'Lança', attackBonus: 5, damageRoll: '1d6+3', damageType: 'perfurante', range: 20, properties: ['arremesso', 'versátil'],
+    additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d8+3', damageType: 'perfurante' }], compendiumRef: ref('lanca'),
+  };
+
+  it('comes with the weapon, with the range in feet and the two-handed line', async () => {
+    await fighter({ attacks: [{ name: 'Soco', attackBonus: 5 }] });
+    expect(await giveWeapon('lanca')).toMatchObject({ ok: true });
+    const [item] = await bag();
+    expect(await rows()).toEqual([{ name: 'Soco', attackBonus: 5 }, { ...spear, itemId: item.id }]);
+  });
+
+  it('is not repeated when the weapon joins its stack, and is another for a second one beside one in hand', async () => {
+    await fighter();
+    await giveWeapon('lanca');
+    await giveWeapon('lanca', 2);
+    expect(await rows()).toHaveLength(1);
+    const [held] = await bag();
+    await fighter({ inventory: [{ ...held, slot: 'main', equipped: true }], attacks: await rows() });
+    await giveWeapon('lanca');
+    const items = await bag();
+    expect(items).toHaveLength(2);
+    expect((await rows()).map((r) => r.itemId)).toEqual(items.map((i) => i.id));
+  });
+
+  it('is the one already typed for it, by its entry or its name, linked to what was given', async () => {
+    await fighter({ attacks: [{ name: 'Minha lança', attackBonus: 9, compendiumRef: ref('lanca'), itemId: 'perdida' }, { name: 'arco longo', attackBonus: 8 }] });
+    await giveWeapon('lanca');
+    await giveWeapon('arco-longo');
+    const [first, second] = await bag();
+    expect(await rows()).toEqual([
+      { name: 'Minha lança', attackBonus: 9, compendiumRef: ref('lanca'), itemId: first.id },
+      { name: 'arco longo', attackBonus: 8, itemId: second.id },
+    ]);
+  });
+
+  it('of a net has no damage to roll', async () => {
+    await fighter();
+    await giveWeapon('rede');
+    expect((await rows())[0]).toMatchObject({ name: 'Rede', attackBonus: 3, damageRoll: '', range: 5 });
+  });
+
+  it('also comes with a weapon out of a pack', async () => {
+    await fighter();
+    await giveWeapon('pacote-armado');
+    const [pack] = await bag();
+    expect(await rows()).toEqual([]);
+    expect(await openPack(campaignId, { role: 'GM', userId: gmId }, anaCharId, pack.id)).toEqual({ ok: true });
+    const lanca = (await bag()).find((i) => i.name === 'Lança');
+    expect(lanca.quantity).toBe(2);
+    expect(await rows()).toEqual([{ ...spear, itemId: lanca.id }]);
+  });
+
+  it('refuses the weapon when the list of attacks is full, and changes nothing', async () => {
+    await fighter({ attacks: Array.from({ length: 500 }, (_v, n) => ({ name: `Golpe ${n}`, attackBonus: 0 })) });
+    expect(await giveWeapon('lanca')).toEqual({ ok: false, error: 'A lista de ataques da ficha está cheia.' });
+    expect(await bag()).toHaveLength(0);
+  });
 });
 
 it('gives a magic item', async () => {

@@ -41,11 +41,14 @@ import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } 
 import { NO_CAMPAIGN } from './abilityRolls';
 import { ATTUNE_LIMIT, freedFromAttunement, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
-import { shownChanges, shownRollModes } from '../rules/effects/shownChanges';
-import { effectiveFor } from '../services/actionResolver/itemEffects';
+import { shownRollModes } from '../rules/effects/shownChanges';
+import { effectiveView } from '../services/effectiveView';
 import type { Sheet } from '../services/actionResolver/common';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting } from '../utils/rules/fifthEdition';
 import { clearConcentrationMarks, sheetAtZero } from '../services/actionResolver/concentration';
+import { endStatesAtZero } from '../services/actionResolver/features';
+import { runTriggers } from '../services/actionResolver/triggered';
+import { inBackground } from '../utils/backgroundWork';
 import { endFreedAttunements, keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
 const router = Router();
@@ -500,8 +503,9 @@ router.get('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
 /**
  * GET /api/characters/:id/effective
  * A 5e character's numbers with its library items' always-on effects, and what
- * each effect changed (`changes`: the sheet field, from, to and the items),
- * with the advantage they give on saves and skills (`rollModes`).
+ * each effect changed (`changes`: the sheet field, from, to and the items; an
+ * attack row, a skill and the initiative count the bonuses their rolls always get), with
+ * the advantage they give on saves and skills (`rollModes`).
  * Requires: Authentication
  * Authorization: whoever may read the sheet; anyone else is answered as if it were not there
  */
@@ -526,10 +530,9 @@ router.get('/:id/effective', authenticated, async (req: AuthenticatedRequest, re
     const stored = character.data as unknown as Sheet;
     // A library is its campaign's: a character out of the campaign has none.
     const { campaignId } = character;
-    const { sheet, active, changes: onSheet } = campaignId && (await ownerStillIn(character.userId, campaignId))
-      ? await effectiveFor(campaignId, stored)
-      : { sheet: stored, active: [], changes: [] };
-    const { skills, changes } = shownChanges(stored, sheet, active, onSheet);
+    const { sheet, skills, changes, active } = campaignId && (await ownerStillIn(character.userId, campaignId))
+      ? await effectiveView(campaignId, stored)
+      : { sheet: stored, skills: stored.skills, changes: [], active: [] };
     const caster = hasSpellcasting(sheet);
     return res.status(200).json({
       armorClass: sheet.armorClass ?? null,
@@ -1036,6 +1039,21 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         } catch (error) {
           logger.warn('Concentration mark not taken off the tokens; the save stands', { err: error, characterId: updatedCharacter.id });
         }
+      }
+      // Rage ends there too, whatever the hit points were before: a page that still had it running may save it back.
+      if (updatedCharacter.gameSystem === 'FIFTH_EDITION' && hpOf(updatedCharacter.data) <= 0) {
+        try {
+          await endStatesAtZero(sheetCampaignId, updatedCharacter.id, userId);
+        } catch (error) {
+          logger.warn('States not ended at 0 hit points; the save stands', { err: error, characterId: updatedCharacter.id });
+        }
+      }
+      // Hit points the GM lowers on the sheet are damage, dealt by nobody the table knows. With another maximum, or on a player's own save, it is the sheet being edited.
+      const [had, has] = [character.data, updatedCharacter.data].map((sheet) => extractCharacterHp(updatedCharacter.gameSystem, readJsonObject(sheet)));
+      const lost = had && has && had.max === has.max && has.current < had.current ? had.current + had.temp - has.current - has.temp : 0;
+      if (isGm && lost > 0) {
+        inBackground('item effects on damage dealt on the sheet', () =>
+          runTriggers(sheetCampaignId, [{ characterId: updatedCharacter.id, moment: { on: 'takeDamage', damageTypes: [], amount: lost } }], {}));
       }
     }
 

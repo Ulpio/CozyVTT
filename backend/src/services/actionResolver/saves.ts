@@ -23,7 +23,7 @@ import type { Token } from '../../websocket/shared';
 import type { Character, Prisma } from '@prisma/client';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
-import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
+import { cardName, characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { damageAfterSave, hasMagicResistance, monsterSaveBonus, rollSave, saveSucceeds } from '../../rules/actions/savingThrow';
 import type { SaveEffect } from '../../rules/actions/monsterActions';
 import {
@@ -41,12 +41,14 @@ import type { Rng, RollMode } from '../../rules/actions/types';
 import type { EffectSource } from '../../rules/effects/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
 import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems, originOf, spellcastingOrigin } from './itemEffects';
-import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, type Aimed, type Marked } from './attackItems';
+import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, wornOrigin, type Aimed, type Marked } from './attackItems';
 import { cardCondition, conditionDc, keptOff, landCondition } from './itemConditions';
 import { ItemUse } from './itemUse';
-import { castItems } from './spellItems';
+import { castItems, spellOf } from './spellItems';
+import { holdGrant } from './grantedSpell';
 import { cantripTier } from './dice';
 import { areaTargets } from './areaTargets';
+import { eventsOf, type TriggerEvent } from './triggerEvents';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 import {
   ALREADY_ROLLED,
@@ -56,6 +58,7 @@ import {
   INVALID_TARGET,
   NOT_YOUR_TOKEN,
   OUT_OF_RANGE,
+  TARGETS_APART,
   RECHARGE_SPENT,
   actingPlayer,
   afterCommit,
@@ -344,6 +347,9 @@ export async function resolveTargetedAction(
         }
         picked.push({ token, longRange, distanceFeet: feet });
       }
+      const within = targeting?.kind === 'multi' ? targeting.withinFeet : undefined;
+      const apart = (a: Token, b: Token) => within !== undefined && tokenDistanceFeet(footprint(a), footprint(b), map) > within;
+      if (picked.some((p, i) => picked.slice(i + 1).some((q) => apart(p.token, q.token)))) return refuse(TARGETS_APART);
     }
 
     // The characters it reads or writes, locked in id order.
@@ -361,6 +367,11 @@ export async function resolveTargetedAction(
       return c ? held.get(c.id) ?? null : null;
     };
 
+    // A spell from an item, while the item can still cast it.
+    const grant = await holdGrant(campaignId, spec, actorSheet, actorToken, tx);
+    if (grant && 'ok' in grant) return grant;
+    const affects = (token: Token, distanceFeet: number, rollMode?: () => RollMode) => !grant || grant.affects(factsOf(token, sheetOf(token)?.data ?? null), distanceFeet, rollMode);
+
     const undo: UndoRecord = { mapId, hp: [] };
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
@@ -370,7 +381,7 @@ export async function resolveTargetedAction(
     if (typeof chosen === 'string') return refuse(chosen);
 
     const edits = tokenEdits(tokens);
-    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: option.name, mode, targets: [], undo };
+    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), mode, targets: [], undo };
     // A monster's recharge is spent on its token until it is rolled back.
     if (option.recharge) {
       if (actorToken.rechargeSpent?.includes(option.id)) return refuse(RECHARGE_SPENT);
@@ -386,7 +397,7 @@ export async function resolveTargetedAction(
     // The turn: refused when already spent, spent before anything is rolled.
     const turn = await checkAndSpend(campaignId, actorToken, option, {
       attacksPerAction: attacksPerActionFor(actorSheet?.data ?? null, actor.features),
-      oncePerTurnCheck: onceKeysOf(chosen),
+      oncePerTurnCheck: [...onceKeysOf(chosen), ...(grant?.onceKeys ?? [])],
     });
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
@@ -424,8 +435,10 @@ export async function resolveTargetedAction(
       const dc = effect.dc + cast.dc.reduce((sum, d) => sum + d.value, 0);
       card.save = { ability: effect.ability, dc, halfOnSave: effect.halfOnSave };
       if (effect.fullOnSave) card.save.fullOnSave = true;
+      const dcField = spec.granted ? spec.granted.dc.field : spec.source === 'spell' ? 'spellcasting.spellSaveDC' : undefined;
       const origin = [
-        ...(spec.source === 'spell' ? originOf(actor.changes, 'spellcasting.spellSaveDC') : []),
+        ...(dcField ? originOf(actor.changes, dcField) : []),
+        ...wornOrigin(spec.granted?.dc),
         ...cast.dc.map((d) => ({ ...use.named(d.source), value: d.value })),
       ];
       if (origin.length > 0) card.save.modifiers = origin;
@@ -435,6 +448,10 @@ export async function resolveTargetedAction(
         if (seen.has(token.id)) continue;
         seen.add(token.id);
         const entry = entryFor(token);
+        if (!affects(token, distanceFeet)) {
+          changeHitPoints(entry, token, sheetOf(token), 0, edits, undo);
+          continue;
+        }
         const own = cast.dcAgainst({ entry, facts: factsOf(token, sheetOf(token)?.data ?? null), distanceFeet });
         addModifiers(entry, own);
         const against = { ...effect, dc: dc + own.reduce((sum, m) => sum + (m.value ?? 0), 0) };
@@ -445,10 +462,14 @@ export async function resolveTargetedAction(
       const rolled = rollDice(healingDice(spec, slotLevel) as string, rng).total;
       const healing = Math.max(0, rolled + (spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0));
       const seen = new Set<string>();
-      for (const { token } of picked) {
+      for (const { token, distanceFeet } of picked) {
         if (seen.has(token.id)) continue;
         seen.add(token.id);
         const entry = entryFor(token);
+        if (!affects(token, distanceFeet)) {
+          changeHitPoints(entry, token, sheetOf(token), 0, edits, undo);
+          continue;
+        }
         entry.healing = healing;
         if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
         changeHitPoints(entry, token, sheetOf(token), healing, edits, undo);
@@ -461,16 +482,21 @@ export async function resolveTargetedAction(
       const items = new AttackItems(use, spec.attack, origin);
       const cast = castItems(use, spec, slotLevel, only(), rng);
       let castDealt = false;
+      // Beside a masked target whose part tells something, what comes once waits for one players see: where it went would tell too.
+      const waits = grant?.tells === true && picked.some((p) => !maskFor(p.token)) ? (token: Token) => maskFor(token) !== undefined : () => false;
       const dealt = new Map<string, number>();
       for (const { token, longRange, distanceFeet } of picked) {
         const entry = entryFor(token);
+        const withhold = waits(token);
+        const modes: RollMode[] = [mode, longRange ? 'disadvantage' : 'normal'];
+        const aim = { target: token, targetSheet: sheetOf(token), distanceFeet, modes, bonus: spec.attackBonus as number, damageTypes, withhold };
+        if (!affects(token, distanceFeet, () => items.modeAgainst(aim))) continue;
         let hit = true;
         let critical = false;
         let aimed: Aimed | undefined;
         if (!spec.autoHit) {
           if (longRange) card.disadvantageReason = 'long-range';
-          const modes: RollMode[] = [mode, longRange ? 'disadvantage' : 'normal'];
-          aimed = items.aim(entry, { target: token, targetSheet: sheetOf(token), distanceFeet, modes, bonus: spec.attackBonus as number, damageTypes });
+          aimed = items.aim(entry, aim);
           const roll = rollAttack(aimed.bonus, aimed.mode, rng);
           ({ hit, critical } = attackHits(roll, aimed.ac, aimed.critMin));
           const result = { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical };
@@ -486,8 +512,8 @@ export async function resolveTargetedAction(
         // A dart that never misses has no roll for the items to act on; its damage may still follow an ability.
         if (!brought && lines.length > 0) addModifiers(entry, origin('damage'));
         // What the cast itself adds to the damage comes once, with the first hit.
-        const first = !castDealt;
-        castDealt = true;
+        const first = !castDealt && !withhold;
+        if (first) castDealt = true;
         if (first && aimed) aimed.bring(cast.flatModifiers);
         else if (first) addModifiers(entry, cast.flatModifiers);
         const parts = withFlat(lines, (brought?.flat ?? 0) + (first ? cast.flat : 0)).map((line) => {
@@ -530,6 +556,7 @@ export async function resolveTargetedAction(
     }
     card.targets = [...entries.values()];
     settleItems(use, card, card.targets.map((entry) => ({ entry, token: tokenById(entry.tokenId), sheet: sheetOf(tokenById(entry.tokenId)) })), edits, rng);
+    grant?.settle(card, use);
     marked = await markUsed(campaignId, actorToken.id, use.onceKeys, turn.at, undo);
     // An area catches what the caster cannot see, and any target may be out of another player's sight.
     markSeenBy(card.targets, map, onlookers);
@@ -538,7 +565,7 @@ export async function resolveTargetedAction(
     if (actorMask) card.actor.maskedName = actorMask;
     const player = actingPlayer(actorToken, actor.character, roles);
     if (player) card.actor.userId = player;
-    use.finish(card);
+    use.finish(card, { attack: spec.autoHit ? undefined : spec.attack, spell: spellOf(spec, slotLevel) });
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     const extra = spec.save?.extraText ?? spec.onHitSave?.extraText ?? spec.extraText;
     if (extra) card.extraText = extra;
@@ -547,10 +574,10 @@ export async function resolveTargetedAction(
     const written = await writeSheets(tx, held);
     // The line every reader receives as stored names no target: a hidden one would show through.
     const message = await tx.message.create({
-      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${option.name}`, metadata: toJson(card) },
+      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
+    return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy);
     if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
@@ -559,14 +586,14 @@ export async function resolveTargetedAction(
 
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, messageId: outcome.messageId, card: outcome.card };
+  return { ok: true, messageId: outcome.messageId, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 // ---------------------------------------------------------------------------
 // Pending saves
 // ---------------------------------------------------------------------------
 
-type CardOutcome = { ok: true; card: ActionCard } | Refusal;
+type CardOutcome = { ok: true; card: ActionCard; events?: TriggerEvent[] } | Refusal;
 
 /** Rolls these pending targets' saves on a card held under its lock, applies their damage and stores the card. */
 async function rollOnCard(
@@ -595,7 +622,9 @@ async function rollOnCard(
   await writeTokens(tx, mapId, edits);
   const written = await writeSheets(tx, held);
   await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(card) } });
-  return { ok: true as const, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
+  // What a trigger's own save does fires nothing more.
+  const events = card.trigger ? {} : eventsOf(edits, card.actor.tokenId, mapId);
+  return { ok: true as const, card, ...events, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
 }
 
 /** A target's player (or the GM) rolls its pending save; its damage enters with the result. */
@@ -618,7 +647,7 @@ export async function rollPendingSave(
   });
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, card: outcome.card };
+  return { ok: true, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 /** The GM rolls every save still pending on a card, each with no advantage picked. */
@@ -637,7 +666,7 @@ export async function rollRemainingSaves(
   });
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, card: outcome.card };
+  return { ok: true, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 /** The most cards a pending-save listing reads back. */

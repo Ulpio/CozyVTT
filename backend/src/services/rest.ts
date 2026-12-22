@@ -2,11 +2,14 @@
  * Short and long rests, taken from the character sheet's side of the table.
  *
  * A short rest gives back the pools that recover on one (`recovers: 'short'`)
- * and a warlock's spell slots. A long rest gives back hit points up to the
+ * and a warlock's spell slots, and spends the hit dice asked for, each healing
+ * its roll plus Constitution. A long rest gives back hit points up to the
  * maximum, zeroes temporary hit points, every slot and pool, half the hit dice
  * (at least one) of each pool, and ends every running state with its condition
- * on the character's tokens on the current map. Either gives back the uses of
- * library items' effects that recharge on it. Neither is possible while a
+ * on the character's tokens on the current map, and concentration with its
+ * mark on every map. Either gives back the uses of
+ * library items' effects that recharge on it, and then the items worn do what
+ * they do at the end of a rest (restEffects.ts). Neither is possible while a
  * fight is on. One card is posted per rest, listing for each character what
  * came back, and it records the sheets as they were so the GM can undo it.
  */
@@ -23,17 +26,26 @@ import { rechargeItems } from '../rules/effects/recharge';
 import type { LibraryEffects } from '../rules/effects/types';
 import type { Item } from '../utils/inventory';
 import type { ItemEffect } from '../utils/itemEffects';
+import { poolMaximum, rollHitDie, type HitDicePool } from '../utils/hitDice';
+import { extractCharacterHp } from '../utils/characterHp';
+import { applyHpDelta } from '../websocket/handlers/characters';
+import type { Rng } from '../rules/actions/types';
 import { resourcePools, stateNameOf, type ActorFeature } from '../rules/actions/features';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
-import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
+import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, rolesIn, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
+import { endConcentration } from './actionResolver/concentration';
 import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
+import { fireOnRest } from './actionResolver/restEffects';
 import { spentItemUses } from './actionResolver/restUndo';
 
 export const COMBAT_REFUSAL = 'Não dá para descansar durante o combate.';
 const NOT_FOUND_CHARACTER = 'Personagem não encontrado.';
 const NOT_FIFTH_EDITION = 'Só fichas de D&D 5e descansam aqui.';
 const SPECTATOR = 'Espectadores não podem usar ações.';
+const NO_HIT_DICE = 'Não restam dados de vida para gastar.';
+const HIT_DICE_SHORT_ONLY = 'Dados de vida só são gastos no descanso curto.';
+const HIT_DIE_UNREADABLE = 'Não dá para rolar esse dado de vida: confira o dado na ficha.';
 
 export type RestOutcome = { ok: true; messageId: string; card: ActionCard } | Refusal;
 
@@ -41,13 +53,6 @@ export type RestOutcome = { ok: true; messageId: string; card: ActionCard } | Re
 function isWarlock(sheet: Sheet): boolean {
   const plain = (s: unknown) => (typeof s === 'string' ? s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim() : '');
   return sheet.origin?.class?.slug === 'bruxo' || plain(sheet.class) === 'bruxo';
-}
-
-/** How many dice a hit dice pool holds at full: its `maximum`, else the count in a legacy `total` such as "3d10". */
-function poolMaximum(pool: { maximum?: unknown; total?: unknown }): number | null {
-  if (typeof pool.maximum === 'number') return pool.maximum;
-  const match = typeof pool.total === 'string' ? /^\s*(\d+)/.exec(pool.total) : null;
-  return match ? Number(match[1]) : null;
 }
 
 /** The parts of a sheet a rest may change, as they are, for the undo. */
@@ -61,6 +66,39 @@ function snapshot(sheet: Sheet): Record<string, unknown> {
   const itemUses = spentItemUses(sheet);
   if (Object.keys(itemUses).length > 0) before.itemUses = itemUses;
   return before;
+}
+
+/** Hit dice to spend in a short rest: how many, of which pool of whom. */
+export interface HitDiceSpend {
+  characterId: string;
+  index: number;
+  count: number;
+}
+
+/** Spends hit dice of a held sheet and heals what they roll, up to the maximum; returns the words for the card, or why it cannot. */
+function spendHitDice(held: HeldSheet, spends: HitDiceSpend[], rng?: Rng): { came: string } | Refusal {
+  const pools = (Array.isArray(held.data.hitDice) ? [...held.data.hitDice] : []) as HitDicePool[];
+  const con = effectiveOf(held).sheet.stats?.constitution?.modifier ?? 0;
+  const rolls: { healed: number; text: string }[] = [];
+  for (const { index, count } of spends) {
+    const pool = pools[index];
+    const remaining = typeof pool?.remaining === 'number' ? pool.remaining : 0;
+    if (count > remaining) return refuse(NO_HIT_DICE);
+    for (let i = 0; i < count; i++) {
+      const roll = rollHitDie(pool, con, rng);
+      if (!roll) return refuse(HIT_DIE_UNREADABLE);
+      rolls.push(roll);
+    }
+    pools[index] = { ...pool, remaining: remaining - count };
+  }
+  const system = held.character.gameSystem;
+  const before = extractCharacterHp(system, held.data as Record<string, unknown>)?.current ?? 0;
+  const applied = applyHpDelta(system, held.data, rolls.reduce((sum, r) => sum + r.healed, 0));
+  if ('error' in applied) return refuse(applied.error);
+  held.data = { ...(applied.data as Sheet), hitDice: pools as Sheet['hitDice'] };
+  held.changed = true;
+  if (applied.hp.current !== before) held.hpChanged = true;
+  return { came: `recuperou ${applied.hp.current - before} PV (${rolls.map((r) => r.text).join('; ')})` };
 }
 
 /** The name a pool goes by on the card: the feature that declares it. */
@@ -195,12 +233,14 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
 
 /**
  * A rest for the named characters: a player's own, the GM's any of the
- * campaign's. Refused while a fight is on. Posts one card.
+ * campaign's. Refused while a fight is on. `hitDice` are spent in a short
+ * rest. Posts one card.
  */
-export async function takeRest(campaignId: string, requester: Viewer, characterIds: string[], kind: 'short' | 'long'): Promise<RestOutcome> {
+export async function takeRest(campaignId: string, requester: Viewer, characterIds: string[], kind: 'short' | 'long', hitDice: HitDiceSpend[] = [], rng?: Rng): Promise<RestOutcome> {
   if (requester.role === 'SPECTATOR') return refuse(SPECTATOR);
   const ids = [...new Set(characterIds)];
-  if (ids.length === 0) return refuse(NOT_FOUND_CHARACTER);
+  if (ids.length === 0 || hitDice.some((h) => !ids.includes(h.characterId))) return refuse(NOT_FOUND_CHARACTER);
+  if (hitDice.length > 0 && kind !== 'short') return refuse(HIT_DICE_SHORT_ONLY);
 
   const characters = await prisma.character.findMany({ where: { id: { in: ids } } });
   if (characters.length !== ids.length) return refuse(NOT_FOUND_CHARACTER);
@@ -217,6 +257,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, detailLevel: true } });
   const mapId = campaign?.currentMapId ?? undefined;
   const faithful = campaign?.detailLevel === 'FAITHFUL';
+  const roles = await rolesIn(campaignId);
 
   const outcome = await inMapLock(mapId, async (tx) => {
     const held = await holdSheetsWithItems(tx, ids);
@@ -226,14 +267,29 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
     const lines: string[] = [];
     const conditions: { tokenId: string; name: string }[] = [];
     const hungry: string[] = [];
+    const prompts: NonNullable<ActionCard['prompts']> = [];
     const library = await spentLibrary(tx, campaignId, [...held.values()]);
 
     for (const id of ids) {
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
+      if (kind === 'long') {
+        const on = sheet.data.concentratingOn?.name;
+        endConcentration(edits.tokens.find((t) => t?.characterId === id)?.id ?? '', sheet, edits, undo);
+        if (on) came.push(`fim da concentração em ${on}`);
+      }
+      const spends = hitDice.filter((h) => h.characterId === id);
+      if (spends.length > 0) {
+        const spent = spendHitDice(sheet, spends, rng);
+        if ('ok' in spent) return spent;
+        came.unshift(spent.came);
+      }
       const items = restItems(sheet, library, kind);
       came.push(...items.names.map((name) => `${name}: cargas`));
+      const fired = fireOnRest(sheet, edits.tokens.find((t) => t?.characterId === id), kind, roles, edits, rng);
+      came.push(...fired.came);
+      prompts.push(...fired.prompts);
       const { hp: _hp, ...after } = snapshot(sheet.data);
       const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], effectiveOf(sheet).sheet)).map(([key, pool]) => [key, pool.max]));
       const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before, after, usesMax: { ...usesMax, ...items.usesMax } };
@@ -274,6 +330,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       mode: 'normal',
       targets: [],
       extraText: lines.join('\n'),
+      ...(prompts.length > 0 ? { prompts } : {}),
       undo,
     };
     await writeTokens(tx, mapId, edits);

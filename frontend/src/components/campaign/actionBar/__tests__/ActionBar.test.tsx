@@ -374,6 +374,19 @@ describe('the turn on the bar', () => {
     expect(screen.getByRole('button', { name: /^Healing Word/ })).toBeEnabled();
   });
 
+  it("says Multiattack only when the creature's block has one", async () => {
+    h.userId = 'u1';
+    h.options['tok-fighter'] = [longsword];
+    h.combat = combatTurn({ attacksPerAction: 100, spend: { action: true, attackActionTaken: true, attacksLeft: 99 } });
+    const { unmount } = render(<ActionBar />);
+    await screen.findByRole('button', { name: 'Longsword' });
+    expect(screen.queryByText('Multiattack')).toBeNull();
+    unmount();
+    h.options['tok-fighter'] = [longsword, { id: 'npc:actions:0', name: 'Three strikes', group: 'npc', resolution: 'post', reach: { kind: 'none' }, cost: 'action', startsAttackAction: true } as never];
+    render(<ActionBar />);
+    expect(await screen.findByText('Multiattack')).toBeInTheDocument();
+  });
+
   it('says why on a tap and on focus, and casts nothing', async () => {
     h.options['tok-wizard'] = [fireBolt];
     h.combat = combatTurn({ spend: { action: true } });
@@ -457,6 +470,19 @@ describe('class features on the bar', () => {
     expect(within(panel).getByRole('button', { name: /^Rage/ })).toHaveAttribute('title', 'No uses left');
     expect(within(panel).getByRole('button', { name: /^Rage/ })).toHaveAttribute('aria-disabled', 'true');
     expect(within(panel).getByRole('button', { name: /End Frenzy/ })).toBeEnabled();
+  });
+
+  it('does not end a state with the second click of a double click on its start', async () => {
+    const { actionsService } = await import('@/services/actions.service');
+    vi.mocked(actionsService.resolve).mockClear();
+    h.options['tok-fighter'] = [{ ...rage, active: true }];
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Features' }));
+    const button = await screen.findByRole('button', { name: /End Rage/ });
+    fireEvent.click(button, { detail: 2 });
+    expect(actionsService.resolve).not.toHaveBeenCalled();
+    fireEvent.click(button, { detail: 1 });
+    await waitFor(() => expect(actionsService.resolve).toHaveBeenCalledWith(expect.objectContaining({ end: true })));
   });
 
   it('uses a feature at once, naming no target', async () => {

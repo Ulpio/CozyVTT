@@ -99,6 +99,10 @@ function abilityScore(score: number, ability: AbilityKey, passive: ActiveEffect[
   return { score: result, sources };
 }
 
+/** The effects the sheet settles that hold for the wearer now. */
+const passiveOf = (active: ActiveEffect[], self: CreatureFacts): ActiveEffect[] =>
+  active.filter(({ effect }) => inEffectiveSheet(effect) && conditionsHold(effect.if, { self }));
+
 /** What the passive effects add to one number; `ability` narrows the saves. */
 function sumOf(passive: ActiveEffect[], to: SumTarget, ability?: AbilityKey): Sum {
   const sum: Sum = { amount: 0, sources: [] };
@@ -113,6 +117,12 @@ function sumOf(passive: ActiveEffect[], to: SumTarget, ability?: AbilityKey): Su
   return sum;
 }
 
+/** What the always-on effects add to the spell save DC and the spell attack bonus of a wearer whose sheet, with no casting ability, has neither number. */
+export function wornSpellBonuses(active: ActiveEffect[], self: CreatureFacts): { dc: Sum; attack: Sum } {
+  const passive = passiveOf(active, self);
+  return { dc: sumOf(passive, 'spellDc'), attack: sumOf(passive, 'spellAttack') };
+}
+
 /** A save or skill with its ability's modifier moved by `modifier` and an item's `bonus` added. */
 export function movedTotal<E extends Total>(entry: E, modifier: number, bonus: number): E {
   const out = { ...entry };
@@ -124,7 +134,7 @@ export function movedTotal<E extends Total>(entry: E, modifier: number, bonus: n
 const DICE_TEXT = /^(?:[+-]?(?:\d*d\d+|\d+))(?:[+-](?:\d*d\d+|\d+))*$/i;
 
 /** The dice and the fixed modifier of a damage roll, or null for text that is not one. */
-function readDamage(text: string | undefined): { dice: string; flat: number } | null {
+export function readDamage(text: string | undefined): { dice: string; flat: number } | null {
   const compact = (text ?? '').replace(/[\u2212\u2013]/g, '-').replace(/\s+/g, '');
   if (!DICE_TEXT.test(compact)) return null;
   let dice = '';
@@ -185,7 +195,7 @@ export function effectiveSheet<T extends EffectiveSheetInput>(
   armour: ArmourFacts,
   self: CreatureFacts,
 ): { sheet: T; changes: EffectChange[] } {
-  const passive = active.filter(({ effect }) => inEffectiveSheet(effect) && conditionsHold(effect.if, { self }));
+  const passive = passiveOf(active, self);
   const changes: EffectChange[] = [];
   const next: EffectiveSheetInput = { ...sheet };
   const note = (field: string, from: number, to: number, sources: EffectSource[]) => {

@@ -33,12 +33,16 @@ import { stateNameOf, type ActorFeature } from '../../rules/actions/features';
 import { effectiveFor, effectiveOf, factsOf, originOf, type EffectChange, type ItemRules } from './itemEffects';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
 import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
+import { endStatesFallen } from './statesAtZero';
+import { noteHurt, type Hurt } from './triggerEvents';
 
 export { combineModes } from '../../rules/actions/rollMode';
 
 export const NOT_YOUR_TOKEN = 'Not your token';
 export const INVALID_TARGET = 'Invalid target';
 export const OUT_OF_RANGE = 'Out of range';
+/** The spell asks for targets close to each other, and two of them are not. */
+export const TARGETS_APART = 'Os alvos estão longe demais um do outro.';
 export const NO_SLOT = 'No spell slot of that level';
 export const CANNOT_RESOLVE = 'This action cannot be resolved';
 export const ALREADY_UNDONE = 'Already undone';
@@ -51,6 +55,10 @@ export const NOT_SPENT = 'This action is not spent';
 export const NOT_FOUND = 'Ação não encontrada.';
 /** A class feature's pool has too little left for what it spends. */
 export const NO_USES = 'Sem usos restantes.';
+/** A state asked to start while it runs, to end while it does not, or to start with its character at 0 hit points. */
+export const STATE_RUNNING = 'Esse estado já está ativo.';
+export const STATE_NOT_RUNNING = 'Esse estado não está ativo.';
+export const STATE_AT_ZERO = 'Com 0 pontos de vida não dá para entrar nesse estado.';
 
 export const defaultRng: Rng = (sides) => Math.floor(Math.random() * sides) + 1;
 
@@ -143,7 +151,7 @@ export async function loadActor(campaignId: string, requester: Viewer, mapId: st
   const { sheet, changes, active } = character ? await effectiveFor(campaignId, character.data as unknown as Sheet, token) : { sheet: null, changes: [], active: [] };
   const features = sheet ? await featuresFor(campaignId, sheet) : [];
   // Built before any seeded roll is drawn: the catalogue checks dice by rolling them.
-  const spec = await catalogueFor(campaignId, token, sheet, features);
+  const spec = await catalogueFor(campaignId, token, sheet, features, active);
   return { map, token, character, sheet, changes, active, spec, features };
 }
 
@@ -254,6 +262,8 @@ export interface HeldSheet {
   itemRules?: ItemRules;
   /** Its running states (Rage) that count now, read with the effects: one whose benefits its armour takes away is not here. Absent when there are none. */
   states?: ActorFeature[];
+  /** Its running states that end at 0 hit points, whether or not they count now. Absent when there are none. */
+  endAtZero?: ActorFeature[];
 }
 
 /** Locks the characters' rows in id order and reads them afresh. What rolls or compares numbers wants holdSheetsWithItems (itemEffects.ts). */
@@ -338,7 +348,7 @@ export function damageLines(spec: ResolvedActionSpec, grip: 'one' | 'two' | unde
     lines = grip === 'two' ? [{ ...spec.versatileDamage }, ...lines.slice(1)] : [{ ...spec.versatileDamage }];
   }
   const level = spec.option.spellLevel ?? 0;
-  if (spec.option.group === 'spell' && level === 0 && spec.scaling?.cantrip) {
+  if (spec.source === 'spell' && level === 0 && spec.scaling?.cantrip) {
     const tier = cantripTier(sheet ? characterLevel(sheet) : 1);
     lines = lines.map((d) => ({ ...d, dice: multiplyDice(d.dice, tier) }));
   }
@@ -391,7 +401,8 @@ export function spendSlot(sheet: HeldSheet, level: number, undo: UndoRecord): vo
 /**
  * Spends the spell's slot and takes up its concentration on the caster's
  * sheet, recording both on `undo`. Refuses when the slot is missing or empty,
- * or when another concentration would be dropped without the caster's say.
+ * or when another concentration would be dropped without the caster's say. A
+ * spell an item grants spends no slot.
  */
 export function spendSlotAndConcentration(
   spec: ResolvedActionSpec,
@@ -412,8 +423,9 @@ export function spendSlotAndConcentration(
   if (slotLevel !== undefined && actorSheet) spendSlot(actorSheet, slotLevel, undo);
   if (option.concentration && actorSheet) {
     const before = actorSheet.data.concentratingOn ?? null;
-    const ref = spellRef(option.id);
-    const after = ref ? { name: option.name, compendiumRef: ref } : { name: option.name };
+    const grant = spec.granted?.option.grant.spell;
+    const ref = grant ? { bookId: grant.bookId, slug: grant.slug } : spellRef(option.id);
+    const after = { name: option.name, ...(ref ? { compendiumRef: ref } : {}), ...(grant ? { fromItem: true as const } : {}) };
     actorSheet.data.concentratingOn = after;
     actorSheet.changed = true;
     undo.concentration = { characterId: actorSheet.character.id, before, after };
@@ -432,8 +444,12 @@ export interface TokenEdits {
   changed: boolean;
   /** Characters' concentrations ended by this change, whose marks on the campaign's other maps writeTokens looks for. */
   ended?: NonNullable<UndoRecord['concentrationEnded']>;
+  /** The states it ended, whose conditions are looked for the same way. */
+  endedStates?: NonNullable<UndoRecord['statesEnded']>;
   /** The marks, and conditions of tokens that moved, to change on other maps after the commit. */
   elsewhere?: MarksElsewhere[];
+  /** The damage taken, for the items that fire at it (triggerEvents.ts). */
+  hurt?: Hurt[];
 }
 
 export function tokenEdits(tokens: Token[]): TokenEdits {
@@ -461,8 +477,19 @@ function recordHitPoints(undo: UndoRecord, tokenId: string, before: HitPointsNow
   else undo.hp.push(characterId ? { tokenId, characterId, before, after } : { tokenId, before, after });
 }
 
-/** Gives a character temporary hit points: they never add up, the larger stays. Returns how many it gained. */
-export function raiseTemporaryHitPoints(entry: ActionCardTarget, target: Token, sheet: HeldSheet, amount: number, undo: UndoRecord): number {
+/** Gives a creature temporary hit points, on its sheet or else its token: they never add up, the larger stays. Returns how many it gained. */
+export function raiseTemporaryHitPoints(entry: ActionCardTarget, target: Token, sheet: HeldSheet | null, amount: number, edits: TokenEdits, undo: UndoRecord): number {
+  if (!sheet) {
+    const index = edits.tokens.findIndex((t) => t?.id === target.id);
+    const hp = index >= 0 ? edits.tokens[index].hp : undefined;
+    if (!hp || typeof hp.max !== 'number' || amount <= (hp.temp ?? 0)) return 0;
+    edits.tokens[index] = { ...edits.tokens[index], hp: { ...hp, temp: amount } };
+    edits.changed = true;
+    if (!edits.changedTokenIds.includes(target.id)) edits.changedTokenIds.push(target.id);
+    entry.temp = amount;
+    recordHitPoints(undo, target.id, { current: hp.current, temp: hp.temp ?? 0 }, { current: hp.current, temp: amount });
+    return amount - (hp.temp ?? 0);
+  }
   const before = extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>);
   if (!before || amount <= before.temp) return 0;
   (sheet.data as { hp: Record<string, unknown> }).hp = { ...(sheet.data as { hp: Record<string, unknown> }).hp, temporary: amount };
@@ -516,7 +543,18 @@ export function takeDamage(
     }
   }
   const taken = parts.reduce((sum, p) => sum + takenOf(p), 0);
+  const current = () => (sheet ? extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>) : edits.tokens.find((t) => t?.id === target.id)?.hp)?.current;
+  const before = current();
   changeHitPoints(entry, target, sheet, -taken, edits, undo);
+  if (taken > 0) {
+    noteHurt(edits, {
+      tokenId: target.id,
+      ...(sheet ? { characterId: sheet.character.id } : {}),
+      damageTypes: parts.flatMap((p) => (p.type && takenOf(p) > 0 ? [p.type] : [])),
+      amount: taken,
+      fell: (before ?? 0) > 0 && (current() ?? 1) <= 0,
+    });
+  }
   return taken;
 }
 
@@ -557,6 +595,7 @@ export function changeHitPoints(
     }
     if (delta < 0 && applied.hp.current <= 0) {
       endConcentration(target.id, sheet, edits, undo);
+      endStatesFallen(target.id, sheet, edits, undo);
       delete entry.concentrationCheckDc;
     } else if (delta < 0 && sheet.data.concentratingOn) entry.concentrationCheckDc = Math.max(10, Math.floor(-delta / 2));
     return;
@@ -583,7 +622,7 @@ export function changeHitPoints(
 /**
  * Puts one undo entry's hit points back when they are still what the action
  * left; returns false (and changes nothing) when something has changed them
- * since. A creature this leaves at 0 stops concentrating.
+ * since. A creature this leaves at 0 stops concentrating, and raging.
  */
 export function restoreHitPoints(
   h: UndoRecord['hp'][number],
@@ -600,7 +639,10 @@ export function restoreHitPoints(
     (sheet.data as { hp: Record<string, unknown> }).hp = next;
     sheet.changed = true;
     sheet.hpChanged = true;
-    if (h.before.current <= 0 && h.after.current > 0) endConcentration(h.tokenId, sheet, edits, { hp: [] });
+    if (h.before.current <= 0 && h.after.current > 0) {
+      endConcentration(h.tokenId, sheet, edits, { hp: [] });
+      endStatesFallen(h.tokenId, sheet, edits, { hp: [] });
+    }
     return true;
   }
   const index = edits.tokens.findIndex((t) => t?.id === h.tokenId);
@@ -643,14 +685,15 @@ export async function inMapLock<T>(mapId: string | undefined, fn: (tx: Prisma.Tr
  * Reads an action card for a change: under the map's lock (every write to a
  * card, and every hit point change on that map, takes it) and the message
  * row's own lock, read afresh once both are held. Two saves rolled on one
- * card at the same moment therefore apply one after the other.
+ * card at the same moment therefore apply one after the other. A whisper may
+ * hold one too: the card of an item that fired, told to the GM alone.
  */
 export async function withCardLocked<T>(
   campaignId: string,
   messageId: string,
   fn: (tx: Prisma.TransactionClient, card: ActionCard) => Promise<T | Refusal>,
 ): Promise<T | Refusal> {
-  const first = await prisma.message.findFirst({ where: { id: messageId, campaignId, type: 'CHARACTER_ACTION' }, select: { metadata: true } });
+  const first = await prisma.message.findFirst({ where: { id: messageId, campaignId, type: { in: ['CHARACTER_ACTION', 'WHISPER'] } }, select: { metadata: true } });
   const stored = first ? cardOf(first.metadata) : null;
   if (!stored) return refuse(NOT_FOUND);
   return inMapLock(stored.undo.mapId, async (tx) => {
@@ -670,6 +713,6 @@ export async function mapTokensTx(tx: Prisma.TransactionClient, mapId: string | 
 
 /** Writes the map's tokens. Run it before the card is stored: it completes what the undo records of concentrations ended. */
 export async function writeTokens(tx: Prisma.TransactionClient, mapId: string | undefined, edits: TokenEdits): Promise<void> {
-  if (mapId && edits.ended) await findMarksElsewhere(tx, mapId, edits);
+  if (mapId && (edits.ended || edits.endedStates)) await findMarksElsewhere(tx, mapId, edits);
   if (mapId && edits.changed) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(edits.tokens) } });
 }

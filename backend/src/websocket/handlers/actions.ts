@@ -2,15 +2,13 @@
 // Action bar handlers: action.list, action.resolve, action.undo,
 // action.concentration, action.save, action.saveRemaining,
 // action.undoTarget, action.pendingSaves, action.recharge,
-// action.rechargeReset
+// action.rechargeReset, effect.answer
 // ============================================
 
 import { Server } from 'socket.io';
 import { AuthenticatedSocket } from '../auth';
-import { prisma } from '../../config/database';
 import logger from '../../utils/logger';
 import { withinCeiling, type CeilingEvent } from '../shared';
-import { campaignSockets } from '../utils';
 import { ackFrom, refuseRequest, type SocketAck } from '../ack';
 import {
   ActionListSchema,
@@ -22,6 +20,7 @@ import {
   ActionUndoTargetSchema,
   ActionPendingSavesSchema,
   ActionRechargeSchema,
+  EffectAnswerSchema,
 } from '../../validators/actions';
 import {
   listActions,
@@ -36,67 +35,13 @@ import {
   resetRecharge,
   type ActionRequest,
 } from '../../services/actionResolver';
-import { metadataFor, viewerOf } from '../../services/actionMessages';
+import { viewerOf } from '../../services/actionMessages';
+import { answerPrompt } from '../../services/actionResolver/prompts';
+import { runTriggers, type TriggerEvent } from '../../services/actionResolver/triggered';
+import { announceMessage, announceUpdate } from '../cardMessages';
 
 export const SPECTATOR_REFUSAL = 'Espectadores não podem usar ações.';
 const FAILED = 'Não foi possível executar a ação.';
-
-/**
- * Tell each member's sockets about a message, each reader the metadata as
- * they may see it (services/actionMessages.ts). The stored card is the GM's;
- * a player is never sent it. Nothing is awaited between fetching the sockets
- * and the emits.
- */
-async function emitToReaders(
-  io: Server,
-  campaignId: string,
-  event: 'chat.message' | 'chat.message.updated',
-  payload: (metadata: unknown) => Record<string, unknown>,
-  stored: unknown,
-  onlyUserId?: string,
-): Promise<void> {
-  for (const s of await campaignSockets(io, campaignId)) {
-    const reader = s as unknown as AuthenticatedSocket;
-    if (onlyUserId !== undefined && reader.userId !== onlyUserId) continue;
-    s.emit(event, payload(metadataFor(stored, viewerOf(reader.role, reader.userId!))));
-  }
-}
-
-/**
- * A message just posted, as `chat.message` to each reader. A whisper (a
- * recharge roll for a token players are not sent) goes to its sender and
- * recipient alone, as chat whispers do.
- */
-export async function announceMessage(io: Server, campaignId: string, messageId: string, stored: unknown): Promise<void> {
-  const message = await prisma.message.findUnique({
-    where: { id: messageId },
-    select: { id: true, userId: true, content: true, type: true, createdAt: true, recipientId: true, user: { select: { displayName: true } } },
-  });
-  if (!message) return;
-  await emitToReaders(
-    io,
-    campaignId,
-    'chat.message',
-    (metadata) => ({
-      id: message.id,
-      userId: message.userId,
-      userName: message.user?.displayName ?? null,
-      content: message.content,
-      type: message.type,
-      timestamp: message.createdAt.toISOString(),
-      ...(message.recipientId ? { recipientId: message.recipientId } : {}),
-      metadata,
-    }),
-    stored,
-    // A whisper whose sender is gone reaches nobody.
-    message.type === 'WHISPER' ? message.userId ?? '' : undefined,
-  );
-}
-
-/** A message whose card changed, as `chat.message.updated` to each reader. */
-async function announceUpdate(io: Server, campaignId: string, messageId: string, stored: unknown): Promise<void> {
-  await emitToReaders(io, campaignId, 'chat.message.updated', (metadata) => ({ id: messageId, metadata }), stored);
-}
 
 export function registerActionHandlers(io: Server, socket: AuthenticatedSocket): void {
   /**
@@ -141,6 +86,12 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
   }
 
   const me = () => viewerOf(socket.role, socket.userId!);
+  /** The cards of items that had fired at what was undone, undone with it. */
+  const announceTriggered = async (campaignId: string, triggered: { messageId: string }[] = []) => {
+    for (const { messageId } of triggered) await announceUpdate(io, campaignId, messageId);
+  };
+  /** What the action set off among the items worn, once the table has been told of it. */
+  const fire = (campaignId: string, messageId: string, events: TriggerEvent[] = []) => runTriggers(campaignId, events, { messageId });
   const answer = (ack: SocketAck | null, body: Record<string, unknown>) => (ack as ((a: unknown) => void) | null)?.(body);
 
   /** ACTION.LIST - what a token the requester controls can do. NPC summaries are the GM's. */
@@ -164,11 +115,12 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
     // The action is stored: a failure to tell the table must not read as a
     // failed action, or a retry would apply it twice.
     try {
-      await announceMessage(io, campaignId, outcome.messageId, outcome.card);
+      await announceMessage(io, campaignId, outcome.messageId);
     } catch (err) {
       logger.warn('action.resolve: card not announced; the action stands', { err, messageId: outcome.messageId });
     }
     answer(ack, { ok: true, messageId: outcome.messageId });
+    await fire(campaignId, outcome.messageId, outcome.events);
   });
 
   /** ACTION.UNDO - the GM takes an action back; each reader gets the changed card as `chat.message.updated`. */
@@ -178,7 +130,8 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
+    await announceTriggered(campaignId, outcome.triggered);
     answer(ack, { ok: true, partial: outcome.partial });
   });
 
@@ -194,8 +147,8 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceMessage(io, campaignId, outcome.messageId, outcome.card);
-    await announceUpdate(io, campaignId, messageId, outcome.actionCard);
+    await announceMessage(io, campaignId, outcome.messageId);
+    await announceUpdate(io, campaignId, messageId);
     answer(ack, { ok: true, messageId: outcome.messageId, kept: outcome.kept, dc: outcome.dc, total: outcome.total });
   });
 
@@ -209,8 +162,9 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
     answer(ack, { ok: true });
+    await fire(campaignId, messageId, outcome.events);
   });
 
   /** ACTION.SAVEREMAINING - the GM rolls every save still pending on a card. */
@@ -220,8 +174,9 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
     answer(ack, { ok: true });
+    await fire(campaignId, messageId, outcome.events);
   });
 
   /** ACTION.UNDOTARGET - the GM takes back what an action did to one target, or cancels its pending save. */
@@ -231,7 +186,8 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
+    await announceTriggered(campaignId, outcome.triggered);
     answer(ack, { ok: true, partial: outcome.partial });
   });
 
@@ -253,7 +209,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceMessage(io, campaignId, outcome.messageId, outcome.card);
+    await announceMessage(io, campaignId, outcome.messageId);
     answer(ack, { ok: true, messageId: outcome.messageId, recharged: outcome.recharged, d6: outcome.d6 });
   });
 
@@ -265,5 +221,27 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       return;
     }
     answer(ack, { ok: true });
+  });
+
+  /**
+   * EFFECT.ANSWER - who controls the character, or the GM, answers whether to
+   * use an item's effect that fired. The card that asked goes out again, to who
+   * reads the question; a yes posts the effect's own card. One that can no longer be used is answered
+   * with `status: 'closed'` and the reason, and spends nothing.
+   */
+  on('effect.answer', (d) => EffectAnswerSchema.safeParse(d), true, async (input, campaignId, ack, refuse) => {
+    const outcome = await answerPrompt(campaignId, me(), input);
+    if (!outcome.ok) {
+      refuse(outcome.error);
+      return;
+    }
+    // The answer is stored: a failure to tell the table must not read as a failed one.
+    try {
+      await announceUpdate(io, campaignId, input.messageId, outcome.before);
+      if (outcome.posted) await announceMessage(io, campaignId, outcome.posted.messageId);
+    } catch (err) {
+      logger.warn('effect.answer: cards not announced; the answer stands', { err, messageId: input.messageId });
+    }
+    answer(ack, { ok: true, status: outcome.status, ...(outcome.reason ? { reason: outcome.reason } : {}) });
   });
 }

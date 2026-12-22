@@ -84,6 +84,8 @@ export const ActionRequestSchema = z.object(
       .min(1, { error: `amount must be a whole number from 1 to ${MAX_AMOUNT}` })
       .max(MAX_AMOUNT, { error: `amount must be a whole number from 1 to ${MAX_AMOUNT}` })
       .optional(),
+    // End a running state of the actor (Rage); starting it is the request without this.
+    end: z.boolean({ error: 'end must be true or false' }).optional(),
     // The features to add to a weapon attack's hit; the server checks each is one the attack lists.
     riders: z
       .array(
@@ -138,6 +140,12 @@ export const ActionSaveRemainingSchema = z.object({ messageId: id('messageId') }
 export const ActionUndoTargetSchema = z.object(
   { messageId: id('messageId'), targetTokenId: id('targetTokenId') },
   { error: 'messageId and targetTokenId required' },
+);
+
+/** `effect.answer`: whether to use the item effect a card asks about. */
+export const EffectAnswerSchema = z.object(
+  { messageId: id('messageId'), promptId: id('promptId'), use: z.boolean({ error: 'use must be true or false' }) },
+  { error: 'messageId, promptId and use required' },
 );
 
 /** `action.pendingSaves` carries nothing; anything sent with it is ignored. */

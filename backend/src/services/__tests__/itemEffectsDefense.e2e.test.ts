@@ -617,6 +617,29 @@ describe('a save that tells something of a masked target', () => {
   });
 });
 
+describe('a cast at a masked target', () => {
+  const ifProne = [{ is: 'targetHasCondition', condition: 'prone' }];
+  const at = async (conditions: string[], rng: Rng) => {
+    await setTokens(beast('near', 11, { obscured: true, conditions }));
+    return ok(await cast('onda', ['near'], rng)).card;
+  };
+
+  it('tells the damage and the DC alike whether what asks about the target applied or not', async () => {
+    await wear(await ring('Anel', effect('burn', fire, { ...onCast(), if: ifProne }), effect('dc', { do: 'bonus', to: 'spellDc', amount: 4 }, { ...onCast(), if: ifProne })));
+    const yes = await at(['Prone'], seq(2, 2, 3, 2));
+    const no = await at([], seq(2, 2, 2));
+    expect([yes.damageRoll!.length, no.damageRoll!.length]).toEqual([2, 1]);
+    expect(yes.targets[0].save!.dc).toBe(no.targets[0].save!.dc + 4);
+    for (const viewer of [p1, p2]) {
+      const [a, b] = [yes, no].map((card) => projectActionCard(card, viewer) as any);
+      expect(a.damageRoll).toEqual([{ total: total({ damage: yes.damageRoll }), breakdown: '' }]);
+      expect(a.targets[0].damage).toEqual([{ total: total(yes.targets[0]), breakdown: '' }]);
+      expect(a.targets[0].save.dc).toBe(b.targets[0].save.dc);
+      expect(JSON.stringify(a).replace(/\d+/g, 'n')).toBe(JSON.stringify(b).replace(/\d+/g, 'n'));
+    }
+  });
+});
+
 describe('healing on a hit', () => {
   const hurt = async (temporary: number, ...inventory: any[]) => { await setSheet(heroId, { ...sheetWith(inventory), hp: { current: 20, maximum: 40, temporary } }); };
 

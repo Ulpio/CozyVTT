@@ -232,7 +232,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
 
   return (
     <section aria-label={t('actionBar.label')} className="shrink-0 space-y-2 border-t border-moss-green/20 bg-parchment/40 px-3 py-2">
-      {combat && <TurnStrip combat={combat} />}
+      {combat && <TurnStrip combat={combat} multiattack={options.some((o) => o.startsAttackAction)} />}
       {putAway && putAway.names.length > 0 && putAway.at === now && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.names.join(', ') })}</p>}
       {pending && <TargetingHint variant="bar" onToMap={onToMap} />}
       {pending && pending.actorTokenId === token.id && (riders.length > 0 || itemOptions.length > 0) && (

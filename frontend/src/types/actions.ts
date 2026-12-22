@@ -17,10 +17,11 @@ export type ActionAbility = 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha';
  * `distinct` is up to `count` different creatures; without it, one target per
  * ray, exactly `count`, repeats allowed. `count` already counts the caster's
  * level for a cantrip; `perSlot` adds one per slot above the spell's level.
+ * `withinFeet`: the most the targets may stand from each other (the server refuses more).
  */
 export type ActionTargeting =
   | { kind: 'single' }
-  | { kind: 'multi'; count: number; perSlot?: number; distinct: boolean }
+  | { kind: 'multi'; count: number; perSlot?: number; distinct: boolean; withinFeet?: number }
   | { kind: 'area'; area: AreaSpec; origin: 'self' | 'point'; rangeFeet?: number };
 
 export interface ActionOption {
@@ -112,6 +113,8 @@ export interface ActionRequest {
   replaceConcentration?: boolean;
   /** Lay on Hands: how much of the pool to spend. */
   amount?: number;
+  /** End a running state (Rage); without it the request starts the state, and is refused while it runs. */
+  end?: true;
   riders?: ActionRiderChoice[];
   /** The item effects chosen, by the `key` of the option's `itemOptions`. */
   itemEffects?: string[];
@@ -196,6 +199,8 @@ export interface ActionUnusedItemOption {
   itemName: string;
   effect: ItemEffect;
   spent?: true;
+  /** Beside `spent`: it was part of an item's use and did not come to apply. */
+  unmet?: true;
 }
 
 /** A target's saving throw on a card, as the GM reads it. */
@@ -244,7 +249,8 @@ export type ActionMonsterState = 'unharmed' | 'wounded' | 'badly-wounded' | 'dow
 
 export interface ActionAttackResult {
   d20s: number[];
-  natural: number;
+  /** Absent, with no `d20s`, when it would tell something of a masked target. */
+  natural?: number;
   total: number;
   hit: boolean;
   critical: boolean;

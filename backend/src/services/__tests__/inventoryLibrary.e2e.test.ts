@@ -12,6 +12,7 @@ import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { attuneItem, ATTUNE_LIMIT, NO_ATTUNEMENT, equipItem, giveItem, normalizedSheet, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF, ATTACKS_FULL } from '../inventory';
+import { catalogueFor } from '../actionResolver/catalogueFor';
 import { NOT_YOUR_TOKEN } from '../actionResolver/common';
 import { SHEET_LIST_MAX } from '../../validators/game-systems/sheetLimits';
 import type { Viewer } from '../../rules/actions/actionCard';
@@ -31,6 +32,10 @@ const ENTRIES: { type: string; slug: string; name: string; data: Record<string, 
   {
     type: 'weapon', slug: 'espada-curta', name: 'Espada Curta',
     data: { category: 'martial', range: 'melee', damage: { dice: '1d6', type: 'perfurante' }, properties: ['acuidade', 'leve'], cost: '10 po', weight: 1 },
+  },
+  {
+    type: 'weapon', slug: 'arco-longo', name: 'Arco Longo',
+    data: { category: 'martial', range: 'ranged', normalRange: 45, longRange: 180, damage: { dice: '1d8', type: 'perfurante' }, properties: ['duas mãos'], cost: '50 po', weight: 1 },
   },
   { type: 'armor', slug: 'batido', name: 'Couro batido', data: { category: 'light', baseAc: 12, addDex: true, stealthDisadvantage: false, cost: '45 po', weight: 6 } },
   { type: 'armor', slug: 'placas', name: 'Placas', data: { category: 'heavy', baseAc: 18, addDex: false, stealthDisadvantage: true, cost: '1500 po', weight: 32 } },
@@ -270,14 +275,46 @@ describe('the GM changes the base of a library item', () => {
     expect(sheet.attacks[0]).toMatchObject({ itemId: entryId, damageRoll: '1d6+2' });
   });
 
-  it('a sword held in one hand turned into a two-handed one goes to the backpack', async () => {
+  it('a sword held in one hand turned into a two-handed one is held in both when the other hand is free', async () => {
     const { id, entryId } = await given('espada-longa');
     ok(await equipItem(campaignId, player, characterId, entryId, 'main'));
     await edit(id, weapon('espada-grande'));
     const sheet = await data();
+    expect(item(sheet, entryId)).toMatchObject({ slot: 'both', equipped: true });
+    expect(sheet.attacks[0]).toMatchObject({ damageRoll: '2d6' });
+  });
+
+  it('and goes to the backpack when something is in the other hand', async () => {
+    const { id, entryId } = await given('espada-longa');
+    const shield = ok(await giveItem(campaignId, gm, characterId, { campaignItemId: await libraryItem('shield') }, 1)).itemId;
+    ok(await equipItem(campaignId, player, characterId, entryId, 'main'));
+    ok(await equipItem(campaignId, player, characterId, shield, 'off'));
+    await edit(id, weapon('espada-grande'));
+    const sheet = await data();
+    expect(item(sheet, shield).slot).toBe('off');
     expect(item(sheet, entryId).slot).toBeUndefined();
     expect(item(sheet, entryId).equipped).toBe(false);
     expect(sheet.attacks[0]).toMatchObject({ damageRoll: '2d6' });
+  });
+
+  it('renames the copies and their rows with the item, but for a name the player typed', async () => {
+    const { id, entryId } = await given('espada-longa');
+    const other = ok(await giveItem(campaignId, gm, characterId, { campaignItemId: id }, 1)).itemId;
+    const sheet = await data();
+    sheet.inventory.find((i: any) => i.id === other).name = 'Presente da avó';
+    sheet.attacks.find((a: any) => a.itemId === other).name = 'Golpe da avó';
+    sheet.attacks.push({ name: 'Lâmina', attackBonus: 1, itemId: 'outra-coisa' });
+    await prisma.character.update({ where: { id: characterId }, data: { data: sheet } });
+
+    await edit(id, { ...weapon('espada-longa'), name: 'Lâmina do Alvorecer' });
+    const after = await data();
+    expect(item(after, entryId).name).toBe('Lâmina do Alvorecer');
+    expect(item(after, other).name).toBe('Presente da avó');
+    expect(after.attacks.map((a: any) => a.name)).toEqual(['Lâmina do Alvorecer', 'Golpe da avó', 'Lâmina']);
+    expect(after.attacks[0]).toEqual({ ...sheet.attacks[0], name: 'Lâmina do Alvorecer' });
+
+    await edit(id, { ...weapon('espada-curta'), name: 'Ferrão' });
+    expect((await data()).attacks[0]).toMatchObject({ name: 'Ferrão', damageRoll: '1d6+2' });
   });
 
   it('gives a row to a weapon that gains a base, and takes it from one that loses it', async () => {
@@ -477,6 +514,49 @@ describe('giving a library item', () => {
     const fine = await libraryItem('amulet');
     expect(await giveItem(campaignId, gm, characterId, { campaignItemId: fine, name: 'X' } as any, 1)).toEqual({ ok: false, error: GIVE_ONE_OF });
     expect((await data()).inventory).toHaveLength(0);
+  });
+});
+
+describe('the range of a library weapon', () => {
+  const bowBase = { baseWeaponRef: { bookId: BOOK, slug: 'arco-longo' } };
+  /** How far the bar lets the row be used, in feet. */
+  const reachOf = async () => (await catalogueFor(campaignId, {} as any, await data(), [])).find((s) => s.option.id === 'attack:0')?.option.reach;
+  const held = (id: string, row: Record<string, unknown>) =>
+    prisma.character.update({
+      where: { id: characterId },
+      data: { data: { ...sheetWith([{ id: 'bow', name: 'Arco élfico', quantity: 1, slot: 'both', equipped: true, campaignItemId: id }]), attacks: [{ name: 'Arco élfico', itemId: 'bow', attackBonus: 4, damageRoll: '1d8+2', ...row }] } },
+    });
+
+  it('is given in feet, and shoots that far', async () => {
+    ok(await giveItem(campaignId, gm, characterId, { campaignItemId: await libraryItem('weapon', bowBase) }, 1));
+    const sheet = await data();
+    expect(sheet.attacks[0].range).toBe(150);
+    ok(await equipItem(campaignId, player, characterId, sheet.inventory[0].id, 'both'));
+    expect(await reachOf()).toMatchObject({ kind: 'feet', normal: 150 });
+  });
+
+  it('is read right on a row saved in metres, and stored in feet when the sheet is next saved', async () => {
+    await held(await libraryItem('weapon', bowBase), { range: 45 });
+    expect(await reachOf()).toMatchObject({ kind: 'feet', normal: 150 });
+    const saved = await normalizedSheet(campaignId, await data());
+    expect(saved.attacks[0].range).toBe(150);
+    expect((await normalizedSheet(campaignId, saved)).attacks[0].range).toBe(150);
+  });
+
+  it('is what was typed on the sheet, which keeps feet', async () => {
+    // 60 typed in feet; 30 typed in metres is kept as 100.
+    for (const range of [60, 100]) {
+      await held(await libraryItem('weapon', bowBase), { range });
+      expect(await reachOf()).toMatchObject({ kind: 'feet', normal: range });
+    }
+  });
+
+  it('follows a new base on a row saved in metres', async () => {
+    const id = await libraryItem('weapon', bowBase);
+    await held(id, { range: 45 });
+    const answer = await (await gmAgent()).put(`/api/campaigns/${campaignId}/items/${id}`).send(itemBody({ name: 'Item weapon', kind: 'weapon', baseWeaponRef: { bookId: BOOK, slug: 'espada-curta' } }));
+    expect(answer.status).toBe(200);
+    expect((await data()).attacks[0]).not.toHaveProperty('range');
   });
 });
 

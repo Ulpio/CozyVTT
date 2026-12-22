@@ -31,10 +31,14 @@ function seq(...values: number[]): Rng {
 }
 
 /** The spells the wizard knows, by slug: level, range and mechanics, all invented. */
-const SPELLS: Record<string, { level: number; range: string; concentration?: boolean; mechanics: Record<string, unknown> }> = {
+const SPELLS: Record<string, { level: number; range: string; concentration?: boolean; text?: string; higherLevels?: string; mechanics: Record<string, unknown> }> = {
   'lamina-inventada': { level: 1, range: 'Pessoal', mechanics: { attack: 'melee', damage: [{ dice: '2d6', type: 'fogo' }] } },
   'lamina-longa': { level: 1, range: 'Pessoal (3 metros)', mechanics: { attack: 'melee', damage: [{ dice: '2d6', type: 'fogo' }] } },
   'chama-inventada': { level: 0, range: 'Pessoal', mechanics: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fogo' }] } },
+  'chama-longa': { level: 0, range: 'Pessoal', text: 'A chama ilumina 30 metros. Ela pode ser jogada numa criatura a até 3 metros de você.', mechanics: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fogo' }] } },
+  'olhar-inventado': { level: 1, range: 'Pessoal', text: 'Uma criatura, à sua escolha, a até de 3 metros de você, faz o teste.', mechanics: { save: 'wis', damage: [] } },
+  'bolha-dupla': { level: 0, range: '18 metros', mechanics: { save: 'dex', damage: [{ dice: '1d6', type: 'ácido' }], targets: 2, targetsWithinFeet: 5 } },
+  'bolha-escrita': { level: 0, range: '18 metros', text: 'Escolha duas criaturas que estejam a 1,5 metro uma da outra.', mechanics: { save: 'dex', damage: [{ dice: '1d6', type: 'ácido' }], targets: 2 } },
   'golpe-inventado': { level: 1, range: 'Pessoal', mechanics: { save: 'str', damage: [{ dice: '2d6', type: 'trovejante' }] } },
   'dreno-inventado': { level: 1, range: 'Pessoal', mechanics: { attack: 'melee', damage: [{ dice: '3d6', type: 'necrótico' }], selfHeal: 'half-damage' } },
   'dreno-duplo': { level: 1, range: '9 metros', mechanics: { attack: 'melee', damage: [{ dice: '1d6', type: 'necrótico' }], selfHeal: 'half-damage', targets: 2 } },
@@ -115,7 +119,7 @@ beforeAll(async () => {
   });
   await prisma.compendiumBook.create({ data: { id: BOOK, name: 'R1 targets book', gameSystem: 'FIFTH_EDITION' } });
   await prisma.compendiumEntry.createMany({
-    data: Object.entries(SPELLS).map(([slug, d]) => ({ bookId: BOOK, type: 'spell', slug, name: slug, search: slug, text: '', data: { concentration: false, ...d } as object })),
+    data: Object.entries(SPELLS).map(([slug, d]) => ({ bookId: BOOK, type: 'spell', slug, name: slug, search: slug, text: d.text ?? '', data: { concentration: false, ...d } as object })),
   });
   await prisma.campaignBook.create({ data: { campaignId, bookId: BOOK } });
   heroId = (await prisma.character.create({ data: { userId: p1Id, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Heroína', data: wizard() } })).id;
@@ -181,6 +185,13 @@ describe('a spell of range "Pessoal" that attacks or tests someone', () => {
     expect(out.card.targets).toMatchObject([{ tokenId: 'far', hpAfter: 55 }]);
   });
 
+  it('throws as far as its text says when the range line gives no distance', async () => {
+    ok(await cast('chama-longa', 'ten', seq(15, 5)));
+    expect(await cast('chama-longa', 'far')).toEqual({ ok: false, error: 'Out of range' });
+    ok(await cast('olhar-inventado', 'ten', seq(15)));
+    expect(await cast('olhar-inventado', 'far')).toEqual({ ok: false, error: 'Out of range' });
+  });
+
   it('forces the save on another creature, never on the caster', async () => {
     expect(await cast('golpe-inventado', 'hero')).toEqual({ ok: false, error: 'Invalid target' });
     const out = ok(await cast('golpe-inventado', 'far', seq(3, 4, 2)));
@@ -195,6 +206,17 @@ describe('a spell of range "Pessoal" that attacks or tests someone', () => {
     expect(await cast('dreno-inventado', 'hero')).toEqual({ ok: false, error: 'Invalid target' });
     ok(await cast('dreno-inventado', 'near', seq(15, 4, 4, 4)));
     expect((await hero()).hp.current).toBe(31);
+  });
+});
+
+describe('a spell whose targets stand close to each other', () => {
+  const APART = 'Os alvos estão longe demais um do outro.';
+
+  it.each(['bolha-dupla', 'bolha-escrita'])('refuses two targets too far apart and takes two side by side or one alone (%s)', async (slug) => {
+    expect(await cast(slug, undefined, seq(), { targetTokenIds: ['near', 'far'] })).toEqual({ ok: false, error: APART });
+    expect(await prisma.message.count({ where: { campaignId } })).toBe(0);
+    expect(ok(await cast(slug, undefined, seq(4, 3, 3), { targetTokenIds: ['near', 'ten'] })).card.targets).toHaveLength(2);
+    ok(await cast(slug, undefined, seq(4, 3), { targetTokenIds: ['far'] }));
   });
 });
 

@@ -183,6 +183,7 @@ export const useActionStore = create<ActionState>((set, get) => {
       ...(pending.riders && pending.riders.length > 0 ? { riders: pending.riders.map((r) => ({ ...r })) } : {}),
       ...(pending.itemEffects && pending.itemEffects.length > 0 ? { itemEffects: [...pending.itemEffects] } : {}),
       ...(pending.amount !== undefined ? { amount: pending.amount } : {}),
+      ...(pending.option.active ? { end: true as const } : {}),
     };
   }
 
