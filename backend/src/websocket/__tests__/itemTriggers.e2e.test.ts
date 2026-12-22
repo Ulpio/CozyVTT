@@ -317,3 +317,91 @@ describe('the turn in the tracker', () => {
     expect([getState(campaignId).currentTokenId, got.p1.length, (await sheetOf()).hp.current]).toEqual(['hero', 1, 21]);
   });
 });
+
+describe('the GM\'s seat handed over', () => {
+  /** Hands the seat to a member, as whoever holds it. */
+  const seat = async (toId: string) => {
+    const agent = request.agent(app);
+    // The owner may always move the seat.
+    await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
+    await agent.put(`/api/campaigns/${campaignId}/gm`).send({ userId: toId }).expect(200);
+    await settled();
+    for (const list of Object.values(got)) list.length = 0;
+  };
+  afterEach(async () => {
+    if ((await prisma.campaignMembership.findUniqueOrThrow({ where: { userId_campaignId: { userId: gmId, campaignId } } })).role !== 'GM') await seat(gmId);
+  });
+  const listed = async (who: ClientSocket) => {
+    const answer: any = await ask(who, 'action.pendingSaves');
+    expect(answer.ok).toBe(true);
+    return answer.pending.map((p: any) => p.messageId);
+  };
+
+  /** A question at the start of the hero's turn, which no player controls: whispered to the GM of the moment. */
+  const whispered = async () => {
+    await wears(effect('t', 'turnStart', heal('1'), charges));
+    await prisma.character.update({ where: { id: heroId }, data: { userId: gmId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: tokensOf().map((t: any) => (t.id === 'hero' ? { ...t, controlledBy: null } : t)) as any } });
+    const entry = (tokenId: string, initiative: number, characterId: string | null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'goblin', combatants: [entry('goblin', 20, null), entry('hero', 10, heroId)] });
+    gm.emit('initiative.next', { round: 1, currentTokenId: 'goblin' });
+    await settled(1);
+    const row = await prisma.message.findFirstOrThrow({ where: { campaignId } });
+    expect(row).toMatchObject({ type: 'WHISPER', userId: gmId, recipientId: gmId });
+    expect([got.gm.length, got.p1.length, got.p2.length]).toEqual([1, 0, 0]);
+    return { messageId: row.id, promptId: (row.metadata as any).prompts[0].id as string };
+  };
+  afterEach(async () => { await prisma.character.update({ where: { id: heroId }, data: { userId: p1Id } }); });
+
+  it.each([['used', true], ['declined', false]])('brings the new GM the questions whispered to the last one, and what becomes of them (%s)', async (status, use) => {
+    const { messageId, promptId } = await whispered();
+    expect([await listed(gm), await listed(p2)]).toEqual([[messageId], []]);
+    await seat(p2Id);
+    expect([await listed(gm), await listed(p1), await listed(p2)]).toEqual([[], [], [messageId]]);
+    expect(await ask(gm, 'effect.answer', { messageId, promptId, use })).toMatchObject({ ok: false, error: 'Not your token' });
+    expect(await ask(p2, 'effect.answer', { messageId, promptId, use })).toMatchObject({ ok: true, status });
+    await settled();
+    expect(got.p2[0]).toMatchObject({ event: 'chat.message.updated', id: messageId, metadata: { prompts: [{ status }] } });
+    expect([got.gm, got.p1].map((list) => list.filter((m) => m.id === messageId))).toEqual([[], []]);
+    expect(await listed(p2)).toEqual([]);
+  });
+
+  it('tells the new GM, and not the last one, that such a question was closed or undone', async () => {
+    const { messageId, promptId } = await whispered();
+    await seat(p2Id);
+    // The character leaves the map.
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: [] } });
+    expect(await ask(p2, 'effect.answer', { messageId, promptId, use: true })).toMatchObject({ ok: true, status: 'closed' });
+    await settled();
+    expect(await ask(p2, 'action.undo', { messageId })).toMatchObject({ ok: true });
+    await settled();
+    expect(got.p2.filter((m) => m.id === messageId).map((m) => [m.event, m.metadata.prompts[0].status, m.metadata.undoneAt !== undefined]))
+      .toEqual([['chat.message.updated', 'closed', false], ['chat.message.updated', 'closed', true]]);
+    expect([got.gm, got.p1]).toEqual([[], []]);
+  });
+
+  it('finds the questions stored while the campaign had no GM', async () => {
+    const { messageId } = await whispered();
+    await prisma.message.update({ where: { id: messageId }, data: { userId: null, recipientId: null } });
+    expect([await listed(gm), await listed(p2)]).toEqual([[messageId], []]);
+    await seat(p2Id);
+    expect([await listed(gm), await listed(p2)]).toEqual([[], [messageId]]);
+  });
+
+  it('shows the new GM nothing of the whispers between people, nor of the last GM\'s other cards', async () => {
+    const card = { kind: 'action', actor: { tokenId: 'goblin', name: 'Goblin' }, actionName: 'Nuvem', mode: 'normal', targets: [], undo: { hp: [] } };
+    const whisper = (data: object) => prisma.message.create({ data: { campaignId, type: 'WHISPER', userId: gmId, content: 'só para você', ...data } as any });
+    const rows = [await whisper({ recipientId: p1Id }), await whisper({ recipientId: gmId, metadata: card })];
+    await seat(p2Id);
+    expect(await listed(p2)).toEqual([]);
+    for (const { id } of rows) await announceUpdate(getSocketInstance(), campaignId, id);
+    await settled();
+    expect(got.p2).toEqual([]);
+    expect(got.gm.map((m) => m.id)).toEqual(rows.map((r) => r.id));
+    const agent = request.agent(app);
+    const email = (await prisma.user.findUniqueOrThrow({ where: { id: p2Id } })).email;
+    await agent.post('/api/auth/login').send({ email, password: TEST_PASSWORD }).expect(200);
+    const { body } = await agent.get(`/api/campaigns/${campaignId}/messages`).expect(200);
+    expect(JSON.stringify(body)).not.toContain('só para você');
+  });
+});

@@ -11,7 +11,7 @@ import { Server } from 'socket.io';
 import type { AuthenticatedSocket } from './auth';
 import { prisma } from '../config/database';
 import { campaignSockets, stillInCampaign } from './utils';
-import { metadataFor, viewerOf } from '../services/actionMessages';
+import { asksTheGm, metadataFor, viewerOf } from '../services/actionMessages';
 import { sameJson } from '../services/actionResolver/common';
 
 const readMessage = (id: string) => prisma.message.findUnique({
@@ -22,7 +22,8 @@ type StoredMessage = NonNullable<Awaited<ReturnType<typeof readMessage>>>;
 
 /**
  * Reads a message and sends it to each reader. A whisper goes to its sender
- * alone, and one whose sender is gone reaches nobody. With `before`, the card
+ * alone, and one whose sender is gone reaches nobody; an item's question to
+ * the GM goes to whoever is the GM now (asksTheGm). With `before`, the card
  * as it was, a reader whose own view of it did not change is sent nothing: a
  * change only the GM may read of would show by the event itself.
  */
@@ -40,8 +41,8 @@ async function emitToReaders(
   // A page may have moved to another campaign during the read, and carries its role there.
   for (const s of stillInCampaign(sockets, campaignId)) {
     const reader = s as unknown as AuthenticatedSocket;
-    if (message.type === 'WHISPER' && reader.userId !== message.userId) continue;
     const viewer = viewerOf(reader.role, reader.userId!);
+    if (message.type === 'WHISPER' && !(asksTheGm(message) ? viewer.role === 'GM' : reader.userId === message.userId)) continue;
     const metadata = metadataFor(message.metadata, viewer);
     if (before !== undefined && viewer.role !== 'GM' && sameJson(metadata, metadataFor(before, viewer))) continue;
     s.emit(event, payload(message, metadata));

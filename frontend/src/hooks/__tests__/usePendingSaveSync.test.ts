@@ -1,4 +1,10 @@
-/** What waits on this user, kept in step with who they are at the table: a change of role or of campaign starts it over. */
+/**
+ * What waits on this user, kept in step with who they are at the table: a
+ * change of role or of campaign starts it over. The lists here are made up:
+ * that the server lists the last GM's questions to the new one, and no longer
+ * to the last, is tested in backend/src/websocket/__tests__/itemTriggers.e2e.test.ts
+ * ("the GM's seat handed over").
+ */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 
@@ -40,7 +46,7 @@ describe('usePendingSaveSync', () => {
     expect(held()).toEqual({ questions: [], saves: ['theirs'] });
   });
 
-  it('a player who takes the table over gets the GM\'s questions, and loses the saves of a player', async () => {
+  it('a player who takes the table over asks again, takes what the server lists the GM, and loses the saves of a player', async () => {
     h.pending.mockResolvedValue([saves('mine')]);
     const { rerender } = renderHook(() => usePendingSaveSync());
     await settle();
@@ -49,6 +55,7 @@ describe('usePendingSaveSync', () => {
     h.role = 'GM';
     rerender();
     await settle();
+    expect(h.pending).toHaveBeenCalledTimes(2);
     expect(held()).toEqual({ questions: ['gm-only'], saves: [] });
   });
 
