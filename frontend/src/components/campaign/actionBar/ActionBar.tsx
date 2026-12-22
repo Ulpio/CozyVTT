@@ -90,6 +90,15 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const [gripFor, setGripFor] = useState<ActionOption | null>(null);
   const [showIdle, setShowIdle] = useState(false);
+  // What is open asks about the actor it was opened for, and an action's id means another weapon on another sheet.
+  const actorId = actor?.token.id ?? null;
+  const [openFor, setOpenFor] = useState(actorId);
+  if (openFor !== actorId) {
+    setOpenFor(actorId);
+    setMenu(null);
+    setGripFor(null);
+    setShowIdle(false);
+  }
   // What the library says of the items, read once their menu is open.
   const library = useCampaignItems(campaign?.id, menu === 'items' ? carried.split(',') : []);
   const menuRef = useRef<HTMLDivElement>(null);

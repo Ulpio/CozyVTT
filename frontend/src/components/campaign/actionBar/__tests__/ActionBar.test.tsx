@@ -92,6 +92,50 @@ function seed() {
 
 beforeEach(() => { cleanup(); seed(); });
 
+describe('the bar passing to another of the player\'s characters', () => {
+  const layOnHands = { id: 'feature:book/paladino/maos', name: 'Lay on Hands', group: 'feature', resolution: 'feature', cost: 'action', uses: { left: 7, max: 10 }, chosenAmount: true, reach: { kind: 'touch' } } as never;
+  const turnOf = (tokenId: string) => act(async () => {
+    useGameStore.getState().setCombatState({ active: true, round: 1, currentTokenId: tokenId, combatants: [] } as never);
+  });
+  beforeEach(async () => {
+    h.characters = h.characters.map((c) => ({ ...c, userId: 'u1' }));
+    h.options['tok-wizard'] = [{ ...longsword, name: 'Greatsword' }, layOnHands];
+    h.options['tok-fighter'] = [longsword, layOnHands];
+    await turnOf('tok-fighter');
+    render(<ActionBar />);
+    await screen.findByRole('button', { name: 'Longsword' });
+  });
+
+  it('drops the grip question left open', async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Longsword' }));
+    expect(screen.getByRole('button', { name: 'Two hands' })).toBeInTheDocument();
+    await turnOf('tok-wizard');
+    await screen.findByRole('button', { name: 'Greatsword' });
+    expect(screen.queryByRole('button', { name: 'Two hands' })).toBeNull();
+    await turnOf('tok-fighter');
+    await screen.findByRole('button', { name: 'Longsword' });
+    expect(screen.queryByRole('button', { name: 'Two hands' })).toBeNull();
+  });
+
+  it('closes the menu, with what it was asking', async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Features' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Lay on Hands/ }));
+    expect(screen.getByRole('group', { name: /How much/ })).toBeInTheDocument();
+    await turnOf('tok-wizard');
+    await screen.findByRole('button', { name: 'Greatsword' });
+    expect(screen.queryByRole('group', { name: /How much/ })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Features' })).toBeNull();
+  });
+
+  it('stays with the one whose attack is waiting for its target', async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Longsword' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Two hands' }));
+    await turnOf('tok-wizard');
+    expect(useActionStore.getState().pending).toMatchObject({ actorTokenId: 'tok-fighter', grip: 'two' });
+    expect(screen.getByRole('button', { name: 'Longsword' })).toBeInTheDocument();
+  });
+});
+
 describe('the action bar for a player', () => {
   it("shows the fighter's Longsword, and pressing it asks which grip, then begins targeting", async () => {
     render(<ActionBar />);
