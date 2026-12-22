@@ -256,4 +256,15 @@ describe('projectActionCard saving throws', () => {
     expect(projectActionCard(card([goblin()], { ridersUnused: ['Marca'] }), bob)).toMatchObject({ ridersUnused: ['Marca'] });
     expect(projectActionCard(card([goblin({ castKept: true })], { ridersUnused: ['Marca'] }), bob)).not.toHaveProperty('ridersUnused');
   });
+
+  it('tells of an unused rider only who is sent every target', () => {
+    // Bob acts; Ann controls the hidden one, which every ray missed.
+    const missed = goblin({ tokenId: 't-hid', concealed: true, controllerUserIds: ['ann'], attack: { d20s: [2], natural: 2, total: 7, hit: false, critical: false }, damage: undefined });
+    const rays = card([missed, goblin()], { ridersUnused: ['Marca'] });
+    for (const v of [bob, spec]) {
+      expect(projectActionCard(rays, v).targets).toHaveLength(1);
+      expect(projectActionCard(rays, v)).not.toHaveProperty('ridersUnused');
+    }
+    for (const v of [gm, ann]) expect(projectActionCard(rays, v)).toMatchObject({ ridersUnused: ['Marca'] });
+  });
 });

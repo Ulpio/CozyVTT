@@ -638,7 +638,8 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   // Neither tells what became of a target the cast is kept from this viewer on.
   const castKept = card.targets.some((t) => t.castKept && !controls(t, viewer));
   if (card.selfHealing !== undefined && !castKept) out.selfHealing = card.selfHealing;
-  if (card.ridersUnused && !castKept) out.ridersUnused = [...card.ridersUnused];
+  // Nor does a rider left unused go to who is not sent some target: it may be the one missed.
+  if (card.ridersUnused && !castKept && visible.length === card.targets.length) out.ridersUnused = [...card.ridersUnused];
   if (viewer.role === 'PLAYER' && actorUserIds.includes(viewer.userId)) {
     if (card.itemOptionsUnused) out.itemOptionsUnused = card.itemOptionsUnused.map((o) => ({ ...o }));
     if (card.notes) out.notes = [...card.notes];
