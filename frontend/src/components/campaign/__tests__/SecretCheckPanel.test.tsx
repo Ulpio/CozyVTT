@@ -117,10 +117,15 @@ describe('rolling', () => {
     Element.prototype.scrollIntoView = function (this: Element) { seen.push(this); };
     try {
       await rollPerception();
-      expect(seen).toHaveLength(1);
+      // The scroll is an effect of the results being drawn, which React may run a moment after.
+      await waitFor(() => expect(seen).toHaveLength(1));
       expect(seen[0]).toContainElement(screen.getByTestId('result-c-ana'));
-      fireEvent.click(screen.getByRole('button', { name: 'Roll' }));
+      const roll = screen.getByRole('button', { name: 'Roll' });
+      expect(roll).toBeEnabled();
+      fireEvent.click(roll);
       await waitFor(() => expect(seen).toHaveLength(2));
+      expect(seen[1]).toContainElement(screen.getByTestId('result-c-ana'));
+      expect(h.secretCheck).toHaveBeenCalledTimes(2);
     } finally { delete (Element.prototype as Partial<Element>).scrollIntoView; }
   });
 
