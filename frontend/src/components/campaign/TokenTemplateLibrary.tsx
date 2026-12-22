@@ -123,7 +123,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     } finally {
       setIsLoading(false);
     }
-  }, [campaign, searchQuery, typeFilter]);
+  }, [campaign, searchQuery, typeFilter, t]);
 
   useEffect(() => {
     if (!isOpen || !campaign) return;
@@ -195,7 +195,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     } finally {
       setPlacingId(null);
     }
-  }, [campaign, viewedMap]);
+  }, [campaign, viewedMap, t]);
 
   // ── Delete template ──
   const handleDelete = useCallback(async (id: string) => {
@@ -209,7 +209,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
     } catch (err) {
       setError(apiErrorMessage(err) || t('tokenTemplates.deleteFailed'));
     }
-  }, [campaign, expandedId]);
+  }, [campaign, expandedId, t]);
 
   // ── Edit ──
   // A wide screen folds the row away to make room for the form under the
@@ -243,7 +243,7 @@ export default function TokenTemplateLibrary({ isOpen, onClose }: TokenTemplateL
       setCopyingId(null);
       setCopyMenuId(null);
     }
-  }, [campaign, copyingId]);
+  }, [campaign, copyingId, t]);
 
   return (
     <>

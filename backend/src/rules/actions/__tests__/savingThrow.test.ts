@@ -1,9 +1,12 @@
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { rollSave, saveSucceeds, characterSaveBonus, monsterSaveBonus, hasMagicResistance, damageAfterSave } from '../savingThrow';
+import type { FifthEditionCharacterData } from '../../../validators/game-systems/fifthEdition.schema';
 
 const SHEETS = resolve(__dirname, '../../../../../frontend/src/utils/guidedCreation/__tests__/fixtures/sheets');
 const sheet = (name: string) => JSON.parse(readFileSync(resolve(SHEETS, `${name}.json`), 'utf8'));
+/** A sheet with only the fields a case is about, as an old or half-filled one is stored. */
+const partial = (data: object) => data as unknown as FifthEditionCharacterData;
 const fixed = (n: number) => () => n;
 const seq = (...v: number[]) => { let i = 0; return () => v[i++]; };
 
@@ -33,15 +36,15 @@ describe('characterSaveBonus', () => {
     expect(characterSaveBonus(sheet('clerigo'), 'cha')).toBe(3);
   });
   it('falls back to the ability modifier', () => {
-    expect(characterSaveBonus({ stats: { dexterity: { modifier: 2 } } } as any, 'dex')).toBe(2);
-    expect(characterSaveBonus({} as any, 'dex')).toBe(0);
+    expect(characterSaveBonus(partial({ stats: { dexterity: { modifier: 2 } } }), 'dex')).toBe(2);
+    expect(characterSaveBonus(partial({}), 'dex')).toBe(0);
   });
   it('gives the number the sheet shows, not a stored total gone stale', () => {
     const stats = { constitution: { score: 14, modifier: 2 } };
     const stale = { proficiencyBonus: 3, stats, savingThrows: { constitution: { proficient: true, bonus: 4, otherBonus: 1 } } };
-    expect(characterSaveBonus(stale as any, 'con')).toBe(6);
+    expect(characterSaveBonus(partial(stale), 'con')).toBe(6);
     const old = { proficiencyBonus: 3, stats, savingThrows: { constitution: { proficient: true, bonus: 4 } } };
-    expect(characterSaveBonus(old as any, 'con')).toBe(4);
+    expect(characterSaveBonus(partial(old), 'con')).toBe(4);
   });
 });
 

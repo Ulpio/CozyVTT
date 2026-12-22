@@ -924,7 +924,7 @@ export default function InitiativeTracker() {
     if (!result) return;
     refocusAfterMove.current = { tokenId, from };
     setMoveAnnouncement(t('initiative.movedTo', { name: tokenDisplayName(result.moved), position: result.toIndex + 1, total: result.total }));
-  }, [combatState.combatants, reorderTo]);
+  }, [combatState.combatants, reorderTo, t]);
 
   // Moving a focused row in the DOM can drop the cursor; put it back on the
   // control that moved the row, or on its grip where that control is now

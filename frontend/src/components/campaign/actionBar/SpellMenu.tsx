@@ -66,12 +66,14 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
     if (asking?.id === spell.id) return e.detail > 1 ? undefined : setAsking(null);
     const free = castCircles(slots, level).filter((circle) => slotsOf(slots, circle).free > 0);
     if (free.length === 1 && waitsForTarget(spell)) return onCast(spell, free[0]);
+    // eslint-disable-next-line react-hooks/purity -- runs on a press only; the rule takes it for render code because `spellButton` is called while rendering
     openedAt.current = performance.now();
     setAsking(spell);
   };
 
   const choose = (spell: ActionOption, circle: number, e: MouseEvent) => {
     // A pointer's press only: one from the keyboard has no click count, and a held Enter is refused below.
+    // eslint-disable-next-line react-hooks/purity -- runs on a press only; the rule takes it for render code because `spellButton` is called while rendering
     if (e.detail > 1 || (e.detail === 1 && performance.now() - openedAt.current < SETTLE_MS)) return;
     onCast(spell, circle);
     setAsking(null);

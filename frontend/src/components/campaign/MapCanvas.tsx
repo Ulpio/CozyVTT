@@ -5508,8 +5508,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         isOpen={paint.offer !== null}
         title={i18n.t('mapView.restoreTitle')}
         message={paint.offer?.older
-          ? i18n.t('mapView.restoreOlder', { time: draftTime(paint.offer.header.savedAt, Date.now(), i18n.language) })
-          : i18n.t('mapView.restoreAsk', { time: paint.offer ? draftTime(paint.offer.header.savedAt, Date.now(), i18n.language) : '' })}
+          ? i18n.t('mapView.restoreOlder', { time: draftTime(paint.offer.header.savedAt, paint.offer.offeredAt, i18n.language) })
+          : i18n.t('mapView.restoreAsk', { time: paint.offer ? draftTime(paint.offer.header.savedAt, paint.offer.offeredAt, i18n.language) : '' })}
         confirmLabel={i18n.t(paint.offer?.older ? 'mapView.restoreOver' : 'mapView.restoreMine')}
         cancelLabel={i18n.t('mapView.notNow')}
         variant="info"

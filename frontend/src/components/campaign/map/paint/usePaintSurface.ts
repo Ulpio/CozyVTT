@@ -270,6 +270,8 @@ type OpenWith = 'fresh' | { draft: DraftTile[]; from: string; size: PictureSize;
 export interface DraftOffer {
   header: DraftHeader;
   older: boolean;
+  /** When it was offered: what "today" means in the question. */
+  offeredAt: number;
 }
 
 /** A line, a rectangle or an ellipse being dragged: in map pixels, its outline too. */
@@ -838,7 +840,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       }
       if (draftFound) {
         const older = draftFound.baseUrl !== (map.imageUrl ?? '') || !size.fits || draftFound.width !== size.width || draftFound.height !== size.height;
-        setOffer({ header: draftFound, older });
+        setOffer({ header: draftFound, older, offeredAt: Date.now() });
         return false;
       }
     }
@@ -1383,7 +1385,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       savingRef.current = false;
       setSaving(false);
     }
-  }, [map, campaignId, bump, onSaved, onMapRead, mapsSharing, refuse, clearDrafts, touched]);
+  }, [map, campaignId, bump, onSaved, onMapRead, mapsSharing, refuse, clearDrafts, touched, t]);
   /** Save, answering whether it saved; pressed again while one is under way, that one's answer. */
   const save = useCallback((overwrite = false): Promise<boolean> => {
     if (savingRef.current && saveRun.current) return saveRun.current;
@@ -1416,7 +1418,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     }
     saveBlob(`${mapName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || t('paint.fileName')}.png`, png);
     return true;
-  }, [refuse]);
+  }, [refuse, t]);
 
   /**
    * Download the picture being painted, as it is now, painted or not: the
@@ -1478,7 +1480,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       return;
     }
     openRef.current({ draft: tiles, from: offered.header.key, size: { width: offered.header.width, height: offered.header.height }, walls: offered.header.walls ?? [] });
-  }, [offer, map, dropDraft, open, inDraftQueue, refuse]);
+  }, [offer, map, dropDraft, open, inDraftQueue, refuse, t]);
 
   /** The eyedropper: the colour of the pixel at map pixel `point` becomes the colour, and the tool before comes back. */
   const pickAt = useCallback((point: PaintPoint) => {
