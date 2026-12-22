@@ -14,7 +14,7 @@ import { randomUUID } from 'crypto';
 import type { Socket as ClientSocket } from 'socket.io-client';
 import { prisma } from '../../config/database';
 import { createWsTestServer, waitForEvent, WsTestServer } from '../../__tests__/helpers/websocket-test-server';
-import { setState, getState, clearState, type CombatantEntry } from '../initiativeState';
+import { setState, getState, clearState, freshSpend, type CombatantEntry } from '../initiativeState';
 
 jest.setTimeout(20000);
 
@@ -35,7 +35,12 @@ beforeAll(async () => {
   campaignId = (await prisma.campaign.create({ data: { name: `Remove ${runId}`, ownerId: gmId, vibeSettings: {} } })).id;
   await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
   mapId = (await prisma.map.create({
-    data: { campaignId, name: 'Remove', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [], tokens: [] },
+    data: { campaignId, name: 'Remove', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x', width: 10, height: 10, gridSize: 50, annotations: [],
+      tokens: ['a', 'b'].map((id) => ({
+        id, characterId: null, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 },
+        layer: 'token', visible: true, controlledBy: null, rotation: 0, conditions: [], metadata: {},
+      })),
+    },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
   server = await createWsTestServer();
@@ -81,4 +86,20 @@ it('wraps to the top of the order when the last in line was acting, starting a n
   const state = await sent;
   expect(state.currentTokenId).toBe('a');
   expect(state.round).toBe(2);
+});
+
+it('gives a combatant put back in the same round no second turn, and what it had spent', async () => {
+  setState(campaignId, {
+    active: true, round: 1, currentTokenId: 'a', combatants: [entry('a', 18), entry('b', 12)],
+    spend: { a: { ...freshSpend(), action: true } },
+  });
+  const send = async (event: string, payload: unknown) => {
+    const sent = waitForEvent<Sent & { round: number }>(gm, 'initiative.state');
+    gm.emit(event, payload);
+    return sent;
+  };
+  expect((await send('initiative.remove', { tokenId: 'a' })).currentTokenId).toBe('b');
+  await send('initiative.add', { tokenId: 'a', mapId });
+  expect(getState(campaignId).spend.a.action).toBe(true);
+  expect(await send('initiative.next', { round: 1, currentTokenId: 'b' })).toMatchObject({ round: 2, currentTokenId: 'b' });
 });

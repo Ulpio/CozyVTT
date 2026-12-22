@@ -31,7 +31,6 @@ import {
   projectCombatState,
   beginTurn,
   nextTurn,
-  freshSpend,
   withCombatLock,
   getVersion,
   startSend,
@@ -502,7 +501,6 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       };
 
       state.combatants = sortCombatants([...state.combatants, entry]);
-      state.spend[tokenId] = freshSpend();
       setCombatState(socket.campaignId, state);
       await broadcastInitiativeState(socket.campaignId);
       logger.debug('initiative.add', { name: token.name, campaignId: socket.campaignId });

@@ -46,23 +46,30 @@ export interface CombatState {
   acted?: string[];
 }
 
+/**
+ * A state as it is held and stored. `away` is what the combatants that left
+ * the order during this round had spent, by tokenId, for one that is put back
+ * in it; it is never sent.
+ */
+export type HeldCombatState = CombatState & { away?: Record<string, TurnSpend> };
+
 /** A state as callers build it: a missing `spend` is filled in as fresh. */
-export type CombatStateInput = Omit<CombatState, 'spend'> & { spend?: Record<string, TurnSpend> };
+export type CombatStateInput = Omit<HeldCombatState, 'spend'> & { spend?: Record<string, TurnSpend> };
 
 /**
- * The state with a spend record for every combatant (fresh where there was
- * none) and none for anyone who is not in the order, and the same for who has
- * acted: a state that does not say (one stored before it was kept) has every
- * combatant down to the current one as having acted.
+ * The state with a spend record for every combatant (what it had when it left
+ * the order this round, or fresh) and none for anyone who is not in the order.
+ * `acted` keeps who has left the order until the round changes, so one put
+ * back has no second turn; a state that does not say who acted (one stored
+ * before it was kept) has every combatant down to the current one.
  */
-function withSpend(state: CombatStateInput): CombatState {
-  const spend: Record<string, TurnSpend> = {};
-  for (const c of state.combatants) spend[c.tokenId] = state.spend?.[c.tokenId] ?? freshSpend();
+function withSpend({ away: before, ...state }: CombatStateInput): HeldCombatState {
   const order = state.combatants.map((c) => c.tokenId);
-  const acted = state.acted
-    ? state.acted.filter((id) => order.includes(id))
-    : order.slice(0, state.currentTokenId === null ? 0 : order.indexOf(state.currentTokenId) + 1);
-  return { ...state, spend, acted };
+  const known = { ...before, ...state.spend };
+  const spend = Object.fromEntries(order.map((id) => [id, known[id] ?? freshSpend()]));
+  const away = Object.fromEntries(Object.entries(known).filter(([id]) => state.active && !order.includes(id)));
+  const acted = state.acted ?? order.slice(0, state.currentTokenId === null ? 0 : order.indexOf(state.currentTokenId) + 1);
+  return { ...state, spend, acted, ...(Object.keys(away).length > 0 ? { away } : {}) };
 }
 
 /**
@@ -70,12 +77,13 @@ function withSpend(state: CombatStateInput): CombatState {
  * reset, every combatant's once-per-turn marks are cleared, and it counts as
  * having acted in the round. Pure.
  */
-export function beginTurn(state: CombatStateInput, tokenId: string): CombatState {
+export function beginTurn(state: CombatStateInput, tokenId: string): HeldCombatState {
   const next = withSpend(state);
   const spend: Record<string, TurnSpend> = {};
   for (const [id, s] of Object.entries(next.spend)) spend[id] = { ...s, oncePerTurn: [] };
   if (next.combatants.some((c) => c.tokenId === tokenId)) spend[tokenId] = freshSpend();
-  return { ...next, currentTokenId: tokenId, spend, acted: [...new Set([...(next.acted ?? []), tokenId])] };
+  const away = next.away && Object.fromEntries(Object.entries(next.away).map(([id, s]) => [id, { ...s, oncePerTurn: [] }]));
+  return { ...next, currentTokenId: tokenId, spend, acted: [...new Set([...(next.acted ?? []), tokenId])], ...(away ? { away } : {}) };
 }
 
 /**
@@ -85,15 +93,15 @@ export function beginTurn(state: CombatStateInput, tokenId: string): CombatState
  * initiative rolled after the start) nobody loses a turn or has two. The
  * order may not be empty. Pure.
  */
-export function nextTurn(state: CombatState): CombatState {
+export function nextTurn(state: HeldCombatState): HeldCombatState {
   const acted = withSpend(state).acted ?? [];
   const next = state.combatants.find((c) => !acted.includes(c.tokenId));
   return next
     ? beginTurn(state, next.tokenId)
-    : beginTurn({ ...state, round: state.round + 1, acted: [] }, state.combatants[0].tokenId);
+    : beginTurn({ ...state, round: state.round + 1, acted: [], away: undefined }, state.combatants[0].tokenId);
 }
 
-const campaignStates = new Map<string, CombatState>();
+const campaignStates = new Map<string, HeldCombatState>();
 
 /**
  * How many times each campaign's state has been replaced. A send reads the
@@ -146,7 +154,7 @@ function defaultState(): CombatState {
   };
 }
 
-export function getState(campaignId: string): CombatState {
+export function getState(campaignId: string): HeldCombatState {
   return campaignStates.get(campaignId) ?? defaultState();
 }
 
@@ -217,7 +225,7 @@ const locks = new Map<string, Promise<unknown>>();
  * spending cannot lose an update to another. `fn` stores its change with
  * setState itself.
  */
-export function withCombatLock<T>(campaignId: string, fn: (state: CombatState) => Promise<T> | T): Promise<T> {
+export function withCombatLock<T>(campaignId: string, fn: (state: HeldCombatState) => Promise<T> | T): Promise<T> {
   const run = (locks.get(campaignId) ?? Promise.resolve()).then(() => fn(getState(campaignId)));
   const settled = run.then(
     () => undefined,
@@ -326,7 +334,7 @@ export function removeCombatants(campaignId: string, gone: (entry: CombatantEntr
  * an empty order. The tracker's Remove and a deleted token both go through
  * this.
  */
-export function withoutCombatants(state: CombatState, gone: (entry: CombatantEntry) => boolean): CombatState | null {
+export function withoutCombatants(state: HeldCombatState, gone: (entry: CombatantEntry) => boolean): HeldCombatState | null {
   const kept = state.combatants.filter((c) => !gone(c));
   if (kept.length === state.combatants.length) return null;
   if (kept.length === 0) return defaultState();

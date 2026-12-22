@@ -7,7 +7,7 @@
  * as it is now. No database: the recipient's token list is an input.
  */
 
-import { projectCombatState, sortCombatants, removeCombatants, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
+import { projectCombatState, sortCombatants, removeCombatants, nextTurn, freshSpend, getState, setState, type CombatState, type CombatantEntry } from '../initiativeState';
 
 const hp = (current: number) => ({ current, max: 10, temp: 0 });
 const entry = (tokenId: string, extra: Partial<CombatantEntry> = {}): CombatantEntry => ({
@@ -15,6 +15,69 @@ const entry = (tokenId: string, extra: Partial<CombatantEntry> = {}): CombatantE
   type: 'npc', disposition: 'hostile', characterId: null, ...extra,
 });
 const token = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: `live ${id}`, imageUrl: `/${id}.png`, ...extra });
+
+// A combatant taken out of the order and put back in the same round (a wrong
+// click, or a token deleted and undone) used to come back as if it had not
+// acted: it had a second turn, with nothing spent.
+describe('a combatant that leaves the order and comes back', () => {
+  const campaign = 'c-return';
+  const order = () => getState(campaign).combatants;
+  const leave = (id: string) => removeCombatants(campaign, (e) => e.tokenId === id);
+  const comeBack = (id: string) => setState(campaign, { ...getState(campaign), combatants: [...order(), entry(id, { initiative: null })] });
+  const next = () => setState(campaign, nextTurn(getState(campaign)));
+  const at = () => `${getState(campaign).round}:${getState(campaign).currentTokenId}`;
+
+  it('does not act again in the round it already acted in, and does in the next', () => {
+    setState(campaign, { active: true, round: 1, currentTokenId: 'b', combatants: [entry('a'), entry('b'), entry('c')] });
+    leave('a');
+    comeBack('a');
+    next();
+    expect(at()).toBe('1:c');
+    next();
+    // A new round, in the order as it is now.
+    expect(at()).toBe('2:b');
+    next();
+    next();
+    expect(at()).toBe('2:a');
+  });
+
+  it('nor when it was the one acting', () => {
+    setState(campaign, { active: true, round: 1, currentTokenId: 'a', combatants: [entry('a'), entry('b')] });
+    leave('a');
+    expect(at()).toBe('1:b');
+    comeBack('a');
+    next();
+    expect(at()).toBe('2:b');
+  });
+
+  it('still has its turn when it had not acted', () => {
+    setState(campaign, { active: true, round: 1, currentTokenId: 'a', combatants: [entry('a'), entry('b'), entry('c')] });
+    leave('b');
+    comeBack('b');
+    next();
+    next();
+    expect(at()).toBe('1:b');
+  });
+
+  it('comes back with what it had spent, and with nothing spent in a later round', () => {
+    const spend = { a: { ...freshSpend(), action: true, reaction: true, movedFeet: 20 } };
+    setState(campaign, { active: true, round: 1, currentTokenId: 'b', combatants: [entry('a'), entry('b')], spend });
+    leave('a');
+    expect(getState(campaign).spend).not.toHaveProperty('a');
+    comeBack('a');
+    expect(getState(campaign).spend.a).toEqual(spend.a);
+    leave('a');
+    next();
+    comeBack('a');
+    expect(getState(campaign).spend.a).toEqual(freshSpend());
+  });
+
+  it('is not named to anyone while it is away', () => {
+    setState(campaign, { active: true, round: 1, currentTokenId: 'b', combatants: [entry('a'), entry('b')] });
+    leave('a');
+    expect(JSON.stringify(projectCombatState(getState(campaign), new Map(), true))).not.toContain('"a"');
+  });
+});
 
 describe('projectCombatState', () => {
   const state: CombatState = {
