@@ -39,6 +39,8 @@ export interface ActionOption {
   damageType?: string;
   /** Spells: the school of magic, as the book writes it (evocação...). */
   school?: string;
+  /** Spells: the picture the data chooses when nothing it rolls does, a damage type or "cura". For the picture only. */
+  icon?: string;
   concentration?: boolean;
   grips?: ('one' | 'two')[];
   reach?: ActionReach;

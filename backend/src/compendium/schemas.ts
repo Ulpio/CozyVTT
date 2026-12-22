@@ -216,6 +216,9 @@ const SpellMechanics = z.object({
   area: z.object({ shape: z.string(), size: z.string(), width: z.string().optional() }).optional(),
   // Why the spell stays "conjurar"; the catalogue treats it as 'cast'.
   castOnly: z.string().optional(),
+  // The picture of a spell whose data has no healing or damage to choose one by:
+  // a damage type, or "cura". Nothing is resolved from it.
+  icon: z.enum([...DAMAGE_TYPES, 'cura']).optional(),
   // Dice added per slot level above the spell's own, or, for a cantrip,
   // whether it grows at character levels 5, 11 and 17. perSlotEvery N adds the
   // dice once per N whole levels above ("for every two slot levels"); 1 when absent.

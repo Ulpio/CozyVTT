@@ -56,6 +56,8 @@ export interface ActionOption {
   damageType?: string;
   /** Spells: the school of magic, as the book writes it (evocação...). */
   school?: string;
+  /** Spells: the picture the data chooses when nothing it rolls does, a damage type or "cura". For the picture only. */
+  icon?: string;
   concentration?: boolean;
   grips?: ('one' | 'two')[];
   reach?: { kind: 'self' | 'touch' } | { kind: 'feet'; normal: number; long?: number };
@@ -195,6 +197,7 @@ export interface CompendiumSpell {
       weaponHit?: WeaponHit;
       area?: { shape: string; size: string; width?: string };
       castOnly?: string;
+      icon?: string;
       scaling?: { perSlot?: string; perSlotEvery?: number; cantrip?: boolean };
     };
   };
@@ -347,6 +350,7 @@ function spellSpec(
   const damageType = mech?.damage?.[0]?.type;
   if (damageType) option.damageType = damageType;
   if (entry?.data.school) option.school = entry.data.school;
+  if (mech?.icon) option.icon = mech.icon;
   if (entry?.data.castingTime) {
     option.castingTime = entry.data.castingTime;
     Object.assign(option, costFromCastingTime(entry.data.castingTime));

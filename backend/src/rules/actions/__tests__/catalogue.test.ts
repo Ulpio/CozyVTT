@@ -169,6 +169,23 @@ describe('characterActions', () => {
     expect(s!.option.school).toBe('evocação');
   });
 
+  it('hands over the picture the data chooses for a spell, and nothing else of the spell changes', () => {
+    const c = sheet('clerigo');
+    c.spellcasting.cantrips = [];
+    c.spellcasting.spells = [{ level: 4, name: 'Muralha', prepared: true, ritual: false, concentration: false, compendiumRef: { bookId: 'book-test', slug: 'muralha' } }];
+    const cast = (mechanics: CompendiumSpell['data']['mechanics']) => {
+      const wall = { ...spell({ level: 4, school: 'evocação', mechanics }, 'Muralha'), text: 'Texto inventado.' };
+      return characterActions(c, new Map([['book-test/muralha', wall]]), weapons).find((x) => x.option.id === 'spell:book-test/muralha')!;
+    };
+    const plain = cast({ damage: [], castOnly: 'invented reason' });
+    expect(plain.option).not.toHaveProperty('icon');
+    for (const icon of ['fogo', 'cura']) {
+      expect(cast({ damage: [], castOnly: 'invented reason', icon })).toEqual({ ...plain, option: { ...plain.option, icon } });
+      // One the data had no mechanics for resolves as it did.
+      expect(cast({ damage: [], icon })).toEqual({ ...cast(undefined), option: { ...plain.option, icon } });
+    }
+  });
+
   it('leaves a spell with no compendium entry without either', () => {
     const c = sheet('clerigo');
     c.spellcasting.spells = [{ level: 2, name: 'Magia caseira', prepared: true, ritual: false, concentration: false }];

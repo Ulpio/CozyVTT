@@ -45,12 +45,13 @@ const pick = <T,>(map: Record<string, T>, key: string): T | undefined =>
   Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 
 export function actionIconFor(
-  option: Pick<ActionOption, 'id' | 'group' | 'resolution' | 'damageType' | 'school'>,
+  option: Pick<ActionOption, 'id' | 'group' | 'resolution' | 'damageType' | 'school' | 'icon'>,
 ): IconType {
   switch (option.group) {
     case 'spell':
       if (option.resolution === 'heal') return HEAL_ICON;
       return pick(DAMAGE_ICONS, norm(option.damageType))
+        ?? (norm(option.icon) === 'cura' ? HEAL_ICON : pick(DAMAGE_ICONS, norm(option.icon)))
         ?? pick(SCHOOL_ICONS, norm(option.school))
         ?? SPELL_ICON;
     case 'common':

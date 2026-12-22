@@ -28,6 +28,16 @@ describe('actionIcons', () => {
     expect(actionIconFor(spell({ damageType: 'Fogo ' }))).toBe(DAMAGE_ICONS.fogo);
   });
 
+  it('a spell with nothing to roll shows the picture its data chooses, before its school', () => {
+    const heart = actionIconFor(spell({ resolution: 'heal' }));
+    expect(actionIconFor(spell({ icon: 'fogo', school: 'evocação' }))).toBe(DAMAGE_ICONS.fogo);
+    expect(actionIconFor(spell({ icon: 'cura', school: 'evocação' }))).toBe(heart);
+    // What it does comes first.
+    expect(actionIconFor(spell({ icon: 'cura', damageType: 'frio' }))).toBe(DAMAGE_ICONS.frio);
+    expect(actionIconFor(spell({ resolution: 'heal', icon: 'fogo' }))).toBe(heart);
+    expect(actionIconFor(spell({ icon: 'other', school: 'evocação' }))).toBe(SCHOOL_ICONS['evocação']);
+  });
+
   it('a spell without damage shows its school', () => {
     expect(actionIconFor(spell({ school: 'Ilusão' }))).toBe(SCHOOL_ICONS['ilusão']);
   });

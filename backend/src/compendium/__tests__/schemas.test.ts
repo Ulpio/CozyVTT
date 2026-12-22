@@ -86,6 +86,7 @@ it('accepts damage with the casting modifier, a die per two slot levels, and ful
   expect(stored(mark)).toEqual(mark);
   const anyAttack = { damage: [], weaponHit: { ...mark.weaponHit, spellAttacks: true } };
   expect(stored(anyAttack)).toEqual(anyAttack);
+  for (const icon of ['fogo', 'cura']) expect(stored({ damage: [], icon })).toEqual({ damage: [], icon });
 });
 
 it.each([
@@ -93,6 +94,7 @@ it.each([
   ['full damage on a save it does not ask', { attack: 'melee', damage: [], fullOnSave: true }],
   ['weapon hit damage with no dice', { damage: [], weaponHit: { dice: 'muito' } }],
   ['spell attacks on a spell that marks no creature', { damage: [], weaponHit: { dice: '1d4', spellAttacks: true } }],
+  ['a picture that is neither a damage type nor healing', { damage: [], icon: 'fire' }],
   ['dice every 0 slot levels', { damage: [], scaling: { perSlot: '1d8', perSlotEvery: 0 } }],
 ])('rejects %s', (_what, mechanics) => {
   expect(validateEntries([spell({ mechanics })], known)).not.toEqual([]);
