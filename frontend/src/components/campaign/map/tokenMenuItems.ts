@@ -47,6 +47,8 @@ export interface TokenMenuActions {
 export interface TokenMenuView {
   /** The viewer's role in the campaign; null until it is known. */
   role: CampaignRole | null;
+  /** The token is in the initiative order already, and is not offered to it again. */
+  inInitiative?: boolean;
   /**
    * The token's character is one of this campaign's, which every member may
    * read (utils/tokenCharacter). A token keeps its character after the
@@ -137,7 +139,7 @@ export function tokenMenuItems(token: Token, ctx: TokenMenuContext): MenuItem[] 
   items.push(command('edit', i18n.t('tokenMenu.edit'), () => act.edit(token), { tone: 'brand', strong: true }));
 
   const { mapId } = ctx;
-  if (mapId) items.push(command('add-to-initiative', i18n.t('tokenMenu.addToInitiative'), () => act.addToInitiative(token, mapId), { tone: 'accent' }));
+  if (mapId && !ctx.inInitiative) items.push(command('add-to-initiative', i18n.t('tokenMenu.addToInitiative'), () => act.addToInitiative(token, mapId), { tone: 'accent' }));
 
   items.push(
     command('duplicate', i18n.t('tokenMenu.duplicate'), () => act.duplicate(token)),

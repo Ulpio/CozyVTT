@@ -9,6 +9,7 @@ import { useState, useEffect, useEffectEvent, useRef } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameStore';
+import { settleOnMap } from '@/utils/tokenPlacement';
 import { characterTokenDrag, characterTokenRequest } from '@/utils/characterTokenDrag';
 import { useAuth } from '@/contexts/AuthContext';
 import { useTableRoll } from '@/hooks/useTableRoll';
@@ -205,7 +206,7 @@ export default function CampaignRoster() {
    *
    * The drag works too, but only if you can see both the roster and the map at
    * once — and it is the only way there was, so a GM with the roster open over
-   * the map had no way to place anyone. Placed at the centre of the map, the
+   * the map had no way to place anyone. Placed at the free square nearest the centre of the map, the
    * same as the creature library, because a menu click has no cursor position.
    */
   const handleAddTokenToMap = async () => {
@@ -225,7 +226,7 @@ export default function CampaignRoster() {
       const result = await api.addToken(
         campaign.id,
         viewedMap.id,
-        characterTokenRequest(
+        settleOnMap(characterTokenRequest(
           characterTokenDrag({
             id: character.id,
             name: character.name,
@@ -234,7 +235,7 @@ export default function CampaignRoster() {
           }),
           position,
           TokenLayer.TOKEN,
-        ),
+        ), viewedMap),
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
       showToast(t('roster.placed', { name: character.name }), 'success');
@@ -588,6 +589,7 @@ function MemberCard({ member, getRoleIcon, onCharacterClick, onCharacterMenu, co
           pixels each and need the room. */}
       {member.characters.length > 0 && (
         <div className="ml-9 pointer-coarse:ml-0 space-y-1">
+          {coarsePointer && <p className="text-xs text-warm-gray">{t('roster.openSheetHint')}</p>}
           {member.characters.map((character) => {
             // The GM may place any character. This used to also require a token
             // picture, which meant the handle only existed on characters that
@@ -775,9 +777,15 @@ function CharacterRow({ character, canDrag, coarsePointer, onClick, onMenu }: Ch
           screen, where the grip and the bigger targets take the room, the
           badge goes under the name. */}
       <div className="flex-1 min-w-0 flex items-center gap-2 pointer-coarse:flex-col pointer-coarse:items-start pointer-coarse:gap-0.5">
-        <p className="text-xs font-medium text-stone-gray flex-1 max-w-full truncate">
+        {/* A press goes on to the row, whose click opens the sheet. */}
+        <button
+          type="button"
+          aria-label={t('roster.openSheet', { name: character.name })}
+          title={rowDrags ? undefined : t('roster.openSheet', { name: character.name })}
+          className="text-xs font-medium text-brand-ink text-left flex-1 max-w-full min-w-0 truncate underline decoration-dotted underline-offset-2 hover:decoration-solid pointer-coarse:min-h-8"
+        >
           {character.name}
-        </p>
+        </button>
         {character.gameSystem && (
           <span className={`text-xs px-1.5 py-0.5 rounded font-medium ${systemTint}`}>
             {systemLabel}

@@ -139,8 +139,8 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
     >
       {/* Save and Done head the panel, as the phone's strip has them: at the
           foot, under every tool's settings, Save scrolled out of sight. */}
-      <div className="flex items-center gap-1.5">
-        <h2 className="flex-1 text-xs text-amber-400/70 font-medium uppercase tracking-wide">{t('paint.mapmaker')}</h2>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <h2 className="grow text-xs text-amber-400/70 font-medium uppercase tracking-wide">{t('paint.mapmaker')}</h2>
         <button
           type="button"
           onClick={onSave}
@@ -198,7 +198,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
           <select
             value={settings.texture ?? ''}
             onChange={(e) => onSettingsChange({ texture: textureOf(e.target.value) })}
-            className="touch-target flex-1 rounded border border-stone-600/50 bg-stone-700/60 px-1.5 py-1 text-stone-200"
+            className="touch-target flex-1 min-w-0 rounded border border-stone-600/50 bg-stone-700/60 px-1.5 py-1 text-stone-200"
           >
             <option value="">{t('paint.none')}</option>
             {PAINT_TEXTURES.map(({ kind, label }) => <option key={kind} value={kind}>{label}</option>)}
@@ -320,7 +320,7 @@ export default function PaintControls({ settings, onSettingsChange, canUndo, can
       )}
 
       {(settings.tool === 'rect' || settings.tool === 'ellipse' || settings.tool === 'polygon') && (
-        <fieldset className="flex flex-col gap-0.5">
+        <fieldset className="min-w-0 flex flex-col gap-0.5">
           <legend className="text-[10px] text-stone-400 mb-0.5">{t('paint.shape')}</legend>
           {STYLES.map(({ style, label }) => (
             <label key={style} className="touch-target flex items-center gap-2 text-[11px] cursor-pointer select-none">

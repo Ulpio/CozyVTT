@@ -857,12 +857,22 @@ const en = {
       aroundCaster: '{{name}} around the caster: Confirm to cast',
       chooseItems: 'Choose which items to use with {{name}}, then Confirm',
       thenMap: 'Tick what to use with {{name}}, then go to the map to choose the target',
+      moveFirst: 'Move first',
+      moving: '{{name}} stays picked. Move the token, then choose the target.',
+      pickAgain: 'Choose the target',
       toMap: 'Go to the map',
       outOfRange: 'Out of range',
       confirm: 'Confirm',
     },
     cancel: 'Cancel',
     noUses: 'No uses left',
+    healAsk: {
+      title: 'Heal all the same?',
+      hostile: '{{name}} is hostile. The heal spends its use, and only the GM can undo it.',
+      full: '{{name}} is at full hit points. The heal spends its use, and only the GM can undo it.',
+      heal: 'Heal',
+      another: 'Go back',
+    },
     noFeatures: 'No features.',
     usesLabel: '{{left}} of {{max}} uses',
     endFeature: 'End {{name}}',
@@ -956,7 +966,7 @@ const en = {
       generic: 'That action could not be carried out.',
       notYourToken: 'You can only act with a token you control.',
       invalidTarget: 'That is not a valid target.',
-      outOfRange: 'The target is out of range.',
+      outOfRange: 'The target is out of range. The action stays picked: press Move first or choose another target.',
       noSpellSlot: 'You have no spell slot of that level left.',
       cannotResolve: 'This action cannot be rolled here.',
       alreadyUndone: 'That action was already undone.',
@@ -1047,8 +1057,10 @@ const en = {
     itemHealingRolled: 'rolled {{amount}}',
     itemOptionUnused: 'Not used: {{name}} ({{effect}})',
     itemOptionWasted: 'Spent, but no attack hit: {{name}} ({{effect}})',
-    gmOnly: 'GM only: {{text}}',
-    gmOnlyLabel: '{{label}} [GM only]',
+    gmMark: '[GM]',
+    gmMarkTitle: 'Players do not see this',
+    gmOnly: '[GM] {{text}}',
+    gmOnlyLabel: '{{label}} [GM]',
     rechargeLine: '{{name}}: recharge of {{action}} ({{range}}): {{d6}}, {{result}}',
     recharged: 'recharged',
     stillSpent: 'still spent',
@@ -1979,6 +1991,8 @@ const en = {
   },
 
   roster: {
+    openSheet: 'Open the sheet of {{name}}',
+    openSheetHint: 'Tap a name to open the sheet',
     title: 'Campaign Roster',
     loading: 'Loading roster...',
     loadFailed: 'The roster could not be loaded.',
@@ -2653,6 +2667,10 @@ const en = {
   },
 
   compact: {
+    yourTurn: 'Your turn',
+    yourTurnAs: 'Your turn: {{name}}',
+    toActions: 'See actions',
+    turnMark: 'Turn',
     table: 'Table',
     map: 'Map',
     more: 'More',
@@ -3573,6 +3591,8 @@ const en = {
   heldToken: {
     holding: 'Holding',
     putBack: 'Put back',
+    howTouch: 'Tap the square to move it to',
+    howMouse: 'Click the square to put it down. Esc puts it back.',
   },
 
   temporaryHp: {

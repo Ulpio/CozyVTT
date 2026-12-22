@@ -66,11 +66,27 @@ describe('items on an action card', () => {
       ...gmTarget, acModifiers: [{ label: 'Escudo', value: 1 }], modifiers: [own, { label: 'Cajado', value: 1, on: 'dc' }],
       attacks: [hit({ numbers: { ac: 17, hitChance: 0.4, acModifiers: [{ label: 'Escudo', value: 1 }], modifiers: [own] } }), hit({ numbers: { ac: 16, hitChance: 0.45 } })],
     }));
-    expect(lines.filter((l) => l === 'CA: +1 (Escudo)')).toHaveLength(1);
+    expect(lines.filter((l) => l === '[mestre] CA: +1 (Escudo)')).toHaveLength(1);
     expect(lines.filter((l) => l === 'Ataque: +2 (Lâmina)')).toHaveLength(1);
     expect(lines).toContain('CD: +1 (Cajado)');
     expect(lines.some((l) => l?.includes('contra CA 17') && l.includes('40%'))).toBe(true);
     expect(lines.some((l) => l?.includes('contra CA 16') && l.includes('45%'))).toBe(true);
+  });
+
+  it('names an item once where it brought several things', async () => {
+    const lines = await read(card({ modifiers: [
+      { label: 'Lâmina da Vigília Eterna', value: 2, on: 'attack' }, { label: 'Anel', value: 1, on: 'damage' }, { label: 'Lâmina da Vigília Eterna', value: 2, on: 'damage' },
+    ] }));
+    expect(lines).toContain('Ataque: +2, Dano: +2 (Lâmina da Vigília Eterna)');
+    expect(lines).toContain('Dano: +1 (Anel)');
+    expect(lines.filter((l) => l?.includes('Vigília'))).toHaveLength(1);
+  });
+
+  it('marks for the GM what the players never get: armour class, chance, hit points before and after', async () => {
+    h.role = 'GM';
+    const lines = await read(card({ ...gmTarget, attack: hit(), hpBefore: 12, hpAfter: 5, hpMax: 12 }));
+    expect(lines.find((l) => l?.includes('contra CA'))).toContain('[mestre] contra CA');
+    expect(lines).toContain('[mestre] PV 12 → 5');
   });
 
   it("names the items behind the DC, the common damage and the target's save", async () => {
@@ -114,8 +130,8 @@ describe('items on an action card', () => {
     expect((await read(card({}, gmOver))).join()).not.toContain('Lanterna');
     h.role = 'GM';
     const gm = await read(card(gmTarget, gmOver));
-    expect(gm).toContain('Só o mestre vê: Lanterna: há algo ali.');
-    expect(gm.some((l) => l?.startsWith('Só o mestre vê: Não usado: Estaca'))).toBe(true);
+    expect(gm).toContain('[mestre] Lanterna: há algo ali.');
+    expect(gm.some((l) => l?.startsWith('[mestre] Não usado: Estaca'))).toBe(true);
   });
 
   it('draws a card from before items as it was', async () => {
@@ -139,10 +155,10 @@ describe('items on an action card', () => {
       conditions: [{ name: 'Poisoned', label: 'Adaga', labelGmOnly: true, status: 'applied' }],
     }, { itemHealing: [{ label: 'Espada Rubra', amount: 3, gained: 3, gmOnly: true }] }));
     expect(lines).toEqual(expect.arrayContaining([
-      'Só o mestre vê: Ataque: +2 (Lâmina)', 'Ataque: +1 (Elmo)',
-      'Dano: Estaca [só o mestre vê] (1d6): 4 fogo',
-      'Condição: Envenenado (Adaga [só o mestre vê])',
-      'Só o mestre vê: Mara recupera 3 PV (Espada Rubra)',
+      '[mestre] Ataque: +2 (Lâmina)', 'Ataque: +1 (Elmo)',
+      'Dano: Estaca [mestre] (1d6): 4 fogo',
+      'Condição: Envenenado (Adaga [mestre])',
+      '[mestre] Mara recupera 3 PV (Espada Rubra)',
     ]));
   });
 });

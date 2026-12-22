@@ -15,8 +15,9 @@
 // The player whose save it is gets the roll buttons on the target; the GM
 // gets Roll the rest, an Undo per target and Undo all.
 //
-// Under each number, a line for each thing an item brought to it, by the item's
-// name. The server sends a reader only those they may know of.
+// What the players' cards leave out carries one short mark, "[GM]".
+//
+// Under each number, a line for each item that brought something to it. The server sends a reader only those they may know of.
 // ============================================
 
 import { Fragment } from 'react';
@@ -26,7 +27,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { actionsService } from '@/services/actions.service';
 import { actionErrorKey } from '@/utils/actionTargeting';
-import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierText, pendingSaves, signed, unusedOptionText, type CardTarget } from './actionCardText';
+import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierLines, modifierText, pendingSaves, signed, unusedOptionText, type CardTarget } from './actionCardText';
 import Toast, { useToast } from '@/components/Toast';
 import { SaveModeButtons, useRollSave } from './actionBar/SavePrompt';
 import type {
@@ -55,10 +56,10 @@ const BUTTON = 'rounded-sm border border-spirit/40 bg-spirit/10 px-2 py-0.5 text
 
 const DETAIL = 'text-xs opacity-80 wrap-break-word';
 
-/** A line for each thing items brought to a number. */
+/** A line for each item that brought something to a number. */
 function Modifiers({ list, on }: { list: ActionCardModifier[] | undefined; on?: 'ac' | 'dc' | 'save' }) {
   const { t } = useTranslation();
-  return <>{list?.map((m, i) => <p key={i} className={DETAIL}>{modifierText(t, m, on)}</p>)}</>;
+  return <>{list && modifierLines(t, list, on).map((line, i) => <p key={i} className={DETAIL}>{line}</p>)}</>;
 }
 
 /** What is on the target and not already told beside one of its attacks. */
@@ -139,7 +140,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
         {' · '}
         <span className="font-medium">{attack.critical ? t('actionCard.critical') : attack.hit ? t('actionCard.hit') : t('actionCard.miss')}</span>
         {modeWord && <> · <span>{modeWord}</span></>}
-        {gm && <> · <span>{t('actionCard.againstAc', { ac: attack.numbers?.ac ?? gm.ac })}</span></>}
+        {gm && <> · <span title={t('actionCard.gmMarkTitle')}>{t('actionCard.gmMark')}</span> <span>{t('actionCard.againstAc', { ac: attack.numbers?.ac ?? gm.ac })}</span></>}
         {gm?.hitChance !== undefined && <> · <span>{t('actionCard.chance', { chance: Math.round((attack.numbers?.hitChance ?? gm.hitChance) * 100) })}</span></>}
       </p>
       {/* With numbers of its own, the attack tells its armour class's items; else the target does, once. */}
@@ -209,7 +210,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
             ) : state ? (
               <p>{t('actionCard.targetState', { name: label, state: t(`actionCard.states.${state}`) })}</p>
             ) : null}
-            {gm && gm.hpMax > 0 && gm.hpBefore !== gm.hpAfter && <p className="text-xs opacity-80">{t('actionCard.hpChange', { before: gm.hpBefore, after: gm.hpAfter })}</p>}
+            {gm && gm.hpMax > 0 && gm.hpBefore !== gm.hpAfter && <p className="text-xs opacity-80"><span title={t('actionCard.gmMarkTitle')}>{t('actionCard.gmMark')}</span> <span>{t('actionCard.hpChange', { before: gm.hpBefore, after: gm.hpAfter })}</span></p>}
             {targetUndone && !undone && <p className="text-xs italic">{t('actionCard.targetUndone', { name: label })}</p>}
             {canRoll && (
               <button type="button" className={BUTTON} onClick={() => void concentrate(tg.tokenId)}>
