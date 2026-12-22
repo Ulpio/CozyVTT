@@ -11,20 +11,22 @@
 
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { enabledBookIds } from '../../compendium/campaignBooks';
 import { collectEffects } from '../../rules/effects/collect';
 import { sameCondition } from '../../rules/effects/conditions';
 import { effectiveSheet } from '../../rules/effects/effectiveSheet';
 import { saveModifiers } from '../../rules/effects/modifiers';
 import type { ActiveEffect, ArmourFacts, CreatureFacts, LibraryEffects } from '../../rules/effects/types';
-import type { CardModifier } from '../../rules/actions/actionCard';
+import type { ActionCardTarget, CardModifier } from '../../rules/actions/actionCard';
 import type { Ability } from '../../rules/actions/monsterActions';
-import { characterSaveBonus } from '../../rules/actions/savingThrow';
+import { ABILITY_NAMES, characterSaveBonus } from '../../rules/actions/savingThrow';
 import type { RollMode } from '../../rules/actions/types';
 import { extractCharacterHp } from '../../utils/characterHp';
 import type { ItemEffect } from '../../utils/itemEffects';
+import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { armourWorn } from '../inventory';
-import { combineModes, type HeldSheet, type Sheet } from './common';
+import { combineModes, holdSheets, type HeldSheet, type Sheet } from './common';
 import { MARK } from './concentration';
 
 type Db = PrismaClient | Prisma.TransactionClient;
@@ -33,7 +35,7 @@ export type EffectChange = ReturnType<typeof effectiveSheet>['changes'][number];
 /** The rest of what the effective sheet is worked out from, read once with the effects. */
 export interface ItemRules {
   armour: ArmourFacts;
-  /** The book properties of the weapons the attack rows point at, by `bookId/slug`. */
+  /** The book properties of the weapons the attack rows point at, by `bookId/slug`, from the campaign's enabled books. */
   properties: Map<string, string[]>;
 }
 
@@ -56,7 +58,10 @@ async function itemRulesFor(campaignId: string, sheet: Sheet, active: ActiveEffe
   const rules: ItemRules = { armour: { body: undefined, shield: false }, properties: new Map() };
   if (!active.some(({ effect }) => effect.do.do === 'ability')) return rules;
   rules.armour = await armourWorn(campaignId, sheet.inventory ?? [], db);
-  const refs = (sheet.attacks ?? []).flatMap((a) => (a.compendiumRef ? [{ bookId: a.compendiumRef.bookId, slug: a.compendiumRef.slug }] : []));
+  const pointed = (sheet.attacks ?? []).flatMap((a) => (a.compendiumRef ? [{ bookId: a.compendiumRef.bookId, slug: a.compendiumRef.slug }] : []));
+  if (pointed.length === 0) return rules;
+  const enabled = await enabledBookIds(campaignId, db);
+  const refs = pointed.filter((r) => enabled.includes(r.bookId));
   if (refs.length === 0) return rules;
   const weapons = await db.compendiumEntry.findMany({ where: { type: 'weapon', OR: refs }, select: { bookId: true, slug: true, data: true } });
   for (const { bookId, slug, data } of weapons) {
@@ -92,27 +97,28 @@ export async function effectiveFor(
   return { active, ...applied(sheet, active, await itemRulesFor(campaignId, sheet, active, db), token) };
 }
 
-/** Reads the effects of a sheet just held; nothing is set on one with none. */
-export async function holdEffects(held: HeldSheet, db: Db): Promise<void> {
-  const { campaignId, gameSystem } = held.character;
-  if (!campaignId || gameSystem !== 'FIFTH_EDITION') return;
-  const active = await activeEffectsFor(campaignId, held.data, db);
-  if (active.length === 0) return;
-  held.active = active;
-  held.itemRules = await itemRulesFor(campaignId, held.data, active, db);
-  effectiveOf(held);
+/** holdSheets with the effects of each sheet's items, for what reads numbers off them; nothing is set on a sheet with none. */
+export async function holdSheetsWithItems(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, HeldSheet>> {
+  const held = await holdSheets(tx, ids);
+  for (const sheet of held.values()) {
+    const { campaignId, gameSystem } = sheet.character;
+    if (!campaignId || gameSystem !== 'FIFTH_EDITION') continue;
+    const active = await activeEffectsFor(campaignId, sheet.data, tx);
+    if (active.length === 0) continue;
+    sheet.active = active;
+    sheet.itemRules = await itemRulesFor(campaignId, sheet.data, active, tx);
+  }
+  return held;
 }
 
 /**
  * A held sheet as its items leave it now. Worked out again on every call, since
  * the action may have changed its hit points or concentration, or its token's
- * conditions; `held.effective` keeps the latest.
+ * conditions.
  */
 export function effectiveOf(held: HeldSheet, token?: Token): { sheet: Sheet; changes: EffectChange[] } {
   if (!held.active || !held.itemRules) return { sheet: held.data, changes: [] };
-  const now = applied(held.data, held.active, held.itemRules, token);
-  held.effective = now.sheet;
-  return now;
+  return applied(held.data, held.active, held.itemRules, token);
 }
 
 /** What the effects' conditions ask of a creature: of a character by its sheet and token, of anything else by its token. */
@@ -142,7 +148,36 @@ export function originOf(changes: EffectChange[], field: string): CardModifier[]
   return change ? [{ label: [...new Set(change.sources.map((s) => s.itemName))].join(', '), value: change.to - change.from }] : [];
 }
 
-const ABILITY_NAMES: Record<Ability, string> = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' };
+/** What items brought to a number that adds the best modifier of `abilities`: the items behind the one it now uses. */
+export function abilityOrigin(held: HeldSheet | null, token: Token | undefined, abilities: FifthEditionAbilityName[], on: CardModifier['on']): CardModifier[] {
+  if (!held?.active || abilities.length === 0) return [];
+  const { sheet, changes } = effectiveOf(held, token);
+  const best = (of: Sheet) => Math.max(...abilities.map((name) => sheetAbilityModifier(of, name)));
+  const value = best(sheet) - best(held.data);
+  if (value === 0) return [];
+  const behind = abilities.filter((name) => sheetAbilityModifier(sheet, name) === best(sheet)).flatMap((name) => originOf(changes, `stats.${name}.modifier`));
+  return [{ label: [...new Set(behind.map((m) => m.label))].join(', '), value, on }];
+}
+
+/** abilityOrigin for the spellcasting modifier. */
+export function spellcastingOrigin(held: HeldSheet | null, token: Token | undefined, on: CardModifier['on']): CardModifier[] {
+  const ability = spellcastingAbilityKey(held?.data.spellcasting?.ability) as FifthEditionAbilityName | null;
+  return abilityOrigin(held, token, ability ? [ability] : [], on);
+}
+
+/** Puts modifiers on a target's entry. One an earlier roll of the same action already put there is not repeated. */
+export function addModifiers(entry: ActionCardTarget, modifiers: CardModifier[]): void {
+  if (modifiers.length === 0) return;
+  const there = (entry.modifiers ?? []).map((m) => JSON.stringify(m));
+  const added = modifiers.filter((m) => {
+    const at = there.indexOf(JSON.stringify(m));
+    if (at < 0) return true;
+    // Two alike of one roll (two equal rings) are both kept: each matches one already there.
+    there.splice(at, 1);
+    return false;
+  });
+  if (added.length > 0) entry.modifiers = [...(entry.modifiers ?? []), ...added];
+}
 
 /**
  * A character's saving throw: its bonus, the mode that `modes` and its items'

@@ -30,6 +30,8 @@ export interface CardModifier {
   label: string;
   value?: number;
   mode?: 'advantage' | 'disadvantage';
+  /** Which number it changed, where a target holds more than one. */
+  on?: 'attack' | 'damage' | 'healing';
   gmOnly?: true;
 }
 
@@ -60,6 +62,8 @@ export interface ActionCardTarget {
   /** GM-only: the target's items that changed `ac`. */
   acModifiers?: CardModifier[];
   hitChance?: number;
+  /** What the actor's items brought to its rolls on this target, for the GM and the actor's player. */
+  modifiers?: CardModifier[];
   hpBefore: number;
   hpAfter: number;
   /** 0 when the target has no hit points tracked: the card then shows neither HP nor a state. */
@@ -192,6 +196,8 @@ export interface ActionCard {
   save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true; modifiers?: CardModifier[] };
   /** The one damage roll shared by every target of a save effect. */
   damageRoll?: DamagePart[];
+  /** What the actor's items brought to `damageRoll`, for the GM and the actor's player. */
+  modifiers?: CardModifier[];
   area?: AreaSpec;
   /** GM-only. */
   recharge?: { tokenId: string; optionId: string };
@@ -225,6 +231,8 @@ export interface PlayerActionCardTarget {
   attacks?: AttackResult[];
   undoneAt?: string;
   save?: PlayerTargetSave;
+  /** Only for the actor's own player. */
+  modifiers?: CardModifier[];
   /** This viewer controls the target and its save is still pending. */
   yourSave?: true;
 }
@@ -253,6 +261,8 @@ export interface PlayerActionCard {
   targets: PlayerActionCardTarget[];
   save?: ActionCard['save'];
   damageRoll?: DamagePart[];
+  /** Only for the actor's own player. */
+  modifiers?: CardModifier[];
   area?: AreaSpec;
   pendingSaves?: number;
   selfHealing?: number;
@@ -283,13 +293,15 @@ export function ownModifiers(modifiers: CardModifier[] | undefined, userIds: str
   return shown.length > 0 ? shown : undefined;
 }
 
-function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean): PlayerActionCardTarget {
+function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean, actorUserIds: string[]): PlayerActionCardTarget {
   const out: PlayerActionCardTarget = { tokenId: t.tokenId, isCharacter: t.isCharacter };
   if (t.maskedName) out.maskedName = t.maskedName;
   else out.name = t.name;
   if (t.attack) out.attack = { ...t.attack, d20s: [...t.attack.d20s] };
   if (t.damage) out.damage = t.damage.map((d) => ({ ...d }));
   if (t.healing !== undefined) out.healing = t.healing;
+  const brought = ownModifiers(t.modifiers, actorUserIds, viewer);
+  if (brought) out.modifiers = brought;
   if (t.concentrationCheckDc !== undefined) out.concentrationCheckDc = t.concentrationCheckDc;
   if (t.concentrationRolledAt !== undefined) out.concentrationRolledAt = t.concentrationRolledAt;
   if (t.rays !== undefined) out.rays = t.rays;
@@ -338,20 +350,24 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
       || (viewer.role === 'PLAYER' && t.controllerUserIds?.includes(viewer.userId)),
   );
 
+  // Whose items the actor's modifiers tell of.
+  const actorUserIds = card.actor.userId ? [card.actor.userId] : [];
   const out: PlayerActionCard = {
     kind: 'action',
     actor,
     actionName: card.actionName,
     mode: card.mode,
-    targets: visible.map((t) => projectTarget(t, viewer, card.undoneAt !== undefined)),
+    targets: visible.map((t) => projectTarget(t, viewer, card.undoneAt !== undefined, actorUserIds)),
   };
   if (card.save) {
     const { modifiers: all, ...save } = card.save;
-    const modifiers = ownModifiers(all, card.actor.userId ? [card.actor.userId] : undefined, viewer);
+    const modifiers = ownModifiers(all, actorUserIds, viewer);
     out.save = modifiers ? { ...save, modifiers } : save;
     out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => t.save?.status === 'pending' && !t.undoneAt).length;
   }
   if (card.damageRoll) out.damageRoll = card.damageRoll.map((d) => ({ ...d }));
+  const brought = ownModifiers(card.modifiers, actorUserIds, viewer);
+  if (brought) out.modifiers = brought;
   if (card.area) out.area = JSON.parse(JSON.stringify(card.area));
   if (card.disadvantageReason) out.disadvantageReason = card.disadvantageReason;
   if (card.slotLevel !== undefined) out.slotLevel = card.slotLevel;

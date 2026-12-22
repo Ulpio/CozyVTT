@@ -19,9 +19,9 @@ import { characterInCampaign } from '../utils/characterCampaign';
 import { getState } from '../websocket/initiativeState';
 import { resourcePools, type ActorFeature } from '../rules/actions/features';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
-import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, holdSheets, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet } from './actionResolver/common';
+import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
-import { effectiveOf } from './actionResolver/itemEffects';
+import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
 import { setCondition, stateNameOf } from './actionResolver/features';
 
 export const COMBAT_REFUSAL = 'Não dá para descansar durante o combate.';
@@ -188,7 +188,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
   const faithful = campaign?.detailLevel === 'FAITHFUL';
 
   const outcome = await inMapLock(mapId, async (tx) => {
-    const held = await holdSheets(tx, ids);
+    const held = await holdSheetsWithItems(tx, ids);
     if (held.size !== ids.length) return refuse(NOT_FOUND_CHARACTER);
     const edits = await mapTokensTx(tx, mapId);
     const undo: ActionCard['undo'] = { mapId, hp: [], sheets: [] };

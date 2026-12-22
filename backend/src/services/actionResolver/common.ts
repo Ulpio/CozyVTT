@@ -29,7 +29,7 @@ import type { ActionCard, ActionCardTarget, MaskedName, UndoRecord, Viewer } fro
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { catalogueFor, featuresFor } from './catalogueFor';
 import type { ActorFeature } from '../../rules/actions/features';
-import { effectiveFor, effectiveOf, holdEffects, originOf, type EffectChange, type ItemRules } from './itemEffects';
+import { effectiveFor, effectiveOf, originOf, type EffectChange, type ItemRules } from './itemEffects';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
 import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
 
@@ -250,23 +250,18 @@ export interface HeldSheet {
   data: Sheet;
   changed: boolean;
   hpChanged: boolean;
-  /** The item effects in force when it was held; absent, like the two below, when there are none. */
+  /** The item effects in force when it was held by holdSheetsWithItems; absent, like `itemRules`, when there are none. */
   active?: ActiveEffect[];
   itemRules?: ItemRules;
-  /** `data` with those effects, as effectiveOf last worked it out: read it through effectiveOf, which follows the changes the action makes. */
-  effective?: Sheet;
 }
 
-/** Locks the characters' rows in id order and reads them afresh, with their items' effects. */
+/** Locks the characters' rows in id order and reads them afresh. What rolls or compares numbers wants holdSheetsWithItems (itemEffects.ts). */
 export async function holdSheets(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, HeldSheet>> {
   const held = new Map<string, HeldSheet>();
   for (const id of [...new Set(ids)].sort()) {
     await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${id} FOR UPDATE`;
     const character = await tx.character.findUnique({ where: { id } });
-    if (!character) continue;
-    const sheet: HeldSheet = { character, data: structuredClone(character.data) as unknown as Sheet, changed: false, hpChanged: false };
-    await holdEffects(sheet, tx);
-    held.set(id, sheet);
+    if (character) held.set(id, { character, data: structuredClone(character.data) as unknown as Sheet, changed: false, hpChanged: false });
   }
   return held;
 }

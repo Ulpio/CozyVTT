@@ -24,11 +24,12 @@ import { withMapsLocked } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { getSpiritVisibility, tokensSentTo } from '../../utils/spirit-layer';
 import { rollDice } from '../../utils/dice-parser';
-import { sheetAbilityModifier } from '../../utils/rules/fifthEdition';
+import { sheetAbilityModifier, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { attackHits, hitChance, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
+import { ABILITY_NAMES } from '../../rules/actions/savingThrow';
 import { atLevel, resourcePools, type ActorFeature } from '../../rules/actions/features';
 import type { ActionCard, ActionCardTarget, DamagePart, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
@@ -64,7 +65,7 @@ import {
   type TokenEdits,
 } from './common';
 import { featuresFor } from './catalogueFor';
-import { effectiveOf } from './itemEffects';
+import { abilityOrigin, addModifiers, effectiveOf, holdSheetsWithItems } from './itemEffects';
 import { attacksPerActionFor, checkAndSpend, giveBack, type EconomyUndo } from './economy';
 
 /** How far a touch reaches, and an unarmed strike. */
@@ -72,8 +73,6 @@ const TOUCH_FEET = 5;
 
 /** The damage type of an unarmed strike, as the sheets write it. */
 const UNARMED_DAMAGE_TYPE = 'contundente';
-
-const ABILITY_NAMES = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' } as const;
 
 /** The condition a state feature shows on its token: its state name, else the feature's. */
 export function stateNameOf(feature: ActorFeature): string {
@@ -117,9 +116,20 @@ function requestedIds(req: ActionRequest): string[] | null {
   return req.targetTokenId !== undefined ? [req.targetTokenId] : [];
 }
 
+/** The abilities an unarmed strike uses, and a heal that adds 'best-str-dex': the better of the two. */
+const BEST_STR_DEX: FifthEditionAbilityName[] = ['strength', 'dexterity'];
+
+/** The abilities a feature's heal adds the best of. */
+function healAbilities({ action }: ActorFeature): FifthEditionAbilityName[] {
+  if (action.addAbility === 'best-str-dex') return BEST_STR_DEX;
+  return action.addAbility ? [ABILITY_NAMES[action.addAbility]] : [];
+}
+
+const bestModifier = (sheet: Sheet, abilities: FifthEditionAbilityName[]): number => Math.max(...abilities.map((name) => sheetAbilityModifier(sheet, name)));
+
 /** An unarmed strike: proficiency plus the better of STR and DEX to hit, the feature's die plus that to damage. */
 function unarmedStrike(sheet: Sheet, dice: string): { bonus: number; damage: string } {
-  const mod = Math.max(sheetAbilityModifier(sheet, 'strength'), sheetAbilityModifier(sheet, 'dexterity'));
+  const mod = bestModifier(sheet, BEST_STR_DEX);
   const proficiency = typeof sheet.proficiencyBonus === 'number' ? sheet.proficiencyBonus : 2;
   return { bonus: proficiency + mod, damage: mod === 0 ? dice : `${dice}${mod > 0 ? '+' : '-'}${Math.abs(mod)}` };
 }
@@ -128,8 +138,7 @@ function unarmedStrike(sheet: Sheet, dice: string): { bonus: number; damage: str
 function healAmount(feature: ActorFeature, dice: string, sheet: Sheet, level: number, rng: Rng): number {
   const { action } = feature;
   let total = rollDice(dice, rng).total;
-  if (action.addAbility === 'best-str-dex') total += Math.max(sheetAbilityModifier(sheet, 'strength'), sheetAbilityModifier(sheet, 'dexterity'));
-  else if (action.addAbility) total += sheetAbilityModifier(sheet, ABILITY_NAMES[action.addAbility]);
+  if (action.addAbility) total += bestModifier(sheet, healAbilities(feature));
   if (action.addClassLevel) total += level;
   return Math.max(0, total);
 }
@@ -208,7 +217,7 @@ export async function resolveFeature(
       if (characters.has(token.id)) continue;
       characters.set(token.id, token.characterId && token.characterId === actor.character?.id ? actor.character : await boundCharacterTx(tx, campaignId, token));
     }
-    const held = await holdSheets(tx, [actor.character!.id, ...[...characters.values()].map((c) => c?.id)].filter((id): id is string => !!id));
+    const held = await holdSheetsWithItems(tx, [actor.character!.id, ...[...characters.values()].map((c) => c?.id)].filter((id): id is string => !!id));
     const actorSheet = held.get(actor.character!.id);
     if (!actorSheet) return refuse(CANNOT_RESOLVE);
     const sheetOf = (token: Token) => {
@@ -277,11 +286,13 @@ export async function resolveFeature(
         const target = picked[0];
         const entry = entryFor(target);
         entry.healing = healing;
+        if (!chosen) addModifiers(entry, abilityOrigin(actorSheet, actorToken, healAbilities(feature), 'healing'));
         changeHitPoints(entry, target, sheetOf(target), healing, edits, undo);
       } else if (action.kind === 'attacks') {
         // One unarmed strike per target named, each against that target's AC.
         card.mode = mode;
         const strike = unarmedStrike(effectiveOf(actorSheet, actorToken).sheet, atLevel(action.attacks!.unarmedDice, level) ?? '1');
+        const origin = (on: 'attack' | 'damage') => abilityOrigin(actorSheet, actorToken, BEST_STR_DEX, on);
         const dealt = new Map<string, number>();
         for (const token of picked) {
           const entry = entryFor(token);
@@ -289,7 +300,9 @@ export async function resolveFeature(
           const roll = rollAttack(strike.bonus, mode, rng);
           const { hit, critical } = attackHits(roll, entry.ac);
           entry.attacks = [...(entry.attacks ?? []), { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical }];
+          addModifiers(entry, origin('attack'));
           if (!hit) continue;
+          addModifiers(entry, origin('damage'));
           const r = rollDamage(strike.damage, critical, rng);
           const part: DamagePart = { total: Math.max(0, r.total), type: UNARMED_DAMAGE_TYPE, breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
           entry.damage = [...(entry.damage ?? []), part];

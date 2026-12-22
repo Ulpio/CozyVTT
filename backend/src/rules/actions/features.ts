@@ -12,6 +12,7 @@
 import { FeatureActionSchema, type FeatureAction } from '../../compendium/schemas';
 import { sheetAbilityModifier } from '../../utils/rules/fifthEdition';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
+import { ABILITY_NAMES } from './savingThrow';
 import { characterLevel, commonBonusActions, type ActionOption, type FeatureRider, type ResolvedActionSpec } from './catalogue';
 
 /** A value by class level: the entry with the highest key at or below the level applies. */
@@ -57,8 +58,6 @@ export interface ResourcePool {
   spent: number;
   recovers: 'short' | 'long';
 }
-
-const ABILITY_NAMES = { str: 'strength', dex: 'dexterity', con: 'constitution', int: 'intelligence', wis: 'wisdom', cha: 'charisma' } as const;
 
 /** The value for `level` of a by-level table, or undefined below its first key. */
 export function atLevel<T>(table: ByLevel<T>, level: number): T | undefined {

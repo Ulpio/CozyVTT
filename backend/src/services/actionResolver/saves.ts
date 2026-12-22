@@ -38,7 +38,7 @@ import {
 } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
-import { characterSave, effectiveOf, originOf } from './itemEffects';
+import { addModifiers, characterSave, effectiveOf, holdSheetsWithItems, originOf, spellcastingOrigin } from './itemEffects';
 import { cantripTier, withLongRange } from './dice';
 import { areaTargets } from './areaTargets';
 import { attacksPerActionFor, checkAndSpend, giveBack, type EconomyUndo } from './economy';
@@ -62,7 +62,6 @@ import {
   defaultRng,
   footprint,
   healingDice,
-  holdSheets,
   mapTokensTx,
   markSeenBy,
   maskFor,
@@ -280,7 +279,7 @@ export async function resolveTargetedAction(
     }
     // An area catches creatures: a sheet of this campaign, or a stat block.
     if (targeting?.kind === 'area') picked = picked.filter(({ token }) => characters.get(token.id) || (token.statBlock && typeof token.statBlock === 'object'));
-    const held = await holdSheets(tx, [actor.character?.id, ...[...characters.values()].map((c) => c?.id)].filter((id): id is string => !!id));
+    const held = await holdSheetsWithItems(tx, [actor.character?.id, ...[...characters.values()].map((c) => c?.id)].filter((id): id is string => !!id));
     const actorSheet = actor.character ? held.get(actor.character.id) ?? null : null;
     const sheetOf = (token: Token) => {
       const c = characters.get(token.id);
@@ -328,6 +327,8 @@ export async function resolveTargetedAction(
       const effect = spec.save!;
       const lines = damageLines(spec, undefined, actorNow, slotLevel);
       if (lines.length > 0) card.damageRoll = rollLines(lines, rng);
+      const added = lines.length > 0 && spec.damageAddsModifier ? spellcastingOrigin(actorSheet, actorToken, 'damage') : [];
+      if (added.length > 0) card.modifiers = added;
       card.save = { ability: effect.ability, dc: effect.dc, halfOnSave: effect.halfOnSave };
       if (effect.fullOnSave) card.save.fullOnSave = true;
       const origin = spec.source === 'spell' ? originOf(actor.changes, 'spellcasting.spellSaveDC') : [];
@@ -344,6 +345,7 @@ export async function resolveTargetedAction(
         if (entries.has(token.id)) continue;
         const entry = entryFor(token);
         entry.healing = healing;
+        if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
         changeHitPoints(entry, token, sheetOf(token), healing, edits, undo);
       }
     } else {
@@ -367,6 +369,7 @@ export async function resolveTargetedAction(
         }
         if (spec.rays) entry.rays = (entry.rays ?? 0) + 1;
         if (!hit || lines.length === 0) continue;
+        if (spec.damageAddsModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'damage'));
         const parts = lines.map((line) => {
           const r = rollDamage(line.dice, critical, rng);
           const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
@@ -455,7 +458,7 @@ async function rollOnCard(
     const token = tokenOf(t.tokenId);
     characters.set(t.tokenId, token ? await boundCharacterTx(tx, campaignId, token) : null);
   }
-  const held = await holdSheets(tx, [...characters.values()].map((c) => c?.id).filter((id): id is string => !!id));
+  const held = await holdSheetsWithItems(tx, [...characters.values()].map((c) => c?.id).filter((id): id is string => !!id));
   for (const t of targets) {
     const c = characters.get(t.tokenId);
     rollSaveFor(t, tokenOf(t.tokenId), c ? held.get(c.id) ?? null : null, mode, rolledBy, card, edits, rng);

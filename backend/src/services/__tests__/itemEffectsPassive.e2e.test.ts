@@ -12,7 +12,8 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
-import { listActions, resolveAction, rollConcentration, rollPendingSave, type ActionRequest } from '../actionResolver';
+import { listActions, resolveAction, rollConcentration, rollPendingSave, undoAction, type ActionRequest } from '../actionResolver';
+import { takeRest } from '../rest';
 import { activeEffectsFor, effectiveFor, factsOf } from '../actionResolver/itemEffects';
 import { speedFeetFor } from '../actionResolver/economy';
 import { metadataFor } from '../actionMessages';
@@ -39,6 +40,8 @@ function ok<T extends { ok: boolean }>(out: T): Extract<T, { ok: true }> {
 
 const always = (id: string, action: Record<string, unknown>, conditions: unknown[] = []) =>
   ({ id, when: { on: 'always' }, if: conditions, do: action, limit: { kind: 'always' } });
+
+const feature = (name: string, action: Record<string, unknown>) => ({ name, level: 1, description: 'Texto inventado.', mechanics: { action } });
 
 /** A level 5 caster with a sword, a rapier whose finesse only the book tells, and what `inventory` holds. */
 function sheetWith(inventory: any[]): any {
@@ -137,6 +140,14 @@ beforeAll(async () => {
       entry('weapon', 'florete', 'Florete', { range: 'melee', damage: { dice: '1d8', type: 'perfurante' }, properties: ['acuidade'] }),
       entry('armor', 'couro', 'Couro', { category: 'light', baseAc: 11, addDex: true }),
       entry('armor', 'placas', 'Placas', { category: 'heavy', baseAc: 18, addDex: false }),
+      entry('spell', 'cura', 'Cura', { level: 1, range: 'Toque', concentration: false, mechanics: { healing: '1d8', healingAddsModifier: true, damage: [] } }),
+      entry('spell', 'cura-dupla', 'Cura Dupla', { level: 1, range: '18 metros', concentration: false, mechanics: { healing: '1d4', healingAddsModifier: true, damage: [], targets: 2 } }),
+      entry('spell', 'seta', 'Seta', { level: 0, range: '18 metros', concentration: false, mechanics: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fogo' }], damageAddsModifier: true } }),
+      entry('spell', 'onda', 'Onda', { level: 0, range: '18 metros', concentration: false, mechanics: { save: 'str', damage: [{ dice: '1d8', type: 'fogo' }], damageAddsModifier: true } }),
+      entry('class', 'inventada', 'Inventada', { features: [
+        feature('Socos', { key: 'socos', kind: 'attacks', cost: 'none', attacks: { count: 1, unarmedDice: { '1': '1d4' } } }),
+        feature('Alento', { key: 'alento', kind: 'heal', cost: 'none', resources: [{ key: 'alento', max: { ability: 'cha', min: 1 }, recovers: 'long' }], spends: { key: 'alento' }, dice: { '1': '1d6' }, addAbility: 'cha' }),
+      ] }),
       entry('spell', 'estouro', 'Estouro', { level: 1, range: '18 metros', concentration: false, mechanics: { save: 'con', damage: [{ dice: '2d6', type: 'fogo' }], halfOnSave: true } }),
     ],
   });
@@ -230,6 +241,18 @@ describe('abilities, attacks and spells', () => {
     expect(card.targets[0].damage![0].total).toBe(9);
   });
 
+  it('a weapon of a book the campaign has turned off is read off its row alone', async () => {
+    const gloves = await libraryItem('Luvas Ágeis', [always('dex', { do: 'ability', ability: 'dex', mode: 'set', value: 18 })]);
+    const rapier = async () => (await effectiveFor(campaignId, sheetWith([worn(gloves)]))).sheet.attacks![1].attackBonus;
+    expect(await rapier()).toBe(7);
+    await prisma.campaignBook.delete({ where: { campaignId_bookId: { campaignId, bookId: BOOK } } });
+    try {
+      expect(await rapier()).toBe(5);
+    } finally {
+      await prisma.campaignBook.create({ data: { campaignId, bookId: BOOK } });
+    }
+  });
+
   it('a spell DC bonus is on the card, with its item for the GM and the caster only', async () => {
     const wand = await libraryItem('Varinha Firme', [always('dc', { do: 'bonus', to: 'spellDc', amount: 2 })]);
     await setSheet(heroId, sheetWith([worn(wand)]));
@@ -261,6 +284,74 @@ describe('abilities, attacks and spells', () => {
       clearState(campaignId);
     }
     await flushCombatWrites();
+  });
+});
+
+describe('numbers a raised ability changes', () => {
+  /** The hero of the invented class, knowing the invented spells, wearing an item that sets each ability named. */
+  async function raised(...abilities: [string, number][]) {
+    const item = await libraryItem('Tiara', abilities.map(([ability, value]) => always(ability, { do: 'ability', ability, mode: 'set', value })));
+    const data = sheetWith([worn(item)]);
+    data.origin = { class: { bookId: BOOK, slug: 'inventada' } };
+    data.hp.current = 10;
+    data.spellcasting.spells = ['cura', 'cura-dupla', 'seta', 'onda'].map((slug) => (
+      { level: slug.startsWith('cura') ? 1 : 0, name: slug, prepared: true, ritual: false, concentration: false, compendiumRef: { bookId: BOOK, slug } }));
+    await setSheet(heroId, data);
+  }
+  const spell = (slug: string, over: Partial<ActionRequest>, rng: Rng) => resolveAction(campaignId, p1, act({ actionId: `spell:${BOOK}/${slug}`, ...over }), rng);
+  const featureId = (key: string) => `feature:${BOOK}/inventada/${key}`;
+  const tiara = (value: number, on: string) => ({ label: 'Tiara', value, on });
+
+  it('names the item behind a spell healing, on every target, for the GM and the caster only', async () => {
+    await raised(['int', 20]);
+    const one = ok(await spell('cura', { targetTokenId: 'hero' }, seq(4))).card;
+    expect(one.targets[0]).toMatchObject({ healing: 9, modifiers: [tiara(2, 'healing')] });
+    expect((projectActionCard(one, p1) as any).targets[0].modifiers).toEqual([tiara(2, 'healing')]);
+    expect(JSON.stringify(projectActionCard(one, p2))).not.toContain('Tiara');
+    const two = ok(await spell('cura-dupla', { targetTokenIds: ['hero', 'ally'] }, seq(4))).card;
+    expect(two.targets.map((t) => [t.healing, t.modifiers])).toEqual([[9, [tiara(2, 'healing')]], [9, [tiara(2, 'healing')]]]);
+  });
+
+  it('names the item behind the modifier a spell adds to its damage', async () => {
+    await raised(['int', 20]);
+    const attack = ok(await spell('seta', { targetTokenId: 'beast' }, seq(15, 3))).card;
+    expect(attack.targets[0].damage![0].total).toBe(8);
+    expect(attack.targets[0].modifiers).toContainEqual(tiara(2, 'damage'));
+    // The damage of a save is rolled once for every target, so its origin is the card's.
+    const save = ok(await spell('onda', { targetTokenId: 'beast' }, seq(3, 2))).card;
+    expect(save.damageRoll![0].total).toBe(8);
+    expect(save.modifiers).toEqual([tiara(2, 'damage')]);
+    expect((projectActionCard(save, p1) as any).modifiers).toEqual([tiara(2, 'damage')]);
+    expect(JSON.stringify(projectActionCard(save, p2))).not.toContain('Tiara');
+  });
+
+  it('names the item behind an unarmed strike, by the ability the strike uses', async () => {
+    const strike = async (rng: Rng) => ok(await resolveAction(campaignId, p1, act({ actionId: featureId('socos'), targetTokenIds: ['beast'] }), rng)).card.targets[0];
+    await raised(['str', 20]);
+    // STR +5 in place of DEX +2, with proficiency +3.
+    const hit = await strike(seq(10, 2));
+    expect(hit).toMatchObject({ attacks: [{ total: 18, hit: true }], damage: [{ total: 7 }], modifiers: [tiara(3, 'attack'), tiara(3, 'damage')] });
+    expect((await strike(seq(2))).modifiers).toEqual([tiara(3, 'attack')]);
+    // STR 12 is still below DEX: the strike does not change.
+    await raised(['str', 12]);
+    expect(await strike(seq(10, 2))).toMatchObject({ attacks: [{ total: 15 }], damage: [{ total: 4 }] });
+    expect((await strike(seq(10, 2))).modifiers).toBeUndefined();
+  });
+
+  it('a raised CHA counts in a feature healing and in its pool, through use, rest and undo', async () => {
+    await raised(['cha', 16]);
+    const breathe = () => resolveAction(campaignId, p1, act({ actionId: featureId('alento') }), seq(1));
+    const pool = async () => ((await listActions(campaignId, p1, mapId, 'hero')) as any).options.find((o: any) => o.id === featureId('alento')).uses;
+    expect(await pool()).toEqual({ left: 3, max: 3 });
+    const cards = [ok(await breathe()), ok(await breathe()), ok(await breathe())];
+    expect(cards[0].card.targets[0]).toMatchObject({ healing: 4, modifiers: [tiara(3, 'healing')] });
+    expect(await breathe()).toEqual({ ok: false, error: 'Sem usos restantes.' });
+    const rested = ok(await takeRest(campaignId, gm, [heroId], 'long'));
+    expect(await pool()).toEqual({ left: 3, max: 3 });
+    ok(await undoAction(campaignId, gm, rested.messageId));
+    expect(await pool()).toEqual({ left: 0, max: 3 });
+    ok(await undoAction(campaignId, gm, cards[2].messageId));
+    expect(await pool()).toEqual({ left: 1, max: 3 });
   });
 });
 

@@ -63,7 +63,6 @@ import {
   defaultRng,
   footprint,
   healingDice,
-  holdSheets,
   inMapLock,
   loadActor,
   mapTokensTx,
@@ -78,7 +77,7 @@ import {
   writeTokens,
   type Sheet,
 } from './actionResolver/common';
-import { characterSave, effectiveOf } from './actionResolver/itemEffects';
+import { addModifiers, characterSave, effectiveOf, holdSheetsWithItems, spellcastingOrigin } from './actionResolver/itemEffects';
 import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction } from './actionResolver/saves';
 import { resolveFeature } from './actionResolver/features';
@@ -257,7 +256,7 @@ export async function resolveAction(
     const targetCharacter = target?.characterId && target.characterId === actor.character?.id
       ? actor.character
       : target ? await boundCharacterTx(tx, campaignId, target) : null;
-    const held = await holdSheets(tx, [actor.character?.id, targetCharacter?.id].filter((id): id is string => !!id));
+    const held = await holdSheetsWithItems(tx, [actor.character?.id, targetCharacter?.id].filter((id): id is string => !!id));
     const actorSheet = actor.character ? held.get(actor.character.id) ?? null : null;
     const targetSheet = targetCharacter ? held.get(targetCharacter.id) ?? null : null;
 
@@ -315,6 +314,7 @@ export async function resolveAction(
           // A running state's flat bonus (Rage) joins the weapon's first line, never doubled.
           const stateBonus = actorNow ? stateDamageBonus(actor.features, spec, actorNow) : 0;
           if (stateBonus !== 0 && lines.length > 0) lines[0] = { ...lines[0], dice: `${lines[0].dice}${stateBonus > 0 ? '+' : '-'}${Math.abs(stateBonus)}` };
+          if (spec.damageAddsModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'damage'));
           const damage: DamagePart[] = lines.map((line) => {
             const r = rollDamage(line.dice, critical, rng);
             const part: DamagePart = { total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
@@ -341,6 +341,7 @@ export async function resolveAction(
         const rolled = rollDice(dice, rng).total;
         const modifier = spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0;
         entry.healing = Math.max(0, rolled + modifier);
+        if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
         delta = entry.healing;
       }
 
@@ -453,7 +454,7 @@ export async function rollConcentration(
     if (!entry) return refuse(INVALID_TARGET);
     if (entry.undoneAt) return refuse(ALREADY_UNDONE);
     if (entry.concentrationRolledAt) return refuse(ALREADY_ROLLED);
-    const held = await holdSheets(tx, [characterId]);
+    const held = await holdSheetsWithItems(tx, [characterId]);
     const sheet = held.get(characterId);
     if (!sheet) return refuse(INVALID_TARGET);
     // Ended already: the check stays open, for when the undo of what ended it brings the spell back.

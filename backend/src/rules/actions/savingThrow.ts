@@ -22,18 +22,19 @@ export function saveSucceeds(total: number, dc: number): boolean {
   return total >= dc;
 }
 
-const LONG_NAME: Record<Ability, string> = {
+/** The abilities as a sheet names them. */
+export const ABILITY_NAMES = {
   str: 'strength',
   dex: 'dexterity',
   con: 'constitution',
   int: 'intelligence',
   wis: 'wisdom',
   cha: 'charisma',
-};
+} as const satisfies Record<Ability, string>;
 
 /** A character's saving throw bonus: the sheet's total, else the ability modifier, else 0. */
 export function characterSaveBonus(sheet: FifthEditionCharacterData, ability: Ability): number {
-  const name = LONG_NAME[ability];
+  const name = ABILITY_NAMES[ability];
   const save = (sheet?.savingThrows as Record<string, { bonus?: unknown } | undefined> | undefined)?.[name]?.bonus;
   if (typeof save === 'number') return save;
   const mod = (sheet?.stats as Record<string, { modifier?: unknown } | undefined> | undefined)?.[name]?.modifier;
