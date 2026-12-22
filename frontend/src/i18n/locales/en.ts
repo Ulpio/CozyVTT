@@ -2615,6 +2615,20 @@ const en = {
     noPermission: 'You do not have permission to edit this character. Only its owner or the GM of its campaign can edit it.',
   },
 
+  noCharacter: {
+    title: 'You have no character in this campaign yet',
+    text: 'Create one now or bring one you already have. The game master puts it on the map.',
+    create: 'Create a character',
+    bring: 'Bring one of mine',
+    bringTitle: 'Bring a character',
+    bringOne: 'Bring',
+    bringNamed: 'Bring {{name}}',
+    brought: '{{name}} joined the campaign',
+    bringFailed: 'The character could not be brought in.',
+    noneFree: "No free character of this campaign's system. One in another campaign has to be moved from My Characters.",
+    bringHint: 'Characters of other systems or already in a campaign are not listed.',
+  },
+
   characterCreated: {
     title: '{{name}} is ready',
     inCampaign: 'The character is already in the campaign. What now?',

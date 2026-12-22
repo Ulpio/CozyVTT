@@ -2617,6 +2617,20 @@ const ptBR: Messages = {
     noPermission: 'Você não tem permissão para editar este personagem. Só o dono dele ou o mestre da campanha pode editá-lo.',
   },
 
+  noCharacter: {
+    title: 'Você ainda não tem personagem nesta campanha',
+    text: 'Crie um agora ou traga um que já tem. Depois o mestre coloca ele no mapa.',
+    create: 'Criar personagem',
+    bring: 'Trazer um meu',
+    bringTitle: 'Trazer um personagem',
+    bringOne: 'Trazer',
+    bringNamed: 'Trazer {{name}}',
+    brought: '{{name}} entrou na campanha',
+    bringFailed: 'Não foi possível trazer o personagem.',
+    noneFree: 'Nenhum personagem livre do sistema desta campanha. Para mudar um que está em outra campanha, vá em Meus personagens.',
+    bringHint: 'Personagens de outros sistemas ou que já estão em uma campanha não aparecem aqui.',
+  },
+
   characterCreated: {
     title: 'Personagem criado: {{name}}',
     inCampaign: 'O personagem já está na campanha. E agora?',

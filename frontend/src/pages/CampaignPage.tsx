@@ -28,6 +28,7 @@ import { ArrowLeft, Loader2 } from 'lucide-react';
 
 // Campaign components
 import CampaignInfo from '@/components/campaign/CampaignInfo';
+import NoCharacterPanel from '@/components/campaign/NoCharacterPanel';
 import PreparingBanner from '@/components/campaign/PreparingBanner';
 import ActionResultToasts from '@/components/campaign/actionBar/ActionResultToasts';
 import CampaignRoster from '@/components/campaign/CampaignRoster';
@@ -253,9 +254,11 @@ function CampaignPageContent() {
   // arrangement remounts none of them.
   const tableParts: Record<TablePart, ReactNode> = {
     map: (
-      // The banner over a map the GM is preparing, then the map below it.
+      // The banner over a map the GM is preparing, or what a player with no
+      // character can do about it, then the map below it.
       <div className="flex h-full w-full flex-col">
         <PreparingBanner />
+        <NoCharacterPanel />
         <div className="relative min-h-0 flex-1">
           <Suspense
             fallback={
