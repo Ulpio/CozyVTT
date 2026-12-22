@@ -6,7 +6,12 @@
 // ============================================
 
 import type { TFunction } from 'i18next';
-import type { ActionCardTarget, ActionCardView, ActionDamagePart, ActionMaskedName, PlayerActionCardTarget } from '@/types/actions';
+import { conditionLabel } from '@/utils/conditions';
+import { describeEffect } from '@/utils/itemEffectText';
+import type {
+  ActionCardCondition, ActionCardItemHealing, ActionCardModifier, ActionCardTarget, ActionCardView, ActionDamagePart, ActionMaskedName, ActionUnusedItemOption,
+  PlayerActionCardTarget,
+} from '@/types/actions';
 
 export type CardTarget = ActionCardTarget | PlayerActionCardTarget;
 
@@ -25,11 +30,55 @@ export function cardHeader(t: TFunction, card: ActionCardView): string {
     : t('actionCard.headerNoTarget', { actor, action: card.actionName });
 }
 
+/** One line of damage. Where the target's defenses changed it, the total is what was taken, and what changed it is named. */
+function damagePart(t: TFunction, { total: rolled, type = '', breakdown, label, taken }: ActionDamagePart): string {
+  const total = taken?.total ?? rolled;
+  const line = label
+    ? t('actionCard.riderPart', { label, dice: breakdown.split(':')[0].trim(), total, type })
+    : t(taken && type ? 'actionCard.damageOfType' : 'actionCard.damagePart', { total, type });
+  return taken ? t('actionCard.damageTaken', { damage: line.trim(), how: t(`actionCard.taken.${taken.reason}`), label: taken.label }) : line.trim();
+}
+
 /** The damage lines; a rider's (Sneak Attack) is named, with the dice it rolled: the breakdown's "2d6: 3+2". */
 export function damageText(t: TFunction, parts: ActionDamagePart[]): string {
-  return parts.map((d) => (d.label
-    ? t('actionCard.riderPart', { label: d.label, dice: d.breakdown.split(':')[0].trim(), total: d.total, type: d.type ?? '' })
-    : t('actionCard.damagePart', { total: d.total, type: d.type ?? '' })).trim()).join(', ');
+  return parts.map((d) => damagePart(t, d)).join(', ');
+}
+
+export const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+
+/** What an item brought, "Attack: +2 (Vigil Blade)"; `on` names the number where the modifier does not. */
+export function modifierText(t: TFunction, m: ActionCardModifier, on?: 'ac' | 'dc' | 'save'): string {
+  const brought = [
+    ...(m.value !== undefined ? [signed(m.value)] : []),
+    ...(m.mode ? [t(`actionCard.${m.mode}`)] : []),
+    ...(m.critMin !== undefined ? [t('items.do.critRange', { min: m.critMin })] : []),
+  ].join(', ');
+  const modifier = `${brought} (${m.label})`;
+  const number = on ?? m.on;
+  return number ? t('actionCard.modifier', { number: t(`actionCard.modifierOn.${number}`), modifier }) : modifier;
+}
+
+const CONDITION_KEYS = {
+  applied: 'applied', pending: 'pending', saved: 'saved', immune: 'immune', 'other-save': 'otherSave', gone: 'gone',
+} as const;
+
+/** A condition an item put on the target, or why it did not take. */
+export function conditionText(t: TFunction, c: ActionCardCondition): string {
+  const condition = `${conditionLabel(c.name)}${c.rounds !== undefined ? t('items.do.applyRounds', { count: c.rounds }) : ''}`;
+  const line = c.status === 'immune' && c.immuneBy
+    ? t('actionCard.condition.immuneBy', { condition, by: c.immuneBy })
+    : t(`actionCard.condition.${CONDITION_KEYS[c.status]}`, { condition });
+  return c.label ? `${line} (${c.label})` : line;
+}
+
+/** What an item healed the actor, and what was rolled when not all of it counted. */
+export function itemHealingText(t: TFunction, name: string, h: ActionCardItemHealing): string {
+  const line = t(h.temporary ? 'actionCard.itemTemporaryHp' : 'actionCard.itemHealing', { name, amount: h.gained, label: h.label });
+  return h.gained === h.amount ? line : `${line} · ${t('actionCard.itemHealingRolled', { amount: h.amount })}`;
+}
+
+export function unusedOptionText(t: TFunction, o: ActionUnusedItemOption): string {
+  return t(o.spent ? 'actionCard.itemOptionWasted' : 'actionCard.itemOptionUnused', { name: o.itemName, effect: describeEffect(o.effect, t) });
 }
 
 /** How many saves the card still waits for: the player's count is projected, the GM counts them. */

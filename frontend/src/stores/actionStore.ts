@@ -8,7 +8,8 @@
 //   • an area: the template follows the pointer (`setAreaAim`), and a click
 //     places it and resolves (`placeArea`); a tap only aims, and the hint's
 //     Confirm resolves.
-// Self-reach actions with no area and no target list resolve at once. The
+// Self-reach actions with no area and no target list resolve at once, unless
+// an item effect can be chosen for them: those wait for Confirm. The
 // targeting logic lives here and in utils/actionTargeting.ts; the map only
 // reads `pending` and calls these.
 // ============================================
@@ -29,6 +30,8 @@ export interface PendingAction {
   grip?: 'one' | 'two';
   /** Features added to a weapon attack, chosen while the target is picked (a slot rider carries its slot level). */
   riders?: ActionRiderChoice[];
+  /** The limited item effects chosen for it, by key, while the target is picked. */
+  itemEffects?: string[];
   /** A feature that heals from a pool (Lay on Hands): how much to spend. */
   amount?: number;
   /** The tokens picked so far, in order, for an action with several targets (a ray may repeat one). */
@@ -49,6 +52,8 @@ interface ActionState {
   begin: (p: Omit<PendingAction, 'picked' | 'area'>) => void;
   /** Turn a rider of the pending weapon attack on (with its slot level, if it spends one) or off. */
   setRider: (rider: ActionRiderChoice, on: boolean) => void;
+  /** Turn a limited item effect of the pending action on or off. */
+  setItemEffect: (key: string, on: boolean) => void;
   cancel: () => void;
   setMode: (m: ActionRollMode) => void;
   resolvePending: (targetTokenId?: string) => Promise<ResolveResult>;
@@ -75,13 +80,32 @@ export function targetsNeeded(pending: Pick<PendingAction, 'option' | 'slotLevel
   return t.count + (t.perSlot ?? 0) * above;
 }
 
+/** Whether an item effect can be chosen for the action: it is then never sent as it is picked. */
+export function choosesItems(option: ActionOption): boolean {
+  return option.itemOptions?.some((o) => o.usesLeft !== 0) ?? false;
+}
+
 /** Whether the action is aimed at nobody: a self action with no area and no target list (a draining touch reads "self" but attacks someone). */
-function resolvesAtOnce(option: ActionOption): boolean {
+function aimedAtNobody(option: ActionOption): boolean {
   const kind = option.targeting?.kind;
   // A feature that is aimed at no one (Rage, Second Wind, Action Surge) has no reach.
   if (option.resolution === 'feature' && !option.reach) return true;
   return option.reach?.kind === 'self' && kind !== 'area' && kind !== 'multi' && option.resolution !== 'attack';
 }
+
+/** A cast or posted action, sent as it is picked: it names no target. */
+const castWithoutTarget = (option: ActionOption) => option.reach?.kind !== 'self' && (option.resolution === 'cast' || option.resolution === 'post');
+
+/** Whether `begin` sends the action itself. */
+const resolvesAtOnce = (option: ActionOption) => aimedAtNobody(option) && !choosesItems(option);
+
+/** Whether the action waits for Confirm alone: it has no target, only item effects to choose. */
+export function confirmsOnly(option: ActionOption): boolean {
+  return choosesItems(option) && (aimedAtNobody(option) || castWithoutTarget(option));
+}
+
+/** Whether the bar sends the action as it is picked, beside those `begin` sends. */
+export const sentWhenPicked = (option: ActionOption): boolean => castWithoutTarget(option) && !choosesItems(option);
 
 /**
  * Whether picking the action leaves a step to back out of, a target to choose
@@ -89,8 +113,7 @@ function resolvesAtOnce(option: ActionOption): boolean {
  * or a posted action, is sent as it is picked.
  */
 export function waitsForTarget(option: ActionOption): boolean {
-  const sentAtOnce = option.reach?.kind !== 'self' && (option.resolution === 'cast' || option.resolution === 'post');
-  return !sentAtOnce && !resolvesAtOnce(option);
+  return !sentWhenPicked(option) && !resolvesAtOnce(option);
 }
 
 let errorSeq = 0;
@@ -142,6 +165,7 @@ export const useActionStore = create<ActionState>((set, get) => {
       ...(pending.slotLevel !== undefined ? { slotLevel: pending.slotLevel } : {}),
       ...(pending.grip !== undefined ? { grip: pending.grip } : {}),
       ...(pending.riders && pending.riders.length > 0 ? { riders: pending.riders.map((r) => ({ ...r })) } : {}),
+      ...(pending.itemEffects && pending.itemEffects.length > 0 ? { itemEffects: [...pending.itemEffects] } : {}),
       ...(pending.amount !== undefined ? { amount: pending.amount } : {}),
     };
   }
@@ -168,12 +192,21 @@ export const useActionStore = create<ActionState>((set, get) => {
       set({ pending: { ...pending, riders: on ? [...others, rider] : others } });
     },
 
+    setItemEffect: (key, on) => {
+      const pending = get().pending;
+      if (!pending) return;
+      const others = (pending.itemEffects ?? []).filter((k) => k !== key);
+      set({ pending: { ...pending, itemEffects: on ? [...others, key] : others } });
+    },
+
     report: (error) => { refuseLocally(error); },
 
     setMode: (mode) => set({ mode }),
 
     resolvePending: async (targetTokenId) => {
       const { pending } = get();
+      // A click on a token is no Confirm: the action has no target.
+      if (pending && targetTokenId !== undefined && confirmsOnly(pending.option)) return { ok: false, error: 'Nothing to aim' };
       const request = pending && requestFor(pending, targetTokenId !== undefined ? { targetTokenId } : {});
       if (!request) return { ok: false, error: 'Nothing to resolve' };
       return send(request);
@@ -210,6 +243,8 @@ export const useActionStore = create<ActionState>((set, get) => {
         if (!targeting.distinct && pending.picked.length !== targetsNeeded(pending)) return refuseLocally(PICK_EVERY_RAY);
         if (pending.picked.length === 0) return refuseLocally(PICK_A_TARGET);
         aimedAt = { targetTokenIds: [...pending.picked] };
+      } else if (confirmsOnly(pending.option)) {
+        aimedAt = {};
       } else {
         return { ok: false, error: 'Nothing to confirm' };
       }

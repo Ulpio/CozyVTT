@@ -11,7 +11,9 @@ import React from 'react';
 import { Dices } from 'lucide-react';
 import { shouldUseWhiteText } from '@/utils/themeColor';
 import { COLOR_PRESETS } from '../colorPresets';
+import type { EffectiveChange } from '@/types/campaignItems';
 import type { RollTargetProps } from '../../useSheetRolls';
+import { ItemEffectMark } from './ItemEffectMark';
 
 interface StatBlockProps {
   label: string;
@@ -26,6 +28,9 @@ interface StatBlockProps {
   onRoll?: () => void;
   /** The check as a d20 test, from `rollTarget`. */
   rollAs?: RollTargetProps;
+  /** The ability's full name and what items changed of its score, for the mark that tells it. */
+  name?: string;
+  change?: EffectiveChange;
 }
 
 /**
@@ -42,6 +47,8 @@ export const StatBlock: React.FC<StatBlockProps> = ({
   customColor,
   onRoll,
   rollAs,
+  name = label,
+  change,
 }) => {
   const formatModifier = (mod: number): string => {
     return mod >= 0 ? `+${mod}` : `${mod}`;
@@ -101,6 +108,7 @@ export const StatBlock: React.FC<StatBlockProps> = ({
           {score}
         </span>
       </div>
+      <ItemEffectMark name={name} change={change} />
     </div>
   );
 };

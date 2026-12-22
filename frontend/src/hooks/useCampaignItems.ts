@@ -9,14 +9,16 @@
  * sheet shows the entry's stored name and nothing from the library. Any other
  * failure leaves the id out, so the entry shows as a plain item and the next
  * change of ids, or the connection coming back to the campaign, asks again.
- * Without a campaign nothing is fetched.
+ * Without a campaign nothing is fetched. At a table, an item the server says has
+ * changed (`campaign.item.changed`) is dropped and read again by the sheets
+ * that show it.
  */
 
 import { useEffect, useReducer, useRef } from 'react';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { apiErrorStatus } from '@/utils/errors';
-import type { CampaignItem } from '@/types/campaignItems';
+import type { CampaignItem, CampaignItemChanged } from '@/types/campaignItems';
 
 export type CampaignItemLookup = CampaignItem | 'removed';
 
@@ -30,21 +32,20 @@ function fetchOnce(campaignId: string, id: string): Promise<boolean> {
   const key = keyOf(campaignId, id);
   let pending = inflight.get(key);
   if (!pending) {
-    pending = api
+    const started: Promise<boolean> = api
       .getCampaignItem(campaignId, id)
-      .then(({ item }) => {
-        cache.set(key, item.archivedAt ? 'removed' : item);
-        return true;
-      })
-      .catch((err: unknown) => {
-        if (apiErrorStatus(err) !== 404) return false;
-        cache.set(key, 'removed');
-        return true;
-      })
-      .finally(() => {
+      .then(({ item }): CampaignItemLookup => (item.archivedAt ? 'removed' : item))
+      .catch((err: unknown) => (apiErrorStatus(err) === 404 ? 'removed' as const : null))
+      .then((read) => {
+        // The item changed while this was on its way: a later read has the answer.
+        const latest = inflight.get(key);
+        if (latest !== started) return latest ?? cache.has(key);
         inflight.delete(key);
+        if (read) cache.set(key, read);
+        return read !== null;
       });
-    inflight.set(key, pending);
+    inflight.set(key, started);
+    pending = started;
   }
   return pending;
 }
@@ -55,7 +56,9 @@ export function useCampaignItems(campaignId: string | null | undefined, ids: Arr
   const wanted = [...new Set(ids.filter((id): id is string => !!id))].sort().join(',');
 
   // A read that failed because the network did is made again once it is back.
-  const joinedEpoch = useOptionalWebSocket()?.joinedEpoch;
+  const ws = useOptionalWebSocket();
+  const joinedEpoch = ws?.joinedEpoch;
+  const socket = ws?.socket;
 
   const asked = useRef(new Set<string>());
 
@@ -72,6 +75,23 @@ export function useCampaignItems(campaignId: string | null | undefined, ids: Arr
       });
     }
   }, [campaignId, wanted, joinedEpoch]);
+
+  useEffect(() => {
+    if (!socket || !campaignId || !wanted) return;
+    const onChanged = ({ campaignItemId: id }: CampaignItemChanged) => {
+      if (!wanted.split(',').includes(id)) return;
+      const key = keyOf(campaignId, id);
+      cache.delete(key);
+      inflight.delete(key);
+      refresh();
+      void fetchOnce(campaignId, id).then((read) => {
+        if (!read) asked.current.delete(key);
+        refresh();
+      });
+    };
+    socket.on('campaign.item.changed', onChanged);
+    return () => { socket.off('campaign.item.changed', onChanged); };
+  }, [socket, campaignId, wanted]);
 
   const found: Record<string, CampaignItemLookup> = {};
   if (campaignId && wanted) {

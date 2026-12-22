@@ -1,14 +1,14 @@
 // ============================================
 // What a picked action waits for, with Cancel: "Choose a target", the count
 // of a several-target pick ("2 of 3") and an area's aim, with Confirm for
-// what is not sent by a click alone (several targets, and an area aimed by a
-// tap). Shown in the action bar (`variant="bar"`) and over the map while the
+// what is not sent by a click alone (several targets, an area aimed by a tap,
+// and a spell with no target whose item effects can be chosen). Shown in the action bar (`variant="bar"`) and over the map while the
 // bar is not on screen (the compact layout, `variant="sheet"`).
 // ============================================
 
 import { useTranslation } from 'react-i18next';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { useActionStore, targetsNeeded } from '@/stores/actionStore';
+import { useActionStore, confirmsOnly, targetsNeeded } from '@/stores/actionStore';
 import { useGameStore } from '@/stores/gameStore';
 import { placeActionArea } from '@/utils/areaGeometry';
 import { areaMapOf, centredOnCaster } from '@/utils/actionTargeting';
@@ -43,10 +43,13 @@ export default function TargetingHint({ variant = 'sheet' }: TargetingHintProps)
     // Out of range only where it can be measured here; the server measures again.
     if (pending.area && actor && currentMap) outOfRange = !placeActionArea(actor, targeting, pending.area, areaMapOf(currentMap)).inRange;
     ready = pending.area !== null && !outOfRange;
+  } else if (confirmsOnly(option)) {
+    label = t('actionBar.targeting.chooseItems', { name: option.name });
+    ready = true;
   } else {
     label = t('actionBar.chooseTarget', { name: option.name });
   }
-  const confirms = targeting?.kind === 'multi' || targeting?.kind === 'area';
+  const confirms = targeting?.kind === 'multi' || targeting?.kind === 'area' || confirmsOnly(option);
 
   const body = (
     <>

@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
-import { useActionStore } from '@/stores/actionStore';
+import { sentWhenPicked, useActionStore } from '@/stores/actionStore';
 import { useTableRoll } from '@/hooks/useTableRoll';
 import socketClient from '@/services/socket';
 import { extractCharacterHp } from '@/utils/characterHp';
@@ -109,7 +109,7 @@ export default function ActionBar() {
     const store = useActionStore.getState();
     setPutAway(null);
     store.begin({ actorTokenId: token.id, option, ...extra });
-    if (option.reach?.kind !== 'self' && (option.resolution === 'cast' || option.resolution === 'post')) void store.resolvePending();
+    if (sentWhenPicked(option)) void store.resolvePending();
     setMenu(null);
     setGripFor(null);
   };
@@ -178,6 +178,9 @@ export default function ActionBar() {
   const allItems = inventory.map((item) => ({ item, action: attacks.find((o) => o.group === 'attack' && sameName(o.name, item.name)) }));
   const usable = allItems.flatMap(({ item, action }) => (action ? [{ item, action }] : []));
   const idle = allItems.filter(({ action }) => !action);
+  const riders = pending?.option.riders ?? [];
+  // As listed now: a use spent since the action was picked shows.
+  const itemOptions = (options.find((o) => o.id === pending?.option.id) ?? pending?.option)?.itemOptions ?? [];
   const numbers = (option: ActionOption) => option.summary ?? weaponDetail(option, sheetData?.attacks, inventory);
 
   return (
@@ -185,8 +188,8 @@ export default function ActionBar() {
       {combat && <TurnStrip combat={combat} />}
       {putAway && putAway.names.length > 0 && putAway.at === now && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.names.join(', ') })}</p>}
       {pending && <TargetingHint variant="bar" />}
-      {pending && pending.actorTokenId === token.id && pending.option.riders && pending.option.riders.length > 0 && (
-        <RiderToggles riders={pending.option.riders} slots={sheetData?.spellcasting?.slots} combat={combat} />
+      {pending && pending.actorTokenId === token.id && (riders.length > 0 || itemOptions.length > 0) && (
+        <RiderToggles riders={riders} itemOptions={itemOptions} slots={sheetData?.spellcasting?.slots} combat={combat} />
       )}
 
       {gripFor && (

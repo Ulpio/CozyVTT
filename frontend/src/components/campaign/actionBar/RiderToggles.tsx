@@ -4,11 +4,16 @@
 // asks which, among the circles the caster still has a free slot in. What is
 // ticked goes in the pending action (actionStore.setRider) and from there in
 // the request; the server rolls it, and only on a hit.
+//
+// The limited effects of the actor's items stand in the same group, for a
+// spell too: each as its sentence, with the uses left. One that cannot be used
+// now says why in text.
 // ============================================
 
 import { useTranslation } from 'react-i18next';
 import { useActionStore } from '@/stores/actionStore';
-import type { ActionCombatTurn, ActionFeatureRider } from '@/types/actions';
+import { describeEffect } from '@/utils/itemEffectText';
+import type { ActionCombatTurn, ActionFeatureRider, ActionItemOption } from '@/types/actions';
 import type { FifthEditionSpellSlots } from '@/types/game-systems';
 import { riderGate } from './turnGate';
 
@@ -24,18 +29,20 @@ export function freeCircles(slots: Partial<FifthEditionSpellSlots> | undefined):
 
 interface RiderTogglesProps {
   riders: ActionFeatureRider[];
+  itemOptions?: ActionItemOption[];
   slots: Partial<FifthEditionSpellSlots> | undefined;
   combat?: ActionCombatTurn;
 }
 
-export default function RiderToggles({ riders, slots, combat }: RiderTogglesProps) {
+export default function RiderToggles({ riders, itemOptions = [], slots, combat }: RiderTogglesProps) {
   const { t } = useTranslation();
   const pendingRiders = useActionStore((s) => s.pending?.riders);
+  const chosenItems = useActionStore((s) => s.pending?.itemEffects) ?? [];
   const chosen = pendingRiders ?? [];
   const circles = freeCircles(slots);
 
   return (
-    <div role="group" aria-label={t('actionBar.riders.label')} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+    <div role="group" aria-label={t(riders.length > 0 ? 'actionBar.riders.label' : 'actionBar.itemOptions')} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
       {riders.map((rider) => {
         const pick = chosen.find((r) => r.featureId === rider.featureId);
         const noSlot = rider.slot === true && circles.length === 0;
@@ -67,6 +74,33 @@ export default function RiderToggles({ riders, slots, combat }: RiderTogglesProp
           </span>
         );
       })}
+      {itemOptions.map((option) => (
+        <ItemOptionToggle key={option.key} option={option} picked={chosenItems.includes(option.key)} combat={combat} />
+      ))}
     </div>
+  );
+}
+
+function ItemOptionToggle({ option, picked, combat }: { option: ActionItemOption; picked: boolean; combat?: ActionCombatTurn }) {
+  const { t } = useTranslation();
+  const { key, itemName, effect, usesLeft } = option;
+  const max = effect.limit.kind === 'charges' ? effect.limit.max : 1;
+  const why = riderGate({ featureId: key, uses: usesLeft === null ? undefined : { left: usesLeft, max } }, combat, t);
+  return (
+    // One that ran out while ticked can still be unticked.
+    <label className={`inline-flex min-w-0 items-center gap-2 pointer-coarse:min-h-11 ${why && !picked ? 'cursor-not-allowed text-ink-muted' : ''}`}>
+      <input
+        type="checkbox"
+        className="shrink-0"
+        checked={picked}
+        disabled={why !== undefined && !picked}
+        onChange={(e) => useActionStore.getState().setItemEffect(key, e.target.checked)}
+      />
+      <span className="min-w-0 wrap-break-word">
+        <span className="font-semibold">{itemName}</span>: {describeEffect(effect, t)}
+        {effect.limit.kind === 'charges' && usesLeft !== null && <> {t('inventoryPanel.charges', { left: usesLeft, max })}</>}
+        {why && <span className="font-semibold"> · {why}</span>}
+      </span>
+    </label>
   );
 }

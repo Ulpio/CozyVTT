@@ -47,3 +47,25 @@ export interface CampaignItemInput {
   baseArmorRef?: BookRef;
   effects: ItemEffect[];
 }
+
+/** `campaign.item.changed`: an item a character carries was edited, archived or restored. */
+export interface CampaignItemChanged {
+  campaignItemId: string;
+}
+
+/** One number items change on a 5e sheet: `field` is its path there (`stats.strength.score`). */
+export interface EffectiveChange {
+  field: string;
+  from: number;
+  to: number;
+  sources: { itemId: string; itemName: string; effectId: string }[];
+}
+
+/** GET /api/characters/:id/effective: what the character's items change, beside the numbers they leave. */
+export interface EffectiveSheet {
+  armorClass: number | null;
+  speed: number | null;
+  spellSaveDc: number | null;
+  spellAttackBonus: number | null;
+  changes: EffectiveChange[];
+}

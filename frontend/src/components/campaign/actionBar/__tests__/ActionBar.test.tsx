@@ -728,3 +728,63 @@ describe('where the bar would be, with no token on the map', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 });
+
+describe('item effects to choose', () => {
+  const flame = {
+    key: 'blade:fire', label: 'Vigil Blade', itemName: 'Vigil Blade', usesLeft: 2,
+    effect: { id: 'fire', when: { on: 'hit', scope: 'thisWeapon' }, if: [], do: { do: 'extraDamage', dice: '1d6', damageType: 'fire' }, limit: { kind: 'charges', max: 3, recharge: 'long' } },
+  };
+  const once = { ...flame, key: 'ring:once', itemName: 'Ring', usesLeft: null, effect: { ...flame.effect, id: 'once', limit: { kind: 'oncePerTurn' } } };
+  const sent = async () => {
+    const { actionsService } = await import('@/services/actions.service');
+    return vi.mocked(actionsService.resolve);
+  };
+  const pickSword = async (option: object) => {
+    h.options['tok-fighter'] = [{ ...longsword, grips: undefined, ...option }];
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Longsword' }));
+  };
+
+  it('stand with the riders, with what they do and their charges, and go in the request by key', async () => {
+    (await sent()).mockClear();
+    await pickSword({ riders: [sneakAttack], itemOptions: [flame] });
+    const group = await screen.findByRole('group', { name: 'Added to the hit' });
+    expect(within(group).getByRole('checkbox', { name: 'with Sneak Attack' })).toBeInTheDocument();
+    const box = within(group).getByRole('checkbox', { name: /Vigil Blade: .*1d6.*Charges: 2\/3/ });
+    expect(box.closest('label')?.className).toContain('pointer-coarse:min-h-11');
+    fireEvent.click(box);
+    await act(async () => { await useActionStore.getState().resolvePending('goblin'); });
+    expect((await sent()).mock.calls[0][0]).toMatchObject({ itemEffects: ['blade:fire'], targetTokenId: 'goblin' });
+    expect((await sent()).mock.calls[0][0]).not.toHaveProperty('riders');
+    // Picked again, nothing is ticked.
+    fireEvent.click(screen.getByRole('button', { name: 'Longsword' }));
+    expect(await screen.findByRole('checkbox', { name: /Vigil Blade/ })).not.toBeChecked();
+  });
+
+  it('are disabled with the reason in text when spent, or used this turn', async () => {
+    h.combat = combatTurn({ spend: { oncePerTurn: ['ring:once'] } });
+    await pickSword({ itemOptions: [{ ...flame, usesLeft: 0 }, once] });
+    const blade = await screen.findByRole('checkbox', { name: /Vigil Blade/ });
+    expect(blade).toBeDisabled();
+    expect(blade.closest('label')).toHaveTextContent('No uses left');
+    expect(screen.getByRole('checkbox', { name: /Ring/ })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: /Ring/ }).closest('label')).toHaveTextContent('Uma vez por turno.');
+  });
+
+  it('hold a spell with no target until Confirm, and a click on a token does not cast it', async () => {
+    const resolve = await sent();
+    resolve.mockClear();
+    h.options['tok-fighter'] = [{ id: 'spell:shield', name: 'Shield', group: 'spell', resolution: 'cast', cost: 'reaction', spellLevel: 0, itemOptions: [flame] }];
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Shield/ }));
+    expect(resolve).not.toHaveBeenCalled();
+    await act(async () => { await useActionStore.getState().resolvePending('goblin'); });
+    expect(resolve).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('checkbox', { name: /Vigil Blade/ }));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Confirm' })); });
+    expect(resolve.mock.calls[0][0]).toMatchObject({ actionId: 'spell:shield', itemEffects: ['blade:fire'] });
+    expect(resolve.mock.calls[0][0]).not.toHaveProperty('targetTokenId');
+    expect(useActionStore.getState().pending).toBeNull();
+  });
+});

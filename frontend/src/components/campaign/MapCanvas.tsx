@@ -12,7 +12,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { campaignHasCharacter as campaignHasTokenCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { tokenTemporaryHp, type TemporaryHpTarget } from '@/utils/temporaryHp';
 import { useTableRoll } from '@/hooks/useTableRoll';
-import { useActionStore } from '@/stores/actionStore';
+import { confirmsOnly, useActionStore } from '@/stores/actionStore';
 import { tokensInReach, actionErrorKey, actionAreaPreview, areaMapOf, snapAreaAim } from '@/utils/actionTargeting';
 import { placeActionArea } from '@/utils/areaGeometry';
 import i18n from '@/i18n';
@@ -1782,11 +1782,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (isTypingInto(e.target) || isTypingInto(document.activeElement)) return;
 
     // ── A bar action with several targets or an area ────────────────
-    // Enter sends the picks or the aimed area, Backspace takes the last pick
+    // Enter sends the picks, the aimed area or a spell with no target whose
+    // item effects are being chosen. Backspace takes the last pick
     // back. Enter on a focused button is that button's.
     const pendingAction = useActionStore.getState().pending;
     const aimedKind = pendingAction?.option.targeting?.kind;
-    if (pendingAction && (aimedKind === 'multi' || aimedKind === 'area') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (pendingAction && (aimedKind === 'multi' || aimedKind === 'area' || confirmsOnly(pendingAction.option)) && !e.ctrlKey && !e.metaKey && !e.altKey) {
       if (e.key === 'Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault();
         // An area out of range is not sent, as a click there sends nothing.

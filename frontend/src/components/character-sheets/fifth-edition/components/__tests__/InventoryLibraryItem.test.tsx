@@ -8,7 +8,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 
 const h = vi.hoisted(() => ({
   getCampaignItem: vi.fn(),
-  socket: { equipItem: vi.fn(), openPack: vi.fn(), recoverAmmo: vi.fn(), attuneItem: vi.fn() },
+  socket: { equipItem: vi.fn(), openPack: vi.fn(), recoverAmmo: vi.fn(), attuneItem: vi.fn(), on: vi.fn(), off: vi.fn() },
 }));
 
 vi.mock('@/contexts/WebSocketContext', () => ({

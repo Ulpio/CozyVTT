@@ -1,11 +1,11 @@
 /** A library item whose fetch failed is asked for again when the ids change, and when the connection comes back. */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { resetCampaignItemsCache, useCampaignItems } from '../useCampaignItems';
 
 const getCampaignItem = vi.hoisted(() => vi.fn());
 vi.mock('@/services/api', () => ({ api: { getCampaignItem } }));
-const ws = vi.hoisted(() => ({ value: undefined as { joinedEpoch: number } | undefined }));
+const ws = vi.hoisted(() => ({ value: undefined as { joinedEpoch: number; socket?: unknown } | undefined }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => ws.value }));
 
 const item = (id: string, name: string) => ({ item: { id, name, archivedAt: null } });
@@ -56,5 +56,28 @@ describe('useCampaignItems', () => {
     rerender();
     await waitFor(() => expect(result.current.b).toMatchObject({ name: 'Back' }));
     expect(getCampaignItem.mock.calls).toEqual([['c', 'b']]);
+  });
+
+  it('drops an item the server says has changed and reads it again, an answer already on its way aside', async () => {
+    const handlers = new Set<(d: { campaignItemId: string }) => void>();
+    ws.value = { joinedEpoch: 1, socket: { on: (_e: string, fn: never) => handlers.add(fn), off: (_e: string, fn: never) => handlers.delete(fn) } };
+    let late: (v: unknown) => void = () => {};
+    getCampaignItem.mockImplementationOnce(() => new Promise((resolve) => { late = resolve; }));
+    const { result, unmount } = renderHook(() => useCampaignItems('c', ['a']));
+    const changed = (id: string) => act(async () => { handlers.forEach((fn) => fn({ campaignItemId: id })); });
+
+    getCampaignItem.mockResolvedValue(item('a', 'New'));
+    await changed('other');
+    expect(getCampaignItem).toHaveBeenCalledTimes(1);
+    await changed('a');
+    expect(result.current.a).toMatchObject({ name: 'New' });
+    await act(async () => { late(item('a', 'Old')); });
+    expect(result.current.a).toMatchObject({ name: 'New' });
+
+    getCampaignItem.mockRejectedValueOnce(new Error('offline'));
+    await changed('a');
+    expect(result.current.a).toBeUndefined();
+    unmount();
+    expect(handlers.size).toBe(0);
   });
 });

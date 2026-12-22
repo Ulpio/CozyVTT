@@ -10,6 +10,8 @@ import { fifthEditionSpellSaveDC, fifthEditionSpellAttackBonus } from '@/utils/r
 import { SPELL_SLOTS_MAX } from '@/constants/sheetLimits';
 import { useTranslation } from 'react-i18next';
 import { sheetWord } from '../sheetWords';
+import type { ChangeOf } from '@/hooks/useEffectiveSheet';
+import { ItemEffectMark } from './ItemEffectMark';
 
 import type {
   FifthEditionSpellcasting as Spellcasting,
@@ -25,6 +27,8 @@ interface SpellcastingBlockProps {
    * out of step with the proficiency bonus and ability that define them.
    */
   character?: unknown;
+  /** What items change of the sheet's numbers. */
+  changeOf?: ChangeOf;
 }
 
 /**
@@ -102,6 +106,7 @@ const SpellRow: React.FC<{ spell: Spell }> = ({ spell }) => {
 export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
   spellcasting,
   character,
+  changeOf,
 }) => {
   const { t, i18n } = useTranslation();
   const formatBonus = (bonus: number): string => {
@@ -115,6 +120,8 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
   const attackBonus = character
     ? fifthEditionSpellAttackBonus(character)
     : (spellcasting.spellAttackBonus ?? 0);
+  const saveDCChange = saveDC === undefined ? undefined : changeOf?.('spellcasting.spellSaveDC', saveDC);
+  const attackChange = changeOf?.('spellcasting.spellAttackBonus', attackBonus);
 
   // Every list is optional on the stored sheet: a block can name an ability
   // and hold nothing else, and reading the missing lists threw.
@@ -154,13 +161,15 @@ export const SpellcastingBlock: React.FC<SpellcastingBlockProps> = ({
           </div>
           <div>
             <div className="text-xs text-ink-muted">{t('sheet5e.spellSaveDc')}</div>
-            <div className="text-lg font-bold text-info-ink">{saveDC}</div>
+            <div className="text-lg font-bold text-info-ink">{saveDCChange?.to ?? saveDC}</div>
+            <ItemEffectMark name={t('sheet5e.spellSaveDc')} change={saveDCChange} />
           </div>
           <div>
             <div className="text-xs text-ink-muted">{t('sheet5e.spellAttack')}</div>
             <div className="text-lg font-bold text-info-ink">
-              {formatBonus(attackBonus)}
+              {formatBonus(attackChange?.to ?? attackBonus)}
             </div>
+            <ItemEffectMark name={t('sheet5e.spellAttack')} change={attackChange} format={formatBonus} />
           </div>
         </div>
       </div>

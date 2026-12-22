@@ -3,6 +3,7 @@
 
 import type { AreaSpec } from '@/utils/areaGeometry';
 import type { Pt } from '@/utils/aoeGeometry';
+import type { ItemEffect } from '@/utils/itemEffects';
 import type { ActionCost, TurnSpend } from '@/utils/turnEconomy';
 
 export type ActionRollMode = 'normal' | 'advantage' | 'disadvantage';
@@ -62,6 +63,19 @@ export interface ActionOption {
   ammunition?: { slug: string; label: string };
   /** Weapon attacks: the features that can add to the hit (Sneak Attack, Divine Smite). */
   riders?: ActionFeatureRider[];
+  /** Attacks and spells: the limited effects of the actor's items that can be chosen for it, spent ones included. */
+  itemOptions?: ActionItemOption[];
+}
+
+/** A limited item effect offered for an action; `usesLeft` is null when it is once a turn, which the turn's spend counts. */
+export interface ActionItemOption {
+  /** What the request names it by, and the turn's spend marks it with. */
+  key: string;
+  /** The item's name; `effect` tells two of one item apart. */
+  label: string;
+  itemName: string;
+  effect: ItemEffect;
+  usesLeft: number | null;
 }
 
 /** A feature that adds to a weapon attack's hit; `slot` when it spends a spell slot. */
@@ -99,6 +113,8 @@ export interface ActionRequest {
   /** Lay on Hands: how much of the pool to spend. */
   amount?: number;
   riders?: ActionRiderChoice[];
+  /** The item effects chosen, by the `key` of the option's `itemOptions`. */
+  itemEffects?: string[];
 }
 
 /** The actor's turn in a fight, as `action.list` sends it with the options. */
@@ -130,6 +146,55 @@ export interface ActionResolveAck {
 
 export type ActionMaskedName = 'something' | 'something-invisible';
 
+/** What an item brought to a number or a roll. A reader is sent only those they may know of. */
+export interface ActionCardModifier {
+  /** The item's name, or several joined. */
+  label: string;
+  value?: number;
+  mode?: 'advantage' | 'disadvantage';
+  /** The lowest d20 that is a critical hit, when an item lowers it. */
+  critMin?: number;
+  /** Which number it changed, where a target holds more than one. */
+  on?: 'attack' | 'damage' | 'healing' | 'dc';
+  gmOnly?: true;
+}
+
+/** What one roll was made with, on a target attacked several times with different numbers. A player has `modifiers` alone. */
+export interface ActionRollNumbers {
+  ac?: number;
+  acModifiers?: ActionCardModifier[];
+  hitChance?: number;
+  modifiers?: ActionCardModifier[];
+}
+
+/** A condition an item puts on a target. */
+export interface ActionCardCondition {
+  /** As the token carries it, in English. */
+  name: string;
+  /** The item; absent when this reader may not know it. */
+  label?: string;
+  rounds?: number;
+  status: 'applied' | 'pending' | 'saved' | 'immune' | 'other-save' | 'gone';
+  /** What keeps it off; sent to the GM and the target's own player. */
+  immuneBy?: string;
+}
+
+/** Hit points an item gave the actor: what was rolled, and how much of it counted. */
+export interface ActionCardItemHealing {
+  label: string;
+  amount: number;
+  gained: number;
+  temporary?: true;
+}
+
+/** An item effect chosen that did nothing; `spent` when its use is gone all the same. */
+export interface ActionUnusedItemOption {
+  key: string;
+  itemName: string;
+  effect: ItemEffect;
+  spent?: true;
+}
+
 /** A target's saving throw on a card, as the GM reads it. */
 export interface ActionTargetSave {
   ability: ActionAbility;
@@ -143,6 +208,8 @@ export interface ActionTargetSave {
   success?: boolean;
   rolledBy?: 'auto' | 'owner' | 'gm';
   rolledAt?: string;
+  /** What the target's items brought to the save. */
+  modifiers?: ActionCardModifier[];
 }
 
 /** A target's saving throw as a player reads it: a monster's dice, total and mode stay with the GM. */
@@ -155,6 +222,8 @@ export interface PlayerActionTargetSave {
   rolledAt?: string;
   d20s?: number[];
   total?: number;
+  /** On the viewer's own target only. */
+  modifiers?: ActionCardModifier[];
 }
 
 /** The save an action asks of its targets, the same for each. */
@@ -164,7 +233,10 @@ export interface ActionCardSave {
   halfOnSave: boolean;
   /** The damage is taken whole either way: the save decides only the rest of the effect. */
   fullOnSave?: boolean;
+  /** The actor's items that changed the DC. */
+  modifiers?: ActionCardModifier[];
 }
+
 export type ActionMonsterState = 'unharmed' | 'wounded' | 'badly-wounded' | 'down';
 
 export interface ActionAttackResult {
@@ -173,14 +245,17 @@ export interface ActionAttackResult {
   total: number;
   hit: boolean;
   critical: boolean;
+  numbers?: ActionRollNumbers;
 }
 
 export interface ActionDamagePart {
   total: number;
   type?: string;
   breakdown: string;
-  /** The feature that added this line to a weapon hit (Sneak Attack, Divine Smite). */
+  /** The feature or item that added this line to a hit (Sneak Attack, Divine Smite). */
   label?: string;
+  /** What the target took of it once its defenses counted; `label` is the item, or a state such as Rage. */
+  taken?: { total: number; reason: 'resistance' | 'immunity' | 'vulnerability'; label: string };
 }
 
 export interface ActionCardTarget {
@@ -191,7 +266,12 @@ export interface ActionCardTarget {
   ownerUserId?: string;
   showHpBar: boolean;
   ac: number;
+  /** The target's items that changed `ac`. */
+  acModifiers?: ActionCardModifier[];
   hitChance?: number;
+  /** What the actor's items brought to its rolls on this target. */
+  modifiers?: ActionCardModifier[];
+  conditions?: ActionCardCondition[];
   hpBefore: number;
   hpAfter: number;
   /** 0 when no hit points are tracked: the card then shows neither HP nor a state. */
@@ -225,9 +305,19 @@ export interface ActionCard {
   damageRoll?: ActionDamagePart[];
   area?: AreaSpec;
   recharge?: { tokenId: string; optionId: string };
+  /** What the actor's items brought to `damageRoll`. */
+  modifiers?: ActionCardModifier[];
   selfHealing?: number;
+  itemHealing?: ActionCardItemHealing[];
   /** The riders chosen for an attack that missed: not used. */
   ridersUnused?: string[];
+  itemOptionsUnused?: ActionUnusedItemOption[];
+  /** Those the actor's player was not told of. */
+  gmItemOptionsUnused?: ActionUnusedItemOption[];
+  /** What the actor's items leave to the GM to decide, each with its item's name. */
+  notes?: string[];
+  /** Those the actor's player was not told of. */
+  gmNotes?: string[];
   extraText?: string;
   undo: unknown;
   undoneAt?: string;
@@ -253,6 +343,9 @@ export interface PlayerActionCardTarget {
   save?: PlayerActionTargetSave;
   /** This viewer controls the target and its save is still pending. */
   yourSave?: true;
+  /** On the actor's own player's card only. */
+  modifiers?: ActionCardModifier[];
+  conditions?: ActionCardCondition[];
 }
 
 export interface PlayerActionCard {
@@ -270,6 +363,11 @@ export interface PlayerActionCard {
   pendingSaves?: number;
   selfHealing?: number;
   ridersUnused?: string[];
+  /** These four on the actor's own player's card only. */
+  modifiers?: ActionCardModifier[];
+  itemHealing?: ActionCardItemHealing[];
+  itemOptionsUnused?: ActionUnusedItemOption[];
+  notes?: string[];
   extraText?: string;
   undoneAt?: string;
   undoPartial?: boolean;
@@ -289,6 +387,9 @@ export interface ConcentrationCard {
   bonus: number;
   total: number;
   kept: boolean;
+  mode?: ActionRollMode;
+  /** What the character's items brought, for the GM and its player. */
+  modifiers?: ActionCardModifier[];
 }
 
 /** The small card a recharge roll posts (a whisper to the GM alone for a token players are not sent). */

@@ -119,3 +119,21 @@ describe('the target hint with an area around the caster', () => {
     act(() => { useActionStore.setState({ pending: null }); });
   });
 });
+
+describe('the sheet while an action waits', () => {
+  const effect = { id: 'fire', when: { on: 'hit' as const, scope: 'any' as const }, if: [], do: { do: 'extraDamage' as const, dice: '1d6', damageType: 'fire' }, limit: { kind: 'oncePerTurn' as const } };
+
+  it('stays for an action with item effects to tick, and gets out of the way of any other', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    table();
+    const button = within(screen.getByRole('navigation', { name: 'Table' })).getByRole('button', { name: /^Actions/ });
+    fireEvent.click(button);
+    await screen.findByRole('button', { name: 'Longsword' });
+    const itemOptions = [{ key: 'k', label: 'Blade', itemName: 'Blade', effect, usesLeft: null }];
+    act(() => { useActionStore.getState().begin({ actorTokenId: 't1', option: { ...longsword, itemOptions } }); });
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    act(() => { useActionStore.getState().begin({ actorTokenId: 't1', option: longsword }); });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    act(() => { useActionStore.getState().cancel(); });
+  });
+});

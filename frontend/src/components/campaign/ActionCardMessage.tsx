@@ -14,21 +14,26 @@
 // with the total when the card carries it (a monster's stays with the GM).
 // The player whose save it is gets the roll buttons on the target; the GM
 // gets Roll the rest, an Undo per target and Undo all.
+//
+// Under each number, a line for each thing an item brought to it, by the item's
+// name. The server sends a reader only those they may know of.
 // ============================================
 
+import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { actionsService } from '@/services/actions.service';
 import { actionErrorKey } from '@/utils/actionTargeting';
-import { cardHeader, cardName, damageText, pendingSaves, type CardTarget } from './actionCardText';
+import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierText, pendingSaves, signed, unusedOptionText, type CardTarget } from './actionCardText';
 import Toast, { useToast } from '@/components/Toast';
 import { SaveModeButtons, useRollSave } from './actionBar/SavePrompt';
 import type {
   ActionAbility,
   ActionAttackResult,
   ActionCard,
+  ActionCardModifier,
   ActionCardTarget,
   ActionCardView,
   ActionMaskedName,
@@ -48,7 +53,19 @@ const asGm = (target: Target): ActionCardTarget | null => ('ac' in target ? targ
 
 const BUTTON = 'rounded-sm border border-spirit/40 bg-spirit/10 px-2 py-0.5 text-xs font-medium text-spirit-ink hover:bg-spirit/20 disabled:opacity-50';
 
-const signed = (n: number) => (n >= 0 ? `+${n}` : `${n}`);
+const DETAIL = 'text-xs opacity-80 wrap-break-word';
+
+/** A line for each thing items brought to a number. */
+function Modifiers({ list, on }: { list: ActionCardModifier[] | undefined; on?: 'ac' | 'dc' | 'save' }) {
+  const { t } = useTranslation();
+  return <>{list?.map((m, i) => <p key={i} className={DETAIL}>{modifierText(t, m, on)}</p>)}</>;
+}
+
+/** What is on the target and not already told beside one of its attacks. */
+function notOnAttacks(target: Target): ActionCardModifier[] | undefined {
+  const told = new Set((target.attacks ?? []).flatMap((a) => a.numbers?.modifiers ?? []).map((m) => JSON.stringify(m)));
+  return target.modifiers?.filter((m) => !told.has(JSON.stringify(m)));
+}
 
 /** Whether the record holds this target's hit points: temporary ones that took the damage leave the current ones as they were. */
 const hpRecorded = (undo: unknown, tokenId: string) => {
@@ -116,14 +133,19 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const waiting = pendingSaves(card);
 
   const attackLine = (attack: ActionAttackResult, gm: ActionCardTarget | null, key?: number) => (
-    <p key={key}>
-      {t('actionCard.attack', { total: attack.total, dice: attack.d20s.join(', ') })}
-      {' · '}
-      <span className="font-medium">{attack.critical ? t('actionCard.critical') : attack.hit ? t('actionCard.hit') : t('actionCard.miss')}</span>
-      {modeWord && <> · <span>{modeWord}</span></>}
-      {gm && <> · <span>{t('actionCard.againstAc', { ac: gm.ac })}</span></>}
-      {gm?.hitChance !== undefined && <> · <span>{t('actionCard.chance', { chance: Math.round(gm.hitChance * 100) })}</span></>}
-    </p>
+    <Fragment key={key}>
+      <p>
+        {t('actionCard.attack', { total: attack.total, dice: attack.d20s.join(', ') })}
+        {' · '}
+        <span className="font-medium">{attack.critical ? t('actionCard.critical') : attack.hit ? t('actionCard.hit') : t('actionCard.miss')}</span>
+        {modeWord && <> · <span>{modeWord}</span></>}
+        {gm && <> · <span>{t('actionCard.againstAc', { ac: attack.numbers?.ac ?? gm.ac })}</span></>}
+        {gm?.hitChance !== undefined && <> · <span>{t('actionCard.chance', { chance: Math.round((attack.numbers?.hitChance ?? gm.hitChance) * 100) })}</span></>}
+      </p>
+      {/* With numbers of its own, the attack tells its armour class's items; else the target does, once. */}
+      <Modifiers list={attack.numbers?.acModifiers} on="ac" />
+      <Modifiers list={attack.numbers?.modifiers} />
+    </Fragment>
   );
 
   /** "Mara: saved (17: 9, 14, advantage)"; the GM also reads the bonus, a player a monster's result alone. */
@@ -150,7 +172,9 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
           {card.save.fullOnSave && <> · {t('actionCard.fullOnSave')}</>}
         </p>
       )}
+      <Modifiers list={card.save?.modifiers} on="dc" />
       {card.damageRoll && card.damageRoll.length > 0 && <p>{t('actionCard.damageRoll', { parts: damageText(t, card.damageRoll) })}</p>}
+      <Modifiers list={card.modifiers} />
       {waiting > 0 && <p className="font-medium">{t('actionCard.waitingSaves', { count: waiting })}</p>}
       {targets.map((tg) => {
         const gm = asGm(tg);
@@ -167,7 +191,10 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
             {tg.attacks && tg.attacks.length > 0
               ? tg.attacks.map((attack, i) => attackLine(attack, gm, i))
               : tg.attack && attackLine(tg.attack, gm)}
+            {!tg.attacks?.some((a) => a.numbers) && <Modifiers list={gm?.acModifiers} on="ac" />}
+            <Modifiers list={notOnAttacks(tg)} />
             {saveLine(tg, label)}
+            <Modifiers list={tg.save?.modifiers} on="save" />
             {gm?.save?.advantageReason === 'magic-resistance' && <p className="text-xs opacity-80">{t('actionCard.magicResistance')}</p>}
             {yourSave && tg.save && (
               <div role="group" aria-label={t('actionCard.saveGroup', { name: label, ability: abilityName(tg.save.ability), dc: tg.save.dc })} className="flex flex-wrap gap-1.5">
@@ -175,6 +202,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
               </div>
             )}
             {tg.damage && tg.damage.length > 0 && <p>{t('actionCard.damage', { parts: damageText(t, tg.damage) })}</p>}
+            {tg.conditions?.map((c, i) => <p key={i} className="wrap-break-word">{conditionText(t, c)}</p>)}
             {tg.healing !== undefined && <p>{t('actionCard.healing', { amount: tg.healing })}</p>}
             {hp ? (
               <p>{hp.temp ? t('actionCard.targetHpTemp', { name: label, current: hp.current, max: hp.max, temp: hp.temp }) : t('actionCard.targetHp', { name: label, current: hp.current, max: hp.max })}</p>
@@ -197,7 +225,12 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
         );
       })}
       {card.selfHealing !== undefined && <p>{t('actionCard.selfHealing', { name: actor, amount: card.selfHealing })}</p>}
+      {card.itemHealing?.map((h, i) => <p key={i} className="wrap-break-word">{itemHealingText(t, actor, h)}</p>)}
       {card.ridersUnused && card.ridersUnused.length > 0 && <p className="text-xs opacity-80">{t('actionCard.ridersUnused', { names: card.ridersUnused.join(', ') })}</p>}
+      {card.itemOptionsUnused?.map((o) => <p key={o.key} className={DETAIL}>{unusedOptionText(t, o)}</p>)}
+      {gmCard?.gmItemOptionsUnused?.map((o) => <p key={o.key} className={DETAIL}>{t('actionCard.gmOnly', { text: unusedOptionText(t, o) })}</p>)}
+      {card.notes?.map((note, i) => <p key={i} className="wrap-break-word">{note}</p>)}
+      {gmCard?.gmNotes?.map((note, i) => <p key={i} className="wrap-break-word">{t('actionCard.gmOnly', { text: note })}</p>)}
       {gmCard?.extraText && <p className="text-xs opacity-80">{gmCard.extraText}</p>}
       {card.extraText && !gmCard && <p className="text-xs opacity-80">{(card as PlayerActionCard).extraText}</p>}
       {undone ? (
@@ -228,6 +261,8 @@ export function ConcentrationLine({ card }: { card: ConcentrationCard }) {
         total: card.total,
         result: card.kept ? t('actionCard.keeps') : t('actionCard.loses'),
       })}
+      {card.mode && card.mode !== 'normal' && <> · {t(`actionCard.${card.mode}`)}</>}
+      {card.modifiers?.map((m, i) => <Fragment key={i}> · {modifierText(t, m)}</Fragment>)}
     </>
   );
 }

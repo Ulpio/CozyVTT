@@ -4,7 +4,7 @@ import { loadPage } from '@/services/pageLoad';
 import { rememberSignInNotice } from '@/services/signInNotice';
 import { signInPath } from '@/utils/returnTo';
 import type { WallSegment, WallsAdded } from '@/types/walls';
-import type { CampaignItem, CampaignItemInput } from '@/types/campaignItems';
+import type { CampaignItem, CampaignItemInput, EffectiveSheet } from '@/types/campaignItems';
 import type {
   User,
   AdminListedUser,
@@ -965,6 +965,12 @@ class ApiClient {
 
   async getCharacter(id: string): Promise<{ character: Character }> {
     const response = await this.client.get<{ character: Character }>(`/api/characters/${id}`);
+    return response.data;
+  }
+
+  /** A 5e character's numbers with its library items' always-on effects. */
+  async getEffectiveSheet(id: string): Promise<EffectiveSheet> {
+    const response = await this.client.get<EffectiveSheet>(`/api/characters/${id}/effective`);
     return response.data;
   }
 

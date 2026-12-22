@@ -355,4 +355,21 @@ describe('several targets and areas', () => {
     expect(resolve).not.toHaveBeenCalled();
     expect(useActionStore.getState().pending?.area).toEqual({ anchor: { x: 206.25, y: 456.25 } });
   });
+
+  it('a spell with no target whose item effects can be chosen waits for Enter, and a click on a token leaves it', async () => {
+    render(<MapCanvas />);
+    show(mine(), goblin());
+    const effect = { id: 'e', when: { on: 'hit' as const, scope: 'any' as const }, if: [], do: { do: 'extraDamage' as const, dice: '1d6', damageType: 'fire' }, limit: { kind: 'oncePerTurn' as const } };
+    begin({
+      id: 'spell:shield', name: 'Shield', group: 'spell', resolution: 'cast', cost: 'reaction', spellLevel: 1, reach: { kind: 'self' },
+      itemOptions: [{ key: 'k', label: 'Blade', itemName: 'Blade', effect, usesLeft: null }],
+    }, 1);
+
+    click(at(0, 19));
+    expect(resolve).not.toHaveBeenCalled();
+    expect(useActionStore.getState().pending).not.toBeNull();
+    await act(async () => { fireEvent.keyDown(document.body, { key: 'Enter' }); });
+    expect(resolve).toHaveBeenCalledTimes(1);
+    expect(resolve.mock.calls[0][0]).not.toHaveProperty('targetTokenId');
+  });
 });

@@ -47,7 +47,7 @@ import { useMediaQuery } from '@/hooks/useMediaQuery';
 import { SIDEWAYS_QUERY } from '@/constants/layout';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
-import { useActionStore } from '@/stores/actionStore';
+import { choosesItems, useActionStore } from '@/stores/actionStore';
 import { useTranslation } from 'react-i18next';
 import ActionBar from '@/components/campaign/actionBar/ActionBar';
 import SavePrompt from '@/components/campaign/actionBar/SavePrompt';
@@ -104,7 +104,8 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
   const { userRole } = useCampaign();
   // Whether this viewer has an action bar, which the Actions button opens in a sheet.
   const hasActionBar = useBarActor() !== null;
-  const targeting = useActionStore((s) => s.pending !== null);
+  // One with item effects to choose keeps the sheet, where they are ticked.
+  const targeting = useActionStore((s) => s.pending !== null && !choosesItems(s.pending.option));
   const sideways = useMediaQuery(SIDEWAYS_QUERY);
   const sessionTab = useGameStore((s) => s.sessionTab);
   const setSessionTab = useGameStore((s) => s.setSessionTab);

@@ -8,13 +8,17 @@ import React from 'react';
 import { Circle, CheckCircle2, CircleDot, Dices } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { i18n as I18n } from 'i18next';
+import type { EffectiveChange } from '@/types/campaignItems';
 import { rollTarget } from '../../useSheetRolls';
+import { ItemEffectMark } from './ItemEffectMark';
 import { checkPurpose, skillNameForRoll } from '@/utils/rollText';
 
 interface Skill {
   proficient: boolean;
   expertise: boolean;
   bonus: number;
+  /** What items changed of the bonus, already in it. */
+  change?: EffectiveChange;
 }
 
 interface SkillsListProps {
@@ -39,11 +43,12 @@ interface SkillsListProps {
     survival: Skill;
   };
   passivePerception?: number;
+  passivePerceptionChange?: EffectiveChange;
   /**
    * Checks the eighteen skills do not cover — tool proficiencies and homebrew.
    * Already carries a derived bonus, so this row draws exactly like the rest.
    */
-  customSkills?: { name: string; proficient: boolean; expertise: boolean; bonus: number }[];
+  customSkills?: (Skill & { name: string })[];
   /**
    * Click to roll. Omit outside campaign context. Each row is then a d20 test
    * whose roll menu the sheet's root opens on a right-click or a press and hold.
@@ -136,6 +141,7 @@ const SkillRow: React.FC<{
         <span className="text-sm font-semibold text-ink min-w-12 text-right">
           {formatBonus(skill.bonus)}
         </span>
+        <ItemEffectMark name={name} change={skill.change} format={formatBonus} />
       </div>
     </div>
   );
@@ -144,7 +150,7 @@ const SkillRow: React.FC<{
 /**
  * SkillsList - Displays all skills with proficiency indicators
  */
-export const SkillsList: React.FC<SkillsListProps> = ({ skills, passivePerception, customSkills, onRoll }) => {
+export const SkillsList: React.FC<SkillsListProps> = ({ skills, passivePerception, passivePerceptionChange, customSkills, onRoll }) => {
   const { t, i18n } = useTranslation();
   return (
     <div className="space-y-2">
@@ -186,8 +192,11 @@ export const SkillsList: React.FC<SkillsListProps> = ({ skills, passivePerceptio
             <span className="text-sm font-semibold text-ink-secondary">
               {t('sheet5e.passivePerception')}
             </span>
-            <span className="text-lg font-bold text-accent-ink">
-              {passivePerception}
+            <span className="flex items-center gap-1">
+              <span className="text-lg font-bold text-accent-ink">
+                {passivePerception}
+              </span>
+              <ItemEffectMark name={t('sheet5e.passivePerception')} change={passivePerceptionChange} />
             </span>
           </div>
         </div>
