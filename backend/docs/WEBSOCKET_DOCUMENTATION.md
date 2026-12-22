@@ -77,6 +77,13 @@ Five things people expect on the socket are not there:
   `campaign.settings.updated` with `campaignId`, `name`, `description`,
   `gameSystem`, `chatCooldownEnabled`, `chatCooldownSeconds` and
   `playersMayDraw` as stored. A refused save sends nothing.
+- **Changing the item library** is a set of REST calls
+  (`/api/campaigns/{campaignId}/items`). Creating, editing, duplicating,
+  archiving or restoring an item sends every connected member
+  `campaign.item.changed` with `campaignItemId` and nothing else; a page that
+  shows the item reads it again (`GET .../items/{itemId}`). A refused change
+  sends nothing. An edit that changed characters' sheets also sends
+  `character.updated` for each.
 - **Handing the GM's seat to another member** is a REST call
   (`PUT /api/campaigns/{campaignId}/gm`, also answered at `.../dm`, the path
   versions before 1.7.0 gave it). The campaign is then sent
@@ -1443,6 +1450,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `campaign.books.updated` | The campaign | `campaigns.ts` |
 | `campaign.dm.transferred` | The campaign | `campaigns.ts` |
 | `campaign.gm.transferred` | The campaign | `campaigns.ts` |
+| `campaign.item.changed` | The campaign | `campaignItems.ts` |
 | `campaign.role.changed` | The campaign | `campaigns.ts` |
 | `campaign.settings.updated` | The campaign | `campaigns.ts` |
 | `character.hp.updated` | The campaign | `characters.ts` |

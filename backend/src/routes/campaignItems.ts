@@ -17,7 +17,7 @@ import { CampaignItemInputSchema, ITEM_INPUT_INVALID, ITEM_NAME_MAX } from '../v
 import { searchKey } from '../compendium/searchKey';
 import logger from '../utils/logger';
 import { libraryRulesChanged, unequipLibraryCopies } from '../services/inventory';
-import { emitCharacterUpdated } from '../websocket/utils';
+import { broadcastToCampaign, emitCharacterUpdated } from '../websocket/utils';
 
 const router = Router();
 
@@ -26,6 +26,19 @@ const NOT_FOUND = { error: 'Not Found', message: 'Item não encontrado.' };
 function failure(res: Response, what: string, error: unknown) {
   logger.error(`Error ${what} campaign item`, { err: error });
   return res.status(500).json({ error: 'Internal Server Error', message: 'Não foi possível processar o item.' });
+}
+
+/**
+ * Tell the whole table that an item changed, by its id alone: what it is stays
+ * in the library, where a page reads it again. The change stands whatever
+ * happens here.
+ */
+function announceItem(campaignId: string, campaignItemId: string): void {
+  try {
+    broadcastToCampaign(campaignId, 'campaign.item.changed', { campaignItemId });
+  } catch (error) {
+    logger.warn('campaign.item.changed not broadcast; the change stands', { err: error, campaignId, campaignItemId });
+  }
 }
 
 /** Send the table the sheets an item edit changed. The change stands whatever happens here. */
@@ -119,6 +132,7 @@ router.post('/:campaignId/items', campaignGM, async (req: AuthenticatedRequest, 
         createdById: req.session.userId!,
       },
     });
+    announceItem(item.campaignId, item.id);
     return res.status(201).json({ item });
   } catch (error) {
     return failure(res, 'creating', error);
@@ -136,7 +150,8 @@ router.put('/:campaignId/items/:itemId', campaignGM, async (req: AuthenticatedRe
     if (!existing) return res.status(404).json(NOT_FOUND);
 
     const item = await prisma.campaignItem.update({ where: { id: existing.id }, data: toData(parsed.data) });
-    // A copy worn as what the item was comes off, its armour class judged by what it was.
+    announceItem(item.campaignId, item.id);
+    // A copy that no longer goes where it is worn comes off, its armour class judged by what it was.
     if (libraryRulesChanged(existing, item)) {
       const changed = await unequipLibraryCopies(existing.campaignId, existing);
       await tellTable(existing.campaignId, changed, req.session.userId);
@@ -178,6 +193,7 @@ router.post('/:campaignId/items/:itemId/duplicate', campaignGM, async (req: Auth
         effects: source.effects as Prisma.InputJsonValue,
       },
     });
+    announceItem(item.campaignId, item.id);
     return res.status(201).json({ item });
   } catch (error) {
     return failure(res, 'duplicating', error);
@@ -191,6 +207,7 @@ router.delete('/:campaignId/items/:itemId', campaignGM, async (req: Authenticate
     if (!existing) return res.status(404).json(NOT_FOUND);
 
     await prisma.campaignItem.update({ where: { id: existing.id }, data: { archivedAt: new Date() } });
+    announceItem(existing.campaignId, existing.id);
     return res.status(204).send();
   } catch (error) {
     return failure(res, 'archiving', error);
@@ -204,6 +221,7 @@ router.post('/:campaignId/items/:itemId/restore', campaignGM, async (req: Authen
     if (!existing) return res.status(404).json(NOT_FOUND);
 
     const item = await prisma.campaignItem.update({ where: { id: existing.id }, data: { archivedAt: null } });
+    announceItem(item.campaignId, item.id);
     return res.status(200).json({ item });
   } catch (error) {
     return failure(res, 'restoring', error);
