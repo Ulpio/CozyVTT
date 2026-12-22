@@ -16,8 +16,8 @@ export const LUCIDE_ICONS: Record<string, LucideIcon> = {
   Sword, Shield, Gem, FlaskConical, Scroll, Crown, Key, Package, Sparkles, Wand, Shirt, Footprints,
 };
 
-/** The pictures are drawn for a dark ground, in either theme. */
-export const PICTURE_GROUND = 'bg-sepia-800';
+/** The pictures are drawn for a dark ground, in either theme: the sheet's item tile (ItemIcon). */
+export const PICTURE_GROUND = 'bg-[#2f2a22]';
 
 interface IconPickerProps {
   value: string;
