@@ -182,6 +182,7 @@ describe('a spell of range "Pessoal" that attacks or tests someone', () => {
     ok(await cast('cura-propria', undefined, seq(5)));
     expect((await hero()).hp.current).toBe(25);
     expect(await cast('dreno-inventado', 'ten')).toEqual({ ok: false, error: 'Out of range' });
+    expect(await cast('dreno-inventado', 'hero')).toEqual({ ok: false, error: 'Invalid target' });
     ok(await cast('dreno-inventado', 'near', seq(15, 4, 4, 4)));
     expect((await hero()).hp.current).toBe(31);
   });

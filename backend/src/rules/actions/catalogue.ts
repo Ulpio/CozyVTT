@@ -323,11 +323,13 @@ function spellSpec(
     // "Pessoal" on a spell that attacks or tests a creature says where it comes
     // from, not whom it reaches: someone else, within the distance the text
     // gives, else 5 feet for a melee attack and no limit known for the rest.
-    // (A draining touch keeps its own rule in the resolver.)
-    if (reach?.kind === 'self' && !area && !mech.selfHeal && (resolution === 'attack' || resolution === 'save')) {
-      const feet = selfRangeFeet(entry!.data.range) ?? (mech.attack === 'melee' && resolution === 'attack' ? 5 : undefined);
-      if (feet === undefined) delete option.reach;
-      else option.reach = { kind: 'feet', normal: feet };
+    // (A draining touch keeps its reach, which the resolver and the map read as touch.)
+    if (reach?.kind === 'self' && !area && (resolution === 'attack' || resolution === 'save')) {
+      if (!mech.selfHeal) {
+        const feet = selfRangeFeet(entry!.data.range) ?? (mech.attack === 'melee' && resolution === 'attack' ? 5 : undefined);
+        if (feet === undefined) delete option.reach;
+        else option.reach = { kind: 'feet', normal: feet };
+      }
       spec.othersOnly = true;
     }
   }
