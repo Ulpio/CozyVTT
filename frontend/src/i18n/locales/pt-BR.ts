@@ -528,8 +528,8 @@ const ptBR: Messages = {
     },
     unspent: {
       title: 'Pontos sem gastar',
-      message_one: 'Falta gastar {{count}} ponto de atributo. Avançar assim mesmo?',
-      message_other: 'Faltam gastar {{count}} pontos de atributo. Avançar assim mesmo?',
+      message_one: 'Você ainda tem {{count}} ponto de atributo para gastar. Avançar assim mesmo?',
+      message_other: 'Você ainda tem {{count}} pontos de atributo para gastar. Avançar assim mesmo?',
       confirm: 'Avançar assim mesmo',
       cancel: 'Voltar e gastar',
     },
