@@ -16,6 +16,7 @@ import {
   type ResolvedActionSpec,
 } from '../../rules/actions/catalogue';
 import { actorFeatures, classEntryFor, withFeatures, type ActorFeature, type CompendiumClass, type CompendiumSubclass } from '../../rules/actions/features';
+import { concentrationRiders } from '../../rules/actions/concentrationDamage';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { normalizedSheet } from '../inventory';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
@@ -112,7 +113,8 @@ export async function catalogueFor(
     // A sheet an older client saved has no slots yet: the bar reads it as the server stores it.
     const stored = await normalizedSheet(campaignId, sheet);
     const [{ spells, weapons, gear }, features] = await Promise.all([compendiumFor(campaignId, stored), known ?? featuresFor(campaignId, stored)]);
-    return withFeatures(characterActions(stored, spells, weapons, gear), features, stored);
+    const specs = characterActions(stored, spells, weapons, gear);
+    return withFeatures(specs, [...features, ...concentrationRiders(specs, stored)], stored);
   }
   if (token.statBlock && typeof token.statBlock === 'object') return npcActions(token.statBlock as unknown as NpcStatBlockInput, token.rechargeSpent ?? []);
   return [];

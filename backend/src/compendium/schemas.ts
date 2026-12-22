@@ -169,6 +169,13 @@ const EquipmentBundle = z.object({ items: z.array(EquipmentItem), gp: z.number()
 /** One "(a) ... or (b) ..." choice; a single option is fixed equipment. */
 const EquipmentChoice = z.object({ options: z.array(EquipmentBundle).min(1) });
 
+const WeaponHitSchema = z.object({
+  dice: z.string().regex(DICE, 'dice such as 1d4'),
+  type: z.enum(DAMAGE_TYPES).optional(),
+  marked: z.boolean().optional(),
+});
+export type WeaponHit = z.infer<typeof WeaponHitSchema>;
+
 const SpellMechanics = z.object({
   attack: z.enum(['melee', 'ranged']).optional(),
   save: Ability.optional(),
@@ -199,6 +206,10 @@ const SpellMechanics = z.object({
   autoHit: z.boolean().optional(),
   // The caster heals for half the damage dealt (Vampiric Touch).
   selfHeal: z.literal('half-damage').optional(),
+  // While the caster concentrates on it, damage added to the caster's weapon hits
+  // (Divine Favor). `marked`: only against the creature the spell marked (Hunter's
+  // Mark), so the player ticks it on the attack. With no type it deals the weapon's.
+  weaponHit: WeaponHitSchema.optional(),
   // Width is the line's width text ("1,5 m").
   area: z.object({ shape: z.string(), size: z.string(), width: z.string().optional() }).optional(),
   // Why the spell stays "conjurar"; the catalogue treats it as 'cast'.

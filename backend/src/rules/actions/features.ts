@@ -259,7 +259,7 @@ export function withFeatures(specs: ResolvedActionSpec[], features: ActorFeature
   const withRiders = specs.map((spec) => {
     if (spec.source !== 'weapon' || spec.option.group !== 'attack' || riders.length === 0) return spec;
     const fitting: FeatureRider[] = riders
-      .filter((f) => riderFits(f.action.filter, spec, sheet))
+      .filter((f) => riderFits(f.action.filter, spec, sheet) && !(f.id.startsWith('spell:') && spec.attack?.spell))
       .map((f) => {
         const rider: FeatureRider = { featureId: f.id, name: f.name };
         const uses = usesOf(f.action, pools);

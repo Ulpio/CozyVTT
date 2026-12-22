@@ -1,4 +1,5 @@
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
+import type { WeaponHit } from '../../compendium/schemas';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
 import { parseDiceExpression } from '../../utils/dice-parser';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityModifier } from '../../utils/rules/fifthEdition';
@@ -109,6 +110,8 @@ export interface ResolvedActionSpec {
   rays?: { count: number; perSlot?: number; cantripLevels?: boolean };
   autoHit?: boolean;
   selfHeal?: 'half-damage';
+  /** Spells: what it adds to the caster's weapon hits while the caster concentrates on it (concentrationDamage.ts). */
+  weaponHit?: WeaponHit;
   /** It attacks or tests someone else: the actor is no target of it (a spell of range "Pessoal"). */
   othersOnly?: true;
   /** An attack whose source lists no damage: it is rolled to hit and deals none. Absent when a listed damage cannot be read. */
@@ -158,6 +161,7 @@ export interface CompendiumSpell {
       rays?: { count: number; perSlot?: number; cantripLevels?: boolean };
       autoHit?: boolean;
       selfHeal?: 'half-damage';
+      weaponHit?: WeaponHit;
       area?: { shape: string; size: string; width?: string };
       castOnly?: string;
       scaling?: { perSlot?: string; perSlotEvery?: number; cantrip?: boolean };
@@ -273,6 +277,13 @@ export function commonBonusActions(kinds: BonusCommon[]): ResolvedActionSpec[] {
 
 const key = (ref: { bookId: string; slug: string }) => `${ref.bookId}/${ref.slug}`;
 
+/** What the card of a cast tells the table to do itself: tick the mark on the attack, or roll dice nothing here rolls. */
+function tableRolls(name: string, mech: CompendiumSpell['data']['mechanics']): string[] {
+  if (mech?.weaponHit) return mech.weaponHit.marked ? [`Ao atacar com arma a criatura marcada, marque ${name} para somar ${mech.weaponHit.dice}.`] : [];
+  const dice = mech?.castOnly ? [] : (mech?.damage ?? []).map((d) => [d.dice, d.type].filter(Boolean).join(' '));
+  return dice.length > 0 ? [`O dano desta magia (${dice.join(', ')}) não entra sozinho: role à parte.`] : [];
+}
+
 function spellSpec(
   id: string,
   sheetName: string,
@@ -362,8 +373,9 @@ function spellSpec(
       spec.othersOnly = true;
     }
   }
+  if (mech?.weaponHit) spec.weaponHit = mech.weaponHit;
   // Nothing to roll: the card posts what the spell does.
-  if (resolution === 'cast' && entry?.text) spec.description = entry.text;
+  if (resolution === 'cast' && entry?.text) spec.description = [entry.text, ...tableRolls(option.name, mech)].join('\n');
   return spec;
 }
 

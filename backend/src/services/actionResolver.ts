@@ -41,6 +41,7 @@ import { rollSave } from '../rules/actions/savingThrow';
 import { rollDice } from '../utils/dice-parser';
 import { spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
 import type { ActionCard, ActionCardTarget, CardModifier, DamagePart, MaskedName, UndoRecord, Viewer } from '../rules/actions/actionCard';
+import { concentrationDice, concentrationRiders } from '../rules/actions/concentrationDamage';
 import { critMin, stateDamageBonus } from '../rules/actions/features';
 import type { Rng, RollMode } from '../rules/actions/types';
 import {
@@ -201,7 +202,7 @@ export async function resolveAction(
   // Only a feature that heals from a pool takes an amount.
   if (req.amount !== undefined || req.end !== undefined) return refuse(CANNOT_RESOLVE);
   // Riders only on a weapon attack that lists them.
-  const riders = chosenRiders(req.riders, spec, actor.features);
+  const riders = chosenRiders(req.riders, spec, [...actor.features, ...concentrationRiders(actor.spec, actor.sheet)]);
   if (!riders) return refuse(CANNOT_RESOLVE);
   // An area is aimed, never given targets; anything else is never aimed.
   const isArea = option.targeting?.kind === 'area';
@@ -282,6 +283,9 @@ export async function resolveAction(
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
+    // A marking spell rides only while the held sheet still concentrates on it.
+    const heldRiders = concentrationRiders(actor.spec, actorSheet?.data ?? null);
+    if (riders.some(({ feature }) => feature.id.startsWith('spell:') && !heldRiders.some((r) => r.id === feature.id))) return refuse(CANNOT_RESOLVE);
     // The riders' pools and slots, before anything is rolled.
     const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor.features);
     if (riderRefused) return refuse(riderRefused);
@@ -357,6 +361,12 @@ export async function resolveAction(
           if (riders.length > 0 && actorSheet) {
             damage.push(...applyRiders(riders, actorSheet, critical, lines[0]?.type, undo, rng));
             usedOnce.push(...onceKeys);
+          }
+          const held = concentrationDice(actor.spec, actorSheet?.data ?? null, spec);
+          if (held) {
+            const r = rollDamage(held.dice, critical, rng);
+            const type = held.type ?? lines[0]?.type;
+            damage.push({ total: Math.max(0, r.total), breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}`, label: held.name, ...(type ? { type } : {}) });
           }
           damage.push(...brought.roll(rng), ...cast.roll(critical, rng));
           if (damage.length > 0) entry.damage = damage;
