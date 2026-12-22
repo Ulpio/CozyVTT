@@ -188,6 +188,7 @@ function App() {
 }
 
 function WelcomePage() {
+  const { t } = useTranslation();
   const { authenticated } = useAuth();
   const navigate = useNavigate();
   const [registrationAllowed, setRegistrationAllowed] = useState(false);
@@ -237,16 +238,16 @@ function WelcomePage() {
             QuestForge VTT
           </h1>
           <p className="mt-2 text-warm-gray">
-            A self-hosted virtual tabletop for your RPG campaigns
+            {t('home.tagline')}
           </p>
         </div>
         <div className="flex flex-col gap-3">
           <Button className="w-full" onClick={() => navigate('/auth/login')}>
-            Sign In
+            {t('home.signIn')}
           </Button>
           {registrationAllowed && (
             <Button variant="secondary" className="w-full" onClick={() => navigate('/auth/register')}>
-              Create Account
+              {t('home.createAccount')}
             </Button>
           )}
         </div>

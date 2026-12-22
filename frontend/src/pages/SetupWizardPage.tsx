@@ -4,6 +4,7 @@
 // Multi-step wizard with form validation
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect, FormEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -44,6 +45,7 @@ interface SystemConfigData {
 // ============================================
 
 export default function SetupWizardPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { adoptSession } = useAuth();
   const { mascotUrl } = useTheme();
@@ -120,36 +122,36 @@ export default function SetupWizardPage() {
 
     // Setup token
     if (!setupToken.trim()) {
-      errors.setupToken = 'Setup token is required';
+      errors.setupToken = t('setup.tokenRequired');
     }
 
     // Display name
     if (adminData.displayName.trim().length < DISPLAY_NAME_MIN_LENGTH) {
-      errors.displayName = 'Display name is required';
+      errors.displayName = t('accountForm.nameRequired');
     } else if (adminData.displayName.trim().length > DISPLAY_NAME_MAX_LENGTH) {
-      errors.displayName = `Display name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer`;
+      errors.displayName = t('accountForm.nameTooLong', { max: DISPLAY_NAME_MAX_LENGTH });
     }
 
     // Email
     if (!adminData.email) {
-      errors.email = 'Email is required';
+      errors.email = t('accountForm.emailRequired');
     } else if (!isValidEmail(adminData.email)) {
-      errors.email = 'Please enter a valid email address';
+      errors.email = t('accountForm.emailInvalid');
     }
 
     // Password
     if (!adminData.password) {
-      errors.password = 'Password is required';
+      errors.password = t('accountForm.passwordRequired');
     } else if (!isStrongPassword(adminData.password)) {
       errors.password =
-        'Password must be at least 12 characters with uppercase, lowercase, number, and special character';
+        t('accountForm.passwordRules');
     }
 
     // Confirm password
     if (!adminData.confirmPassword) {
-      errors.confirmPassword = 'Please confirm your password';
+      errors.confirmPassword = t('accountForm.confirmRequired');
     } else if (adminData.password !== adminData.confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match';
+      errors.confirmPassword = t('accountForm.mismatch');
     }
 
     setFieldErrors(errors);
@@ -160,9 +162,9 @@ export default function SetupWizardPage() {
     const errors: Record<string, string> = {};
 
     if (!systemConfig.instanceName) {
-      errors.instanceName = 'Instance name is required';
+      errors.instanceName = t('setup.instanceRequired');
     } else if (systemConfig.instanceName.length < 2) {
-      errors.instanceName = 'Instance name must be at least 2 characters';
+      errors.instanceName = t('setup.instanceShort');
     }
 
     setFieldErrors(errors);
@@ -237,9 +239,9 @@ export default function SetupWizardPage() {
       if (serverError) {
         setError(apiErrorMessage(err) || serverError);
       } else if (apiErrorStatus(err) === 400) {
-        setError('Setup has already been completed');
+        setError(t('setup.alreadyDone'));
       } else {
-        setError('An error occurred during setup. Please try again.');
+        setError(t('setup.failed'));
       }
     } finally {
       setLoading(false);
@@ -290,7 +292,7 @@ export default function SetupWizardPage() {
       <div
         className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20"
         aria-live="polite"
-        aria-label="Checking setup status"
+        aria-label={t('setup.checking')}
       >
         <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-hidden="true" />
       </div>
@@ -306,10 +308,10 @@ export default function SetupWizardPage() {
             <img src={mascotUrl} alt="QuestForge VTT" className="w-20 h-20 object-contain animate-pulse-soft" />
           </div>
           <h1 className="text-4xl font-bold text-brand-ink font-heading">
-            QuestForge VTT Setup
+            {t('setup.title')}
           </h1>
           <p className="mt-2 text-warm-gray">
-            Let's get your Virtual Tabletop ready
+            {t('setup.subtitle')}
           </p>
         </div>
 
@@ -360,7 +362,7 @@ export default function SetupWizardPage() {
             }`}
           >
             <ArrowLeft className="w-4 h-4" />
-            Back
+            {t('setup.back')}
           </Button>
 
           {currentStep < totalSteps ? (
@@ -370,7 +372,7 @@ export default function SetupWizardPage() {
               disabled={loading}
               className="flex items-center gap-2"
             >
-              Next
+              {t('setup.next')}
               <ArrowRight className="w-4 h-4" />
             </Button>
           ) : (
@@ -402,11 +404,11 @@ export default function SetupWizardPage() {
                         d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                       ></path>
                     </svg>
-                    Completing Setup...
+                    {t('setup.completing')}
                   </>
                 ) : (
                   <>
-                    Complete Setup
+                    {t('setup.complete')}
                     <CheckCircle className="w-4 h-4" />
                   </>
                 )}
@@ -424,6 +426,7 @@ export default function SetupWizardPage() {
 // ============================================
 
 function Step1Welcome() {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6 text-center">
       <div className="flex justify-center gap-4">
@@ -433,34 +436,33 @@ function Step1Welcome() {
 
       <div>
         <h2 className="text-2xl font-bold text-brand-ink mb-3">
-          Welcome to QuestForge VTT!
+          {t('setup.welcome')}
         </h2>
         <p className="text-stone-gray max-w-xl mx-auto">
-          This wizard will guide you through setting up your self-hosted virtual
-          tabletop for your RPG campaigns.
+          {t('setup.welcomeBody')}
         </p>
       </div>
 
       <div className="glass-panel p-6 text-left space-y-4 bg-warm-amber/5">
-        <h3 className="font-semibold text-brand-ink">What we'll set up:</h3>
+        <h3 className="font-semibold text-brand-ink">{t('setup.willSetUp')}</h3>
         <ul className="space-y-2 text-sm text-stone-gray">
           <li className="flex items-start gap-2">
             <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <span>Create your administrator account</span>
+            <span>{t('setup.stepAccount')}</span>
           </li>
           <li className="flex items-start gap-2">
             <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <span>Configure basic system settings</span>
+            <span>{t('setup.stepSystem')}</span>
           </li>
           <li className="flex items-start gap-2">
             <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
-            <span>Complete the installation process</span>
+            <span>{t('setup.stepFinish')}</span>
           </li>
         </ul>
       </div>
 
       <p className="text-sm text-warm-gray">
-        This process takes about 2 minutes. Click Next to begin.
+        {t('setup.duration')}
       </p>
     </div>
   );
@@ -480,14 +482,15 @@ interface Step2Props {
 }
 
 function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErrors, passwordStrength }: Step2Props) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       <div className="text-center">
         <h2 className="text-2xl font-bold text-brand-ink mb-2">
-          Create Admin Account
+          {t('setup.accountTitle')}
         </h2>
         <p className="text-sm text-stone-gray">
-          This account will have full system access
+          {t('setup.accountHint')}
         </p>
       </div>
 
@@ -495,7 +498,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
         {/* Setup token */}
         <div className="glass-panel p-4 bg-warm-amber/5">
           <label htmlFor="setupToken" className="block text-sm font-medium text-brand-ink mb-1">
-            Setup token
+            {t('setup.token')}
           </label>
           <input
             id="setupToken"
@@ -505,14 +508,12 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
             className={`input-cozy w-full font-mono ${
               fieldErrors.setupToken ? 'border-spirit-red' : ''
             }`}
-            placeholder="Paste the token from the backend log"
+            placeholder={t('setup.tokenPlaceholder')}
             autoComplete="off"
             spellCheck={false}
           />
           <p className="mt-1 text-xs text-stone-gray">
-            Proves you run this server. Find it in the backend log, in a line that starts
-            &quot;Setup is not complete&quot;: run <code className="font-mono">docker compose logs backend</code> on
-            the server. If you set SETUP_TOKEN in your .env file, enter that value instead.
+            {t('setup.tokenLead')}{' '}<code className="font-mono">docker compose logs backend</code>{' '}{t('setup.tokenTail')}
           </p>
           {fieldErrors.setupToken && (
             <p className="mt-1 text-xs text-danger-ink">{fieldErrors.setupToken}</p>
@@ -522,7 +523,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
         {/* Display Name */}
         <div>
           <label htmlFor="displayName" className="block text-sm font-medium text-brand-ink mb-1">
-            Display Name
+            {t('accountForm.displayName')}
           </label>
           <input
             id="displayName"
@@ -532,7 +533,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
             className={`input-cozy w-full ${
               fieldErrors.displayName ? 'border-spirit-red' : ''
             }`}
-            placeholder="Your name"
+            placeholder={t('accountForm.namePlaceholder')}
             maxLength={DISPLAY_NAME_MAX_LENGTH}
           />
           {fieldErrors.displayName && (
@@ -543,7 +544,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
         {/* Email */}
         <div>
           <label htmlFor="email" className="block text-sm font-medium text-brand-ink mb-1">
-            Email Address
+            {t('setup.emailAddress')}
           </label>
           <input
             id="email"
@@ -563,7 +564,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
         {/* Password */}
         <div>
           <label htmlFor="password" className="block text-sm font-medium text-brand-ink mb-1">
-            Password
+            {t('accountForm.password')}
           </label>
           <input
             id="password"
@@ -573,7 +574,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
             className={`input-cozy w-full ${
               fieldErrors.password ? 'border-spirit-red' : ''
             }`}
-            placeholder="At least 12 characters"
+            placeholder={t('accountForm.passwordPlaceholder')}
           />
           {fieldErrors.password && (
             <p className="mt-1 text-xs text-danger-ink">{fieldErrors.password}</p>
@@ -588,7 +589,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
             htmlFor="confirmPassword"
             className="block text-sm font-medium text-brand-ink mb-1"
           >
-            Confirm Password
+            {t('accountForm.confirmPassword')}
           </label>
           <input
             id="confirmPassword"
@@ -598,7 +599,7 @@ function Step2AdminAccount({ data, setData, setupToken, setSetupToken, fieldErro
             className={`input-cozy w-full ${
               fieldErrors.confirmPassword ? 'border-spirit-red' : ''
             }`}
-            placeholder="Re-enter your password"
+            placeholder={t('accountForm.confirmPlaceholder')}
           />
           {fieldErrors.confirmPassword && (
             <p className="mt-1 text-xs text-danger-ink">{fieldErrors.confirmPassword}</p>
@@ -620,14 +621,15 @@ interface Step3Props {
 }
 
 function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       <div className="text-center">
         <h2 className="text-2xl font-bold text-brand-ink mb-2">
-          System Configuration
+          {t('setup.systemTitle')}
         </h2>
         <p className="text-sm text-stone-gray">
-          Customize your QuestForge VTT instance
+          {t('setup.systemHint')}
         </p>
       </div>
 
@@ -638,7 +640,7 @@ function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
             htmlFor="instanceName"
             className="block text-sm font-medium text-brand-ink mb-1"
           >
-            Instance Name
+            {t('setup.instanceName')}
           </label>
           <input
             id="instanceName"
@@ -651,7 +653,7 @@ function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
             placeholder="QuestForge VTT"
           />
           <p className="mt-1 text-xs text-warm-gray">
-            Shown in the browser tab and in the emails the instance sends
+            {t('setup.instanceHint')}
           </p>
           {fieldErrors.instanceName && (
             <p className="mt-1 text-xs text-danger-ink">{fieldErrors.instanceName}</p>
@@ -675,14 +677,13 @@ function Step3SystemConfig({ data, setData, fieldErrors }: Step3Props) {
                 htmlFor="enableRegistration"
                 className="block text-sm font-medium text-brand-ink cursor-pointer"
               >
-                Enable Public Registration
+                {t('setup.openRegistration')}
               </label>
               <p className="mt-1 text-xs text-stone-gray">
-                Allow anyone to create an account on this instance. You can change this
-                later in system settings.
+                {t('setup.openRegistrationHint')}
               </p>
               <p className="mt-2 text-xs text-accent-ink font-medium">
-                ⚠️ Recommended: Keep this disabled for private instances
+                {t('setup.keepClosed')}
               </p>
             </div>
           </div>
@@ -702,14 +703,15 @@ interface Step4Props {
 }
 
 function Step4Review({ adminData, systemConfig }: Step4Props) {
+  const { t } = useTranslation();
   return (
     <div className="space-y-6">
       <div className="text-center">
         <h2 className="text-2xl font-bold text-brand-ink mb-2">
-          Review & Confirm
+          {t('setup.reviewTitle')}
         </h2>
         <p className="text-sm text-stone-gray">
-          Please review your configuration before completing setup
+          {t('setup.reviewHint')}
         </p>
       </div>
 
@@ -718,24 +720,24 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
         <div className="glass-panel p-4 bg-moss-green/5">
           <h3 className="font-semibold text-brand-ink mb-3 flex items-center gap-2">
             <Shield className="w-5 h-5" />
-            Administrator Account
+            {t('setup.adminAccount')}
           </h3>
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
-              <dt className="text-warm-gray">Display Name:</dt>
+              <dt className="text-warm-gray">{t('setup.nameLine')}</dt>
               <dd className="text-brand-ink font-medium">{adminData.displayName}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-warm-gray">Email:</dt>
+              <dt className="text-warm-gray">{t('setup.emailLine')}</dt>
               <dd className="text-brand-ink font-medium">{adminData.email}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-warm-gray">Password:</dt>
+              <dt className="text-warm-gray">{t('setup.passwordLine')}</dt>
               <dd className="text-stone-gray">••••••••••••</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-warm-gray">Setup token:</dt>
-              <dd className="text-stone-gray">Entered</dd>
+              <dt className="text-warm-gray">{t('setup.tokenLine')}</dt>
+              <dd className="text-stone-gray">{t('setup.entered')}</dd>
             </div>
           </dl>
         </div>
@@ -744,21 +746,21 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
         <div className="glass-panel p-4 bg-warm-amber/5">
           <h3 className="font-semibold text-brand-ink mb-3 flex items-center gap-2">
             <Settings className="w-5 h-5" />
-            System Configuration
+            {t('setup.systemTitle')}
           </h3>
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
-              <dt className="text-warm-gray">Instance Name:</dt>
+              <dt className="text-warm-gray">{t('setup.instanceLine')}</dt>
               <dd className="text-brand-ink font-medium">{systemConfig.instanceName}</dd>
             </div>
             <div className="flex justify-between">
-              <dt className="text-warm-gray">Public Registration:</dt>
+              <dt className="text-warm-gray">{t('setup.registrationLine')}</dt>
               <dd
                 className={`font-medium ${
                   systemConfig.enableRegistration ? 'text-accent-ink' : 'text-stone-gray'
                 }`}
               >
-                {systemConfig.enableRegistration ? 'Enabled' : 'Disabled'}
+                {systemConfig.enableRegistration ? t('setup.enabled') : t('setup.disabled')}
               </dd>
             </div>
           </dl>
@@ -767,9 +769,7 @@ function Step4Review({ adminData, systemConfig }: Step4Props) {
         {/* Confirmation Message */}
         <div className="glass-panel p-4 border-2 border-moss-green/30">
           <p className="text-sm text-stone-gray text-center">
-            Click <span className="font-medium text-brand-ink">Complete Setup</span> to
-            create your admin account and finish the installation. You will be
-            automatically logged in and redirected to the dashboard.
+            {t('setup.finishLead')}{' '}<span className="font-medium text-brand-ink">{t('setup.complete')}</span>{' '}{t('setup.finishTail')}
           </p>
         </div>
       </div>

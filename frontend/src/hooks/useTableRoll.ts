@@ -2,6 +2,7 @@
 // Rolling at the table from outside the Dice panel
 // ============================================
 
+import { serverText } from '@/utils/serverText';
 import { useCallback } from 'react';
 import { useToast } from '@/contexts/ToastContext';
 import i18n from '@/i18n';
@@ -30,7 +31,7 @@ export function useTableRoll(
     const answer = problem !== null
       ? { ok: false as const, error: problem }
       : socket ? await socket.rollDice(roll) : { ok: false as const, error: i18n.t('mapView.notConnected') };
-    if (!answer.ok) showToast(i18n.t('mapView.rollNotMade', { error: answer.error }), 'error');
+    if (!answer.ok) showToast(i18n.t('mapView.rollNotMade', { error: serverText(answer.error) }), 'error');
     else onMade?.(answer.id);
     return answer.ok;
   }, [socket, showToast]);

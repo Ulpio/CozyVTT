@@ -7,6 +7,8 @@
 // attempts an hour; its refusals are shown as they come.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useEffect, useId, useRef, useState } from 'react';
 import { CheckCircle } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -25,12 +27,13 @@ interface ChangeEmailFormProps {
 
 /** What the form says about the notice to the old address. */
 function noticeText(sendsEmail: boolean | undefined, currentEmail: string): string {
-  if (sendsEmail === true) return `A notice that the address changed goes to ${currentEmail}.`;
-  if (sendsEmail === false) return 'This server does not send email, so no notice goes to your current address.';
-  return 'If this server sends email, a notice that the address changed goes to your current address.';
+  if (sendsEmail === true) return i18n.t('changeEmail.noticeGoes', { currentEmail });
+  if (sendsEmail === false) return i18n.t('changeEmail.noNotice');
+  return i18n.t('changeEmail.noticeIfSends');
 }
 
 export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onChanged }: ChangeEmailFormProps) {
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [newEmail, setNewEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -77,11 +80,11 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
     setError('');
     const address = newEmail.trim();
     if (!isValidEmail(address)) {
-      refuse('Enter a valid email address');
+      refuse(t('changeEmail.invalid'));
       return;
     }
     if (address.toLowerCase() === currentEmail.toLowerCase()) {
-      refuse('That is already your email address');
+      refuse(t('changeEmail.same'));
       return;
     }
 
@@ -90,11 +93,11 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
       const updated = await profileService.changeEmail(userId, address, password);
       await onChanged();
       close();
-      setSuccess(`Email changed to ${updated.email}.`);
+      setSuccess(t('changeEmail.changed', { email: updated.email }));
       if (successTimer.current) clearTimeout(successTimer.current);
       successTimer.current = setTimeout(() => setSuccess(''), 6000);
     } catch (err) {
-      refuse(apiErrorMessage(err) || 'Failed to change email');
+      refuse(apiErrorMessage(err) || t('changeEmail.failed'));
     } finally {
       setSaving(false);
     }
@@ -114,7 +117,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
         <div role="alert" className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{error}</div>
       )}
       <div>
-        <label htmlFor={emailId} className="block text-xs font-medium text-stone-gray mb-1">New Email Address</label>
+        <label htmlFor={emailId} className="block text-xs font-medium text-stone-gray mb-1">{t('changeEmail.newEmail')}</label>
         <input
           ref={emailInputRef}
           id={emailId}
@@ -129,7 +132,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
         />
       </div>
       <div>
-        <label htmlFor={passwordId} className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+        <label htmlFor={passwordId} className="block text-xs font-medium text-stone-gray mb-1">{t('changeEmail.currentPassword')}</label>
         <input
           id={passwordId}
           type="password"
@@ -142,10 +145,10 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
       <p id={noticeId} className="text-xs text-warm-gray">{noticeText(sendsEmail, currentEmail)}</p>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" loading={saving} disabled={!newEmail.trim() || !password} className="text-sm py-1.5 px-3">
-          {saving ? 'Changing...' : 'Change Email'}
+          {saving ? t('changeEmail.changing') : t('changeEmail.submit')}
         </Button>
         <Button type="button" variant="secondary" onClick={close} disabled={saving} className="text-sm py-1.5 px-3">
-          Cancel
+          {t('common.cancel')}
         </Button>
       </div>
     </form>
@@ -167,7 +170,7 @@ export default function ChangeEmailForm({ userId, currentEmail, sendsEmail, onCh
           className="text-sm py-1.5 px-3"
           onClick={() => { setSuccess(''); setOpen(true); }}
         >
-          Change Email
+          {t('changeEmail.submit')}
         </Button>
       )}
     </div>

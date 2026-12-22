@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Dices, User, Target } from 'lucide-react';
 import type { DiceRollDetail, DiceRolledEvent } from '@/types';
 import { cn } from '@/utils/cn';
+import i18n from '@/i18n';
 import { useTranslation } from 'react-i18next';
 
 interface DiceResultProps {
@@ -22,7 +23,7 @@ interface DiceResultProps {
  * Display a single dice roll result with breakdown and animations
  */
 export default function DiceResult({ roll, isCurrentUser, rollerIsGM, dense = false }: DiceResultProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const { userName, characterName, expression, result, breakdown, purpose, timestamp, secret } = roll;
 
   /**
@@ -403,7 +404,7 @@ function groupText(group: DiceRollDetail, signed: boolean): ReactNode {
           >
             {face}
           </span>
-          {!kept[i] && <span className="sr-only"> dropped</span>}
+          {!kept[i] && <span className="sr-only"> {i18n.t('dice.dropped')}</span>}
         </Fragment>
       ))}
       ]

@@ -4,6 +4,7 @@
 // Supports both TOTP tokens and backup codes
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useState, FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
@@ -12,6 +13,7 @@ import { apiErrorMessage, apiErrorStatus, apiErrorText, errorSummary } from '@/u
 import { AFTER_SIGN_IN, keepingReturnPath, returnPathFrom } from '@/utils/returnTo';
 
 export default function MFAVerifyPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   // The page that started the sign-in, to go back to once the code is accepted.
   const { search } = useLocation();
@@ -46,12 +48,12 @@ export default function MFAVerifyPage() {
     setError(null);
 
     if (!token) {
-      setError('Please enter your authentication code');
+      setError(t('mfa.codeRequired'));
       return;
     }
 
     if (token.length !== 6) {
-      setError('Authentication code must be 6 digits');
+      setError(t('mfa.codeDigits'));
       return;
     }
 
@@ -70,11 +72,11 @@ export default function MFAVerifyPage() {
       if (serverError) {
         setError(serverError);
       } else if (apiErrorStatus(err) === 401) {
-        setError('Invalid authentication code. Please try again.');
+        setError(t('mfa.codeInvalid'));
       } else if (apiErrorStatus(err) === 429) {
-        setError('Too many attempts. Please try again later.');
+        setError(t('mfa.tooMany'));
       } else {
-        setError('An error occurred during verification. Please try again.');
+        setError(t('mfa.verifyError'));
       }
     } finally {
       setLoading(false);
@@ -89,7 +91,7 @@ export default function MFAVerifyPage() {
     setError(null);
 
     if (!backupCode) {
-      setError('Please enter your backup code');
+      setError(t('mfa.backupRequired'));
       return;
     }
 
@@ -97,7 +99,7 @@ export default function MFAVerifyPage() {
     const cleanedCode = backupCode.replace(/[-\s]/g, '');
 
     if (cleanedCode.length !== 8) {
-      setError('Backup code must be 8 characters');
+      setError(t('mfa.backupLength'));
       return;
     }
 
@@ -113,11 +115,11 @@ export default function MFAVerifyPage() {
       if (serverError) {
         setError(serverError);
       } else if (apiErrorStatus(err) === 401) {
-        setError('Invalid backup code. Please try again.');
+        setError(t('mfa.backupInvalid'));
       } else if (apiErrorStatus(err) === 429) {
-        setError('Too many attempts. Please try again later.');
+        setError(t('mfa.tooMany'));
       } else {
-        setError('An error occurred during verification. Please try again.');
+        setError(t('mfa.verifyError'));
       }
     } finally {
       setLoading(false);
@@ -157,12 +159,12 @@ export default function MFAVerifyPage() {
             </div>
           </div>
           <h1 className="text-3xl font-bold text-brand-ink font-heading">
-            Two-Factor Authentication
+            {t('mfa.title')}
           </h1>
           <p className="mt-2 text-sm text-warm-gray">
             {useBackupCode
-              ? 'Enter one of your backup codes'
-              : 'Enter the 6-digit code from your authenticator app'}
+              ? t('mfa.enterBackup')
+              : t('mfa.enterCode')}
           </p>
         </div>
 
@@ -181,7 +183,7 @@ export default function MFAVerifyPage() {
                 htmlFor="token"
                 className="block text-sm font-medium text-brand-ink mb-1"
               >
-                Authentication Code
+                {t('mfa.code')}
               </label>
               <input
                 id="token"
@@ -202,7 +204,7 @@ export default function MFAVerifyPage() {
                 autoFocus
               />
               <p className="mt-1 text-xs text-warm-gray text-center">
-                Enter the 6-digit code from your authenticator app
+                {t('mfa.enterCode')}
               </p>
             </div>
 
@@ -233,10 +235,10 @@ export default function MFAVerifyPage() {
                       d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                     ></path>
                   </svg>
-                  Verifying...
+                  {t('mfa.verifying')}
                 </span>
               ) : (
-                'Verify Code'
+                t('mfa.verify')
               )}
             </Button>
           </form>
@@ -250,7 +252,7 @@ export default function MFAVerifyPage() {
                 htmlFor="backupCode"
                 className="block text-sm font-medium text-brand-ink mb-1"
               >
-                Backup Code
+                {t('mfa.backupCode')}
               </label>
               <input
                 id="backupCode"
@@ -276,7 +278,7 @@ export default function MFAVerifyPage() {
                 autoFocus
               />
               <p className="mt-1 text-xs text-warm-gray text-center">
-                Enter one of your 8-character backup codes
+                {t('mfa.backupHint')}
               </p>
             </div>
 
@@ -309,10 +311,10 @@ export default function MFAVerifyPage() {
                       d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                     ></path>
                   </svg>
-                  Verifying...
+                  {t('mfa.verifying')}
                 </span>
               ) : (
-                'Verify Backup Code'
+                t('mfa.verifyBackup')
               )}
             </Button>
           </form>
@@ -326,8 +328,8 @@ export default function MFAVerifyPage() {
             disabled={loading}
           >
             {useBackupCode
-              ? 'Use authenticator app instead'
-              : "Can't access your app? Use a backup code"}
+              ? t('mfa.useApp')
+              : t('mfa.useBackup')}
           </button>
         </div>
 
@@ -344,7 +346,7 @@ export default function MFAVerifyPage() {
             className="text-sm text-warm-gray hover:text-brand-ink transition-colors"
             disabled={loading}
           >
-            Back to login
+            {t('mfa.backToLogin')}
           </button>
         </div>
       </div>

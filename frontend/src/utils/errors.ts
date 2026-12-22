@@ -26,6 +26,7 @@
  * this yields `undefined` and the call site's fallback instead.
  */
 
+import { serverText } from './serverText';
 import type { AssetUse, AssetUseKind, DeletionBlocker } from '@/types';
 
 /** An axios-shaped error body, as this API returns it. */
@@ -46,10 +47,16 @@ function errorResponse(err: unknown): { status?: unknown; data?: ApiErrorBody } 
   return response as { status?: unknown; data?: ApiErrorBody };
 }
 
-/** `err.response.data.message` when it is a string. */
-export function apiErrorMessage(err: unknown): string | undefined {
+/** `err.response.data.message` as the server wrote it, when it is a string. */
+function rawApiMessage(err: unknown): string | undefined {
   const message = errorResponse(err)?.data?.message;
   return typeof message === 'string' ? message : undefined;
+}
+
+/** `err.response.data.message` when it is a string, in the app's language where serverText knows it. */
+export function apiErrorMessage(err: unknown): string | undefined {
+  const message = rawApiMessage(err);
+  return message === undefined ? undefined : serverText(message);
 }
 
 /**
@@ -189,7 +196,7 @@ export function errorMessage(err: unknown): string | undefined {
  */
 export function errorSummary(err: unknown): string {
   const status = apiErrorStatus(err);
-  const message = apiErrorMessage(err) ?? errorMessage(err) ?? 'Unknown error';
+  const message = rawApiMessage(err) ?? errorMessage(err) ?? 'Unknown error';
   if (status !== undefined) return `${status} ${message}`;
   const fromRequest = err !== null && typeof err === 'object' && ('config' in err || 'response' in err || 'request' in err);
   if (err instanceof Error && !fromRequest && err.stack) return err.stack.startsWith(`${err.name}: ${err.message}`) ? err.stack : `${message}\n${err.stack}`;

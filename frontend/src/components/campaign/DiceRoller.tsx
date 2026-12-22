@@ -1,3 +1,4 @@
+import { serverText } from '@/utils/serverText';
 import { Fragment, useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useMemo, FormEvent, KeyboardEvent } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
@@ -439,7 +440,7 @@ export default function DiceRoller() {
       .then((answer) => {
         clearPendingRoll();
         if (answer.ok) return;
-        setError(answer.error.startsWith('Rate limit exceeded') ? t('dice.rateLimited') : answer.error);
+        setError(answer.error.startsWith('Rate limit exceeded') ? t('dice.rateLimited') : serverText(answer.error));
         // The server's flood ceiling: wait it out before rolling again.
         if (answer.error.startsWith('Rate limit exceeded') && !isInCooldown.current) {
           isInCooldown.current = true;
@@ -566,7 +567,7 @@ export default function DiceRoller() {
   const handleConfirmClear = () => {
     setConfirmClear(false);
     void socket?.clearDiceHistory().then((answer) => {
-      if (!answer.ok) setError(answer.error);
+      if (!answer.ok) setError(serverText(answer.error));
     });
   };
 

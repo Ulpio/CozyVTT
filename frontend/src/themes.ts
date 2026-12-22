@@ -15,6 +15,7 @@
  * Authored values that already pass are never modified.
  */
 
+import i18n from '@/i18n';
 import { TOKEN_HUES } from './utils/tokenColours';
 import { ensureReadableChannels, ensureReadableOnAll, parseRgb, readableTextOn, relativeLuminance } from './utils/color';
 
@@ -60,8 +61,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   // ── WARM ──
   {
     id: 'cozy-default',
-    name: 'Cozy Default',
-    description: 'The original warm, earthy palette',
+    get name() { return i18n.t('themes.cozy.name'); },
+    get description() { return i18n.t('themes.cozy.hint'); },
     category: 'warm',
     colors: {
       brand: '74 93 78',
@@ -83,8 +84,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'autumn-hearth',
-    name: 'Autumn Hearth',
-    description: 'Warm oranges and deep browns, like a fireside tavern',
+    get name() { return i18n.t('themes.autumn.name'); },
+    get description() { return i18n.t('themes.autumn.hint'); },
     category: 'warm',
     colors: {
       brand: '139 90 43',
@@ -106,8 +107,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'desert-sand',
-    name: 'Desert Sand',
-    description: 'Sandy golds and terracotta for arid adventures',
+    get name() { return i18n.t('themes.desert.name'); },
+    get description() { return i18n.t('themes.desert.hint'); },
     category: 'warm',
     colors: {
       brand: '163 110 60',
@@ -129,8 +130,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'rose-garden',
-    name: 'Rose Garden',
-    description: 'Soft pinks and muted rose tones for a romantic feel',
+    get name() { return i18n.t('themes.rose.name'); },
+    get description() { return i18n.t('themes.rose.hint'); },
     category: 'warm',
     colors: {
       brand: '155 75 95',
@@ -154,8 +155,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   // ── COOL ──
   {
     id: 'ocean-depths',
-    name: 'Ocean Depths',
-    description: 'Deep blues and teals for seafaring campaigns',
+    get name() { return i18n.t('themes.ocean.name'); },
+    get description() { return i18n.t('themes.ocean.hint'); },
     category: 'cool',
     colors: {
       brand: '45 100 130',
@@ -177,8 +178,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'northern-frost',
-    name: 'Northern Frost',
-    description: 'Icy blues and silver for frozen tundra settings',
+    get name() { return i18n.t('themes.frost.name'); },
+    get description() { return i18n.t('themes.frost.hint'); },
     category: 'cool',
     colors: {
       brand: '70 110 145',
@@ -200,8 +201,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'enchanted-forest',
-    name: 'Enchanted Forest',
-    description: 'Deep greens and moss for woodland adventures',
+    get name() { return i18n.t('themes.forest.name'); },
+    get description() { return i18n.t('themes.forest.hint'); },
     category: 'cool',
     colors: {
       brand: '50 105 70',
@@ -223,8 +224,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'twilight-vale',
-    name: 'Twilight Vale',
-    description: 'Purples and lavender for mystical, fey-touched realms',
+    get name() { return i18n.t('themes.twilight.name'); },
+    get description() { return i18n.t('themes.twilight.hint'); },
     category: 'cool',
     colors: {
       brand: '100 75 140',
@@ -248,8 +249,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   // ── DARK ──
   {
     id: 'obsidian-night',
-    name: 'Obsidian Night',
-    description: 'Dark mode with warm amber accents',
+    get name() { return i18n.t('themes.obsidian.name'); },
+    get description() { return i18n.t('themes.obsidian.hint'); },
     category: 'dark',
     colors: {
       brand: '180 155 100',
@@ -271,8 +272,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'shadow-realm',
-    name: 'Shadow Realm',
-    description: 'Deep dark with crimson highlights for horror campaigns',
+    get name() { return i18n.t('themes.shadow.name'); },
+    get description() { return i18n.t('themes.shadow.hint'); },
     category: 'dark',
     colors: {
       brand: '170 70 70',
@@ -294,8 +295,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'deep-dungeon',
-    name: 'Deep Dungeon',
-    description: 'Dark stone grey with emerald green accents',
+    get name() { return i18n.t('themes.dungeon.name'); },
+    get description() { return i18n.t('themes.dungeon.hint'); },
     category: 'dark',
     colors: {
       brand: '80 170 120',
@@ -317,8 +318,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'midnight-court',
-    name: 'Midnight Court',
-    description: 'Royal dark blue with gold accents for noble intrigue',
+    get name() { return i18n.t('themes.court.name'); },
+    get description() { return i18n.t('themes.court.hint'); },
     category: 'dark',
     colors: {
       brand: '160 145 90',
@@ -342,8 +343,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   // ── NEUTRAL ──
   {
     id: 'parchment-classic',
-    name: 'Parchment Classic',
-    description: 'Clean, traditional paper-and-ink aesthetic',
+    get name() { return i18n.t('themes.parchment.name'); },
+    get description() { return i18n.t('themes.parchment.hint'); },
     category: 'neutral',
     colors: {
       brand: '85 85 85',
@@ -365,8 +366,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'slate-modern',
-    name: 'Slate Modern',
-    description: 'Clean modern greys with blue-grey accent',
+    get name() { return i18n.t('themes.slate.name'); },
+    get description() { return i18n.t('themes.slate.hint'); },
     category: 'neutral',
     colors: {
       brand: '70 85 105',
@@ -390,8 +391,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   // ── VIBRANT ──
   {
     id: 'dragonfire',
-    name: 'Dragonfire',
-    description: 'Bold reds and charcoal for high-energy combat',
+    get name() { return i18n.t('themes.dragonfire.name'); },
+    get description() { return i18n.t('themes.dragonfire.hint'); },
     category: 'vibrant',
     colors: {
       brand: '170 55 50',
@@ -413,8 +414,8 @@ export const PRESET_THEMES: ThemeDefinition[] = [
   },
   {
     id: 'arcane-storm',
-    name: 'Arcane Storm',
-    description: 'Electric blues and violet for high-magic settings',
+    get name() { return i18n.t('themes.storm.name'); },
+    get description() { return i18n.t('themes.storm.hint'); },
     category: 'vibrant',
     colors: {
       brand: '60 80 175',
@@ -444,56 +445,56 @@ export const PRESET_THEMES: ThemeDefinition[] = [
 export const FONT_OPTIONS: FontOption[] = [
   {
     id: 'default',
-    name: 'Default (Quicksand + Inter)',
+    get name() { return i18n.t('themes.fonts.default'); },
     heading: "'Quicksand', 'Comfortaa', sans-serif",
     body: "'Inter', 'Open Sans', sans-serif",
     mono: "'JetBrains Mono', monospace",
   },
   {
     id: 'medieval',
-    name: 'Medieval (MedievalSharp + Merriweather)',
+    get name() { return i18n.t('themes.fonts.medieval'); },
     heading: "'MedievalSharp', cursive",
     body: "'Merriweather', serif",
     mono: "'JetBrains Mono', monospace",
   },
   {
     id: 'elegant',
-    name: 'Elegant (Playfair Display + Lora)',
+    get name() { return i18n.t('themes.fonts.elegant'); },
     heading: "'Playfair Display', serif",
     body: "'Lora', serif",
     mono: "'JetBrains Mono', monospace",
   },
   {
     id: 'modern',
-    name: 'Modern (Poppins + Nunito)',
+    get name() { return i18n.t('themes.fonts.modern'); },
     heading: "'Poppins', sans-serif",
     body: "'Nunito', sans-serif",
     mono: "'Fira Code', monospace",
   },
   {
     id: 'handwritten',
-    name: 'Handwritten (Caveat + Patrick Hand)',
+    get name() { return i18n.t('themes.fonts.handwritten'); },
     heading: "'Caveat', cursive",
     body: "'Patrick Hand', cursive",
     mono: "'JetBrains Mono', monospace",
   },
   {
     id: 'clean',
-    name: 'Clean (Raleway + Source Sans 3)',
+    get name() { return i18n.t('themes.fonts.clean'); },
     heading: "'Raleway', sans-serif",
     body: "'Source Sans 3', sans-serif",
     mono: "'Source Code Pro', monospace",
   },
   {
     id: 'scholarly',
-    name: 'Scholarly (Cinzel + EB Garamond)',
+    get name() { return i18n.t('themes.fonts.scholarly'); },
     heading: "'Cinzel', serif",
     body: "'EB Garamond', serif",
     mono: "'JetBrains Mono', monospace",
   },
   {
     id: 'gothic',
-    name: 'Gothic (UnifrakturMaguntia + Crimson Text)',
+    get name() { return i18n.t('themes.fonts.gothic'); },
     heading: "'UnifrakturMaguntia', cursive",
     body: "'Crimson Text', serif",
     mono: "'JetBrains Mono', monospace",

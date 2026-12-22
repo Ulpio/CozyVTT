@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 // ============================================
 // Validation Utilities
 // ============================================
@@ -91,8 +92,8 @@ export function getPasswordStrength(password: string): PasswordStrength {
   if (!meetsPasswordRequirements(password)) score = Math.min(score, 4);
   const percent = Math.round((score / STRENGTH_MAX_SCORE) * 100);
 
-  if (score <= 2) return { score, percent, label: 'Weak', color: 'red' };
-  if (score <= 4) return { score, percent, label: 'Fair', color: 'orange' };
-  if (score <= 6) return { score, percent, label: 'Good', color: 'yellow' };
-  return { score, percent, label: 'Strong', color: 'green' };
+  if (score <= 2) return { score, percent, label: i18n.t('passwordStrength.weak'), color: 'red' };
+  if (score <= 4) return { score, percent, label: i18n.t('passwordStrength.fair'), color: 'orange' };
+  if (score <= 6) return { score, percent, label: i18n.t('passwordStrength.good'), color: 'yellow' };
+  return { score, percent, label: i18n.t('passwordStrength.strong'), color: 'green' };
 }

@@ -3,6 +3,8 @@
 // Allows unauthenticated users to request a password reset email
 // ============================================
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useState, FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { Mail, ArrowLeft, CheckCircle } from 'lucide-react';
@@ -14,9 +16,10 @@ import { apiErrorMessage, apiErrorStatus } from '@/utils/errors';
 import { useServerConfigQuery } from '@/hooks/queries';
 
 /** Shown for a failure that is not a refusal for too many requests. */
-const NOT_COMPLETED = 'Your request could not be completed, so no email was sent. Please try again in a few minutes.';
+const notCompleted = () => i18n.t('forgotPassword.failed');
 
 export default function ForgotPasswordPage() {
+  const { t } = useTranslation();
   const { authenticated } = useAuth();
   // Whether this instance can send email at all, from its public settings.
   const smtpConfigured = useServerConfigQuery().data?.smtp?.configured;
@@ -35,11 +38,11 @@ export default function ForgotPasswordPage() {
 
   const validate = (): boolean => {
     if (!email) {
-      setEmailError('Email is required');
+      setEmailError(t('accountForm.emailRequired'));
       return false;
     }
     if (!isValidEmail(email)) {
-      setEmailError('Please enter a valid email address');
+      setEmailError(t('accountForm.emailInvalid'));
       return false;
     }
     setEmailError('');
@@ -61,11 +64,11 @@ export default function ForgotPasswordPage() {
       // these depends on whether the address has an account, so this tells
       // nobody which addresses do.
       if (apiErrorStatus(err) === 429) {
-        setRefusal(apiErrorMessage(err) || 'Too many requests. Please try again later.');
+        setRefusal(apiErrorMessage(err) || t('forgotPassword.tooMany'));
         return;
       }
       const status = apiErrorStatus(err);
-      setRefusal(status !== undefined && status < 500 ? apiErrorMessage(err) || NOT_COMPLETED : NOT_COMPLETED);
+      setRefusal(status !== undefined && status < 500 ? apiErrorMessage(err) || notCompleted() : notCompleted());
     } finally {
       setLoading(false);
     }
@@ -79,17 +82,16 @@ export default function ForgotPasswordPage() {
           /* This instance cannot send email, so there is nothing to request. */
           <div className="text-center space-y-4">
             <Mail className="w-10 h-10 text-brand-ink/70 mx-auto" aria-hidden="true" />
-            <h1 className="text-2xl font-bold text-brand-ink font-heading">Password reset by email is not available</h1>
+            <h1 className="text-2xl font-bold text-brand-ink font-heading">{t('forgotPassword.unavailable')}</h1>
             <p className="text-sm text-warm-gray leading-relaxed">
-              This server cannot send email, so it cannot send you a reset link. To get back into your account, ask
-              your platform administrator, who can give you a temporary password from the Admin Panel.
+              {t('forgotPassword.unavailableBody')}
             </p>
             <Link
               to="/auth/login"
               className="inline-flex items-center gap-2 text-sm text-brand-ink hover:text-brand-ink/80 font-medium transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              Back to Sign In
+              {t('accountForm.backToSignIn')}
             </Link>
           </div>
         ) : submitted ? (
@@ -97,24 +99,24 @@ export default function ForgotPasswordPage() {
           <div className="text-center space-y-4">
             <CheckCircle className="w-14 h-14 text-brand-ink mx-auto" aria-hidden="true" />
             <h1 className="text-2xl font-bold text-brand-ink font-heading">
-              {smtpConfigured ? 'Check your inbox' : 'Request received'}
+              {smtpConfigured ? t('forgotPassword.checkInbox') : t('forgotPassword.received')}
             </h1>
             <p className="text-sm text-warm-gray leading-relaxed">
               {serverMessage || (smtpConfigured
-                ? 'If an account with that email address exists, we\'ve sent a password reset link. The link expires in 1 hour.'
-                : 'Your request was received.')}
+                ? t('forgotPassword.sent')
+                : t('forgotPassword.receivedBody'))}
             </p>
             <p className="text-xs text-stone-gray/70">
               {smtpConfigured
-                ? "Didn't receive it? Check your spam folder, or contact your administrator."
-                : 'If no email arrives, contact your administrator.'}
+                ? t('forgotPassword.notReceived')
+                : t('forgotPassword.noEmail')}
             </p>
             <Link
               to="/auth/login"
               className="inline-flex items-center gap-2 text-sm text-brand-ink hover:text-brand-ink/80 font-medium transition-colors"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-              Back to Sign In
+              {t('accountForm.backToSignIn')}
             </Link>
           </div>
         ) : (
@@ -124,9 +126,9 @@ export default function ForgotPasswordPage() {
               <div className="flex justify-center mb-3">
                 <Mail className="w-10 h-10 text-brand-ink/70" aria-hidden="true" />
               </div>
-              <h1 className="text-2xl font-bold text-brand-ink font-heading">Forgot your password?</h1>
+              <h1 className="text-2xl font-bold text-brand-ink font-heading">{t('forgotPassword.title')}</h1>
               <p className="mt-2 text-sm text-warm-gray">
-                Enter your email address and we'll send you a link to reset your password.
+                {t('forgotPassword.intro')}
               </p>
             </div>
 
@@ -139,7 +141,7 @@ export default function ForgotPasswordPage() {
             <form onSubmit={handleSubmit} className="space-y-4" noValidate>
               <div>
                 <label htmlFor="email" className="block text-sm font-medium text-brand-ink mb-1">
-                  Email address
+                  {t('forgotPassword.emailAddress')}
                 </label>
                 <input
                   id="email"
@@ -152,7 +154,7 @@ export default function ForgotPasswordPage() {
                     setEmailError('');
                   }}
                   className={`input-cozy w-full ${emailError ? 'border-danger/60 focus:ring-danger' : ''}`}
-                  placeholder="your@email.com"
+                  placeholder={t('accountForm.emailPlaceholder')}
                   disabled={loading}
                   aria-required="true"
                   aria-invalid={!!emailError}
@@ -174,10 +176,10 @@ export default function ForgotPasswordPage() {
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                     </svg>
-                    Sending...
+                    {t('forgotPassword.sending')}
                   </span>
                 ) : (
-                  'Send Reset Link'
+                  t('forgotPassword.submit')
                 )}
               </Button>
             </form>
@@ -188,7 +190,7 @@ export default function ForgotPasswordPage() {
                 className="inline-flex items-center gap-1.5 text-sm text-brand-ink hover:text-brand-ink/80 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                Back to Sign In
+                {t('accountForm.backToSignIn')}
               </Link>
             </div>
           </>

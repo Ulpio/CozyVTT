@@ -1,7 +1,8 @@
+import { serverText } from './serverText';
 import { parseDiceExpression, DiceParserError } from './dice-parser';
 
 /**
- * Why the dice parser refuses this expression, in its words, or null when it
+ * Why the dice parser refuses this expression, in the app's language, or null when it
  * rolls. The server and a paused table roll by the same parser, so a value
  * offered as a roll is one that rolls. Ask it about the expression that will
  * be sent, such as a hit die with Constitution added.
@@ -16,7 +17,7 @@ export function diceExpressionProblem(expr: string): string | null {
     parseDiceExpression(expr);
     return null;
   } catch (err) {
-    return err instanceof DiceParserError ? `Invalid dice expression: ${err.message}` : 'Invalid dice expression';
+    return serverText(err instanceof DiceParserError ? `Invalid dice expression: ${err.message}` : 'Invalid dice expression');
   }
 }
 

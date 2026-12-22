@@ -3,6 +3,7 @@
 // Real-time chat with message history and WebSocket integration
 // ============================================
 
+import { serverText } from '@/utils/serverText';
 import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import { MessageCircle, Send, Loader, AlertCircle, Eraser, X, Lock, Shield } from 'lucide-react';
@@ -650,7 +651,7 @@ export default function ChatPanel() {
       });
     } else if (messagesRef.current.some((msg) => msg.id === id)) {
       // Still showing as sending: the message itself has not come back.
-      setNotSent((reasons) => ({ ...reasons, [id]: answer.error }));
+      setNotSent((reasons) => ({ ...reasons, [id]: serverText(answer.error) }));
     }
   };
 

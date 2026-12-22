@@ -3,6 +3,7 @@
 // Manages WebSocket connection state and lifecycle
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import {
   createContext,
   useContext,
@@ -78,6 +79,7 @@ interface WebSocketProviderProps {
 }
 
 export function WebSocketProvider({ children }: WebSocketProviderProps) {
+  const { t } = useTranslation();
   const { id: campaignId } = useParams<{ id: string }>();
 
   const [status, setStatus] = useState<ConnectionStatus>('disconnected');
@@ -197,9 +199,9 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
     manager.on('reconnect_failed', () => {
       if (!isMountedRef.current) return;
       setStatus('error');
-      setError('Connection lost. Click Retry to try again.');
+      setError(t('connection.lost'));
     });
-  }, []);
+  }, [t]);
 
   // After the server closes a socket the client builds a new one itself. The
   // listeners above stay on the one it threw away, so the badge said
@@ -270,7 +272,7 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
       console.error('[WebSocket] Connection failed:', errorMessage(err));
       if (isMountedRef.current) {
         setStatus('error');
-        setError(errorMessage(err) || 'Failed to connect to campaign');
+        setError(errorMessage(err) || t('connection.failed'));
         connectedCampaignRef.current = null;
         // A connect that got no answer at all leaves no socket to retry:
         // try again, waiting longer each time up to 30 seconds.
@@ -284,7 +286,7 @@ export function WebSocketProvider({ children }: WebSocketProviderProps) {
         }
       }
     }
-  }, [attachLifecycle]);
+  }, [attachLifecycle, t]);
   // The retry above calls the latest connect, which is declared by this very callback.
   const connectRef = useRef(connect);
   connectRef.current = connect;

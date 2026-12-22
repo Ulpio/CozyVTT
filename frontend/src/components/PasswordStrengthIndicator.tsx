@@ -5,6 +5,7 @@
 // The sign-up page and the setup wizard both show it
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import type { PasswordStrength } from '@/utils/validation';
 
 interface PasswordStrengthIndicatorProps {
@@ -22,6 +23,7 @@ export default function PasswordStrengthIndicator({
   id,
   'aria-live': ariaLive,
 }: PasswordStrengthIndicatorProps) {
+  const { t } = useTranslation();
   if (!password || !strength) {
     return null;
   }
@@ -29,7 +31,7 @@ export default function PasswordStrengthIndicator({
   return (
     <div id={id} className="mt-2" aria-live={ariaLive}>
       <div className="flex items-center justify-between mb-1">
-        <span className="text-xs text-warm-gray">Password Strength:</span>
+        <span className="text-xs text-warm-gray">{t('passwordStrength.label')}</span>
         <span
           className={`text-xs font-medium ${
             strength.color === 'green'

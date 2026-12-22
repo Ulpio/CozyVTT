@@ -37,7 +37,7 @@ export interface WhisperTarget {
 
 /** The day a member joined, short, as the browser writes dates: "3 Oct" or "Oct 3". */
 export function joinedDay(joinedAt: string): string {
-  return new Date(joinedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  return new Date(joinedAt).toLocaleDateString(i18n.language, { day: 'numeric', month: 'short' });
 }
 
 /** A name as two are compared: case and surrounding space ignored. */
