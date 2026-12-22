@@ -3,11 +3,13 @@
  *
  * Hit points come back target by target, each only while they are still what
  * the action left (otherwise that target is left and marked, and the undo is
- * "partial"); a pending save is cancelled; the slot, the concentration, a
- * monster's spent recharge and a class feature's uses and state and an
- * item effect's uses come back with the whole card, and what it spent of the actor's turn (and an extra
- * action it gave, and a once-a-turn mark its hit made) while that turn is
- * still going. A target undone on its own is skipped by the later undo of
+ * "partial"); a pending save is cancelled, and a condition an item put on it
+ * is taken off, on whichever map its token is now (a token deleted since makes
+ * the undo partial). The slot, the concentration, a monster's spent recharge, a
+ * class feature's uses and state, an item effect's uses and the hit points an
+ * item gave the actor come back with the whole card, and what it spent of the
+ * actor's turn (and an extra action it gave, and a once-a-turn mark it made)
+ * while that turn is still going. A target undone on its own is skipped by the later undo of
  * the whole card, so nothing is given back twice.
  */
 
@@ -24,6 +26,8 @@ import {
   refuse,
   restoreHitPoints,
   sameJson,
+  setCondition,
+  takenOf,
   withCardLocked,
   writeSheets,
   writeTokens,
@@ -34,8 +38,9 @@ import {
 import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition';
 import { restoreConcentration, standingConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
+import { takeOffConditions } from './itemConditions';
 import { giveBackEffect } from './itemEffects';
-import { changeUses, setActiveState, setCondition } from './features';
+import { changeUses, setActiveState } from './features';
 import { takeBackRest } from './restUndo';
 
 type UndoOutcome = { ok: true; card: ActionCard; partial: boolean } | { ok: false; error: string };
@@ -107,6 +112,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     }
     restoreRecharge(card, edits);
     restoreFeature(card, held, edits);
+    for (const tokenId of await takeOffConditions(tx, campaignId, undo, edits, (id) => !alreadyUndone.has(id))) left.add(tokenId);
     for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), use);
     const restLeft = restoreRest(card, held, edits);
     restoreAmmunition(undo, held);
@@ -210,10 +216,12 @@ function takeBackDrain(card: ActionCard, targetTokenId: string, healed: ActionCa
   const target = card.targets.find((t) => t.tokenId === targetTokenId);
   if (!target?.damage?.length) return true;
   const standing = card.targets.filter((t) => t.tokenId !== targetTokenId && !t.undoneAt);
-  const dealt = standing.flatMap((t) => t.damage ?? []).reduce((sum, d) => sum + d.total, 0);
-  const left = Math.min(healed.after.current, healed.before.current + Math.floor(dealt / 2));
-  if (!restoreHitPoints({ ...healed, before: { ...healed.before, current: left } }, held, edits)) return false;
-  if (left > healed.before.current) healed.after = { ...healed.after, current: left };
+  const dealt = standing.flatMap((t) => t.damage ?? []).reduce((sum, d) => sum + takenOf(d), 0);
+  // What the actor's items healed it goes back with the whole card, as their uses do.
+  const byItems = (card.itemHealing ?? []).reduce((sum, h) => sum + (h.temporary ? 0 : h.gained), 0);
+  const left = Math.min(healed.after.current, healed.before.current + Math.floor(dealt / 2) + byItems);
+  if (!restoreHitPoints({ ...healed, before: { current: left, temp: healed.after.temp } }, held, edits)) return false;
+  if (left > healed.before.current || healed.after.temp !== healed.before.temp) healed.after = { ...healed.after, current: left };
   else card.undo.hp = card.undo.hp.filter((h) => h !== healed);
   return true;
 }
@@ -243,6 +251,7 @@ export async function undoTarget(
     const edits = await mapTokensTx(tx, card.undo.mapId);
     let partial = false;
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
+    if ((await takeOffConditions(tx, campaignId, card.undo, edits, (tokenId) => tokenId === targetTokenId)).length > 0) partial = true;
     const skipped = partial;
     if (healed && !takeBackDrain(card, targetTokenId, healed, held, edits)) partial = true;
     await restoreConcentration(tx, campaignId, card.undo, held, edits, (tokenId) => tokenId === targetTokenId);

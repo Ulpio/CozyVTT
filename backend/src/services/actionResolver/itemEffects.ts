@@ -25,7 +25,9 @@ import { extractCharacterHp } from '../../utils/characterHp';
 import type { ItemEffect } from '../../utils/itemEffects';
 import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
+import { stateNameOf, stateResistances } from '../../rules/actions/features';
 import { armourWorn } from '../inventory';
+import { featuresFor } from './catalogueFor';
 import { combineModes, holdSheets, type HeldSheet, type Sheet } from './common';
 import { MARK } from './concentration';
 
@@ -105,12 +107,33 @@ export async function effectiveFor(
   return { active, ...applied(sheet, active, await itemRulesFor(campaignId, sheet, active, db), token) };
 }
 
-/** holdSheets with the effects of each sheet's items, for what reads numbers off them; nothing is set on a sheet with none. */
+/** What a character's running states resist, as the items' defenses are told; no query with no state running. */
+async function stateDefensesFor(campaignId: string, sheet: Sheet, db: Db): Promise<NonNullable<HeldSheet['stateDefenses']>> {
+  if ((sheet.activeStates ?? []).length === 0) return [];
+  const found = stateResistances(await featuresFor(campaignId, sheet, db), sheet);
+  // An armour the books do not know is not taken for a heavy one.
+  const heavy = async () => {
+    const { body } = await armourWorn(campaignId, Array.isArray(sheet.inventory) ? sheet.inventory : [], db);
+    return typeof body === 'object' && body.category === 'heavy';
+  };
+  const inHeavyArmour = found.some((f) => f.unlessHeavyArmor) && (await heavy());
+  return found
+    .filter((f) => !(f.unlessHeavyArmor && inHeavyArmour))
+    .flatMap(({ feature, damageTypes }) => damageTypes.map((damageType) => ({
+      defense: 'resistance' as const,
+      damageType,
+      source: { itemId: feature.id, itemName: stateNameOf(feature), effectId: feature.action.key },
+    })));
+}
+
+/** holdSheets with the effects of each sheet's items and the resistances of its states, for what reads numbers off them; nothing is set on a sheet with none. */
 export async function holdSheetsWithItems(tx: Prisma.TransactionClient, ids: string[]): Promise<Map<string, HeldSheet>> {
   const held = await holdSheets(tx, ids);
   for (const sheet of held.values()) {
     const { campaignId, gameSystem } = sheet.character;
     if (!campaignId || gameSystem !== 'FIFTH_EDITION') continue;
+    const stateDefenses = await stateDefensesFor(campaignId, sheet.data, tx);
+    if (stateDefenses.length > 0) sheet.stateDefenses = stateDefenses;
     const active = await activeEffectsFor(campaignId, sheet.data, tx);
     if (active.length === 0) continue;
     sheet.active = active;

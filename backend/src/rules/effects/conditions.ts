@@ -93,6 +93,13 @@ function conditionKey(name: string): string {
   return CONDITIONS.get(word) ?? CONDITIONS.get(word.replace(/a$/, 'o')) ?? word;
 }
 
+/** A condition as tokens carry it: in English, by the token editor's list ('Poisoned', 'Exhausted'). One of no known kind stays as written. */
+export function conditionLabel(name: string): string {
+  const key = conditionKey(name);
+  if (!(key in CONDITION_WORDS)) return name;
+  return key === 'exhaustion' ? 'Exhausted' : key[0].toUpperCase() + key.slice(1);
+}
+
 export function sameCondition(a: string, b: string): boolean {
   return conditionKey(a) === conditionKey(b);
 }

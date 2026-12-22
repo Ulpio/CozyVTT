@@ -30,7 +30,7 @@ import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
 import { ABILITY_NAMES } from '../../rules/actions/savingThrow';
-import { atLevel, resourcePools, type ActorFeature } from '../../rules/actions/features';
+import { atLevel, resourcePools, stateNameOf, type ActorFeature } from '../../rules/actions/features';
 import type { ActionCard, ActionCardTarget, DamagePart, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
@@ -45,6 +45,8 @@ import {
   announce,
   boundCharacterTx,
   changeHitPoints,
+  setCondition,
+  takeDamage,
   chatName,
   defaultRng,
   footprint,
@@ -62,35 +64,19 @@ import {
   type Actor,
   type HeldSheet,
   type Sheet,
-  type TokenEdits,
 } from './common';
 import { featuresFor } from './catalogueFor';
-import { abilityOrigin, addModifiers, effectiveOf, holdSheetsWithItems } from './itemEffects';
-import { AttackItems, withFlat } from './attackItems';
-import { attacksPerActionFor, checkAndSpend, giveBack, type EconomyUndo } from './economy';
+import { abilityOrigin, addModifiers, effectiveOf, factsOf, holdSheetsWithItems } from './itemEffects';
+import { AttackItems, withFlat, type Marked } from './attackItems';
+import { ItemUse } from './itemUse';
+import { settleItems } from './saves';
+import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 
 /** How far a touch reaches, and an unarmed strike. */
 const TOUCH_FEET = 5;
 
 /** The damage type of an unarmed strike, as the sheets write it. */
 const UNARMED_DAMAGE_TYPE = 'contundente';
-
-/** The condition a state feature shows on its token: its state name, else the feature's. */
-export function stateNameOf(feature: ActorFeature): string {
-  return feature.action.stateName ?? feature.name;
-}
-
-/** Puts a condition on a token, or takes it off, once; marks the token changed when it did. */
-export function setCondition(edits: TokenEdits, tokenId: string, name: string, on: boolean): void {
-  const index = edits.tokens.findIndex((t) => t?.id === tokenId);
-  if (index < 0) return;
-  const now = Array.isArray(edits.tokens[index].conditions) ? edits.tokens[index].conditions : [];
-  const has = now.includes(name);
-  if (has === on) return;
-  edits.tokens[index] = { ...edits.tokens[index], conditions: on ? [...now, name] : now.filter((c) => c !== name) };
-  edits.changed = true;
-  if (!edits.changedTokenIds.includes(tokenId)) edits.changedTokenIds.push(tokenId);
-}
 
 /** Adds a feature id to a sheet's running states, or takes it out. */
 export function setActiveState(sheet: HeldSheet, featureId: string, on: boolean): void {
@@ -174,6 +160,7 @@ export async function resolveFeature(
   // What the feature spends of the actor's turn, given back if storing it fails.
   let economy: EconomyUndo | undefined;
   let granted = false;
+  let marked: Marked | undefined;
   const outcome = await withMapsLocked([mapId], async (tx) => {
     const map = await tx.map.findUniqueOrThrow({ where: { id: mapId } });
     const tokens = readTokens(map.tokens);
@@ -228,6 +215,7 @@ export async function resolveFeature(
     const level = characterLevel(actorSheet.data);
 
     const undo: UndoRecord = { mapId, hp: [] };
+    const use = new ItemUse(actorSheet, actorToken, [], undo);
     const edits = tokenEdits(tokens);
     const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: option.name, mode: 'normal', targets: [], undo };
     const running = action.kind === 'state' && (actorSheet.data.activeStates ?? []).includes(feature.id);
@@ -251,15 +239,24 @@ export async function resolveFeature(
       if (action.kind === 'heal' && !chosen && !healDice) return refuse(CANNOT_RESOLVE);
 
       // The turn: refused when already spent, spent before anything is rolled.
+      const surge = action.kind === 'extraAction';
       const turn = await checkAndSpend(campaignId, actorToken, option, {
         attacksPerAction: attacksPerActionFor(actorSheet.data, features),
         requiresAttackAction: action.attacks?.requiresAttackAction === true,
-        grantExtraAction: action.kind === 'extraAction',
+        grantExtraAction: surge,
+        // 5e (2014): Action Surge only once on the same turn, however many uses it has.
+        ...(surge ? { oncePerTurnKey: feature.id } : {}),
       });
       if (!turn.ok) return turn;
       if (turn.economy) {
         undo.economy = economy = turn.economy;
-        if (action.kind === 'extraAction') granted = undo.extraAction = true;
+        if (surge) {
+          granted = undo.extraAction = true;
+          if (turn.at) {
+            marked = { keys: [feature.id], at: turn.at };
+            economy.oncePerTurn = { keys: marked.keys, currentTokenId: turn.at.currentTokenId };
+          }
+        }
       }
 
       if (action.spends) {
@@ -294,8 +291,7 @@ export async function resolveFeature(
         card.mode = mode;
         const strike = unarmedStrike(effectiveOf(actorSheet, actorToken).sheet, atLevel(action.attacks!.unarmedDice, level) ?? '1');
         const origin = (on: 'attack' | 'damage') => abilityOrigin(actorSheet, actorToken, BEST_STR_DEX, on);
-        const items = new AttackItems(actorSheet, actorToken, { kind: 'melee', spell: false }, [], origin, undo);
-        const dealt = new Map<string, number>();
+        const items = new AttackItems(use, { kind: 'melee', spell: false }, origin);
         for (const token of picked) {
           const entry = entryFor(token);
           const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
@@ -313,16 +309,18 @@ export async function resolveFeature(
           const part: DamagePart = { total: Math.max(0, r.total), type: UNARMED_DAMAGE_TYPE, breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}` };
           const parts = [part, ...brought.roll(rng)];
           entry.damage = [...(entry.damage ?? []), ...parts];
-          dealt.set(token.id, (dealt.get(token.id) ?? 0) + parts.reduce((sum, d) => sum + d.total, 0));
         }
-        items.finish(card);
+        items.tellApart(entries.values());
         // Each target's hits land together; one every strike missed still shows its hit points.
         for (const entry of entries.values()) {
           const token = picked.find((t) => t.id === entry.tokenId)!;
-          changeHitPoints(entry, token, sheetOf(token), -(dealt.get(entry.tokenId) ?? 0), edits, undo);
+          const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
+          takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: factsOf(actorToken, actorSheet.data), distanceFeet });
         }
       }
       card.targets = [...entries.values()];
+      const tokenById = (id: string) => picked.find((t) => t.id === id)!;
+      settleItems(use, card, card.targets.map((entry) => ({ entry, token: tokenById(entry.tokenId), sheet: sheetOf(tokenById(entry.tokenId)) })), edits, rng);
       markSeenBy(card.targets, map, onlookers);
     }
 
@@ -330,6 +328,7 @@ export async function resolveFeature(
     if (actorMask) card.actor.maskedName = actorMask;
     const player = actingPlayer(actorToken, actor.character, roles);
     if (player) card.actor.userId = player;
+    use.finish(card);
 
     await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
@@ -341,6 +340,7 @@ export async function resolveFeature(
     return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy, { extraAction: granted });
+    if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
     throw error;
   });
 

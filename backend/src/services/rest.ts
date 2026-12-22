@@ -19,16 +19,15 @@ import logger from '../utils/logger';
 import { whisperGm } from './gmWhisper';
 import { characterInCampaign } from '../utils/characterCampaign';
 import { getState } from '../websocket/initiativeState';
-import { resourcePools, type ActorFeature } from '../rules/actions/features';
 import { rechargeItems } from '../rules/effects/recharge';
 import type { LibraryEffects } from '../rules/effects/types';
 import type { Item } from '../utils/inventory';
 import type { ItemEffect } from '../utils/itemEffects';
+import { resourcePools, stateNameOf, type ActorFeature } from '../rules/actions/features';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
-import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet } from './actionResolver/common';
+import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
 import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
-import { setCondition, stateNameOf } from './actionResolver/features';
 import { spentItemUses } from './actionResolver/restUndo';
 
 export const COMBAT_REFUSAL = 'Não dá para descansar durante o combate.';

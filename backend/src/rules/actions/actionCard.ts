@@ -1,6 +1,8 @@
 import { RollMode } from './types';
 import type { Ability } from './monsterActions';
 import type { AreaSpec } from '../../utils/areaGeometry';
+import type { ItemEffect } from '../../utils/itemEffects';
+import type { CreatureFacts } from '../effects/types';
 import type { ActionCost, TurnSpend } from '../../utils/turnEconomy';
 
 export type MaskedName = 'something' | 'something-invisible';
@@ -12,6 +14,24 @@ export interface AttackResult {
   total: number;
   hit: boolean;
   critical: boolean;
+  /** On a target attacked several times whose rolls were not all alike: what this one was made with. */
+  numbers?: RollNumbers;
+}
+
+/** What one roll was made with. Players read their own `modifiers` only. */
+export interface RollNumbers {
+  ac: number;
+  acModifiers?: CardModifier[];
+  hitChance: number;
+  modifiers?: CardModifier[];
+}
+
+/** An item effect chosen that did nothing: the client describes `effect`. `spent`: the cast took its use, and none of its attacks hit. */
+export interface UnusedItemOption {
+  key: string;
+  itemName: string;
+  effect: ItemEffect;
+  spent?: true;
 }
 
 export interface DamagePart {
@@ -22,6 +42,34 @@ export interface DamagePart {
   label?: string;
   /** The label tells something of a target players do not see: only the GM reads it. */
   labelGmOnly?: true;
+  /** What the target took of it once the defenses of its items and running states (Rage) counted, named in `label`. Players read it on their own target; on another's, `total` is what was taken. */
+  taken?: { total: number; reason: 'resistance' | 'immunity' | 'vulnerability'; label: string };
+}
+
+/** A condition an item puts on a target. */
+export interface CardCondition {
+  /** As the token carries it. */
+  name: string;
+  /** The item it comes from. */
+  label: string;
+  /** The effect tells something of a target players are shown masked: only the GM reads of the condition, and its target's player without the label. */
+  labelGmOnly?: true;
+  /** For how many rounds, for the table to count. */
+  rounds?: number;
+  /** `pending`: waiting for the target's save; `saved`: the save kept it off; `other-save`: not put on, since the hit already asked for a different save; `gone`: the save failed with the token no longer on the map. */
+  status: 'applied' | 'pending' | 'saved' | 'immune' | 'other-save' | 'gone';
+  /** The target's items that keep it off; players see it on their own target only. */
+  immuneBy?: string;
+}
+
+/** Hit points an item gave its wearer. */
+export interface CardHealing {
+  label: string;
+  gmOnly?: true;
+  /** What was rolled, and how much of it changed the hit points: temporary ones never add up, the larger stays. */
+  amount: number;
+  gained: number;
+  temporary?: true;
 }
 
 /**
@@ -35,7 +83,7 @@ export interface CardModifier {
   /** The lowest d20 that is a critical hit, when an item lowers it. */
   critMin?: number;
   /** Which number it changed, where a target holds more than one. */
-  on?: 'attack' | 'damage' | 'healing';
+  on?: 'attack' | 'damage' | 'healing' | 'dc';
   gmOnly?: true;
 }
 
@@ -53,6 +101,10 @@ export interface TargetSave {
   success?: boolean;
   rolledBy?: 'auto' | 'owner' | 'gm';
   rolledAt?: string;
+  /** Only the GM and the target's player read of this save: that it was asked for tells something of a masked target. */
+  gmOnly?: true;
+  /** GM-only, while pending: who deals the damage and from how far, when the target's defenses may ask. */
+  dealtBy?: { target?: CreatureFacts; distanceFeet?: number };
 }
 
 export interface ActionCardTarget {
@@ -62,6 +114,7 @@ export interface ActionCardTarget {
   isCharacter: boolean;
   ownerUserId?: string;
   showHpBar: boolean;
+  /** Against the first attack on it, when several differ (`AttackResult.numbers`), like `acModifiers` and `hitChance`. */
   ac: number;
   /** GM-only: the target's items that changed `ac`. */
   acModifiers?: CardModifier[];
@@ -90,6 +143,7 @@ export interface ActionCardTarget {
    */
   seenBy?: string[];
   save?: TargetSave;
+  conditions?: CardCondition[];
   /** How many rays/darts hit this target, with one attack result per ray. */
   rays?: number;
   attacks?: AttackResult[];
@@ -164,6 +218,8 @@ export interface UndoRecord {
   ammo?: { characterId: string; itemId: string; slug: string; amount: number; label?: string; compendiumRef?: { bookId: string; slug: string } };
   /** The uses of item effects the action spent (`effectUses` of the inventory entry `itemId`). */
   effectUses?: { characterId: string; itemId: string; effectId: string; amount: number }[];
+  /** The conditions the action put on tokens of `mapId`; one that was already there is not here. */
+  appliedConditions?: { tokenId: string; name: string }[];
   /** A pick-up of shot ammunition: per kind what went back on the stack and what had been counted, so the undo takes back just that. */
   ammoRecovered?: { characterId: string; back: { slug: string; itemId: string; amount: number; shot: number }[] };
   /** The rations a long rest ate: what to give back to each character, without touching the rest of the inventory. */
@@ -197,9 +253,10 @@ export interface ActionCard {
   targets: ActionCardTarget[];
   /**
    * `fullOnSave`: the damage is taken whole either way, the save decides only the rest of the effect.
+   * `byItem`: an item's condition asked for it, so it is told only to who reads of a target making it.
    * `modifiers`: the actor's items that changed `dc`, for the GM and the actor's player.
    */
-  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true; modifiers?: CardModifier[] };
+  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true; byItem?: true; modifiers?: CardModifier[] };
   /** The one damage roll shared by every target of a save effect. */
   damageRoll?: DamagePart[];
   /** What the actor's items brought to `damageRoll`, for the GM and the actor's player. */
@@ -209,13 +266,17 @@ export interface ActionCard {
   recharge?: { tokenId: string; optionId: string };
   /** What the actor healed itself by draining its target (Vampiric Touch). */
   selfHealing?: number;
+  /** What the actor's items healed it, for the GM and the actor's player. */
+  itemHealing?: CardHealing[];
   /** The riders chosen for an attack that missed: not used, nothing of theirs spent. */
   ridersUnused?: string[];
-  /** The items of the effects chosen that did not come to apply, nothing of theirs spent; for the GM and the actor's player. */
-  itemOptionsUnused?: string[];
+  /** The effects chosen that did not come to apply, nothing of theirs spent; for the GM and the actor's player. */
+  itemOptionsUnused?: UnusedItemOption[];
+  /** GM-only: those that tell something of a target the actor's player does not see. */
+  gmItemOptionsUnused?: UnusedItemOption[];
   /** What the actor's items leave to the GM to decide, each with its item's name; for the GM and the actor's player. */
   notes?: string[];
-  /** GM-only: those that tell something of a target players do not see. */
+  /** GM-only: those that tell something of a target the actor's player does not see. */
   gmNotes?: string[];
   extraText?: string;
   undo: UndoRecord;
@@ -225,6 +286,8 @@ export interface ActionCard {
 
 export type Viewer = { role: 'GM' | 'PLAYER' | 'SPECTATOR'; userId: string };
 
+export type PlayerAttackResult = Omit<AttackResult, 'numbers'> & { numbers?: Pick<RollNumbers, 'modifiers'> };
+
 /** What a non-GM reader receives: no AC, hit chance, undo record or hidden HP. */
 export interface PlayerActionCardTarget {
   tokenId: string;
@@ -232,7 +295,7 @@ export interface PlayerActionCardTarget {
   name?: string;
   maskedName?: MaskedName;
   isCharacter: boolean;
-  attack?: AttackResult;
+  attack?: PlayerAttackResult;
   damage?: DamagePart[];
   healing?: number;
   concentrationCheckDc?: number;
@@ -240,13 +303,14 @@ export interface PlayerActionCardTarget {
   hp?: { current: number; max: number; temp?: number };
   state?: MonsterState;
   rays?: number;
-  attacks?: AttackResult[];
+  attacks?: PlayerAttackResult[];
   undoneAt?: string;
   save?: PlayerTargetSave;
   /** Only for the actor's own player. */
   modifiers?: CardModifier[];
   /** This viewer controls the target and its save is still pending. */
   yourSave?: true;
+  conditions?: (Omit<CardCondition, 'label' | 'labelGmOnly'> & { label?: string })[];
 }
 
 export interface PlayerTargetSave {
@@ -278,9 +342,11 @@ export interface PlayerActionCard {
   area?: AreaSpec;
   pendingSaves?: number;
   selfHealing?: number;
+  /** Only for the actor's own player. */
+  itemHealing?: CardHealing[];
   ridersUnused?: string[];
   /** Only for the actor's own player, as `notes`. */
-  itemOptionsUnused?: string[];
+  itemOptionsUnused?: UnusedItemOption[];
   notes?: string[];
   extraText?: string;
   undoneAt?: string;
@@ -308,21 +374,57 @@ export function ownModifiers(modifiers: CardModifier[] | undefined, userIds: str
   return shown.length > 0 ? shown : undefined;
 }
 
+/** A line of damage as a player reads it: `own` is whether its target is theirs, who alone read what their items' defenses did. */
+function projectDamage({ label, labelGmOnly, taken, ...part }: DamagePart, own: boolean): DamagePart {
+  const out: DamagePart = { ...part };
+  if (label !== undefined && !labelGmOnly) out.label = label;
+  if (taken && own) out.taken = { ...taken };
+  else if (taken) {
+    // The dice alone: what they rolled would tell the difference.
+    out.total = taken.total;
+    out.breakdown = part.breakdown.split(':')[0];
+  }
+  return out;
+}
+
+/** An attack as players read it: of the numbers it was made with, only the actor's own player's modifiers. */
+function projectAttack({ numbers, ...attack }: AttackResult, viewer: Viewer, actorUserIds: string[]): PlayerAttackResult {
+  const modifiers = ownModifiers(numbers?.modifiers, actorUserIds, viewer);
+  return { ...attack, d20s: [...attack.d20s], ...(modifiers ? { numbers: { modifiers } } : {}) };
+}
+
+/** Whether a target is on this viewer's card: one hidden, or out of their sight, is only when they control it. */
+export function sentTo(t: ActionCardTarget, viewer: Viewer): boolean {
+  if (viewer.role === 'GM') return true;
+  if (!t.concealed && (!t.seenBy || t.seenBy.includes(viewer.userId))) return true;
+  return viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
+}
+
+/** Whether this viewer reads of the target's save. */
+const saveSentTo = (t: ActionCardTarget, viewer: Viewer): boolean =>
+  t.save !== undefined && (!t.save.gmOnly || (viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false)));
+
 function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean, actorUserIds: string[]): PlayerActionCardTarget {
   const out: PlayerActionCardTarget = { tokenId: t.tokenId, isCharacter: t.isCharacter };
+  const own = viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
   if (t.maskedName) out.maskedName = t.maskedName;
   else out.name = t.name;
-  if (t.attack) out.attack = { ...t.attack, d20s: [...t.attack.d20s] };
-  if (t.damage) out.damage = t.damage.map(({ label, labelGmOnly, ...d }) => (label === undefined || labelGmOnly ? d : { ...d, label }));
+  if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds);
+  if (t.damage) out.damage = t.damage.map((d) => projectDamage(d, own));
+  const conditions = (t.conditions ?? []).filter((c) => own || !c.labelGmOnly);
+  if (conditions.length > 0) {
+    out.conditions = conditions.map(({ label, labelGmOnly, immuneBy, ...c }) => (
+      { ...c, ...(labelGmOnly ? {} : { label }), ...(immuneBy !== undefined && own ? { immuneBy } : {}) }));
+  }
   if (t.healing !== undefined) out.healing = t.healing;
   const brought = ownModifiers(t.modifiers, actorUserIds, viewer);
   if (brought) out.modifiers = brought;
   if (t.concentrationCheckDc !== undefined) out.concentrationCheckDc = t.concentrationCheckDc;
   if (t.concentrationRolledAt !== undefined) out.concentrationRolledAt = t.concentrationRolledAt;
   if (t.rays !== undefined) out.rays = t.rays;
-  if (t.attacks) out.attacks = t.attacks.map((a) => ({ ...a, d20s: [...a.d20s] }));
+  if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds));
   if (t.undoneAt !== undefined) out.undoneAt = t.undoneAt;
-  if (t.save) {
+  if (t.save && saveSentTo(t, viewer)) {
     const s = t.save;
     const save: PlayerTargetSave = { ability: s.ability, dc: s.dc, status: s.status };
     // A monster's roll stays with the GM, its mode too: an advantage would tell a Magic Resistance.
@@ -360,10 +462,7 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
 
   // A concealed target, or one this viewer was not sent, never appears, unless
   // this viewer controls it (they know it exists).
-  const visible = card.targets.filter(
-    (t) => (!t.concealed && (!t.seenBy || t.seenBy.includes(viewer.userId)))
-      || (viewer.role === 'PLAYER' && t.controllerUserIds?.includes(viewer.userId)),
-  );
+  const visible = card.targets.filter((t) => sentTo(t, viewer));
 
   // Whose items the actor's modifiers tell of.
   const actorUserIds = card.actor.userId ? [card.actor.userId] : [];
@@ -374,13 +473,14 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
     mode: card.mode,
     targets: visible.map((t) => projectTarget(t, viewer, card.undoneAt !== undefined, actorUserIds)),
   };
-  if (card.save) {
-    const { modifiers: all, ...save } = card.save;
+  // A save an item's condition asked for is told only beside a target that makes it.
+  if (card.save && (!card.save.byItem || visible.some((t) => saveSentTo(t, viewer)))) {
+    const { modifiers: all, byItem: _byItem, ...save } = card.save;
     const modifiers = ownModifiers(all, actorUserIds, viewer);
     out.save = modifiers ? { ...save, modifiers } : save;
-    out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => t.save?.status === 'pending' && !t.undoneAt).length;
+    out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => saveSentTo(t, viewer) && t.save?.status === 'pending' && !t.undoneAt).length;
   }
-  if (card.damageRoll) out.damageRoll = card.damageRoll.map((d) => ({ ...d }));
+  if (card.damageRoll) out.damageRoll = card.damageRoll.map((d) => projectDamage(d, false));
   const brought = ownModifiers(card.modifiers, actorUserIds, viewer);
   if (brought) out.modifiers = brought;
   if (card.area) out.area = JSON.parse(JSON.stringify(card.area));
@@ -392,8 +492,10 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   if (card.selfHealing !== undefined) out.selfHealing = card.selfHealing;
   if (card.ridersUnused) out.ridersUnused = [...card.ridersUnused];
   if (viewer.role === 'PLAYER' && actorUserIds.includes(viewer.userId)) {
-    if (card.itemOptionsUnused) out.itemOptionsUnused = [...card.itemOptionsUnused];
+    if (card.itemOptionsUnused) out.itemOptionsUnused = card.itemOptionsUnused.map((o) => ({ ...o }));
     if (card.notes) out.notes = [...card.notes];
+    const healing = (card.itemHealing ?? []).filter((h) => !h.gmOnly);
+    if (healing.length > 0) out.itemHealing = healing.map((h) => ({ ...h }));
   }
   // "Partial" names a target whose hit points the undo left: only one this
   // viewer sees, or a hidden one would show through. A card from before

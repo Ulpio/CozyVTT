@@ -16,8 +16,7 @@ import { extractCharacterHp } from '../../utils/characterHp';
 import type { ActionCard, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Sheet, HeldSheet, TokenEdits } from './common';
 import logger from '../../utils/logger';
-import { announce, mapTokensTx, sameJson, writeTokens } from './common';
-import { setCondition } from './features';
+import { announce, mapTokensTx, sameJson, setCondition, writeTokens } from './common';
 
 /** The mark as the token editor writes it (frontend/src/utils/conditions.ts). */
 export const MARK = 'Concentrating';
@@ -55,10 +54,11 @@ export function endConcentration(tokenId: string, sheet: HeldSheet | null, edits
   undo.concentrationEnded = [...(undo.concentrationEnded ?? []), ended];
 }
 
-/** Marks of one other map to put on or take off, by token id. */
+/** Concentrating marks, or another condition when `name` says so, to put on or take off on one other map, by token id. */
 export interface MarksElsewhere {
   mapId: string;
   tokenIds: string[];
+  name?: string;
   on: boolean;
 }
 
@@ -84,17 +84,17 @@ export async function findMarksElsewhere(tx: Prisma.TransactionClient, mapId: st
 
 /** Puts on or takes off the marks a committed change left to other maps, each under its own lock. A failure leaves the change standing. */
 export async function setMarksElsewhere(campaignId: string, by: Viewer, marks: MarksElsewhere[]): Promise<void> {
-  for (const { mapId, tokenIds, on } of marks) {
+  for (const { mapId, tokenIds, on, name = MARK } of marks) {
     try {
       const changed = await withMapsLocked([mapId], async (tx) => {
         const edits = await mapTokensTx(tx, mapId);
-        for (const id of tokenIds) setCondition(edits, id, MARK, on);
+        for (const id of tokenIds) setCondition(edits, id, name, on);
         await writeTokens(tx, mapId, edits);
         return edits.changedTokenIds;
       });
       await announce(campaignId, by, { characters: [], hpCharacterIds: new Set(), tokenIds: changed, mapId });
     } catch (err) {
-      logger.warn('Concentration mark not changed on another map; the change stands', { err, mapId });
+      logger.warn('Token condition not changed on another map; the change stands', { err, mapId, name });
     }
   }
 }

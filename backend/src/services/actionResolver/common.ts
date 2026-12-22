@@ -24,12 +24,13 @@ import logger from '../../utils/logger';
 import type { Token } from '../../websocket/shared';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
-import type { ActiveEffect } from '../../rules/effects/types';
-import type { ActionCard, ActionCardTarget, MaskedName, UndoRecord, Viewer } from '../../rules/actions/actionCard';
+import { applyDefenses, damageDefenses } from '../../rules/effects/modifiers';
+import type { ActiveEffect, MomentContext } from '../../rules/effects/types';
+import type { ActionCard, ActionCardTarget, DamagePart, MaskedName, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { catalogueFor, featuresFor } from './catalogueFor';
 import type { ActorFeature } from '../../rules/actions/features';
-import { effectiveFor, effectiveOf, originOf, type EffectChange, type ItemRules } from './itemEffects';
+import { effectiveFor, effectiveOf, factsOf, originOf, type EffectChange, type ItemRules } from './itemEffects';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
 import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
 
@@ -255,6 +256,8 @@ export interface HeldSheet {
   /** The item effects in force when it was held by holdSheetsWithItems; absent, like `itemRules`, when there are none. */
   active?: ActiveEffect[];
   itemRules?: ItemRules;
+  /** The resistances of its running states (Rage), read with the effects; absent when there are none. */
+  stateDefenses?: ReturnType<typeof damageDefenses>;
 }
 
 /** Locks the characters' rows in id order and reads them afresh. What rolls or compares numbers wants holdSheetsWithItems (itemEffects.ts). */
@@ -283,7 +286,7 @@ export interface AfterCommit {
   hpCharacterIds: Set<string>;
   tokenIds: string[];
   mapId?: string;
-  /** Concentrating marks to change on other maps, each under its own lock once this change's are released. */
+  /** Conditions to change on other maps, each under its own lock once this change's are released. */
   elsewhere?: MarksElsewhere[];
 }
 
@@ -433,12 +436,84 @@ export interface TokenEdits {
   changed: boolean;
   /** Characters' concentrations ended by this change, whose marks on the campaign's other maps writeTokens looks for. */
   ended?: NonNullable<UndoRecord['concentrationEnded']>;
-  /** The marks to change on those maps after the commit. */
+  /** The marks, and conditions of tokens that moved, to change on other maps after the commit. */
   elsewhere?: MarksElsewhere[];
 }
 
 export function tokenEdits(tokens: Token[]): TokenEdits {
   return { tokens, changedTokenIds: [], changed: false };
+}
+
+/** Puts a condition on a token, or takes it off, once; marks the token changed when it did. */
+export function setCondition(edits: TokenEdits, tokenId: string, name: string, on: boolean): void {
+  const index = edits.tokens.findIndex((t) => t?.id === tokenId);
+  if (index < 0) return;
+  const now = Array.isArray(edits.tokens[index].conditions) ? edits.tokens[index].conditions : [];
+  const has = now.includes(name);
+  if (has === on) return;
+  edits.tokens[index] = { ...edits.tokens[index], conditions: on ? [...now, name] : now.filter((c) => c !== name) };
+  edits.changed = true;
+  if (!edits.changedTokenIds.includes(tokenId)) edits.changedTokenIds.push(tokenId);
+}
+
+type HitPointsNow = { current: number; temp: number };
+
+/** Records a change of a creature's hit points; one that follows straight on the last recorded extends it. */
+function recordHitPoints(undo: UndoRecord, tokenId: string, before: HitPointsNow, after: HitPointsNow, characterId?: string): void {
+  const prior = [...undo.hp].reverse().find((h) => h.tokenId === tokenId);
+  if (prior && prior.after.current === before.current && prior.after.temp === before.temp) prior.after = after;
+  else undo.hp.push(characterId ? { tokenId, characterId, before, after } : { tokenId, before, after });
+}
+
+/** Gives a character temporary hit points: they never add up, the larger stays. Returns how many it gained. */
+export function raiseTemporaryHitPoints(entry: ActionCardTarget, target: Token, sheet: HeldSheet, amount: number, undo: UndoRecord): number {
+  const before = extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>);
+  if (!before || amount <= before.temp) return 0;
+  (sheet.data as { hp: Record<string, unknown> }).hp = { ...(sheet.data as { hp: Record<string, unknown> }).hp, temporary: amount };
+  sheet.changed = true;
+  sheet.hpChanged = true;
+  entry.temp = amount;
+  recordHitPoints(undo, target.id, { current: before.current, temp: before.temp }, { current: before.current, temp: amount }, sheet.character.id);
+  return amount - before.temp;
+}
+
+/** Who deals damage and from how far, as a defense may ask. */
+export type DealtBy = Pick<MomentContext, 'target' | 'distanceFeet'>;
+
+/** What a part of damage took from its target. */
+export const takenOf = (part: DamagePart): number => part.taken?.total ?? part.total;
+
+/**
+ * Takes damage from a target, its items' and running states' defenses counted: each part they
+ * change is marked with what was taken and why. `by` is who deals it, for the
+ * defenses that ask. Returns what was taken in all.
+ */
+export function takeDamage(
+  entry: ActionCardTarget,
+  target: Token,
+  sheet: HeldSheet | null,
+  parts: DamagePart[],
+  edits: TokenEdits,
+  undo: UndoRecord,
+  by: DealtBy = {},
+): number {
+  if ((sheet?.active || sheet?.stateDefenses) && parts.length > 0) {
+    const token = edits.tokens.find((t) => t?.id === target.id) ?? target;
+    const damageTypes = parts.flatMap((p) => (p.type ? [p.type] : []));
+    // A defense may ask for one type of damage, so each part is asked about on its own.
+    const self = factsOf(token, sheet.data);
+    for (const part of parts) {
+      const items = damageDefenses(sheet.active ?? [], { ...by, self, damageTypes: part.type ? [part.type] : damageTypes });
+      const defenses = [...items, ...(sheet.stateDefenses ?? [])];
+      const [{ total, sources }] = applyDefenses([part], defenses);
+      if (sources.length === 0) continue;
+      const reason = defenses.find((d) => d.source === sources[0])!.defense;
+      part.taken = { total, reason, label: [...new Set(sources.map((s) => s.itemName))].join(', ') };
+    }
+  }
+  const taken = parts.reduce((sum, p) => sum + takenOf(p), 0);
+  changeHitPoints(entry, target, sheet, -taken, edits, undo);
+  return taken;
 }
 
 /**
@@ -458,13 +533,8 @@ export function changeHitPoints(
   undo: UndoRecord,
 ): void {
   const prior = [...undo.hp].reverse().find((h) => h.tokenId === target.id);
-  const record = (before: { current: number; temp: number }, after: { current: number; temp: number }, characterId?: string) => {
-    if (delta === 0) return;
-    if (prior && prior.after.current === before.current && prior.after.temp === before.temp) {
-      prior.after = after;
-    } else {
-      undo.hp.push(characterId ? { tokenId: target.id, characterId, before, after } : { tokenId: target.id, before, after });
-    }
+  const record = (before: HitPointsNow, after: HitPointsNow, characterId?: string) => {
+    if (delta !== 0) recordHitPoints(undo, target.id, before, after, characterId);
   };
   if (sheet) {
     const before = extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>);

@@ -187,9 +187,9 @@ export function immuneTo(active: ActiveEffect[], ctx: MomentContext, condition: 
   return found?.source ?? null;
 }
 
-/** The limited effects chosen for the attack itself, whose use its roll spends whether it hits or not. */
+/** The effects of the attack itself, the limited ones when chosen: the roll spends their use whether it hits or not. */
 export function attackTriggered(active: ActiveEffect[], ctx: MomentContext, chosen: string[]): ActiveEffect[] {
-  return applying(active, ctx, ['attack'], chosen).filter(({ effect }) => effect.limit.kind !== 'always');
+  return applying(active, ctx, ['attack'], chosen);
 }
 
 /** Whether an action changes the attack roll. */
@@ -215,5 +215,21 @@ export function optionalEffects(active: ActiveEffect[], attack: MomentContext['a
     if (limit.kind === 'always') return false;
     if (isAttackTrigger(when) ? !scopeMatches(when.scope, source, attack) : when.on !== 'always') return false;
     return actsOnHit(action) || (when.on !== 'hit' && when.on !== 'crit' && actsOnRoll(action, attack));
+  });
+}
+
+/**
+ * The limited effects the player may choose for a spell besides those of its
+ * attack: of a cast the spell fits, and a DC bonus of `always`, when the spell
+ * has the damage or the save they act on.
+ */
+export function optionalSpellEffects(active: ActiveEffect[], spell: MomentContext['spell'], has: { damage: boolean; save: boolean }): ActiveEffect[] {
+  return active.filter(({ effect: { when, limit, do: action } }) => {
+    if (limit.kind === 'always') return false;
+    const dc = has.save && action.do === 'bonus' && action.to === 'spellDc';
+    if (when.on === 'always') return spell !== undefined && dc;
+    if (when.on !== 'castSpell' || !spellMatches(when, spell)) return false;
+    const damage = has.damage && (action.do === 'extraDamage' || (action.do === 'bonus' && action.to === 'damage'));
+    return dc || damage || action.do === 'heal' || action.do === 'note';
   });
 }
