@@ -2442,21 +2442,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     markDirty('terrain', 'tokens', 'overlay');
   }, [markDirty, mapControls.zoom, mapControls.panOffset, canvasSize, currentMap, terrainSource]);
 
-  // Terrain-only content.
-  useEffect(() => {
-    markDirty('terrain');
-  }, [markDirty, showGrid, gridColor, effectiveFogState, previewing, previewedPlane, spiritLayerImage, spiritLayerOpacity, mapDrawings.drawings]);
+  // The terrain and the tokens are drawn again whenever anything they are
+  // drawn from changes: each draw's own list, so none can be forgotten here.
+  useEffect(() => { markDirty('terrain'); }, [markDirty, drawTerrain]);
+  useEffect(() => { markDirty('tokens'); }, [markDirty, drawTokensLayer]);
 
-  // Spirit flags affect the base/spirit images (terrain) and spirit-token
-  // alpha (tokens).
+  // Under dynamic lighting a token move also shifts the viewer's vision, so
+  // the overlay (darkness) is drawn again too.
   useEffect(() => {
-    markDirty('terrain', 'tokens');
-  }, [markDirty, campaign?.spiritLayerEnabled, campaign?.spiritLayerStyle, playerSpiritVisible, gmViewBothPlanes]);
-
-  // Token visuals — the hot path. Under dynamic lighting a token move also
-  // shifts the viewer's vision, so repaint the overlay (darkness) too.
-  useEffect(() => {
-    markDirty('tokens');
     if (currentMap?.lightingEnabled) markDirty('overlay');
   }, [markDirty, tokens, tokenImages, animatingTokens, hoverToken, characterHpCache, gmShowSpiritTokens, currentMap?.lightingEnabled, currentTurnTokenId, peekTokenId, selectedTokenId, previewing, previewViewer, targeting]);
 
@@ -2466,18 +2459,17 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     useGameStore.getState().setPeekToken(hoverToken?.id ?? null, 'map');
   }, [hoverToken]);
 
-  // Cursor position drives the token drag ghost (tokens) and, only when a
-  // cursor-tracking overlay tool is active, its preview (overlay). Gating the
-  // overlay keeps it static during a plain token drag — the win of layering.
+  // The cursor drives the overlay only while a cursor-tracking tool is active.
+  // The overlay's own list is kept by hand for this: its draw reads the cursor
+  // too, and repainting it at every square would cost each plain token drag.
   useEffect(() => {
-    markDirty('tokens');
     if (wallMode || showRuler || showAoE || fogMode) markDirty('overlay');
   }, [markDirty, hoverCoords, draggedToken, dragOffset, carrierSquare, wallMode, showRuler, showAoE, fogMode]);
 
   // Overlay content — walls, lights, GM tools, measurement, pings, fog cursor.
   useEffect(() => {
     markDirty('overlay');
-  }, [markDirty, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, fogMode, fogDragCurrent, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings, actionArea]);
+  }, [markDirty, wallSegments, wallColor, wallMode, wallInProgress, polygonPoints, hoveredWallId, selectedWallIds, hoveredDoorId, splitHoverPoint, selectedEndpoint, wallType, snapToGrid, brushSize, lightSources, selectedLightId, lightMode, gmPreviewPlayerView, showRuler, rulerOrigin, rulerEnd, rulerStartByTouch, rulerColor, effectiveRulerOrigin, showAoE, aoeConfig, aoeAnchor, aoeSnap, fogMode, fogDragCurrent, fogState, viewerRevealed, previewing, ownTokenCells, exploredRaster, pings, mapDrawings.drawings, actionArea, actionPending, isGM, viewerOwn, exploringAs, wallMarquee, prefersReducedMotion]);
 
   // ============================================
   // Token Hit Testing

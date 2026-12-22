@@ -11,7 +11,7 @@
  * The stand-ins are those of MapCanvasResolution.test.tsx.
  */
 
-import { it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import { render, act } from '@testing-library/react';
 import type { CampaignMap, Token } from '@/types';
 import { recordDrawing, nextFrame, pictures, type Call } from '@/test/recordingCanvas';
@@ -303,4 +303,33 @@ it('draws a player\'s fog over the whole map, in a fresh state, when a step befo
   expect(fog.filter((c) => c.method === 'rect')).toHaveLength(400);
   expect(fog.some((c) => c.method === 'clip')).toBe(false);
   expect(fog.some((c) => c.method === 'fill')).toBe(true);
+});
+
+describe('what a player sees when the GM reveals the fog', () => {
+  const lastTokens = () => vi.mocked(drawTokens).mock.lastCall?.[1];
+
+  it('draws the creatures standing there again, though no token changed', async () => {
+    h.set({ userRole: 'PLAYER', currentMap: mapWith({ fogEnabled: true }) });
+    render(<MapCanvas />);
+    act(() => { useGameStore.getState().setTokens([token('tok-goblin', 'Goblin', 6, 13)]); });
+    pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+    await nextFrame();
+    expect(lastTokens()?.revealedCells?.size).toBe(0);
+
+    act(() => { h.handlers.get('fog:cells')?.forEach((fn) => fn({ mapId: 'map-a', revealedCells: Array.from({ length: 400 }, (_, i) => i) } as never)); });
+    await nextFrame();
+    expect(lastTokens()?.revealedCells?.size).toBe(400);
+  });
+});
+
+it('draws every layer again for a player who has just become the GM', async () => {
+  h.set({ userRole: 'PLAYER', currentMap: mapWith({ fogEnabled: true }) });
+  render(<MapCanvas />);
+  pictures.find((p) => p.src === '/api/assets/maps/x')!.load();
+  await nextFrame();
+  for (const layer of layers()) drawing.take(layer);
+  act(() => { h.set({ userRole: 'GM' }); });
+  await nextFrame();
+  expect(vi.mocked(drawTokens).mock.lastCall?.[1].isGM).toBe(true);
+  for (const layer of layers()) expect(count(drawing.take(layer), 'save')).toBeGreaterThan(0);
 });
