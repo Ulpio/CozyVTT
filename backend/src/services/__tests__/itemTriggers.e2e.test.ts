@@ -697,6 +697,8 @@ describe('a rest', () => {
     const rest = ok(await takeRest(campaignId, p1, [heroId], 'short', [], seq()));
     expect(await hpOf()).toBe(25);
     expect(rest.card.extraText).toBe('Heroína: Anel de Seiva: +5 PV, Anel de Seiva: Sonhos calmos');
+    expect(projectActionCard(rest.card, p1).extraText).toBe(rest.card.extraText);
+    expect(projectActionCard(rest.card, p2).extraText).toBe('Heroína: descansou');
     expect(await cards()).toHaveLength(1);
     ok(await undoAction(campaignId, gm, rest.messageId));
     expect(await hpOf()).toBe(20);
@@ -710,6 +712,7 @@ describe('a rest', () => {
     expect(rest.card.extraText).toBe('Heroína: Anel de Seiva: +5 PV\nAliado: Anel de Seiva: +5 PV');
     expect(rest.card.prompts).toMatchObject([{ characterId: allyId, asked: { controllerUserIds: [p2Id] } }]);
     expect(projectActionCard(rest.card, p1)).not.toHaveProperty('prompts');
+    expect(projectActionCard(rest.card, p1).extraText).toBe('Heroína: Anel de Seiva: +5 PV\nAliado: descansou');
     ok(await answer(rest.messageId, rest.card.prompts![0].id, true, p2));
     expect([await hpOf(allyId), await usesOf(allyId)]).toEqual([28, { c: 1 }]);
     ok(await undoAction(campaignId, gm, rest.messageId));

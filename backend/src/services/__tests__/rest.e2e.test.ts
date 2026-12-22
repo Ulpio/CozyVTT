@@ -14,6 +14,7 @@ import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { undoAction } from '../actionResolver';
 import { takeRest } from '../rest';
+import { metadataFor } from '../actionMessages';
 import { beginTurn, clearState, flushCombatWrites, setState, type CombatantEntry } from '../../websocket/initiativeState';
 import type { Viewer } from '../../rules/actions/actionCard';
 
@@ -291,6 +292,59 @@ describe('who may rest, and when', () => {
     const out = ok(await takeRest(campaignId, p1, [ids.monk], 'short'));
     expect(out.card.actionName).toBe('Descanso curto');
     expect(out.card.extraText).toContain('Ki 3/3');
+  });
+});
+
+describe('what the others are told of a rest', () => {
+  /** The card and the chat line as this reader is sent them, live and in history alike. */
+  const told = async (viewer: Viewer) => {
+    const message = await prisma.message.findFirstOrThrow({ where: { campaignId, type: 'CHARACTER_ACTION' }, orderBy: { createdAt: 'desc' } });
+    const card = metadataFor(message.metadata, viewer) as any;
+    return { content: message.content, card, whole: JSON.stringify([message.content, card]) };
+  };
+  const spectator: Viewer = { role: 'SPECTATOR', userId: 'someone' };
+  const mask = async (who: string, over: Record<string, unknown>) => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: (map.tokens as any[]).map((t) => (t.id === who ? { ...t, ...over } : t)) } });
+  };
+
+  it.each([
+    ['obscured', { obscured: true }, 'something', 'Algo'],
+    ['hidden', { visible: false }, 'something-invisible', 'Algo invisível'],
+  ])('nothing of who a character with an %s token is; its owner and the GM are', async (_what, over, maskedName, label) => {
+    await mask('monk', over);
+    await setSheet('monk', (s) => { s.featureUses = { ki: 2 }; });
+    ok(await takeRest(campaignId, p1, [ids.monk], 'short'));
+    for (const viewer of [p2, spectator]) {
+      const { card, content, whole } = await told(viewer);
+      expect(content).toBe(`${label}: Descanso curto`);
+      expect(card.actor).toEqual({ tokenId: '', maskedName });
+      expect(card).not.toHaveProperty('extraText');
+      expect(whole).not.toMatch(/monk|Ki/);
+    }
+    for (const viewer of [p1, gm]) {
+      expect((await told(viewer)).card).toMatchObject({ actor: { tokenId: 'monk', name: 'monk' }, extraText: expect.stringMatching(/^monk: Ki /) });
+    }
+  });
+
+  it('of a group, each reads their own whole and a masked one as something', async () => {
+    await mask('monk', { obscured: true });
+    await setSheet('monk', (s) => { s.hp.current = 1; });
+    ok(await takeRest(campaignId, gm, [ids.monk, ids.fighter, otherId], 'long'));
+    const others = await told(p2);
+    expect(others.content).toBe('Algo, fighter, other: Descanso longo');
+    expect(others.card.actor).toEqual({ tokenId: 'fighter', name: 'Algo, fighter, other' });
+    expect(others.card.extraText).toBe('fighter: descansou\nother: nada a recuperar');
+    const own = await told(p1);
+    expect(own.card.actor).toEqual({ tokenId: 'monk', name: 'monk, fighter, other' });
+    expect(own.card.extraText).toMatch(/^monk: PV \d+\/\d+.*\nfighter: nada a recuperar\nother: descansou$/);
+  });
+
+  it('no exact hit points of another', async () => {
+    await setSheet('fighter', (s) => { s.hp.current = 3; s.hitDice[0].remaining = 1; });
+    ok(await takeRest(campaignId, p1, [ids.fighter], 'long'));
+    for (const viewer of [p2, spectator]) expect((await told(viewer)).card.extraText).toBe('fighter: PV no máximo, Dados de vida +1');
+    for (const viewer of [p1, gm]) expect((await told(viewer)).card.extraText).toBe('fighter: PV 28/28, Dados de vida +1');
   });
 });
 

@@ -317,6 +317,18 @@ export interface CardPrompt {
   };
 }
 
+/** One character of a rest. `own` is for who controls it and the GM; the others read `told`, and nothing of a masked one. */
+export interface RestPart {
+  name: string;
+  /** The name the others read. */
+  label: string;
+  maskedName?: MaskedName;
+  tokenId?: string;
+  controllerUserIds: string[];
+  own: string;
+  told: string;
+}
+
 export interface ActionCard {
   kind: 'action';
   actor: { tokenId: string; name: string; maskedName?: MaskedName; userId?: string };
@@ -353,6 +365,8 @@ export interface ActionCard {
   /** GM-only: those that tell something of a target the actor's player does not see. */
   gmNotes?: string[];
   extraText?: string;
+  /** A rest: what it did for each character, `extraText` being all of it. Players are sent the parts they may read, in its place. */
+  rest?: RestPart[];
   /** The items' effects waiting on a yes. */
   prompts?: CardPrompt[];
   /** GM-only: the cards of the items that fired at what this one did, in order, each with the target it answers to; undone with it. */
@@ -564,6 +578,19 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   return out;
 }
 
+/** Who rested and what it did, as this viewer may read it. */
+function projectRest(parts: RestPart[], viewer: Viewer): Pick<PlayerActionCard, 'actor' | 'extraText'> {
+  const mine = (p: RestPart) => viewer.role === 'PLAYER' && p.controllerUserIds.includes(viewer.userId);
+  const known = parts.filter((p) => mine(p) || !p.maskedName);
+  const text = known.map((p) => (mine(p) ? p.own : p.told)).join('\n');
+  const tokenId = known.find((p) => p.tokenId)?.tokenId ?? '';
+  const mask = parts[0]?.maskedName;
+  const actor = known.length === 0 && mask && parts.every((p) => p.maskedName === mask)
+    ? { tokenId, maskedName: mask }
+    : { tokenId, name: parts.map((p) => (mine(p) ? p.name : p.label)).join(', ') };
+  return { actor, ...(text ? { extraText: text } : {}) };
+}
+
 export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActionCard | ActionCard {
   if (viewer.role === 'GM') return card;
 
@@ -605,7 +632,8 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   if (card.disadvantageReason && !only.includes('roll')) out.disadvantageReason = card.disadvantageReason;
   if (card.slotLevel !== undefined) out.slotLevel = card.slotLevel;
   // A GM NPC's extra text is GM-only; a player character's is public.
-  if (card.extraText !== undefined && card.actor.userId !== undefined) out.extraText = card.extraText;
+  if (card.rest) Object.assign(out, projectRest(card.rest, viewer));
+  else if (card.extraText !== undefined && card.actor.userId !== undefined) out.extraText = card.extraText;
   if (card.undoneAt !== undefined) out.undoneAt = card.undoneAt;
   if (card.selfHealing !== undefined && !card.targets.some((t) => t.castKept && !controls(t, viewer))) out.selfHealing = card.selfHealing;
   if (card.ridersUnused) out.ridersUnused = [...card.ridersUnused];

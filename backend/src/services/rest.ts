@@ -11,7 +11,9 @@
  * library items' effects that recharge on it, and then the items worn do what
  * they do at the end of a rest (restEffects.ts). Neither is possible while a
  * fight is on. One card is posted per rest, listing for each character what
- * came back, and it records the sheets as they were so the GM can undo it.
+ * came back, and it records the sheets as they were so the GM can undo it. Who
+ * does not control a character reads no item of it and no exact hit points, and
+ * of a masked or hidden one only that something rested (actionCard.ts).
  */
 
 import { prisma } from '../config/database';
@@ -33,7 +35,8 @@ import { applyHpDelta } from '../websocket/handlers/characters';
 import type { Rng } from '../rules/actions/types';
 import { resourcePools, stateNameOf, type ActorFeature } from '../rules/actions/features';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
-import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, rolesIn, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
+import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, controllersOf, inMapLock, mapTokensTx, maskFor, refuse, rolesIn, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
+import type { Token } from '../websocket/shared';
 import { featuresFor } from './actionResolver/catalogueFor';
 import { endConcentration } from './actionResolver/concentration';
 import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
@@ -108,6 +111,19 @@ function poolLabel(features: ActorFeature[], key: string): string {
   return (declaring.find((f) => f.action.key === key) ?? declaring[0])?.name ?? key;
 }
 
+/** One thing a rest did. What only the owner and the GM read has the words the others get in `told`, if any. */
+type Came = string | { own: string; told?: string };
+
+/** A character's line: whole, for its owner and the GM, and as the others read it, where an exact number or an item is left out. */
+function restLines(name: string, came: Came[], extra: string[]): { own: string; told: string } {
+  const own = came.map((c) => (typeof c === 'string' ? c : c.own));
+  const told = came.flatMap((c) => (typeof c === 'string' ? c : c.told ?? []));
+  // With only an extra line to say, "nothing came back" is left unsaid.
+  const lines = (parts: string[], none: string) =>
+    [...(parts.length > 0 || extra.length === 0 ? [`${name}: ${parts.length > 0 ? parts.join(', ') : none}`] : []), ...extra].join('\n');
+  return { own: lines(own, 'nada a recuperar'), told: lines(told, 'descansou') };
+}
+
 const RATION_SLUG = 'racoes-de-viagem-1-dia';
 
 const plain = (s: unknown): string => (typeof s === 'string' ? s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim() : '');
@@ -155,9 +171,9 @@ function restItems(held: HeldSheet, library: Map<string, LibraryEffects>, kind: 
 }
 
 /** Gives back what the rest gives to one held sheet; returns what came back, in words, and the states ended. */
-function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long'): { came: string[]; ended: ActorFeature[] } {
+function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long'): { came: Came[]; ended: ActorFeature[] } {
   const sheet = held.data;
-  const came: string[] = [];
+  const came: Came[] = [];
   const long = kind === 'long';
 
   if (long && sheet.hp && typeof sheet.hp.maximum === 'number') {
@@ -166,7 +182,7 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
     if (sheet.hp.current !== max || temp > 0) {
       sheet.hp = { ...sheet.hp, current: max, temporary: 0 };
       held.changed = held.hpChanged = true;
-      came.push(`PV ${max}/${max}`);
+      came.push({ own: `PV ${max}/${max}`, told: 'PV no máximo' });
     }
   }
 
@@ -265,7 +281,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
     if (held.size !== ids.length) return refuse(NOT_FOUND_CHARACTER);
     const edits = await mapTokensTx(tx, mapId);
     const undo: ActionCard['undo'] = { mapId, hp: [], sheets: [] };
-    const lines: string[] = [];
+    const parts: NonNullable<ActionCard['rest']> = [];
     const conditions: { tokenId: string; name: string }[] = [];
     const hungry: string[] = [];
     const prompts: NonNullable<ActionCard['prompts']> = [];
@@ -287,9 +303,9 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
         came.unshift(spent.came);
       }
       const items = restItems(sheet, library, kind);
-      came.push(...items.names.map((name) => `${name}: cargas`));
-      const fired = fireOnRest(sheet, edits.tokens.find((t) => t?.characterId === id), kind, roles, edits, rng);
-      came.push(...fired.came);
+      const token = edits.tokens.find((t) => t?.characterId === id);
+      const fired = fireOnRest(sheet, token, kind, roles, edits, rng);
+      came.push(...[...items.names.map((name) => `${name}: cargas`), ...fired.came].map((own) => ({ own })));
       prompts.push(...fired.prompts);
       const { hp: _hp, ...after } = snapshot(sheet.data);
       const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], effectiveOf(sheet).sheet)).map(([key, pool]) => [key, pool.max]));
@@ -302,13 +318,17 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
         came.push('comeu 1 ração');
         (undo.rations ??= []).push({ ...eaten, characterId: id });
       }
-      if (eaten === null) {
-        hungry.push(sheet.character.name);
-        if (came.length > 0) lines.push(`${sheet.character.name}: ${came.join(', ')}`);
-        lines.push(`${sheet.character.name} ficou sem ração.`);
-      } else {
-        lines.push(`${sheet.character.name}: ${came.length > 0 ? came.join(', ') : 'nada a recuperar'}`);
-      }
+      const { name } = sheet.character;
+      if (eaten === null) hungry.push(name);
+      const masked = token && maskFor(token);
+      parts.push({
+        name,
+        label: chatName(name, masked),
+        ...(masked ? { maskedName: masked } : {}),
+        ...(token ? { tokenId: token.id } : {}),
+        controllerUserIds: controllersOf(token ?? ({ id: '' } as Token), sheet.character, roles),
+        ...restLines(name, came, eaten === null ? [`${name} ficou sem ração.`] : []),
+      });
       // The conditions the ended states showed, taken off this character's tokens.
       for (const token of [...edits.tokens]) {
         if (token?.characterId !== id) continue;
@@ -322,22 +342,21 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
     }
     if (conditions.length > 0) undo.conditions = conditions;
 
-    const tokenOf = edits.tokens.find((t) => t?.characterId && ids.includes(t.characterId));
-    const names = ids.map((id) => held.get(id)!.character.name).join(', ');
     const card: ActionCard = {
       kind: 'action',
-      actor: { tokenId: tokenOf?.id ?? '', name: names, userId: requester.userId },
+      actor: { tokenId: parts.find((p) => p.tokenId)?.tokenId ?? '', name: parts.map((p) => p.name).join(', '), userId: requester.userId },
       actionName: kind === 'short' ? 'Descanso curto' : 'Descanso longo',
       mode: 'normal',
       targets: [],
-      extraText: lines.join('\n'),
+      extraText: parts.map((p) => p.own).join('\n'),
+      rest: parts,
       ...(prompts.length > 0 ? { prompts } : {}),
       undo,
     };
     await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
     const message = await tx.message.create({
-      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(names, undefined)}: ${card.actionName}`, metadata: toJson(card) },
+      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${parts.map((p) => p.label).join(', ')}: ${card.actionName}`, metadata: toJson(card) },
       select: { id: true },
     });
     return { ok: true as const, messageId: message.id, card, hungry, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
