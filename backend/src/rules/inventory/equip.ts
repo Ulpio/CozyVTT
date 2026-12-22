@@ -50,6 +50,9 @@ function allowedSlots(f: ItemFacts): InventorySlot[] {
   }
 }
 
+/** Whether an item may stay in the slot it is in. */
+export const fitsSlot = (f: ItemFacts, slot: InventorySlot): boolean => allowedSlots(f).includes(slot);
+
 /** A hand asked for a weapon that does not go there: a two-handed one takes both, a versatile one the main hand. */
 function handFor(f: ItemFacts, slot: InventorySlot | null): InventorySlot | null {
   if (f.kind !== 'weapon' || (slot !== 'main' && slot !== 'off')) return slot;
