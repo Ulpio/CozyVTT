@@ -8,6 +8,7 @@
 //   Step 3: Save backup codes (shown once)
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useState, useEffect } from 'react';
 import { Navigate, useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,6 +24,7 @@ type Step = 'password' | 'scan' | 'backup-codes';
 type CopyState = 'idle' | 'copied' | 'failed';
 
 export default function MFASetupPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { authenticated, loading, serverUnreachable, retryAuthCheck, setupMFA, completeMFASetup } = useAuth();
 
@@ -66,7 +68,7 @@ export default function MFASetupPage() {
     setPasswordError('');
 
     if (!password) {
-      setPasswordError('Enter your current password');
+      setPasswordError(t('mfa.currentRequired'));
       return;
     }
 
@@ -78,7 +80,7 @@ export default function MFASetupPage() {
       setPassword('');
       setStep('scan');
     } catch (err) {
-      setPasswordError(apiErrorMessage(err) || 'Failed to start MFA setup');
+      setPasswordError(apiErrorMessage(err) || t('mfa.startFailed'));
     } finally {
       setStarting(false);
     }
@@ -89,7 +91,7 @@ export default function MFASetupPage() {
     setTokenError('');
 
     if (token.length !== 6) {
-      setTokenError('Code must be 6 digits');
+      setTokenError(t('mfa.sixDigits'));
       return;
     }
 
@@ -99,7 +101,7 @@ export default function MFASetupPage() {
       setBackupCodes(result.backupCodes);
       setStep('backup-codes');
     } catch (err) {
-      setTokenError(apiErrorMessage(err) || 'Invalid code. Please try again.');
+      setTokenError(apiErrorMessage(err) || t('mfa.invalidShort'));
     } finally {
       setVerifying(false);
     }
@@ -134,7 +136,7 @@ export default function MFASetupPage() {
   if (loading) {
     return (
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20" aria-live="polite">
-        <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-label="Loading" />
+        <Loader2 className="w-8 h-8 text-brand-ink animate-spin" aria-label={t('mfa.loading')} />
       </div>
     );
   }
@@ -154,12 +156,12 @@ export default function MFASetupPage() {
             </div>
           </div>
           <h1 className="text-2xl font-bold text-brand-ink font-heading">
-            Set Up Two-Factor Authentication
+            {t('mfa.setupTitle')}
           </h1>
           <p className="mt-1 text-sm text-warm-gray">
             {step === 'backup-codes'
-              ? 'MFA enabled! Save your backup codes.'
-              : 'Add an extra layer of security to your account.'}
+              ? t('mfa.enabledSave')
+              : t('mfa.setupIntro')}
           </p>
         </div>
 
@@ -167,12 +169,11 @@ export default function MFASetupPage() {
         {step === 'password' && (
           <form onSubmit={handleStart} className="space-y-4">
             <p className="text-sm text-warm-gray">
-              Enter your current password to begin. This stops anyone else who has your
-              account open from setting up an authenticator of their own.
+              {t('mfa.passwordWhy')}
             </p>
             <div>
               <label htmlFor="mfa-setup-password" className="block text-sm font-medium text-stone-gray mb-1.5">
-                Current password
+                {t('mfa.currentPassword')}
               </label>
               <input
                 id="mfa-setup-password"
@@ -199,7 +200,7 @@ export default function MFASetupPage() {
                 disabled={starting}
                 variant="secondary" className="flex-1"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -209,11 +210,11 @@ export default function MFASetupPage() {
                 {starting ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    Checking...
+                    {t('mfa.checking')}
                   </>
                 ) : (
                   <>
-                    Continue
+                    {t('mfa.continue')}
                     <ChevronRight className="w-4 h-4" />
                   </>
                 )}
@@ -227,27 +228,27 @@ export default function MFASetupPage() {
           <div className="space-y-6">
             {/* Instructions */}
             <ol className="text-sm text-warm-gray space-y-2 list-decimal list-inside">
-              <li>Install an authenticator app (Google Authenticator, Authy, etc.)</li>
-              <li>Scan the QR code below, or enter the secret key manually</li>
-              <li>Enter the 6-digit code from your app to verify</li>
+              <li>{t('mfa.step1')}</li>
+              <li>{t('mfa.step2')}</li>
+              <li>{t('mfa.step3')}</li>
             </ol>
 
             {/* QR Code */}
             <div className="flex justify-center">
               <div className="p-3 bg-white rounded-xl border border-moss-green/20 inline-block">
-                <img src={qrCodeUrl} alt="MFA QR Code" className="w-48 h-48" />
+                <img src={qrCodeUrl} alt={t('mfa.qrAlt')} className="w-48 h-48" />
               </div>
             </div>
 
             {/* Manual Secret Key */}
             <div>
-              <p className="text-xs font-medium text-stone-gray mb-1.5">Manual entry key</p>
+              <p className="text-xs font-medium text-stone-gray mb-1.5">{t('mfa.manualKey')}</p>
               <div className="flex items-center gap-2 p-3 rounded-lg bg-parchment/60 border border-moss-green/15">
                 <code className="flex-1 text-sm font-mono text-brand-ink break-all">{secret}</code>
                 <button
                   onClick={copySecret}
                   className="shrink-0 p-1.5 rounded-sm hover:bg-moss-green/10 transition-colors"
-                  title="Copy secret"
+                  title={t('mfa.copySecret')}
                 >
                   {secretCopy === 'copied' ? (
                     <CheckCircle className="w-4 h-4 text-brand-ink" />
@@ -258,7 +259,7 @@ export default function MFASetupPage() {
               </div>
               {secretCopy === 'failed' && (
                 <p role="status" className="mt-1 text-xs text-danger-ink">
-                  Copy failed. Select the key and copy it by hand.
+                  {t('mfa.copyKeyFailed')}
                 </p>
               )}
             </div>
@@ -267,7 +268,7 @@ export default function MFASetupPage() {
             <form onSubmit={handleVerify} className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-stone-gray mb-1.5">
-                  Verification Code
+                  {t('mfa.verificationCode')}
                 </label>
                 <input
                   type="text"
@@ -298,7 +299,7 @@ export default function MFASetupPage() {
                   disabled={verifying}
                   variant="secondary" className="flex-1"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </Button>
                 <Button
                   type="submit"
@@ -308,11 +309,11 @@ export default function MFASetupPage() {
                   {verifying ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      Verifying...
+                      {t('mfa.verifying')}
                     </>
                   ) : (
                     <>
-                      Verify & Enable
+                      {t('mfa.verifyEnable')}
                       <ChevronRight className="w-4 h-4" />
                     </>
                   )}
@@ -329,9 +330,9 @@ export default function MFASetupPage() {
             <div className="flex items-center gap-3 p-4 rounded-lg bg-success/10 border border-success/30">
               <CheckCircle className="w-5 h-5 text-success-ink shrink-0" />
               <div>
-                <p className="text-sm font-semibold text-success-ink">MFA Enabled Successfully</p>
+                <p className="text-sm font-semibold text-success-ink">{t('mfa.enabledTitle')}</p>
                 <p className="text-xs text-success-ink mt-0.5">
-                  Your account is now protected with two-factor authentication.
+                  {t('mfa.enabledBody')}
                 </p>
               </div>
             </div>
@@ -340,9 +341,7 @@ export default function MFASetupPage() {
             <div className="flex items-start gap-3 p-4 rounded-lg bg-warm-amber/10 border border-warm-amber/30">
               <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
               <p className="text-sm text-stone-gray">
-                <span className="font-semibold">Save these backup codes now.</span> They will not
-                be shown again. Each code can only be used once to access your account if you lose
-                your authenticator device.
+                <span className="font-semibold">{t('mfa.saveNow')}</span>{' '}{t('mfa.saveNowWhy')}
               </p>
             </div>
 
@@ -350,7 +349,7 @@ export default function MFASetupPage() {
             <div>
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                  Backup Codes (10 single-use)
+                  {t('mfa.backupList')}
                 </p>
                 <button
                   onClick={copyBackupCodes}
@@ -359,19 +358,19 @@ export default function MFASetupPage() {
                   {codesCopy === 'copied' ? (
                     <>
                       <CheckCircle className="w-3.5 h-3.5" />
-                      Copied!
+                      {t('mfa.copied')}
                     </>
                   ) : (
                     <>
                       <Copy className="w-3.5 h-3.5" />
-                      Copy all
+                      {t('mfa.copyAll')}
                     </>
                   )}
                 </button>
               </div>
               {codesCopy === 'failed' && (
                 <p role="status" className="mb-2 text-xs text-danger-ink">
-                  Copy failed. Select the codes and copy them by hand.
+                  {t('mfa.copyCodesFailed')}
                 </p>
               )}
               <div className="grid grid-cols-2 gap-2 p-4 rounded-lg bg-parchment/60 border border-moss-green/15">
@@ -395,7 +394,7 @@ export default function MFASetupPage() {
                 className="mt-0.5 w-4 h-4 rounded-sm border-moss-green/30 text-brand-ink focus:ring-moss-green/50"
               />
               <span className="text-sm text-stone-gray">
-                I have saved my backup codes in a secure location.
+                {t('mfa.savedCodes')}
               </span>
             </label>
 
@@ -404,7 +403,7 @@ export default function MFASetupPage() {
               disabled={!codesAcknowledged}
               className="w-full"
             >
-              Done — Return to Profile
+              {t('mfa.doneReturn')}
             </Button>
           </div>
         )}

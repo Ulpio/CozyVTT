@@ -3,6 +3,7 @@
 // Confirmation dialog, warning when the character is in a campaign
 // ============================================
 
+import { Trans, useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import type { CharacterSummary, Campaign } from '@/types';
@@ -25,6 +26,7 @@ export default function DeleteCharacterModal({
   onClose,
   onConfirm,
 }: DeleteCharacterModalProps) {
+  const { t } = useTranslation();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -59,14 +61,14 @@ export default function DeleteCharacterModal({
       await onConfirm(character.id);
       onClose();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to delete character');
+      setError(apiErrorMessage(err) || t('deleteCharacter.failed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <Modal open={isOpen} onClose={handleClose} title="Delete Character" icon={Trash2} size="sm" closeDisabled={loading}>
+    <Modal open={isOpen} onClose={handleClose} title={t('deleteCharacter.title')} icon={Trash2} size="sm" closeDisabled={loading}>
       {/* Error Alert */}
       {error && (
         <div role="alert" className="mb-4 bg-danger/10 border border-danger/30 rounded-lg p-4">
@@ -83,12 +85,10 @@ export default function DeleteCharacterModal({
                       <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
                       <div>
                         <h3 className="font-semibold text-accent-ink mb-1">
-                          {character.name} is in a campaign being played
+                          {t('deleteCharacter.playedTitle', { name: character.name })}
                         </h3>
                         <p className="text-sm text-stone-gray">
-                          Deleting it takes it off the roster of <strong>{campaign!.name}</strong>,
-                          which is currently {campaign!.status.toLowerCase()}, for everyone at the
-                          table. This cannot be undone.
+                          <Trans i18nKey="deleteCharacter.playedBody" values={{ campaign: campaign!.name, status: t(`deleteCharacter.status.${campaign!.status}`) }} components={{ b: <strong /> }} />
                         </p>
                       </div>
                     </div>
@@ -102,12 +102,10 @@ export default function DeleteCharacterModal({
                       <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
                       <div>
                         <h3 className="font-semibold text-accent-ink mb-1">
-                          Character is Assigned to Campaign
+                          {t('deleteCharacter.assignedTitle')}
                         </h3>
                         <p className="text-sm text-stone-gray">
-                          This character is assigned to <strong>{campaign!.name}</strong>{' '}
-                          ({campaign!.status.toLowerCase()}). It's recommended to unassign the
-                          character first before deleting.
+                          <Trans i18nKey="deleteCharacter.assignedBody" values={{ campaign: campaign!.name, status: t(`deleteCharacter.status.${campaign!.status}`) }} components={{ b: <strong /> }} />
                         </p>
                       </div>
                     </div>
@@ -118,29 +116,28 @@ export default function DeleteCharacterModal({
                 {!campaign && (
                   <div className="bg-moss-green/10 border border-moss-green/30 rounded-lg p-4">
                     <p className="text-sm text-stone-gray">
-                      Are you sure you want to delete <strong className="text-brand-ink">{character.name}</strong>?
-                      This action cannot be undone.
+                      <Trans i18nKey="deleteCharacter.confirmBody" values={{ name: character.name }} components={{ b: <strong className="text-brand-ink" /> }} />
                     </p>
                   </div>
                 )}
 
                 {/* Character Info */}
                 <div className="glass-panel p-4">
-                  <h3 className="font-semibold text-brand-ink mb-2">Character Details</h3>
+                  <h3 className="font-semibold text-brand-ink mb-2">{t('deleteCharacter.details')}</h3>
                   <dl className="space-y-1 text-sm">
                     <div className="flex justify-between">
-                      <dt className="text-warm-gray">Name:</dt>
+                      <dt className="text-warm-gray">{t('deleteCharacter.name')}</dt>
                       <dd className="text-stone-gray font-medium">{character.name}</dd>
                     </div>
                     <div className="flex justify-between">
-                      <dt className="text-warm-gray">Game System:</dt>
+                      <dt className="text-warm-gray">{t('deleteCharacter.gameSystem')}</dt>
                       <dd className="text-stone-gray font-medium">
                         {gameSystemName(character.gameSystem)}
                       </dd>
                     </div>
                     {campaign && (
                       <div className="flex justify-between">
-                        <dt className="text-warm-gray">Campaign:</dt>
+                        <dt className="text-warm-gray">{t('deleteCharacter.campaign')}</dt>
                         <dd className="text-stone-gray font-medium">{campaign.name}</dd>
                       </div>
                     )}
@@ -157,7 +154,7 @@ export default function DeleteCharacterModal({
           variant="secondary"
           className="flex-1"
         >
-          Cancel
+          {t('common.cancel')}
         </Button>
 
         <Button
@@ -168,7 +165,7 @@ export default function DeleteCharacterModal({
           variant="danger"
           className="flex-1"
         >
-          {loading ? 'Deleting...' : 'Delete Character'}
+          {loading ? t('deleteCharacter.deleting') : t('deleteCharacter.confirm')}
         </Button>
       </div>
     </Modal>

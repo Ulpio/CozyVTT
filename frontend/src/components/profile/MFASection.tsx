@@ -5,6 +5,7 @@
 // Shows MFA status and provides enable/disable/regenerate actions.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
@@ -30,6 +31,7 @@ import { BACKUP_CODE_COUNT } from '@/constants/accountLimits';
 // ============================================
 
 function DisableForm({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const { disableMFA, user } = useAuth();
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
@@ -44,7 +46,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
       <div className="mt-4 p-4 rounded-lg bg-warm-amber/10 border border-warm-amber/30 flex gap-3">
         <AlertTriangle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
         <p className="text-sm text-stone-gray">
-          Admin accounts are required to keep MFA enabled and cannot disable it.
+          {t('mfa.adminMustKeep')}
         </p>
       </div>
     );
@@ -54,7 +56,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     setError('');
     if (!password || !token) {
-      setError('Password and authentication code are required');
+      setError(t('mfa.bothRequired'));
       return;
     }
     try {
@@ -63,7 +65,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
       setSuccess(true);
       setTimeout(onClose, 1500);
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to disable MFA');
+      setError(apiErrorMessage(err) || t('mfa.disableFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -73,7 +75,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
     return (
       <div className="mt-4 flex items-center gap-2 text-sm text-brand-ink">
         <CheckCircle className="w-4 h-4" />
-        MFA disabled successfully.
+        {t('mfa.disabledDone')}
       </div>
     );
   }
@@ -86,20 +88,20 @@ function DisableForm({ onClose }: { onClose: () => void }) {
         </div>
       )}
       <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+        <label className="block text-xs font-medium text-stone-gray mb-1">{t('profile.currentPassword')}</label>
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           disabled={submitting}
           className="input-cozy w-full text-sm"
-          placeholder="Enter your password"
+          placeholder={t('accountForm.enterPassword')}
           autoComplete="current-password"
         />
       </div>
       <div>
         <label className="block text-xs font-medium text-stone-gray mb-1">
-          Authentication Code
+          {t('mfa.code')}
         </label>
         <input
           type="text"
@@ -116,7 +118,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
       </div>
       <div className="flex gap-2">
         <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
-          Cancel
+          {t('common.cancel')}
         </Button>
         <button
           type="submit"
@@ -124,7 +126,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
           className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-danger-fill hover:bg-danger-fill text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldOff className="w-3.5 h-3.5" />}
-          {submitting ? 'Disabling...' : 'Disable MFA'}
+          {submitting ? t('mfa.disabling') : t('mfa.disableMfa')}
         </button>
       </div>
     </form>
@@ -136,6 +138,7 @@ function DisableForm({ onClose }: { onClose: () => void }) {
 // ============================================
 
 function RegenerateForm({ onClose }: { onClose: () => void }) {
+  const { t } = useTranslation();
   const { refreshUser } = useAuth();
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -148,7 +151,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
     e.preventDefault();
     setError('');
     if (!password) {
-      setError('Password is required');
+      setError(t('accountForm.passwordRequired'));
       return;
     }
     try {
@@ -160,7 +163,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
       // The count of codes left, shown beside Enabled, starts again.
       void refreshUser();
     } catch (err) {
-      setError(apiErrorMessage(err) || 'Failed to regenerate backup codes');
+      setError(apiErrorMessage(err) || t('mfa.regenerateFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -178,20 +181,20 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
         <div className="flex items-center gap-2 p-3 rounded-lg bg-warm-amber/10 border border-warm-amber/30">
           <AlertTriangle className="w-4 h-4 text-accent-ink shrink-0" />
           <p className="text-xs text-stone-gray font-medium">
-            Your old codes are now invalid. Save these new codes securely.
+            {t('mfa.oldInvalid')}
           </p>
         </div>
         <div>
           <div className="flex items-center justify-between mb-2">
-            <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">New Backup Codes</p>
+            <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">{t('mfa.newCodes')}</p>
             <button onClick={copyAll} className="flex items-center gap-1 text-xs text-brand-ink hover:text-brand-ink/80">
               {copyState === 'copied' ? <CheckCircle className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-              {copyState === 'copied' ? 'Copied!' : 'Copy all'}
+              {copyState === 'copied' ? t('mfa.copied') : t('mfa.copyAll')}
             </button>
           </div>
           {copyState === 'failed' && (
             <p role="status" className="mb-2 text-xs text-danger-ink">
-              Copy failed. Select the codes and copy them by hand.
+              {t('mfa.copyCodesFailed')}
             </p>
           )}
           <div className="grid grid-cols-2 gap-1.5 p-3 rounded-lg bg-parchment/60 border border-moss-green/15">
@@ -202,7 +205,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         </div>
-        <Button onClick={onClose} variant="secondary" className="w-full text-sm">Done</Button>
+        <Button onClick={onClose} variant="secondary" className="w-full text-sm">{t('mfa.done')}</Button>
       </div>
     );
   }
@@ -213,20 +216,20 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
         <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{error}</div>
       )}
       <div>
-        <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+        <label className="block text-xs font-medium text-stone-gray mb-1">{t('profile.currentPassword')}</label>
         <input
           type="password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           disabled={submitting}
           className="input-cozy w-full text-sm"
-          placeholder="Enter your password"
+          placeholder={t('accountForm.enterPassword')}
           autoComplete="current-password"
         />
       </div>
       <div className="flex gap-2">
         <Button type="button" onClick={onClose} disabled={submitting} variant="secondary" className="flex-1 text-sm">
-          Cancel
+          {t('common.cancel')}
         </Button>
         <Button
           type="submit"
@@ -234,7 +237,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
           className="flex-1 flex items-center justify-center gap-2 text-sm"
         >
           {submitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-          {submitting ? 'Regenerating...' : 'Regenerate'}
+          {submitting ? t('mfa.regenerating') : t('mfa.regenerate')}
         </Button>
       </div>
     </form>
@@ -246,6 +249,7 @@ function RegenerateForm({ onClose }: { onClose: () => void }) {
 // ============================================
 
 export default function MFASection() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [activeForm, setActiveForm] = useState<'disable' | 'regenerate' | null>(null);
@@ -266,22 +270,22 @@ export default function MFASection() {
             <Shield className="w-5 h-5 text-stone-gray/50" />
           )}
           <div>
-            <h3 className="text-sm font-semibold text-brand-ink">Two-Factor Authentication</h3>
+            <h3 className="text-sm font-semibold text-brand-ink">{t('mfa.title')}</h3>
             <p className="text-xs text-warm-gray">
               {isEnabled ? (
                 <>
-                  <span className="text-brand-ink font-medium">Enabled</span>
+                  <span className="text-brand-ink font-medium">{t('mfa.enabled')}</span>
                   {typeof user?.mfaBackupCodesRemaining === 'number' && (
                     <span className={`ml-2 ${user.mfaBackupCodesRemaining <= 3 ? 'text-warning-ink font-medium' : ''}`}>
-                      {user.mfaBackupCodesRemaining} of {BACKUP_CODE_COUNT} backup codes left
+                      {t('mfa.codesLeft', { left: user.mfaBackupCodesRemaining, total: BACKUP_CODE_COUNT })}
                     </span>
                   )}
                 </>
               ) : (
-                'Not enabled'
+                t('mfa.notEnabled')
               )}
               {!isEnabled && isAdmin && (
-                <span className="ml-2 text-accent-ink font-medium">Admin accounts should enable MFA</span>
+                <span className="ml-2 text-accent-ink font-medium">{t('mfa.adminShould')}</span>
               )}
             </p>
           </div>
@@ -294,7 +298,7 @@ export default function MFASection() {
               onClick={() => navigate('/auth/mfa-setup')}
               className="text-sm py-1.5 px-3"
             >
-              Enable
+              {t('mfa.enable')}
             </Button>
           )}
           {isEnabled && (
@@ -304,7 +308,7 @@ export default function MFASection() {
                 variant="secondary" className="text-sm py-1.5 px-3 flex items-center gap-1.5"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
-                Backup Codes
+                {t('mfa.backupCodes')}
                 {activeForm === 'regenerate' ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
               </Button>
               {!isAdmin && (
@@ -313,7 +317,7 @@ export default function MFASection() {
                   className="text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium flex items-center gap-1.5"
                 >
                   <ShieldOff className="w-3.5 h-3.5" />
-                  Disable
+                  {t('mfa.disable')}
                 </button>
               )}
             </>
@@ -326,7 +330,7 @@ export default function MFASection() {
         <div className="flex items-start gap-2 p-3 rounded-lg bg-moss-green/5 border border-moss-green/15">
           <ShieldCheck className="w-4 h-4 text-brand-ink shrink-0 mt-0.5" />
           <p className="text-xs text-stone-gray">
-            MFA is required for admin accounts and cannot be disabled.
+            {t('mfa.adminRequired')}
           </p>
         </div>
       )}

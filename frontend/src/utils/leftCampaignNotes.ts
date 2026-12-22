@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import type { DiceMacro, PersonalNote } from '@/types';
 import { savedRollDetail } from './savedRolls';
 
@@ -19,7 +20,7 @@ export function leftCampaignMarkdown({ campaign, notes, macros }: LeftCampaignCo
   }
   if (macros.length > 0) {
     const line = (m: DiceMacro) => [`- ${m.name}: \`${m.expression}\``, savedRollDetail(m)].filter(Boolean).join(', ');
-    lines.push('## Saved rolls', '', ...macros.map(line), '');
+    lines.push(`## ${i18n.t('leftNotes.fileSection')}`, '', ...macros.map(line), '');
   }
   return lines.join('\n');
 }
@@ -27,5 +28,5 @@ export function leftCampaignMarkdown({ campaign, notes, macros }: LeftCampaignCo
 /** A file name for that file, from the campaign's name, with characters no file system takes removed. */
 export function leftCampaignFilename(campaignName: string): string {
   const safe = [...campaignName].filter((ch) => ch >= ' ' && !'\\/:*?"<>|'.includes(ch)).join('').trim();
-  return `${safe || 'Campaign'} notes.md`;
+  return i18n.t('leftNotes.fileName', { name: safe || i18n.t('leftNotes.fileFallback') });
 }

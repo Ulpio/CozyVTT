@@ -2,6 +2,7 @@
  * Stats Editor Component
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import type { StatsSection } from '../../../../../types/flexible-character-sheet';
@@ -15,6 +16,7 @@ interface StatsEditorProps {
 }
 
 export const StatsEditor: React.FC<StatsEditorProps> = ({ section, onUpdate }) => {
+  const { t } = useTranslation();
   // The server keeps at most FLEXIBLE_MAX_FIELDS stats in a section, so Add
   // Stat turns off there.
   const statsFull = listIsFull(section.fields, FLEXIBLE_MAX_FIELDS);
@@ -22,7 +24,7 @@ export const StatsEditor: React.FC<StatsEditorProps> = ({ section, onUpdate }) =
     if (statsFull) return;
     const newField = {
       id: generateId(),
-      name: 'New Stat',
+      name: t('flexSheet.newStat'),
       value: 10,
       modifier: 0,
     };
@@ -61,7 +63,7 @@ export const StatsEditor: React.FC<StatsEditorProps> = ({ section, onUpdate }) =
             <button
               onClick={() => removeField(field.id)}
               className="absolute top-2 right-2 touch-target inline-flex items-center justify-center p-1 rounded-sm bg-danger/10 text-danger-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity hover:bg-danger/15"
-              title="Remove stat"
+              title={t('flexSheet.removeStat')}
             >
               <Trash2 className="w-4 h-4" />
             </button>
@@ -74,7 +76,7 @@ export const StatsEditor: React.FC<StatsEditorProps> = ({ section, onUpdate }) =
                 maxLength={SHEET_NAME_MAX}
                 // Clear of the delete button where it always shows.
                 className="w-full [@media(hover:none)]:pr-12 text-sm font-semibold bg-transparent border-b border-moss-green/30 focus:border-moss-green focus:outline-hidden text-brand-ink"
-                placeholder="Stat name"
+                placeholder={t('flexSheet.statName')}
               />
 
               <div className="flex items-baseline gap-2">
@@ -101,7 +103,7 @@ export const StatsEditor: React.FC<StatsEditorProps> = ({ section, onUpdate }) =
         className={`flex items-center gap-2 px-4 py-2 bg-moss-green/10 text-brand-ink rounded-lg hover:bg-moss-green/15 transition-colors w-full justify-center ${ADD_BUTTON_OFF}`}
       >
         <Plus className="w-4 h-4" />
-        Add Stat
+        {t('flexSheet.addStat')}
       </button>
       <ListLimitNote full={statsFull} max={FLEXIBLE_MAX_FIELDS} />
     </div>

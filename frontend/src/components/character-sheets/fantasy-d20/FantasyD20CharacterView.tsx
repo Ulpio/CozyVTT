@@ -8,6 +8,10 @@
  * Implements the 5-tier proficiency system, bulk inventory, and Fantasy d20 mechanics.
  */
 
+import { checkPurpose, saveShortPurpose } from '@/utils/rollText';
+import { asStored, attributeMark, attributeWord, castingWord, kindWord, saveWord, sheetFeet, skillLabel } from './sheetWords';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import React, { useState, useEffect } from 'react';
 import {
   Heart,
@@ -71,14 +75,19 @@ const formatModifier = (mod: number): string => {
   return mod >= 0 ? `+${mod}` : `${mod}`;
 };
 
+/** A rank's English ordinal: "3rd". */
+const ordinal = (rank: number): string => {
+  const suffixes = ['th', 'st', 'nd', 'rd'];
+  const v = rank % 100;
+  return rank + (suffixes[(v - 20) % 10] || suffixes[v] || suffixes[0]);
+};
+
 /**
  * Format spell rank
  */
 const formatSpellRank = (rank: number): string => {
-  if (rank === 0) return 'Cantrip';
-  const suffixes = ['th', 'st', 'nd', 'rd'];
-  const v = rank % 100;
-  return rank + (suffixes[(v - 20) % 10] || suffixes[v] || suffixes[0]);
+  if (rank === 0) return i18n.t('d20Sheet.cantripRank');
+  return i18n.t('d20Sheet.rankOrdinal', { rank, ordinal: ordinal(rank) });
 };
 
 export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = ({
@@ -87,6 +96,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
   onRoll,
   rollMode,
 }) => {
+  const { t } = useTranslation();
   const data = character.data as FantasyD20CharacterData;
   const [selectedColor, setSelectedColor] = useState(COLOR_PRESETS[0]);
   const [isCustomColor, setIsCustomColor] = useState(false);
@@ -128,10 +138,10 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           <button
             onClick={onEdit}
             className={`ml-auto mb-3 w-fit sm:absolute sm:top-4 sm:right-4 sm:mb-0 px-4 py-2 ${ink.button} rounded-lg transition-colors flex items-center space-x-2 font-medium`}
-            title="Edit character"
+            title={t('horrorSheet.editCharacter')}
           >
             <Edit className="w-4 h-4" />
-            <span>Edit</span>
+            <span>{t('flexSheet.edit')}</span>
           </button>
         )}
 
@@ -154,7 +164,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
             <h2 className="text-3xl font-bold mb-2">{data.characterName}</h2>
             <div className="flex items-center flex-wrap gap-2 opacity-90">
               <span className={`px-3 py-1 ${ink.chip} rounded-full text-sm font-medium`}>
-                Level {data.level} {data.class}
+                {t('d20Sheet.levelClass', { level: data.level, class: data.class })}
               </span>
               <span className={`px-3 py-1 ${ink.chipFaint} rounded-full text-sm`}>
                 {data.ancestry} ({data.heritage})
@@ -177,18 +187,18 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
             </div>
             {data.playerName && (
               <div className="mt-2 text-sm opacity-80">
-                Player: {data.playerName}
+                {t('d20Sheet.playerIs', { name: data.playerName })}
               </div>
             )}
           </div>
         </div>
 
         <div className="sm:text-right">
-          <div className="text-xs opacity-70 mb-1">Experience Points</div>
+          <div className="text-xs opacity-70 mb-1">{t('sheet5eEditor.experiencePoints')}</div>
           <div className="text-2xl font-bold">{data.experiencePoints || 0}</div>
           {data.heroPoints !== undefined && (
             <div className="mt-2">
-              <div className="text-xs opacity-70 mb-1">Hero Points</div>
+              <div className="text-xs opacity-70 mb-1">{t('d20Sheet.heroPoints')}</div>
               <div className="text-xl font-bold">
                 {data.heroPoints} / 3
               </div>
@@ -205,13 +215,13 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
         <User className="w-5 h-5 mr-2" />
-        Ability Scores
+        {t('d20Sheet.abilityScores')}
       </h3>
       <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
         {(['strength', 'dexterity', 'constitution', 'intelligence', 'wisdom', 'charisma'] as const).map((ability) => {
           const abilityData = data.attributes?.[ability] || { score: 10, modifier: 0 };
           const expr = abilityData.modifier >= 0 ? `1d20+${abilityData.modifier}` : `1d20${abilityData.modifier}`;
-          const purpose = `${ability.charAt(0).toUpperCase() + ability.slice(1)} Check`;
+          const purpose = checkPurpose(attributeWord(ability));
           return (
             <div
               key={ability}
@@ -220,7 +230,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
               {...(onRoll ? rollTarget(expr, purpose, character.gameSystem) : undefined)}
             >
               <div className="text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1">
-                {ability.slice(0, 3)}
+                {attributeMark(ability)}
               </div>
               <div className="relative w-16 h-16 rounded-full bg-accent flex items-center justify-center shadow-lg border-2 border-accent-hover">
                 <span className="text-2xl font-bold text-accent-text">
@@ -249,7 +259,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-3 flex items-center">
         <Shield className="w-5 h-5 mr-2" />
-        Saving Throws
+        {t('d20Sheet.savingThrows')}
       </h3>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {(['fortitude', 'reflex', 'will'] as const).map((save) => {
@@ -261,7 +271,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           // Worked out from its parts, as the editor saves it.
           const saveBonus = fantasyD20SaveTotal(data, save);
           const expr = saveBonus >= 0 ? `1d20+${saveBonus}` : `1d20${saveBonus}`;
-          const purpose = `${save.charAt(0).toUpperCase() + save.slice(1)} Save`;
+          const purpose = saveShortPurpose(saveWord(save));
           return (
             <div
               key={save}
@@ -271,7 +281,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
             >
               <div className="flex items-center space-x-2">
                 <ProficiencyIndicator rank={saveData.proficiencyRank as ProficiencyRank} />
-                <span className="font-semibold text-ink capitalize">{save}</span>
+                <span className="font-semibold text-ink capitalize">{asStored(save, saveWord(save))}</span>
                 {onRoll && <Dices className="w-3.5 h-3.5 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
               </div>
               <span className="text-2xl font-bold text-accent-ink">
@@ -296,7 +306,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
         <h3 className="text-lg font-bold text-ink mb-3 flex items-center">
           <Eye className="w-5 h-5 mr-2" />
-          Perception
+          {t('d20Sheet.perception')}
         </h3>
         {(() => {
           const perceptionBonus = fantasyD20PerceptionTotal(data);
@@ -304,14 +314,14 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           return (
             <div
               className={`bg-paper border border-ink/10 rounded-lg p-4 flex items-center justify-between group ${onRoll ? 'cursor-pointer hover:bg-accent/10 hover:border-accent/30 select-none [-webkit-touch-callout:none]' : ''}`}
-              onClick={onRoll ? () => rollTest(expr, 'Perception') : undefined}
-              {...(onRoll ? rollTarget(expr, 'Perception', character.gameSystem) : undefined)}
+              onClick={onRoll ? () => rollTest(expr, t('d20Sheet.perception')) : undefined}
+              {...(onRoll ? rollTarget(expr, t('d20Sheet.perception'), character.gameSystem) : undefined)}
             >
               <div className="flex items-center space-x-3">
                 <ProficiencyIndicator rank={perception.proficiencyRank as ProficiencyRank} size="lg" />
                 <div>
                   <div className="flex items-center gap-1 text-xs text-ink-secondary uppercase tracking-wide">
-                    Perception
+                    {t('d20Sheet.perception')}
                     {onRoll && <Dices className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
                   </div>
                   {perception.senses && perception.senses.length > 0 && (
@@ -338,7 +348,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       <div className="bg-info/10 border-2 border-info/30 rounded-lg p-4">
         <h3 className="text-sm font-bold text-info-ink mb-2 flex items-center">
           <Shield className="w-4 h-4 mr-2" />
-          Armor Class
+          {t('d20Sheet.armorClass')}
         </h3>
         <div className="flex items-center justify-between">
           <ProficiencyIndicator
@@ -352,7 +362,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         </div>
         {data.armorClass?.capDex !== null && data.armorClass?.capDex !== undefined && (
           <div className="text-xs text-info-ink mt-2">
-            DEX Cap: {formatModifier(data.armorClass.capDex)}
+            {t('d20Sheet.dexCapIs', { value: formatModifier(data.armorClass.capDex) })}
           </div>
         )}
       </div>
@@ -361,7 +371,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       <div className="bg-spirit/10 border-2 border-spirit/30 rounded-lg p-4">
         <h3 className="text-sm font-bold text-spirit-ink mb-2 flex items-center">
           <Target className="w-4 h-4 mr-2" />
-          Class DC
+          {t('d20Sheet.classDc')}
         </h3>
         <div className="flex items-center justify-between">
           <ProficiencyIndicator
@@ -373,7 +383,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         </div>
         {data.classDC?.keyAttribute && (
           <div className="text-xs text-spirit-ink mt-2 capitalize">
-            Key: {data.classDC.keyAttribute}
+            {t('d20Sheet.keyIs', { name: attributeWord(data.classDC.keyAttribute) })}
           </div>
         )}
       </div>
@@ -382,11 +392,11 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       <div className="bg-warning/10 border-2 border-warning/30 rounded-lg p-4">
         <h3 className="text-sm font-bold text-warning-ink mb-2 flex items-center">
           <Zap className="w-4 h-4 mr-2" />
-          Initiative
+          {t('d20Sheet.initiative')}
         </h3>
         <div className="flex items-center justify-between">
           <span className="text-xs text-warning-ink capitalize">
-            {data.initiative?.usedStat || 'perception'}
+            {asStored(data.initiative?.usedStat || 'perception', skillLabel(data.initiative?.usedStat || 'perception'))}
           </span>
           <span className="text-4xl font-bold text-warning-ink">
             {/* Derived rather than read from the stored `initiative.bonus`,
@@ -401,9 +411,9 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
       {/* Speed */}
       <div className="bg-success/10 border-2 border-success/30 rounded-lg p-4">
-        <h3 className="text-sm font-bold text-success-ink mb-2">Speed</h3>
+        <h3 className="text-sm font-bold text-success-ink mb-2">{t('d20Sheet.speed')}</h3>
         <div className="text-3xl font-bold text-success-ink">
-          {data.speed?.land ?? 30} ft.
+          {sheetFeet(data.speed?.land ?? 30)}
         </div>
         {data.speed?.other && data.speed.other.length > 0 && (
           <div className="text-xs text-success-ink mt-2">
@@ -419,19 +429,19 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     <div className="bg-danger/10 border-2 border-danger/30 rounded-lg p-4">
       <h3 className="text-lg font-bold text-danger-ink mb-3 flex items-center">
         <Heart className="w-5 h-5 mr-2" />
-        Hit Points
+        {t('d20Sheet.hitPoints')}
       </h3>
       <div className="grid grid-cols-3 gap-4 mb-3">
         <div>
-          <div className="text-xs font-semibold text-danger-ink mb-1">Maximum</div>
+          <div className="text-xs font-semibold text-danger-ink mb-1">{t('sheet5eEditor.hpMaximum')}</div>
           <div className="text-3xl font-bold text-danger-ink">{data.hp?.maximum || 0}</div>
         </div>
         <div>
-          <div className="text-xs font-semibold text-danger-ink mb-1">Current</div>
+          <div className="text-xs font-semibold text-danger-ink mb-1">{t('sheet5eEditor.hpCurrent')}</div>
           <div className="text-3xl font-bold text-danger-ink">{data.hp?.current || 0}</div>
         </div>
         <div>
-          <div className="text-xs font-semibold text-danger-ink mb-1">Temporary</div>
+          <div className="text-xs font-semibold text-danger-ink mb-1">{t('sheet5eEditor.hpTemporary')}</div>
           <div className="text-3xl font-bold text-info-ink">{data.hp?.temporary || 0}</div>
         </div>
       </div>
@@ -440,19 +450,19 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
         {data.hp?.resistances && data.hp.resistances.length > 0 && (
           <div>
-            <span className="font-semibold text-success-ink">Resistances:</span>{' '}
+            <span className="font-semibold text-success-ink">{t('d20Sheet.resistancesLine')}</span>{' '}
             {data.hp.resistances.join(', ')}
           </div>
         )}
         {data.hp?.immunities && data.hp.immunities.length > 0 && (
           <div>
-            <span className="font-semibold text-info-ink">Immunities:</span>{' '}
+            <span className="font-semibold text-info-ink">{t('d20Sheet.immunitiesLine')}</span>{' '}
             {data.hp.immunities.join(', ')}
           </div>
         )}
         {data.hp?.weaknesses && data.hp.weaknesses.length > 0 && (
           <div>
-            <span className="font-semibold text-danger-ink">Weaknesses:</span>{' '}
+            <span className="font-semibold text-danger-ink">{t('d20Sheet.weaknessesLine')}</span>{' '}
             {data.hp.weaknesses.join(', ')}
           </div>
         )}
@@ -466,15 +476,15 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 gap-y-1 text-sm">
             <div className="flex items-center space-x-1">
               <Skull className="w-4 h-4 text-danger-ink" />
-              <span className="font-semibold text-danger-ink">Dying:</span>
+              <span className="font-semibold text-danger-ink">{t('d20Sheet.dyingLine')}</span>
               <span className="text-danger-ink">{data.deathAndDying?.dying || 0}</span>
             </div>
             <div>
-              <span className="font-semibold text-warning-ink">Wounded:</span>
+              <span className="font-semibold text-warning-ink">{t('d20Sheet.woundedLine')}</span>
               <span className="text-warning-ink"> {data.deathAndDying?.wounded || 0}</span>
             </div>
             <div>
-              <span className="font-semibold text-spirit-ink">Doomed:</span>
+              <span className="font-semibold text-spirit-ink">{t('d20Sheet.doomedLine')}</span>
               <span className="text-spirit-ink"> {data.deathAndDying?.doomed || 0}</span>
             </div>
           </div>
@@ -490,16 +500,13 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
     return (
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Skills</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.skills')}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {(Object.entries(skills) as [string, FantasyD20Skill][]).map(([skillName, skillData]) => {
-            const displayName = skillName
-              .replace(/([A-Z])/g, ' $1')
-              .replace(/^./, (str) => str.toUpperCase())
-              .trim();
+            const displayName = skillLabel(skillName);
             const skillBonus = fantasyD20SkillTotal(data, skillData);
             const expr = skillBonus >= 0 ? `1d20+${skillBonus}` : `1d20${skillBonus}`;
-            const purpose = `${displayName} Check`;
+            const purpose = checkPurpose(displayName);
 
             return (
               <div
@@ -512,7 +519,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
                   <ProficiencyIndicator rank={skillData.proficiencyRank as ProficiencyRank} size="sm" />
                   <span className="text-sm font-medium text-ink">{displayName}</span>
                   <span className="text-xs text-ink-muted">
-                    ({skillData.attribute?.slice(0, 3).toUpperCase()})
+                    ({skillData.attribute && attributeMark(skillData.attribute)})
                   </span>
                   {onRoll && <Dices className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
                 </div>
@@ -527,12 +534,12 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         {/* Lore Skills */}
         {loreSkills.length > 0 && (
           <div className="mt-4">
-            <h4 className="text-md font-semibold text-ink-secondary mb-2">Lore Skills</h4>
+            <h4 className="text-md font-semibold text-ink-secondary mb-2">{t('d20Sheet.loreSkills')}</h4>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               {loreSkills.map((lore, index) => {
                 const loreBonus = fantasyD20SkillTotal(data, lore);
                 const expr = loreBonus >= 0 ? `1d20+${loreBonus}` : `1d20${loreBonus}`;
-                const purpose = `${fantasyD20LoreName(lore.name)} Check`;
+                const purpose = checkPurpose(fantasyD20LoreName(lore.name));
                 return (
                   <div
                     key={index}
@@ -561,7 +568,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
   // Render strikes/attacks
   const renderStrikes = () => (
     <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-      <h3 className="text-lg font-bold text-ink mb-3">Strikes & Attacks</h3>
+      <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.strikes')}</h3>
       <StrikesList
         strikes={data.strikes || []}
         onRollStrike={onRoll ? rollTest : undefined}
@@ -575,7 +582,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
         <Package className="w-5 h-5 mr-2" />
-        Inventory & Equipment
+        {t('d20Sheet.inventoryEquipment')}
       </h3>
 
       {/* Currency */}
@@ -583,13 +590,13 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-4 gap-y-2">
           <div className="flex items-center space-x-2">
             <Coins className="w-5 h-5 text-ink-secondary" />
-            <span className="font-semibold text-ink">Currency</span>
+            <span className="font-semibold text-ink">{t('d20Sheet.currency')}</span>
           </div>
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-4 text-sm">
-            <span><strong>{data.currency?.pp || 0}</strong> pp</span>
-            <span><strong>{data.currency?.gp || 0}</strong> gp</span>
-            <span><strong>{data.currency?.sp || 0}</strong> sp</span>
-            <span><strong>{data.currency?.cp || 0}</strong> cp</span>
+            <span><strong>{data.currency?.pp || 0}</strong> {t('d20Sheet.coins.pp')}</span>
+            <span><strong>{data.currency?.gp || 0}</strong> {t('d20Sheet.coins.gp')}</span>
+            <span><strong>{data.currency?.sp || 0}</strong> {t('d20Sheet.coins.sp')}</span>
+            <span><strong>{data.currency?.cp || 0}</strong> {t('d20Sheet.coins.cp')}</span>
           </div>
         </div>
       </div>
@@ -599,7 +606,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       {/* Treasure — recorded on the sheet but never shown here before. */}
       {data.treasure && (
         <div className="bg-paper border border-ink/10 rounded-lg p-3 mt-4">
-          <h4 className="text-sm font-semibold text-ink-secondary mb-1">Treasure</h4>
+          <h4 className="text-sm font-semibold text-ink-secondary mb-1">{t('d20Sheet.treasure')}</h4>
           <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.treasure}</p>
         </div>
       )}
@@ -621,12 +628,12 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
         <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
           <Shield className="w-5 h-5 mr-2" />
-          Proficiencies &amp; Conditions
+          {t('d20Sheet.profsConditions')}
         </h3>
 
         {conditions.length > 0 && (
           <div className="mb-4">
-            <h4 className="text-sm font-semibold text-ink-secondary mb-2">Conditions</h4>
+            <h4 className="text-sm font-semibold text-ink-secondary mb-2">{t('d20Sheet.conditions')}</h4>
             <div className="flex flex-wrap gap-2">
               {conditions.map((condition, index) => (
                 <span
@@ -643,11 +650,11 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {weapons.length > 0 && (
             <div>
-              <h4 className="text-sm font-semibold text-ink-secondary mb-2">Weapons</h4>
+              <h4 className="text-sm font-semibold text-ink-secondary mb-2">{t('d20Sheet.weapons')}</h4>
               <div className="space-y-1">
                 {weapons.map(([kind, rank]) => (
                   <div key={kind} className="flex items-center justify-between text-sm">
-                    <span className="capitalize text-ink-secondary">{kind}</span>
+                    <span className="capitalize text-ink-secondary">{kindWord(kind)}</span>
                     <ProficiencyIndicator rank={rank as ProficiencyRank} />
                   </div>
                 ))}
@@ -656,11 +663,11 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           )}
           {armor.length > 0 && (
             <div>
-              <h4 className="text-sm font-semibold text-ink-secondary mb-2">Armor</h4>
+              <h4 className="text-sm font-semibold text-ink-secondary mb-2">{t('d20Sheet.armor')}</h4>
               <div className="space-y-1">
                 {armor.map(([kind, rank]) => (
                   <div key={kind} className="flex items-center justify-between text-sm">
-                    <span className="capitalize text-ink-secondary">{kind}</span>
+                    <span className="capitalize text-ink-secondary">{kindWord(kind)}</span>
                     <ProficiencyIndicator rank={rank as ProficiencyRank} />
                   </div>
                 ))}
@@ -677,7 +684,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
     <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
       <h3 className="text-lg font-bold text-ink mb-4 flex items-center">
         <BookOpen className="w-5 h-5 mr-2" />
-        Feats
+        {t('d20Sheet.featsTitle')}
       </h3>
       <FeatsList feats={data.feats || {}} />
     </div>
@@ -692,7 +699,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
     return (
       <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-        <h3 className="text-lg font-bold text-ink mb-3">Class Features</h3>
+        <h3 className="text-lg font-bold text-ink mb-3">{t('d20Sheet.classFeatures')}</h3>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
           {features.map((feature, index) => (
             <div
@@ -722,22 +729,22 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       <div className="bg-spirit/10 border-2 border-spirit/30 rounded-lg p-4">
         <h3 className="text-lg font-bold text-spirit-ink mb-4 flex items-center">
           <Sparkles className="w-5 h-5 mr-2" />
-          Spellcasting
+          {t('d20Sheet.spellcasting')}
         </h3>
 
         {/* Spellcasting Info */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-4">
           <div className="bg-paper border border-spirit/30 rounded-lg p-3">
-            <div className="text-xs font-semibold text-spirit-ink mb-1">Tradition</div>
-            <div className="font-bold text-spirit-ink capitalize">{spellcasting.tradition}</div>
+            <div className="text-xs font-semibold text-spirit-ink mb-1">{t('d20Sheet.tradition')}</div>
+            <div className="font-bold text-spirit-ink capitalize">{castingWord(spellcasting.tradition)}</div>
           </div>
           <div className="bg-paper border border-spirit/30 rounded-lg p-3">
-            <div className="text-xs font-semibold text-spirit-ink mb-1">Type</div>
-            <div className="font-bold text-spirit-ink capitalize">{spellcasting.type}</div>
+            <div className="text-xs font-semibold text-spirit-ink mb-1">{t('d20Sheet.type')}</div>
+            <div className="font-bold text-spirit-ink capitalize">{castingWord(spellcasting.type)}</div>
           </div>
           <div className="bg-paper border border-spirit/30 rounded-lg p-3">
-            <div className="text-xs font-semibold text-spirit-ink mb-1">Key Attribute</div>
-            <div className="font-bold text-spirit-ink capitalize">{spellcasting.keyAttribute}</div>
+            <div className="text-xs font-semibold text-spirit-ink mb-1">{t('d20Sheet.keyAttribute')}</div>
+            <div className="font-bold text-spirit-ink capitalize">{attributeWord(spellcasting.keyAttribute)}</div>
           </div>
         </div>
 
@@ -749,7 +756,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
                 rank={spellcasting.spellAttackBonus?.proficiencyRank as ProficiencyRank || 'untrained'}
                 size="sm"
               />
-              <span className="text-sm font-semibold text-spirit-ink">Spell Attack</span>
+              <span className="text-sm font-semibold text-spirit-ink">{t('d20Sheet.spellAttack')}</span>
             </div>
             <span className="text-2xl font-bold text-spirit-ink">
               {formatModifier(fantasyD20SpellAttack(data))}
@@ -762,7 +769,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
                 rank={spellcasting.spellAttackBonus?.proficiencyRank as ProficiencyRank || 'untrained'}
                 size="sm"
               />
-              <span className="text-sm font-semibold text-spirit-ink">Spell DC</span>
+              <span className="text-sm font-semibold text-spirit-ink">{t('d20Sheet.spellDc')}</span>
             </div>
             <span className="text-2xl font-bold text-spirit-ink">
               {fantasyD20SpellDC(data)}
@@ -774,7 +781,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         {spellcasting.cantrips && spellcasting.cantrips.length > 0 && (
           <div className="mb-4">
             <h4 className="font-semibold text-spirit-ink mb-2">
-              Cantrips ({formatSpellRank(spellcasting.cantrips[0]?.rank || 0)})
+              {t('d20Sheet.cantripsOf', { rank: formatSpellRank(spellcasting.cantrips[0]?.rank || 0) })}
             </h4>
             <div className="flex flex-wrap gap-2">
               {spellcasting.cantrips.map((cantrip, index) => (
@@ -791,7 +798,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
 
         {/* Spell Slots */}
         <div className="mb-4">
-          <h4 className="font-semibold text-spirit-ink mb-2">Spell Slots</h4>
+          <h4 className="font-semibold text-spirit-ink mb-2">{t('d20Sheet.spellSlots')}</h4>
           <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rank) => {
               // Read as the editor reads them: an older sheet's count under
@@ -822,7 +829,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         {/* Spells by Rank */}
         {spellcasting.spells && spellcasting.spells.length > 0 && (
           <div className="mb-4">
-            <h4 className="font-semibold text-spirit-ink mb-2">Spells</h4>
+            <h4 className="font-semibold text-spirit-ink mb-2">{t('d20Sheet.spells')}</h4>
             {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((rank) => {
               const rankSpells = (spellcasting.spells ?? []).filter((s) => s.rank === rank);
               if (rankSpells.length === 0) return null;
@@ -860,11 +867,10 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
           spellcasting.focusSpells.spells.length > 0 && (
           <div className="mb-4">
             <div className="flex items-center justify-between mb-2">
-              <h4 className="font-semibold text-spirit-ink">Focus Spells</h4>
+              <h4 className="font-semibold text-spirit-ink">{t('d20Sheet.focusSpells')}</h4>
               <span className="text-sm font-medium text-spirit-ink">
                 {/* No more left than the pool holds, as the editor keeps it. */}
-                {Math.min(spellcasting.focusSpells.focusPoints?.current ?? 0, spellcasting.focusSpells.focusPoints?.total ?? 0)} /{' '}
-                {spellcasting.focusSpells.focusPoints?.total ?? 0} Focus Points
+                {t('d20Sheet.focusPointsOf', { current: Math.min(spellcasting.focusSpells.focusPoints?.current ?? 0, spellcasting.focusSpells.focusPoints?.total ?? 0), total: spellcasting.focusSpells.focusPoints?.total ?? 0 })}
               </span>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -884,7 +890,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
             it is cast at — the schema accepts both, so read both. */}
         {spellcasting.rituals && spellcasting.rituals.length > 0 && (
           <div>
-            <h4 className="font-semibold text-spirit-ink mb-2">Rituals</h4>
+            <h4 className="font-semibold text-spirit-ink mb-2">{t('d20Sheet.rituals')}</h4>
             <div className="space-y-2">
               {spellcasting.rituals.map((ritual, index) => (
                 <div key={index} className="bg-paper border border-spirit/30 rounded-sm p-2 text-sm">
@@ -893,7 +899,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
                       {typeof ritual === 'string' ? ritual : ritual.name}
                     </span>
                     {typeof ritual !== 'string' && (
-                      <span className="text-xs text-spirit-ink">Rank {ritual.rank}</span>
+                      <span className="text-xs text-spirit-ink">{t('d20Sheet.rankN', { rank: ritual.rank })}</span>
                     )}
                   </div>
                 </div>
@@ -905,7 +911,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
         {/* Innate Spells */}
         {spellcasting.innateSpells && spellcasting.innateSpells.length > 0 && (
           <div>
-            <h4 className="font-semibold text-spirit-ink mb-2">Innate Spells</h4>
+            <h4 className="font-semibold text-spirit-ink mb-2">{t('d20Sheet.innateSpells')}</h4>
             <div className="space-y-2">
               {spellcasting.innateSpells.map((spell, index) => (
                 <div key={index} className="bg-paper border border-spirit/30 rounded-sm p-2 text-sm">
@@ -928,32 +934,32 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
   // Render character background/bio
   const renderBio = () => (
     <div className="bg-ink/5 border-2 border-ink/10 rounded-lg p-4">
-      <h3 className="text-lg font-bold text-ink mb-4">Character Background</h3>
+      <h3 className="text-lg font-bold text-ink mb-4">{t('d20Sheet.characterBackground')}</h3>
 
       {/* Personality */}
       {data.personality && (
         <div className="space-y-3 mb-4">
           {data.personality.traits && (
             <div>
-              <h4 className="text-sm font-semibold text-ink-secondary mb-1">Personality Traits</h4>
+              <h4 className="text-sm font-semibold text-ink-secondary mb-1">{t('d20Sheet.personalityTraits')}</h4>
               <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.personality.traits}</p>
             </div>
           )}
           {data.personality.ideals && (
             <div>
-              <h4 className="text-sm font-semibold text-ink-secondary mb-1">Ideals</h4>
+              <h4 className="text-sm font-semibold text-ink-secondary mb-1">{t('d20Sheet.personalityWords.ideals')}</h4>
               <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.personality.ideals}</p>
             </div>
           )}
           {data.personality.bonds && (
             <div>
-              <h4 className="text-sm font-semibold text-ink-secondary mb-1">Bonds</h4>
+              <h4 className="text-sm font-semibold text-ink-secondary mb-1">{t('d20Sheet.personalityWords.bonds')}</h4>
               <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.personality.bonds}</p>
             </div>
           )}
           {data.personality.flaws && (
             <div>
-              <h4 className="text-sm font-semibold text-ink-secondary mb-1">Flaws</h4>
+              <h4 className="text-sm font-semibold text-ink-secondary mb-1">{t('d20Sheet.personalityWords.flaws')}</h4>
               <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.personality.flaws}</p>
             </div>
           )}
@@ -963,7 +969,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       {/* Backstory */}
       {data.backstory && (
         <div className="mb-4">
-          <h4 className="text-sm font-semibold text-ink-secondary mb-1">Backstory</h4>
+          <h4 className="text-sm font-semibold text-ink-secondary mb-1">{t('d20Sheet.backstory')}</h4>
           <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.backstory}</p>
         </div>
       )}
@@ -971,14 +977,14 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       {/* Appearance */}
       {data.appearance && (
         <div className="bg-paper border border-ink/10 rounded-lg p-3 mb-4">
-          <h4 className="text-sm font-semibold text-ink-secondary mb-2">Appearance</h4>
+          <h4 className="text-sm font-semibold text-ink-secondary mb-2">{t('sheet5e.appearance')}</h4>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs text-ink-secondary">
-            {data.appearance.age && <div><strong>Age:</strong> {data.appearance.age}</div>}
-            {data.appearance.height && <div><strong>Height:</strong> {data.appearance.height}</div>}
-            {data.appearance.weight && <div><strong>Weight:</strong> {data.appearance.weight}</div>}
-            {data.appearance.eyes && <div><strong>Eyes:</strong> {data.appearance.eyes}</div>}
-            {data.appearance.skin && <div><strong>Skin:</strong> {data.appearance.skin}</div>}
-            {data.appearance.hair && <div><strong>Hair:</strong> {data.appearance.hair}</div>}
+            {data.appearance.age && <div><strong>{t('d20Sheet.ageLine')}</strong> {data.appearance.age}</div>}
+            {data.appearance.height && <div><strong>{t('d20Sheet.heightLine')}</strong> {data.appearance.height}</div>}
+            {data.appearance.weight && <div><strong>{t('d20Sheet.weightLine')}</strong> {data.appearance.weight}</div>}
+            {data.appearance.eyes && <div><strong>{t('d20Sheet.eyesLine')}</strong> {data.appearance.eyes}</div>}
+            {data.appearance.skin && <div><strong>{t('d20Sheet.skinLine')}</strong> {data.appearance.skin}</div>}
+            {data.appearance.hair && <div><strong>{t('d20Sheet.hairLine')}</strong> {data.appearance.hair}</div>}
           </div>
         </div>
       )}
@@ -986,7 +992,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       {/* Languages */}
       {data.languages && data.languages.length > 0 && (
         <div className="mb-4">
-          <h4 className="text-sm font-semibold text-ink-secondary mb-1">Languages</h4>
+          <h4 className="text-sm font-semibold text-ink-secondary mb-1">{t('d20Sheet.languages')}</h4>
           <div className="flex flex-wrap gap-1">
             {data.languages.map((lang: string, index: number) => (
               <span
@@ -1013,7 +1019,7 @@ export const FantasyD20CharacterView: React.FC<FantasyD20CharacterViewProps> = (
       {/* Notes */}
       {data.notes && (
         <div className="bg-warning/10 border border-warning/30 rounded-lg p-3">
-          <h4 className="text-sm font-semibold text-warning-ink mb-1">Notes</h4>
+          <h4 className="text-sm font-semibold text-warning-ink mb-1">{t('sheet5eEditor.notes')}</h4>
           <p className="text-sm text-ink-secondary whitespace-pre-wrap">{data.notes}</p>
         </div>
       )}

@@ -133,6 +133,22 @@ describe('GuidedCreationModal, steps 1 to 5', () => {
     expect(screen.getByRole('heading', { name: 'Race' })).toHaveFocus();
   });
 
+  it('brings the step it opens into sight in the bar of steps', async () => {
+    const original = Element.prototype.scrollIntoView;
+    const seen: (string | null)[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { seen.push(this.textContent); };
+    try {
+      open();
+      await screen.findByRole('radio', { name: 'Humano' });
+      pick('Humano');
+      fireEvent.click(next());
+      const current = screen.getByRole('button', { current: 'step' });
+      expect(seen[seen.length - 1]).toBe(current.textContent);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('says when the books have no background', async () => {
     searchCompendium.mockImplementation((p: CompendiumSearch) => compendiumPage(p, { ...CREATION_DATA, backgrounds: [] }));
     open();

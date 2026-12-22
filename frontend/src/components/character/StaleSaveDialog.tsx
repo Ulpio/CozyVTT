@@ -13,6 +13,8 @@
  * Template use `useStaleSaveReapply`, so they behave the same way.
  */
 
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useCallback, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button, Modal } from '@/components/ui';
@@ -31,8 +33,8 @@ export type StaleSaveSubject = 'character' | 'template';
 
 /** How the dialog says where the newer version came from. */
 const CHANGED_ELSEWHERE: Record<StaleSaveSubject, string> = {
-  character: 'It was changed somewhere else after you opened it, at the table or in another window.',
-  template: 'Someone else saved it after you opened it, or you did in another window.',
+  get character() { return i18n.t('staleSave.elsewhereCharacter'); },
+  get template() { return i18n.t('staleSave.elsewhereTemplate'); },
 };
 
 interface StaleSaveDialogProps {
@@ -51,6 +53,7 @@ export function StaleSaveDialog({
   onSave,
   onKeepEditing,
 }: StaleSaveDialogProps) {
+  const { t } = useTranslation();
   const { applied, conflicts, merged } = result;
   // Nothing is picked for the user: each field changed in both places waits
   // for a choice before Save is offered.
@@ -62,37 +65,36 @@ export function StaleSaveDialog({
     <Modal
       open
       onClose={onKeepEditing}
-      title={`This ${subject} has changed`}
+      title={t(subject === 'template' ? 'staleSave.titleTemplate' : 'staleSave.titleCharacter')}
       icon={RefreshCw}
       size="md"
       layer="overlay"
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onKeepEditing}>
-            Keep editing
+            {t('staleSave.keepEditing')}
           </Button>
           <Button
             type="button"
             onClick={() => onSave(choices.map((choice) => choice === true))}
             disabled={!allChosen}
           >
-            Save my changes
+            {t('staleSave.saveMine')}
           </Button>
         </>
       }
     >
       <div className="space-y-4 text-sm text-ink-secondary">
         <p>
-          {CHANGED_ELSEWHERE[subject]} Nothing you typed has been saved yet. Your changes have been put onto the newest
-          version, and nothing is saved until you press <strong>Save my changes</strong>.
+          {CHANGED_ELSEWHERE[subject]}{' '}<Trans i18nKey="staleSave.nothingSaved" components={{ b: <strong /> }} />
         </p>
 
-        {nothingToCarry && <p>Everything you changed is already in the newest version.</p>}
+        {nothingToCarry && <p>{t('staleSave.nothing')}</p>}
 
         {(applied.length > 0 || withNewPicture) && (
           <section aria-labelledby="stale-save-applied">
             <h3 id="stale-save-applied" className="font-semibold text-ink mb-1">
-              Your changes
+              {t('staleSave.yours')}
             </h3>
             <ul className="max-h-48 overflow-y-auto space-y-1 rounded-cozy border border-ink/10 p-2">
               {applied.map((edit) => (
@@ -103,7 +105,7 @@ export function StaleSaveDialog({
               ))}
               {withNewPicture && (
                 <li>
-                  <span className="font-medium text-ink">Token picture:</span> the new one you chose
+                  <span className="font-medium text-ink">{t('staleSave.tokenPicture')}</span>{' '}{t('staleSave.newPicture')}
                 </li>
               )}
             </ul>
@@ -113,9 +115,9 @@ export function StaleSaveDialog({
         {conflicts.length > 0 && (
           <section aria-labelledby="stale-save-conflicts" className="space-y-2">
             <h3 id="stale-save-conflicts" className="font-semibold text-ink">
-              Changed in both places
+              {t('staleSave.both')}
             </h3>
-            <p>These were changed by you and in the newest version. Choose which to keep.</p>
+            <p>{t('staleSave.bothHint')}</p>
             {conflicts.map((conflict, i) => {
               const key = conflict.path.join('.');
               return (
@@ -128,7 +130,7 @@ export function StaleSaveDialog({
                       checked={choices[i] === true}
                       onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? true : c)))}
                     />
-                    <span>Yours: {describeValue(conflict.mine)}</span>
+                    <span>{t('staleSave.mine', { value: describeValue(conflict.mine) })}</span>
                   </label>
                   <label className="flex items-start gap-2">
                     <input
@@ -137,7 +139,7 @@ export function StaleSaveDialog({
                       checked={choices[i] === false}
                       onChange={() => setChoices((prev) => prev.map((c, j) => (j === i ? false : c)))}
                     />
-                    <span>Newest version: {describeValue(conflict.theirs)}</span>
+                    <span>{t('staleSave.theirs', { value: describeValue(conflict.theirs) })}</span>
                   </label>
                 </fieldset>
               );

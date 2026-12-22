@@ -9,6 +9,7 @@
  * misses a field the server requires fails to compile.
  */
 
+import i18n from '@/i18n';
 import type { FantasyD20Cantrip, FantasyD20Spell, FantasyD20Spellcasting, FantasyD20SpellSlots } from '@/types/game-systems';
 
 /** The slot ranks the schema requires, 1 to 10. */
@@ -67,17 +68,17 @@ export function readFantasyD20Cantrips(stored: unknown): FantasyD20Cantrip[] {
 
 /** A cantrip as Add Cantrip creates it. */
 export function newFantasyD20Cantrip(): FantasyD20Cantrip {
-  return { name: 'New Cantrip', rank: 1, prepared: false };
+  return { name: i18n.t('d20Sheet.newCantrip'), rank: 1, prepared: false };
 }
 
 /** A spell as Add Spell creates it; a prepared caster's starts prepared. */
 export function newFantasyD20Spell(prepared: boolean): FantasyD20Spell {
-  return { name: 'New Spell', rank: 1, prepared, ritual: false, heightened: false };
+  return { name: i18n.t('d20Sheet.newSpell'), rank: 1, prepared, ritual: false, heightened: false };
 }
 
 /** A focus spell as Add Focus Spell creates it. */
 export function newFantasyD20FocusSpell(): FantasyD20Spell {
-  return { name: 'New Focus Spell', rank: 1, prepared: false, ritual: false, heightened: false };
+  return { name: i18n.t('d20Sheet.newFocusSpell'), rank: 1, prepared: false, ritual: false, heightened: false };
 }
 
 /** The spellcasting block Enable Spellcasting starts a sheet with. */

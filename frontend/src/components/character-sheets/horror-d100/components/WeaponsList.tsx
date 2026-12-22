@@ -15,6 +15,8 @@
  * column's name from `data-label`.
  */
 
+import { horrorD100SkillText } from '@/utils/systemWords';
+import { Trans, useTranslation } from 'react-i18next';
 import React from 'react';
 import { Swords, Plus, Trash2, Dices } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -73,6 +75,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
   skills,
   nameErrors = {},
 }) => {
+  const { t } = useTranslation();
   const handleWeaponChange = <K extends keyof Weapon>(index: number, field: K, value: Weapon[K]) => {
     if (!onChange) return;
     const updated = [...weapons];
@@ -83,7 +86,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
   const handleAddWeapon = () => {
     if (!onChange) return;
     const newWeapon: Weapon = {
-      name: 'New Weapon',
+      name: t('horrorSheet.newWeapon'),
       // A fist: Brawl at its base chance, 1D3 and the damage modifier, range
       // Short (open d100 rules, p. 197, Primitive Melee Weapons).
       skill: HORROR_D100_FIXED_SKILLS.brawl.name,
@@ -110,7 +113,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
       <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         <div className="flex items-center space-x-2">
           <Swords className="w-5 h-5 text-ink-secondary" />
-          <h3 className="text-lg font-bold text-ink">Weapons</h3>
+          <h3 className="text-lg font-bold text-ink">{t('horrorSheet.weapons')}</h3>
         </div>
         {editable && (
           <Button
@@ -119,7 +122,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
             variant="secondary" className="text-sm py-1 px-3 flex items-center space-x-1"
           >
             <Plus className="w-4 h-4" />
-            <span>Add Weapon</span>
+            <span>{t('horrorSheet.addWeapon')}</span>
           </Button>
         )}
       </div>
@@ -129,9 +132,9 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
       {weapons.length === 0 ? (
         <div className="text-center py-8 text-ink-secondary">
           <Swords className="w-12 h-12 mx-auto mb-2 opacity-50" />
-          <p>No weapons equipped</p>
+          <p>{t('horrorSheet.noWeapons')}</p>
           {editable && (
-            <p className="text-sm mt-1">Click "Add Weapon" to add a weapon</p>
+            <p className="text-sm mt-1">{t('horrorSheet.noWeaponsHint')}</p>
           )}
         </div>
       ) : (
@@ -139,14 +142,14 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
           <table className="w-full text-sm block sm:table">
             <thead className="hidden sm:table-header-group bg-ink/10 border-b-2 border-ink/20">
               <tr>
-                <th className="px-3 py-2 text-left font-semibold text-ink">Weapon</th>
-                <th className="px-3 py-2 text-left font-semibold text-ink">Skill</th>
-                <th className="px-3 py-2 text-center font-semibold text-ink">Value</th>
-                <th className="px-3 py-2 text-center font-semibold text-ink">Damage</th>
-                <th className="px-3 py-2 text-center font-semibold text-ink">Range</th>
-                <th className="px-3 py-2 text-center font-semibold text-ink">Atks</th>
-                <th className="px-3 py-2 text-center font-semibold text-ink">Ammo</th>
-                <th className="px-3 py-2 text-center font-semibold text-ink">Malf</th>
+                <th className="px-3 py-2 text-left font-semibold text-ink">{t('horrorSheet.weapon')}</th>
+                <th className="px-3 py-2 text-left font-semibold text-ink">{t('horrorSheet.skill')}</th>
+                <th className="px-3 py-2 text-center font-semibold text-ink">{t('horrorSheet.value')}</th>
+                <th className="px-3 py-2 text-center font-semibold text-ink">{t('horrorSheet.damage')}</th>
+                <th className="px-3 py-2 text-center font-semibold text-ink">{t('horrorSheet.range')}</th>
+                <th className="px-3 py-2 text-center font-semibold text-ink">{t('horrorSheet.attacksShort')}</th>
+                <th className="px-3 py-2 text-center font-semibold text-ink">{t('horrorSheet.ammoShort')}</th>
+                <th className="px-3 py-2 text-center font-semibold text-ink">{t('horrorSheet.malfShort')}</th>
                 {editable && <th className="px-3 py-2 w-10"></th>}
               </tr>
             </thead>
@@ -166,23 +169,23 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                 // roll: its title gives the parser's reason.
                 const damageProblem = isClickable && damageRoll !== '' ? diceExpressionProblem(damageRoll) : null;
                 const rollsDamage = isClickable && damageRoll !== '' && damageProblem === null;
-                const skillPurpose = `${weapon.name} (${weapon.skill}) — target: ${skillValue}%`;
+                const skillPurpose = t('rollText.d100Weapon', { name: weapon.name, skill: horrorD100SkillText(weapon.skill ?? ''), target: skillValue });
                 const hasNotes = typeof weapon.notes === 'string' && weapon.notes !== '';
                 return (
                 <tbody key={index} className="block sm:table-row-group border border-ink/20 rounded-md p-3 mb-3 sm:border-0 sm:rounded-none sm:p-0 sm:mb-0">
                 <tr
                   className={`grid grid-cols-2 gap-x-3 gap-y-2 sm:table-row ${editable || hasNotes ? '' : 'sm:border-b sm:border-ink/20'} group ${rollsSkill ? 'cursor-pointer hover:not-has-[[data-not-a-roll]:hover]:bg-ink/5 select-none' : 'hover:bg-ink/5'}`}
                   onClick={rollsSkill ? () => onRoll!('1d100', skillPurpose) : undefined}
-                  title={rollsSkill ? `Click to roll ${weapon.skill} (target: ${skillValue}%)` : undefined}
+                  title={rollsSkill ? t('horrorSheet.clickToRoll', { name: horrorD100SkillText(weapon.skill ?? ''), target: skillValue }) : undefined}
                   {...(rollsSkill ? sheetRoll : undefined)}
                 >
                   {/* Name */}
-                  <td data-label="Weapon" className={`${LABELLED} col-span-2`}>
+                  <td data-label={t('horrorSheet.weapon')} className={`${LABELLED} col-span-2`}>
                     {editable ? (
                       <input
                         type="text"
                         value={weapon.name}
-                        aria-label={`Name of weapon ${index + 1}`}
+                        aria-label={t('horrorSheet.weaponName', { n: index + 1 })}
                         aria-invalid={nameErrors[index] ? true : undefined}
                         maxLength={SHEET_SHORT_TEXT_MAX}
                         onChange={(e) => handleWeaponChange(index, 'name', e.target.value)}
@@ -197,28 +200,28 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                   </td>
 
                   {/* Skill */}
-                  <td data-label="Skill" className={LABELLED}>
+                  <td data-label={t('horrorSheet.skill')} className={LABELLED}>
                     {editable ? (
                       <input
                         type="text"
                         value={weapon.skill ?? ''}
-                        aria-label={`Skill of weapon ${index + 1}`}
+                        aria-label={t('horrorSheet.weaponSkill', { n: index + 1 })}
                         maxLength={SHEET_SHORT_TEXT_MAX}
                         onChange={(e) => handleWeaponChange(index, 'skill', e.target.value)}
                         className="w-full bg-paper border border-ink/20 rounded-sm px-2 py-1 text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"
                       />
                     ) : (
-                      <span className="text-ink-secondary">{weapon.skill}</span>
+                      <span className="text-ink-secondary">{horrorD100SkillText(weapon.skill ?? '')}</span>
                     )}
                   </td>
 
                   {/* Skill Value */}
-                  <td data-label="Value" className={`${LABELLED} sm:text-center`}>
+                  <td data-label={t('horrorSheet.value')} className={`${LABELLED} sm:text-center`}>
                     {editable ? (
                       <>
                         <NumberField
                           value={weapon.skillValue}
-                          aria-label={`Skill value of weapon ${index + 1}`}
+                          aria-label={t('horrorSheet.weaponValue', { n: index + 1 })}
                           onChange={(v: number) => handleWeaponChange(index, 'skillValue', v)}
                           className="w-full sm:w-16 bg-paper border border-ink/20 rounded-sm px-2 py-1 text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                           min={0}
@@ -227,7 +230,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                         />
                         {/* The box is used only where the sheet has no such skill. */}
                         {!Number.isNaN(namedValue) && (
-                          <div className="text-xs text-ink-secondary mt-0.5">Rolls at {namedValue}%, the sheet's {weapon.skill?.trim()}</div>
+                          <div className="text-xs text-ink-secondary mt-0.5">{t('horrorSheet.rollsAt', { value: namedValue, skill: horrorD100SkillText(weapon.skill?.trim() ?? '') })}</div>
                         )}
                       </>
                     ) : (
@@ -241,10 +244,10 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                       says why it cannot roll it and sends nothing
                       (useTableRoll). */}
                   <td
-                    data-label="Damage"
+                    data-label={t('horrorSheet.damage')}
                     className={`${LABELLED} sm:text-center ${rollsDamage ? 'cursor-pointer hover:text-danger-ink font-semibold' : damageProblem ? 'cursor-default' : ''}`}
                     onClick={isClickable ? (e) => { e.stopPropagation(); if (damageRoll !== '') onRoll!(damageRoll, damagePurpose(weapon.name)); } : undefined}
-                    title={rollsDamage ? `Click to roll damage: ${damageRoll}` : undefined}
+                    title={rollsDamage ? t('horrorSheet.clickToRollDamage', { roll: damageRoll }) : undefined}
                     {...(damageProblem ? notARoll(damageProblem) : undefined)}
                     {...(rollsDamage ? sheetRoll : undefined)}
                   >
@@ -252,7 +255,7 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                       <input
                         type="text"
                         value={weapon.damage ?? ''}
-                        aria-label={`Damage of weapon ${index + 1}`}
+                        aria-label={t('horrorSheet.weaponDamage', { n: index + 1 })}
                         maxLength={SHEET_SHORT_TEXT_MAX}
                         onChange={(e) => handleWeaponChange(index, 'damage', e.target.value)}
                         className="w-full sm:w-20 bg-paper border border-ink/20 rounded-sm px-2 py-1 text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
@@ -264,28 +267,28 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                   </td>
 
                   {/* Range */}
-                  <td data-label="Range" className={`${LABELLED} sm:text-center`}>
+                  <td data-label={t('horrorSheet.range')} className={`${LABELLED} sm:text-center`}>
                     {editable ? (
                       <input
                         type="text"
                         value={weapon.range ?? ''}
-                        aria-label={`Range of weapon ${index + 1}`}
+                        aria-label={t('horrorSheet.weaponRange', { n: index + 1 })}
                         maxLength={SHEET_SHORT_TEXT_MAX}
                         onChange={(e) => handleWeaponChange(index, 'range', e.target.value)}
                         className="w-full sm:w-20 bg-paper border border-ink/20 rounded-sm px-2 py-1 text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                        placeholder="Short"
+                        placeholder={t('horrorSheet.short')}
                       />
                     ) : (
-                      <span className="text-ink-secondary">{weapon.range}</span>
+                      <span className="text-ink-secondary">{weapon.range === 'Short' ? t('horrorSheet.short') : weapon.range}</span>
                     )}
                   </td>
 
                   {/* Attacks */}
-                  <td data-label="Atks" className={`${LABELLED} sm:text-center`}>
+                  <td data-label={t('horrorSheet.attacksShort')} className={`${LABELLED} sm:text-center`}>
                     {editable ? (
                       <NumberField
                         value={weapon.attacks}
-                        aria-label={`Attacks of weapon ${index + 1}`}
+                        aria-label={t('horrorSheet.weaponAttacks', { n: index + 1 })}
                         onChange={(v: number) => handleWeaponChange(index, 'attacks', v)}
                         className="w-full sm:w-12 bg-paper border border-ink/20 rounded-sm px-2 py-1 text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                         min={1}
@@ -297,12 +300,12 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                   </td>
 
                   {/* Ammo */}
-                  <td data-label="Ammo" className={`${LABELLED} sm:text-center`}>
+                  <td data-label={t('horrorSheet.ammoShort')} className={`${LABELLED} sm:text-center`}>
                     {editable ? (
                       <input
                         type="number"
                         value={weapon.ammo ?? ''}
-                        aria-label={`Ammunition of weapon ${index + 1}`}
+                        aria-label={t('horrorSheet.weaponAmmo', { n: index + 1 })}
                         onChange={(e) => handleWeaponChange(index, 'ammo', e.target.value ? parseInt(e.target.value) : null)}
                         className="w-full sm:w-14 bg-paper border border-ink/20 rounded-sm px-2 py-1 text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                         placeholder="—"
@@ -314,12 +317,12 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                   </td>
 
                   {/* Malfunction */}
-                  <td data-label="Malf" className={`${LABELLED} sm:text-center`}>
+                  <td data-label={t('horrorSheet.malfShort')} className={`${LABELLED} sm:text-center`}>
                     {editable ? (
                       <input
                         type="number"
                         value={weapon.malfunction ?? ''}
-                        aria-label={`Malfunction of weapon ${index + 1}`}
+                        aria-label={t('horrorSheet.weaponMalf', { n: index + 1 })}
                         onChange={(e) => handleWeaponChange(index, 'malfunction', e.target.value ? parseInt(e.target.value) : null)}
                         className="w-full sm:w-16 bg-paper border border-ink/20 rounded-sm px-2 py-1 text-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
                         placeholder="—"
@@ -337,9 +340,9 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                       <button
                         type="button"
                         onClick={() => handleDeleteWeapon(index)}
-                        aria-label={`Delete ${weapon.name || `weapon ${index + 1}`}`}
+                        aria-label={t('horrorSheet.deleteOf', { name: weapon.name || t('horrorSheet.weaponN', { n: index + 1 }) })}
                         className="touch-target inline-flex items-center justify-center p-1 hover:bg-danger/10 rounded-sm text-danger-ink transition-colors"
-                        title="Delete weapon"
+                        title={t('horrorSheet.deleteWeapon')}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -354,8 +357,8 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
                       {editable ? (
                         <textarea
                           value={weapon.notes ?? ''}
-                          aria-label={`Notes on weapon ${index + 1}`}
-                          placeholder="Notes"
+                          aria-label={t('horrorSheet.weaponNotes', { n: index + 1 })}
+                          placeholder={t('sheet5eEditor.notes')}
                           rows={1}
                           maxLength={SHEET_LONG_TEXT_MAX}
                           onChange={(e) => handleWeaponChange(index, 'notes', e.target.value)}
@@ -377,13 +380,9 @@ export const WeaponsList: React.FC<WeaponsListProps> = ({
       {/* Notes/Legend */}
       <div className="bg-ink/5 rounded-md p-3">
         <div className="text-xs text-ink-secondary space-y-1">
-          <div><strong>Skill:</strong> The skill used to attack with this weapon</div>
-          <div><strong>Value:</strong> Your chance with the weapon, taken from the skill of that name where the sheet has one</div>
-          <div><strong>Damage:</strong> Dice expression for damage (e.g., "1D10" or "1D3+dm"); dm rolls your damage modifier. Half the modifier ("+½dm"), for thrown weapons and bows, is dropped when you have none and otherwise left to roll yourself. Firearms take no damage modifier</div>
-          <div><strong>Range:</strong> Short, Medium or Long for a hand-to-hand weapon; a distance for one that shoots or is thrown (25 meters, 80 meters)</div>
-          <div><strong>Atks:</strong> Number of attacks per round</div>
-          <div><strong>Ammo:</strong> Current ammunition count (firearms only)</div>
-          <div><strong>Malf:</strong> Malfunction number (a roll of this or higher jams the weapon)</div>
+          {(['weaponLegendSkill', 'weaponLegendValue', 'weaponLegendDamage', 'weaponLegendRange', 'weaponLegendAttacks', 'weaponLegendAmmo', 'weaponLegendMalf'] as const).map((line) => (
+            <div key={line}><Trans i18nKey={`horrorSheet.${line}`} components={{ b: <strong /> }} /></div>
+          ))}
         </div>
       </div>
     </div>

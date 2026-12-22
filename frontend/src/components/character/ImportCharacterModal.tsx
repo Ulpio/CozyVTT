@@ -5,6 +5,7 @@
  * with validation, preview, and name conflict handling.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useState, useCallback } from 'react';
 import { Upload, AlertCircle, CheckCircle, FileText } from 'lucide-react';
 import { readJSONFile, validateImportedCharacter } from '@/utils/character-export';
@@ -41,8 +42,8 @@ export default function ImportCharacterModal({
   existingCharacterNames,
   mode = 'character',
 }: ImportCharacterModalProps) {
+  const { t } = useTranslation();
   const isTemplate = mode === 'template';
-  const noun = isTemplate ? 'Template' : 'Character';
 
   const [file, setFile] = useState<File | null>(null);
   const [isDragging, setIsDragging] = useState(false);
@@ -72,7 +73,7 @@ export default function ImportCharacterModal({
       const validation = validateImportedCharacter(jsonData);
 
       if (!validation.valid) {
-        setError(validation.error || 'Invalid character data');
+        setError(validation.error || t('importCharacter.invalidData'));
         return;
       }
 
@@ -84,13 +85,13 @@ export default function ImportCharacterModal({
         const characterName = validation.character.name;
         if (existingCharacterNames.includes(characterName)) {
           setNameConflict(true);
-          setImportName(`${characterName} (Imported)`);
+          setImportName(t('importCharacter.importedName', { name: characterName }));
         } else {
           setImportName(characterName);
         }
       }
     } catch (err: unknown) {
-      setError(errorMessage(err) || 'Failed to read file');
+      setError(errorMessage(err) || t('importCharacter.readFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -148,7 +149,7 @@ export default function ImportCharacterModal({
       setError(
         apiErrorMessage(err) ||
           errorMessage(err) ||
-          `Failed to import ${noun.toLowerCase()}`
+          t(isTemplate ? 'importCharacter.failedTemplate' : 'importCharacter.failedCharacter')
       );
     } finally {
       setIsLoading(false);
@@ -159,16 +160,14 @@ export default function ImportCharacterModal({
     <Modal
       open
       onClose={onClose}
-      title={isTemplate ? 'Import Template' : 'Import Character'}
+      title={isTemplate ? t('importCharacter.titleTemplate') : t('importCharacter.titleCharacter')}
       icon={Upload}
       size="lg"
       closeDisabled={isLoading}
     >
         {isTemplate && !previewData && (
           <p className="text-sm text-ink-secondary mb-4">
-            Any character JSON works here, including one exported from another QuestForge VTT
-            instance. Publishing it as a template makes it available for everyone here to
-            copy — the original character is not affected.
+            {t('importCharacter.templateIntro')}
           </p>
         )}
         {/* File Upload Area */}
@@ -184,13 +183,13 @@ export default function ImportCharacterModal({
           >
             <Upload className="w-16 h-16 text-brand-ink mx-auto mb-4" />
             <h3 className="text-lg font-semibold text-ink mb-2">
-              {isDragging ? 'Drop file here' : 'Upload Character JSON'}
+              {isDragging ? t('importCharacter.dropHere') : t('importCharacter.uploadJson')}
             </h3>
             <p className="sr-only">
-              {isTemplate ? 'The file will be published as a template.' : ''}
+              {isTemplate ? t('importCharacter.willPublish') : ''}
             </p>
             <p className="text-sm text-ink mb-4">
-              Drag and drop a JSON file, or click to browse
+              {t('importCharacter.dragHint')}
             </p>
             <input
               type="file"
@@ -203,10 +202,10 @@ export default function ImportCharacterModal({
               htmlFor="character-file-input"
               className="btn-primary inline-block cursor-pointer"
             >
-              Choose File
+              {t('importCharacter.chooseFile')}
             </label>
             <p className="text-xs text-ink-muted mt-4">
-              Maximum file size: 5MB
+              {t('importCharacter.maxSize')}
             </p>
           </div>
         )}
@@ -215,7 +214,7 @@ export default function ImportCharacterModal({
         {isLoading && !previewData && (
           <div className="text-center py-8">
             <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-moss-green mb-4"></div>
-            <p className="text-ink">Reading file...</p>
+            <p className="text-ink">{t('importCharacter.reading')}</p>
           </div>
         )}
 
@@ -224,7 +223,7 @@ export default function ImportCharacterModal({
           <div className="bg-spirit-red/10 border border-spirit-red/30 rounded-lg p-4 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
             <div>
-              <h4 className="font-semibold text-danger-ink mb-1">Import Error</h4>
+              <h4 className="font-semibold text-danger-ink mb-1">{t('importCharacter.errorTitle')}</h4>
               <p className="text-sm text-ink">{error}</p>
             </div>
           </div>
@@ -238,12 +237,12 @@ export default function ImportCharacterModal({
                 <CheckCircle className="w-5 h-5 text-brand-ink shrink-0 mt-0.5" />
                 <div>
                   <h4 className="font-semibold text-brand-ink mb-1">
-                    {isTemplate ? 'Sheet Loaded Successfully' : 'Character Loaded Successfully'}
+                    {isTemplate ? t('importCharacter.sheetLoaded') : t('importCharacter.characterLoaded')}
                   </h4>
                   <p className="text-sm text-ink">
                     {isTemplate
-                      ? 'Review the details below, then publish it as a template.'
-                      : 'Review the character details below before importing.'}
+                      ? t('importCharacter.reviewTemplate')
+                      : t('importCharacter.reviewCharacter')}
                   </p>
                 </div>
               </div>
@@ -255,11 +254,11 @@ export default function ImportCharacterModal({
                 <div className="flex items-start gap-3">
                   <AlertCircle className="w-5 h-5 text-accent-ink shrink-0 mt-0.5" />
                   <div>
-                    <h4 className="font-semibold text-accent-ink mb-1">Name Conflict</h4>
+                    <h4 className="font-semibold text-accent-ink mb-1">{t('importCharacter.conflict')}</h4>
                     <p className="text-sm text-ink">
                       {isTemplate
-                        ? `A template named "${previewData.name}" already exists. This one will be named "${importName}" — edit it below if you'd rather use something else.`
-                        : `A character named "${previewData.name}" already exists. The imported character will be renamed to "${importName}".`}
+                        ? t('importCharacter.conflictTemplate', { name: previewData.name, importName })
+                        : t('importCharacter.conflictCharacter', { name: previewData.name, importName })}
                     </p>
                   </div>
                 </div>
@@ -278,14 +277,14 @@ export default function ImportCharacterModal({
             <div className="bg-parchment rounded-lg border border-moss-green/20 p-6">
               <h3 className="text-lg font-semibold text-brand-ink mb-4 flex items-center gap-2">
                 <FileText className="w-5 h-5" />
-                {isTemplate ? 'Template Preview' : 'Character Preview'}
+                {isTemplate ? t('importCharacter.previewTemplate') : t('importCharacter.previewCharacter')}
               </h3>
 
               <div className="space-y-4">
                 {/* Name */}
                 <div>
                   <label htmlFor="import-name" className="block text-sm font-medium text-ink mb-1">
-                    {isTemplate ? 'Template Name' : 'Character Name'}
+                    {isTemplate ? t('importCharacter.nameTemplate') : t('importCharacter.nameCharacter')}
                   </label>
                   <input
                     id="import-name"
@@ -302,7 +301,7 @@ export default function ImportCharacterModal({
                 {isTemplate && (
                   <div>
                     <label htmlFor="import-description" className="block text-sm font-medium text-ink mb-1">
-                      Description <span className="text-ink-muted font-normal">(optional)</span>
+                      {t('importCharacter.description')}{' '}<span className="text-ink-muted font-normal">{t('importCharacter.optional')}</span>
                     </label>
                     <textarea
                       id="import-description"
@@ -310,7 +309,7 @@ export default function ImportCharacterModal({
                       onChange={(e) => setImportDescription(e.target.value)}
                       rows={2}
                       maxLength={2000}
-                      placeholder="What this template is for, and who it suits."
+                      placeholder={t('characterTemplates.descriptionPurpose')}
                       className="w-full px-3 py-2 rounded-lg border border-moss-green/30 bg-paper text-ink
                                focus:outline-hidden focus:ring-2 focus:ring-moss-green/50 resize-none"
                     />
@@ -320,19 +319,19 @@ export default function ImportCharacterModal({
                 {/* Game System */}
                 <div>
                   <label className="block text-sm font-medium text-ink mb-2">
-                    Game System
+                    {t('importCharacter.gameSystem')}
                   </label>
                   {previewData.gameSystem ? (
                     <GameSystemBadge gameSystem={previewData.gameSystem} size="lg" />
                   ) : (
-                    <span className="text-sm text-ink-muted italic">Flexible (No specific system)</span>
+                    <span className="text-sm text-ink-muted italic">{t('importCharacter.flexible')}</span>
                   )}
                 </div>
 
                 {/* Data Preview */}
                 <div>
                   <label className="block text-sm font-medium text-ink mb-2">
-                    {isTemplate ? 'Sheet Data' : 'Character Data'}
+                    {isTemplate ? t('importCharacter.dataTemplate') : t('importCharacter.dataCharacter')}
                   </label>
                   <div className="bg-paper rounded-sm border border-moss-green/20 p-3 max-h-48 overflow-y-auto">
                     <pre className="text-xs text-ink-muted whitespace-pre-wrap">
@@ -350,7 +349,7 @@ export default function ImportCharacterModal({
                 disabled={isLoading}
                 variant="secondary"
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 onClick={handleImport}
@@ -360,12 +359,12 @@ export default function ImportCharacterModal({
                 {isLoading ? (
                   <>
                     <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                    Importing...
+                    {t('importCharacter.importing')}
                   </>
                 ) : (
                   <>
                     <Upload className="w-4 h-4" />
-                    {isTemplate ? 'Publish as Template' : 'Import Character'}
+                    {isTemplate ? t('importCharacter.publishTemplate') : t('importCharacter.titleCharacter')}
                   </>
                 )}
               </Button>
@@ -376,7 +375,7 @@ export default function ImportCharacterModal({
         {/* File Info */}
         {file && !previewData && !error && !isLoading && (
           <div className="mt-4 text-sm text-ink">
-            Selected file: <span className="font-medium text-ink">{file.name}</span>
+            {t('importCharacter.selectedFile')}{' '}<span className="font-medium text-ink">{file.name}</span>
           </div>
         )}
     </Modal>

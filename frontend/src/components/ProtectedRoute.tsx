@@ -4,6 +4,8 @@
 // Supports role-based access control (RBAC)
 // ============================================
 
+import { Trans, useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { Link, Navigate, useLocation } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { PlatformRole } from '@/types/user.types';
@@ -20,6 +22,7 @@ export default function ProtectedRoute({
   children,
   requireRole,
 }: ProtectedRouteProps) {
+  const { t } = useTranslation();
   const {
     user,
     loading,
@@ -41,7 +44,7 @@ export default function ProtectedRoute({
       <div className="min-h-page flex items-center justify-center bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
         <div className="glass-panel p-8 text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-moss-green mx-auto mb-4"></div>
-          <p className="text-brand-ink">Loading...</p>
+          <p className="text-brand-ink">{t('common.loading')}</p>
         </div>
       </div>
     );
@@ -81,21 +84,21 @@ export default function ProtectedRoute({
             </div>
           </div>
           <h1 className="text-2xl font-bold text-brand-ink font-heading">
-            Access Denied
+            {t('route.denied')}
           </h1>
           <p className="text-stone-gray">
-            You don't have permission to access this page.
+            {t('route.deniedBody')}
           </p>
           <p className="text-sm text-warm-gray">
-            Required role: <span className="font-medium">{requireRole}</span>
+            {t('route.requiredRole')}{' '}<span className="font-medium">{requireRole}</span>
             <br />
-            Your role: <span className="font-medium">{user.platformRole}</span>
+            {t('route.yourRole')}{' '}<span className="font-medium">{user.platformRole}</span>
           </p>
           <Button
             onClick={() => window.history.back()}
             variant="secondary" className="w-full"
           >
-            Go Back
+            {t('route.goBack')}
           </Button>
         </div>
       </div>
@@ -119,12 +122,13 @@ export default function ProtectedRoute({
  * administrator to the setup page.
  */
 function AdminMfaBanner({ deadline }: { deadline: string }) {
+  const { t } = useTranslation();
   const when = new Date(deadline);
-  const date = Number.isNaN(when.getTime()) ? deadline : when.toLocaleDateString();
+  const date = Number.isNaN(when.getTime()) ? deadline : when.toLocaleDateString(i18n.language);
   return (
     <div role="status" className="bg-warning/15 border-b border-warning/40 text-warning-ink text-sm px-4 py-2 text-center">
-      Administrator accounts must use two-factor authentication. Yours has none; set it up by {date} or you will be asked to before you can continue.{' '}
-      <Link to="/auth/mfa-setup" className="font-semibold underline">Set it up now</Link>
+      {t('route.adminMfa', { date })}{' '}
+      <Link to="/auth/mfa-setup" className="font-semibold underline">{t('route.setUpNow')}</Link>
     </div>
   );
 }
@@ -135,16 +139,16 @@ function AdminMfaBanner({ deadline }: { deadline: string }) {
  * last one gone leaves only the authenticator app.
  */
 function BackupCodesLeftBanner({ left, onDismiss }: { left: number; onDismiss: () => void }) {
-  const profileLink = <Link to="/profile" className="font-semibold underline">Profile page</Link>;
+  const { t } = useTranslation();
+  const profileLink = { profile: <Link to="/profile" className="font-semibold underline" /> };
   const low = left <= 3;
   let text: React.ReactNode;
   if (left === 0) {
-    text = <>You signed in with your last backup code: make new ones from Backup Codes on your {profileLink}.</>;
+    text = <Trans i18nKey="route.lastCode" components={profileLink} />;
   } else if (low) {
-    const codes = left === 1 ? '1 backup code is' : `${left} backup codes are`;
-    text = <>You signed in with a backup code. Only {codes} left: make new ones from Backup Codes on your {profileLink}.</>;
+    text = <Trans i18nKey="route.fewCodes" count={left} components={profileLink} />;
   } else {
-    text = <>You signed in with a backup code. {left} backup codes are left.</>;
+    text = <>{t('route.codesLeft', { left })}</>;
   }
   return (
     <div
@@ -153,7 +157,7 @@ function BackupCodesLeftBanner({ left, onDismiss }: { left: number; onDismiss: (
     >
       <span>{text}</span>
       <button type="button" onClick={onDismiss} className="underline text-xs">
-        Dismiss
+        {t('route.dismiss')}
       </button>
     </div>
   );

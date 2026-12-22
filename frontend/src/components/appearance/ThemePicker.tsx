@@ -8,6 +8,7 @@
  * User.preferences).
  */
 
+import { useTranslation } from 'react-i18next';
 import { Palette, Settings, AlertTriangle, Check } from 'lucide-react';
 import {
   PRESET_THEMES,
@@ -56,6 +57,7 @@ export default function ThemePicker({
   onChange,
   livePreview = true,
 }: ThemePickerProps) {
+  const { t } = useTranslation();
   const previewCustom = (next: ThemePickerColors) => {
     if (!livePreview) return;
     applyThemeColors(
@@ -96,7 +98,7 @@ export default function ThemePicker({
       <section className="glass-panel p-6 space-y-4">
         <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
           <Palette className="w-4 h-4 text-accent-ink" />
-          <h3 className="font-semibold text-brand-ink text-sm">Color Theme</h3>
+          <h3 className="font-semibold text-brand-ink text-sm">{t('themePicker.colorTheme')}</h3>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -179,9 +181,9 @@ export default function ThemePicker({
                 style={{ backgroundColor: customColors.text }}
               />
             </div>
-            <p className="text-xs font-medium text-charcoal">Custom</p>
+            <p className="text-xs font-medium text-charcoal">{t('themePicker.custom')}</p>
             <p className="text-[10px] mt-0.5 text-warm-gray leading-tight">
-              Pick your own colors
+              {t('themePicker.customHint')}
             </p>
             {themeId === 'custom' && (
               <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-moss-green text-brand-text flex items-center justify-center text-[10px]">
@@ -195,10 +197,10 @@ export default function ThemePicker({
         {themeId === 'custom' && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-3 border-t border-warm-gray/20">
             {([
-              ['primary', 'Primary'],
-              ['accent', 'Accent'],
-              ['background', 'Background'],
-              ['text', 'Text'],
+              ['primary', t('themePicker.colors.primary')],
+              ['accent', t('themePicker.colors.accent')],
+              ['background', t('themePicker.colors.background')],
+              ['text', t('themePicker.colors.text')],
             ] as const).map(([key, label]) => (
               <div key={key}>
                 <label className="block text-xs text-warm-gray mb-1">{label}</label>
@@ -208,7 +210,7 @@ export default function ThemePicker({
                     value={customColors[key]}
                     onChange={e => handleCustomColor(key, e.target.value)}
                     className="w-8 h-8 rounded-sm cursor-pointer border border-warm-gray/30"
-                    aria-label={`${label} color`}
+                    aria-label={t('themePicker.colorOf', { label })}
                   />
                   <span className="text-xs text-warm-gray font-mono">
                     {customColors[key]}
@@ -225,7 +227,7 @@ export default function ThemePicker({
       <section className="glass-panel p-6 space-y-4">
         <div className="flex items-center gap-2 pb-2 border-b border-warm-gray/20">
           <Settings className="w-4 h-4 text-accent-ink" />
-          <h3 className="font-semibold text-brand-ink text-sm">Font Family</h3>
+          <h3 className="font-semibold text-brand-ink text-sm">{t('themePicker.font')}</h3>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -248,13 +250,13 @@ export default function ThemePicker({
                   className="text-xs text-warm-gray mt-1"
                   style={{ fontFamily: font.heading }}
                 >
-                  The quick brown fox — Heading
+                  {t('themePicker.sampleHeading')}
                 </p>
                 <p
                   className="text-xs text-warm-gray"
                   style={{ fontFamily: font.body }}
                 >
-                  The quick brown fox — Body
+                  {t('themePicker.sampleBody')}
                 </p>
               </button>
             );
@@ -274,6 +276,7 @@ export default function ThemePicker({
  * the two can never disagree.
  */
 function ContrastReport({ colors }: { colors: ThemePickerColors }) {
+  const { t } = useTranslation();
   const derived = buildCustomThemeColors({
     primary: hexToRgbChannels(colors.primary),
     accent: hexToRgbChannels(colors.accent),
@@ -282,17 +285,17 @@ function ContrastReport({ colors }: { colors: ThemePickerColors }) {
   });
 
   const checks = [
-    { label: 'Body text on background', fg: derived.ink, bg: derived.bgBase },
-    { label: 'Muted text on background', fg: derived.inkMuted, bg: derived.bgBase },
-    { label: 'Primary text on background', fg: derived.brand, bg: derived.bgBase },
-    { label: 'Button label on accent', fg: derived.accentText, bg: derived.accent },
+    { label: t('themePicker.checks.body'), fg: derived.ink, bg: derived.bgBase },
+    { label: t('themePicker.checks.muted'), fg: derived.inkMuted, bg: derived.bgBase },
+    { label: t('themePicker.checks.primary'), fg: derived.brand, bg: derived.bgBase },
+    { label: t('themePicker.checks.button'), fg: derived.accentText, bg: derived.accent },
   ].map((check) => ({ ...check, ratio: contrastRatioChannels(check.fg, check.bg) }));
 
   const failing = checks.filter((c) => c.ratio < AA_TEXT);
 
   return (
     <div className="col-span-2 sm:col-span-4 pt-3 border-t border-warm-gray/20">
-      <p className="text-xs font-medium text-charcoal mb-2">Readability</p>
+      <p className="text-xs font-medium text-charcoal mb-2">{t('themePicker.readability')}</p>
       <ul className="space-y-1">
         {checks.map((check) => (
           <li key={check.label} className="flex items-center gap-2 text-[11px]">
@@ -310,9 +313,7 @@ function ContrastReport({ colors }: { colors: ThemePickerColors }) {
       </ul>
       {failing.length > 0 && (
         <p className="text-[11px] text-warning-ink mt-2">
-          {failing.length === 1 ? 'One combination falls' : `${failing.length} combinations fall`} below the
-          4.5:1 minimum for readable text. QuestForge VTT adjusts these automatically where it can, but picking a
-          darker text color or a lighter background gives a better result.
+          {t('themePicker.belowMinimum', { count: failing.length })}
         </p>
       )}
     </div>

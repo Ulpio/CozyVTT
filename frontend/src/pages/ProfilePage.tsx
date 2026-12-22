@@ -3,6 +3,7 @@
 // Protected route - requires authentication
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useState, useRef, useCallback, useEffect, useId } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
@@ -65,6 +66,7 @@ const NUDGES = new Map<string, { x: number; y: number }>([
 ]);
 
 function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps) {
+  const { t } = useTranslation();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement | null>(null);
   // On a phone on its side the picture and its controls sit side by side.
@@ -223,7 +225,7 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
   // above them at most 176, so the picture takes 90dvh less 18rem (288), and
   // at most the width there is. The test of this window holds the classes.
   return (
-    <Modal open onClose={onClose} title="Crop Avatar" size={sideways ? 'lg' : 'sm'}>
+    <Modal open onClose={onClose} title={t('profile.cropTitle')} size={sideways ? 'lg' : 'sm'}>
       <div className={sideways ? 'flex items-center gap-4' : 'space-y-4'}>
         <div className={sideways ? 'shrink-0' : 'flex justify-center'}>
           {/* A surface of its own for the arrow keys, as the map is: a screen
@@ -232,7 +234,7 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
             tabIndex={0}
             data-autofocus
             role="application"
-            aria-label="Picture to crop"
+            aria-label={t('profile.cropAria')}
             aria-describedby={hintId}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -264,7 +266,7 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
           {/* Zoom slider */}
           <div className="flex items-center gap-3">
             <ZoomOut className="w-4 h-4 text-stone-gray shrink-0" aria-hidden="true" />
-            <label htmlFor="avatar-zoom" className="sr-only">Zoom</label>
+            <label htmlFor="avatar-zoom" className="sr-only">{t('profile.zoom')}</label>
             <input
               id="avatar-zoom"
               type="range"
@@ -279,12 +281,12 @@ function AvatarCropModal({ imageSrc, onConfirm, onClose }: AvatarCropModalProps)
           </div>
           <p id={hintId} className="text-xs text-warm-gray text-center flex items-center justify-center gap-1">
             <Move className="w-3 h-3 shrink-0" aria-hidden="true" />
-            Saved as 512×512 JPEG. Drag the picture or use the arrow keys to move it; slide to zoom.
+            {t('profile.cropHint')}
           </p>
           <div className="flex gap-3">
-            <Button onClick={onClose} variant="secondary" className="flex-1 touch-target">Cancel</Button>
+            <Button onClick={onClose} variant="secondary" className="flex-1 touch-target">{t('common.cancel')}</Button>
             <Button onClick={handleConfirm} disabled={!imgLoaded} className="flex-1 touch-target">
-              Apply & Upload
+              {t('profile.applyUpload')}
             </Button>
           </div>
         </div>
@@ -310,6 +312,7 @@ function SaveBar({
   success: string;
   error: string;
 }) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-center gap-3 pt-4 border-t border-moss-green/10 mt-4">
       {error && <p className="text-xs text-danger-ink flex-1">{error}</p>}
@@ -320,11 +323,11 @@ function SaveBar({
       )}
       {!error && !success && <span className="flex-1" />}
       <Button type="button" onClick={onCancel} disabled={saving} variant="secondary" className="text-sm py-1.5 px-3">
-        Cancel
+        {t('common.cancel')}
       </Button>
       <Button type="button" onClick={onSave} disabled={saving} className="text-sm py-1.5 px-3 flex items-center gap-2">
         {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-        Save Changes
+        {t('profile.saveChanges')}
       </Button>
     </div>
   );
@@ -335,6 +338,7 @@ function SaveBar({
 // ============================================
 
 export default function ProfilePage() {
+  const { t } = useTranslation();
   const { user, logout, refreshUser, changePassword } = useAuth();
   const { data: serverConfig } = useServerConfigQuery();
   const { appearance: systemAppearance, applyUserPreferences } = useTheme();
@@ -424,15 +428,15 @@ export default function ProfilePage() {
   const saveProfile = async () => {
     const trimmedName = displayName.trim();
     if (trimmedName.length < DISPLAY_NAME_MIN_LENGTH) {
-      setProfileError('Display name is required');
+      setProfileError(t('accountForm.nameRequired'));
       return;
     }
     if (trimmedName.length > DISPLAY_NAME_MAX_LENGTH) {
-      setProfileError(`Display name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer`);
+      setProfileError(t('accountForm.nameTooLong', { max: DISPLAY_NAME_MAX_LENGTH }));
       return;
     }
     if (bio.length > 500) {
-      setProfileError('Bio must be 500 characters or less');
+      setProfileError(t('profile.bioTooLong'));
       return;
     }
 
@@ -444,10 +448,10 @@ export default function ProfilePage() {
         bio: bio.trim() || null,
       });
       await refreshUser();
-      setProfileSuccess('Profile updated!');
+      setProfileSuccess(t('profile.updated'));
       setTimeout(() => { setProfileSuccess(''); setEditingProfile(false); }, 1500);
     } catch (err) {
-      setProfileError(apiErrorMessage(err) || 'Failed to update profile');
+      setProfileError(apiErrorMessage(err) || t('profile.updateFailed'));
     } finally {
       setProfileSaving(false);
     }
@@ -461,13 +465,13 @@ export default function ProfilePage() {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      setAvatarError('Please select an image file (JPEG, PNG, or WebP)');
+      setAvatarError(t('profile.pickImage'));
       return;
     }
     // Generous bound on the source image — it is cropped and re-encoded below,
     // and the result is checked against the server's AVATAR limit before upload.
     if (file.size > 10 * 1024 * 1024) {
-      setAvatarError('Image must be smaller than 10MB');
+      setAvatarError(t('profile.imageTooLarge'));
       return;
     }
     setAvatarError('');
@@ -488,7 +492,7 @@ export default function ProfilePage() {
     const avatarLimit = getUploadLimit(serverConfig, AssetType.AVATAR);
     if (blob.size > avatarLimit) {
       setAvatarError(
-        `Cropped avatar is ${formatUploadLimit(blob.size)}, above the ${formatUploadLimit(avatarLimit)} limit. Try a smaller crop or a lower-resolution image.`
+        t('profile.cropTooLarge', { size: formatUploadLimit(blob.size), limit: formatUploadLimit(avatarLimit) })
       );
       return;
     }
@@ -500,10 +504,10 @@ export default function ProfilePage() {
       setAvatarPreview(URL.createObjectURL(blob));
       await profileService.uploadAvatar(user!.id, user!.displayName, file);
       await refreshUser();
-      setAvatarSuccess('Avatar updated!');
+      setAvatarSuccess(t('profile.avatarUpdated'));
       setTimeout(() => setAvatarSuccess(''), 3000);
     } catch (err) {
-      setAvatarError(apiErrorMessage(err) || 'Failed to upload avatar');
+      setAvatarError(apiErrorMessage(err) || t('profile.avatarFailed'));
       setAvatarPreview(null);
     } finally {
       setAvatarUploading(false);
@@ -518,10 +522,10 @@ export default function ProfilePage() {
       await profileService.removeAvatar(user!.id);
       setAvatarPreview(null);
       await refreshUser();
-      setAvatarSuccess('Avatar removed');
+      setAvatarSuccess(t('profile.avatarRemoved'));
       setTimeout(() => setAvatarSuccess(''), 3000);
     } catch (err) {
-      setAvatarError(apiErrorMessage(err) || 'Failed to remove avatar');
+      setAvatarError(apiErrorMessage(err) || t('profile.avatarRemoveFailed'));
     } finally {
       setAvatarUploading(false);
     }
@@ -536,21 +540,21 @@ export default function ProfilePage() {
     setPwError('');
     setPwSuccess('');
 
-    if (!pwCurrent) { setPwError('Current password is required'); return; }
-    if (!isStrongPassword(pwNew)) { setPwError('New password must be at least 12 characters with uppercase, lowercase, number, and special character'); return; }
-    if (pwNew !== pwConfirm) { setPwError('Passwords do not match'); return; }
-    if (pwNew === pwCurrent) { setPwError('New password must differ from current password'); return; }
+    if (!pwCurrent) { setPwError(t('profile.currentRequired')); return; }
+    if (!isStrongPassword(pwNew)) { setPwError(t('profile.newRules')); return; }
+    if (pwNew !== pwConfirm) { setPwError(t('accountForm.mismatch')); return; }
+    if (pwNew === pwCurrent) { setPwError(t('profile.sameAsCurrent')); return; }
 
     setPwSaving(true);
     try {
       await changePassword(pwCurrent, pwNew);
-      setPwSuccess('Password changed successfully!');
+      setPwSuccess(t('profile.passwordChanged'));
       setPwCurrent('');
       setPwNew('');
       setPwConfirm('');
       setTimeout(() => setPwSuccess(''), 4000);
     } catch (err) {
-      setPwError(apiErrorMessage(err) || 'Failed to change password');
+      setPwError(apiErrorMessage(err) || t('profile.passwordFailed'));
     } finally {
       setPwSaving(false);
     }
@@ -570,13 +574,13 @@ export default function ProfilePage() {
         prefsRef.current = fetched ?? {};
         setPrefs(prefsRef.current);
       } catch (err) {
-        if (!cancelled) setPrefsError(apiErrorMessage(err) || 'Failed to load preferences');
+        if (!cancelled) setPrefsError(apiErrorMessage(err) || t('profile.prefsLoadFailed'));
       } finally {
         if (!cancelled) setPrefsLoaded(true);
       }
     })();
     return () => { cancelled = true; };
-  }, [user?.id]);
+  }, [t, user?.id]);
 
   /**
    * Send preferences to the server. Only the latest save's answer is used:
@@ -602,12 +606,12 @@ export default function ProfilePage() {
         if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
         savedTimerRef.current = setTimeout(() => setPrefsSaved(false), 2000);
       } catch (err) {
-        if (count === saveCountRef.current) setPrefsError(apiErrorMessage(err) || 'Failed to save preferences');
+        if (count === saveCountRef.current) setPrefsError(apiErrorMessage(err) || t('profile.prefsSaveFailed'));
       } finally {
         if (count === saveCountRef.current) setPrefsSaving(false);
       }
     },
-    [user?.id, refreshUser]
+    [user?.id, refreshUser, t]
   );
 
   /** Send the changes waiting on the timer now, if there are any. */
@@ -667,11 +671,11 @@ export default function ProfilePage() {
     e.preventDefault();
     setDeleteError('');
     if (deleteConfirmText !== 'DELETE') {
-      setDeleteError('Type DELETE to confirm');
+      setDeleteError(t('profile.typeDelete'));
       return;
     }
     if (!deletePassword) {
-      setDeleteError('Password is required');
+      setDeleteError(t('accountForm.passwordRequired'));
       return;
     }
     setDeleting(true);
@@ -680,7 +684,7 @@ export default function ProfilePage() {
       await logout();
       navigate('/auth/login');
     } catch (err) {
-      setDeleteError(apiErrorMessage(err) || 'Failed to delete account');
+      setDeleteError(apiErrorMessage(err) || t('profile.deleteFailed'));
     } finally {
       setDeleting(false);
     }
@@ -704,13 +708,13 @@ export default function ProfilePage() {
           <button
             onClick={() => navigate('/dashboard')}
             className="p-2 rounded-lg hover:bg-moss-green/10 transition-colors text-brand-ink"
-            aria-label="Back to dashboard"
+            aria-label={t('profile.back')}
           >
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
           <div>
-            <h1 className="text-2xl font-bold text-brand-ink font-heading">Profile & Settings</h1>
-            <p className="text-sm text-warm-gray">Manage your account and preferences</p>
+            <h1 className="text-2xl font-bold text-brand-ink font-heading">{t('profile.title')}</h1>
+            <p className="text-sm text-warm-gray">{t('profile.subtitle')}</p>
           </div>
         </div>
       </header>
@@ -720,10 +724,10 @@ export default function ProfilePage() {
         {/* ── Profile Information ── */}
         <section className="glass-panel p-6">
           <div className="flex items-center justify-between mb-5">
-            <h2 className="text-xl font-semibold text-brand-ink">Profile Information</h2>
+            <h2 className="text-xl font-semibold text-brand-ink">{t('profile.info')}</h2>
             {!editingProfile && (
               <Button onClick={startEditProfile} variant="secondary" className="text-sm py-1.5 px-3">
-                Edit
+                {t('profile.edit')}
               </Button>
             )}
           </div>
@@ -735,7 +739,7 @@ export default function ProfilePage() {
                   when Crop Avatar closes; the file box itself is hidden. */}
               <button
                 type="button"
-                aria-label={avatarDisplayUrl ? 'Change avatar' : 'Choose avatar'}
+                aria-label={avatarDisplayUrl ? t('profile.changeAvatar') : t('profile.chooseAvatar')}
                 className="relative group block cursor-pointer rounded-full focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
                 onClick={() => fileInputRef.current?.click()}
               >
@@ -772,7 +776,7 @@ export default function ProfilePage() {
                   disabled={avatarUploading}
                   className="mt-2 block w-20 text-center text-xs text-stone-gray hover:text-danger-ink underline disabled:opacity-50"
                 >
-                  Remove Avatar
+                  {t('profile.removeAvatar')}
                 </button>
               )}
               {avatarError && <p className="mt-1 text-xs text-danger-ink max-w-20">{avatarError}</p>}
@@ -787,7 +791,7 @@ export default function ProfilePage() {
             <div className="flex-1 space-y-4">
               {/* Display name */}
               <div>
-                <label htmlFor="profile-display-name" className="block text-xs font-medium text-stone-gray mb-1">Display Name</label>
+                <label htmlFor="profile-display-name" className="block text-xs font-medium text-stone-gray mb-1">{t('accountForm.displayName')}</label>
                 {editingProfile ? (
                   <>
                     <input
@@ -808,7 +812,7 @@ export default function ProfilePage() {
 
               {/* Email */}
               <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Email</label>
+                <label className="block text-xs font-medium text-stone-gray mb-1">{t('accountForm.email')}</label>
                 <p className="text-brand-ink break-all">{user?.email}</p>
                 {user && (
                   <ChangeEmailForm
@@ -822,16 +826,16 @@ export default function ProfilePage() {
 
               {/* Role (read-only) */}
               <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Platform Role</label>
+                <label className="block text-xs font-medium text-stone-gray mb-1">{t('profile.role')}</label>
                 <span className="inline-block px-2 py-0.5 rounded-sm text-xs font-medium bg-moss-green/10 text-brand-ink border border-moss-green/20">
-                  {user?.platformRole}
+                  {user?.platformRole && t(`profile.platformRoles.${user.platformRole}`)}
                 </span>
               </div>
 
               {/* Bio */}
               <div>
                 <label className="block text-xs font-medium text-stone-gray mb-1">
-                  Bio <span className="font-normal text-warm-gray">(optional)</span>
+                  {t('profile.bio')}{' '}<span className="font-normal text-warm-gray">{t('profile.optional')}</span>
                 </label>
                 {editingProfile ? (
                   <>
@@ -840,14 +844,14 @@ export default function ProfilePage() {
                       onChange={(e) => setBio(e.target.value)}
                       maxLength={500}
                       rows={3}
-                      placeholder="Tell the table a bit about yourself..."
+                      placeholder={t('profile.bioPlaceholder')}
                       className="input-cozy w-full resize-none text-sm"
                     />
                     <p className="text-xs text-warm-gray/70 mt-0.5 text-right">{bio.length}/500</p>
                   </>
                 ) : (
                   <p className="text-sm text-warm-gray">
-                    {user?.bio || <span className="italic opacity-60">No bio yet.</span>}
+                    {user?.bio || <span className="italic opacity-60">{t('profile.noBio')}</span>}
                   </p>
                 )}
               </div>
@@ -868,7 +872,7 @@ export default function ProfilePage() {
 
         {/* ── Security ── */}
         <section className="glass-panel p-6 space-y-6">
-          <h2 className="text-xl font-semibold text-brand-ink">Security</h2>
+          <h2 className="text-xl font-semibold text-brand-ink">{t('profile.security')}</h2>
 
           {/* MFA */}
           <div>
@@ -876,7 +880,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="border-t border-moss-green/10 pt-6">
-            <h3 className="text-sm font-semibold text-brand-ink mb-4">Change Password</h3>
+            <h3 className="text-sm font-semibold text-brand-ink mb-4">{t('profile.changePassword')}</h3>
             <form onSubmit={handleChangePassword} className="space-y-3 max-w-sm">
               {pwError && (
                 <div className="p-3 rounded-lg bg-danger/10 border border-danger/30 text-sm text-danger-ink">{pwError}</div>
@@ -888,21 +892,21 @@ export default function ProfilePage() {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Current Password</label>
+                <label className="block text-xs font-medium text-stone-gray mb-1">{t('profile.currentPassword')}</label>
                 <div className="relative">
                   <input
                     type={showPwCurrent ? 'text' : 'password'}
                     value={pwCurrent}
                     onChange={(e) => setPwCurrent(e.target.value)}
                     className="input-cozy w-full pr-10"
-                    placeholder="Current password"
+                    placeholder={t('profile.currentPlaceholder')}
                     autoComplete="current-password"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPwCurrent((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-gray/50 hover:text-stone-gray"
-                    aria-label={showPwCurrent ? 'Hide current password' : 'Show current password'}
+                    aria-label={showPwCurrent ? t('profile.hideCurrent') : t('profile.showCurrent')}
                   >
                     {showPwCurrent ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
@@ -910,21 +914,21 @@ export default function ProfilePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">New Password</label>
+                <label className="block text-xs font-medium text-stone-gray mb-1">{t('profile.newPassword')}</label>
                 <div className="relative">
                   <input
                     type={showPwNew ? 'text' : 'password'}
                     value={pwNew}
                     onChange={(e) => setPwNew(e.target.value)}
                     className="input-cozy w-full pr-10"
-                    placeholder="At least 12 characters"
+                    placeholder={t('accountForm.passwordPlaceholder')}
                     autoComplete="new-password"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPwNew((v) => !v)}
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-gray/50 hover:text-stone-gray"
-                    aria-label={showPwNew ? 'Hide new password' : 'Show new password'}
+                    aria-label={showPwNew ? t('profile.hideNew') : t('profile.showNew')}
                   >
                     {showPwNew ? <EyeOff className="w-4 h-4" aria-hidden="true" /> : <Eye className="w-4 h-4" aria-hidden="true" />}
                   </button>
@@ -932,17 +936,17 @@ export default function ProfilePage() {
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-stone-gray mb-1">Confirm New Password</label>
+                <label className="block text-xs font-medium text-stone-gray mb-1">{t('profile.confirmNew')}</label>
                 <input
                   type="password"
                   value={pwConfirm}
                   onChange={(e) => setPwConfirm(e.target.value)}
                   className={`input-cozy w-full ${pwConfirm && pwNew !== pwConfirm ? 'border-danger/60' : ''}`}
-                  placeholder="Repeat new password"
+                  placeholder={t('profile.confirmPlaceholder')}
                   autoComplete="new-password"
                 />
                 {pwConfirm && pwNew !== pwConfirm && (
-                  <p className="text-xs text-danger-ink mt-0.5">Passwords do not match</p>
+                  <p className="text-xs text-danger-ink mt-0.5">{t('accountForm.mismatch')}</p>
                 )}
               </div>
 
@@ -952,7 +956,7 @@ export default function ProfilePage() {
                 className="text-sm py-2 px-4 flex items-center gap-2"
               >
                 {pwSaving && <Loader2 className="w-4 h-4 animate-spin" />}
-                {pwSaving ? 'Changing...' : 'Change Password'}
+                {pwSaving ? t('profile.changing') : t('profile.changePassword')}
               </Button>
             </form>
           </div>
@@ -962,16 +966,16 @@ export default function ProfilePage() {
         <section className="glass-panel p-6 space-y-6">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-xl font-semibold text-brand-ink">Appearance</h2>
+              <h2 className="text-xl font-semibold text-brand-ink">{t('profile.appearance')}</h2>
               <p className="text-xs text-warm-gray mt-0.5">
-                Pick your theme and font — saved automatically to your account.
+                {t('profile.appearanceHint')}
               </p>
             </div>
             <div className="flex items-center gap-2">
               {prefsSaving && <Loader2 className="w-3.5 h-3.5 animate-spin text-warm-gray" />}
               {prefsSaved && !prefsSaving && (
                 <p className="text-xs text-brand-ink flex items-center gap-1">
-                  <CheckCircle className="w-3.5 h-3.5" /> Saved
+                  <CheckCircle className="w-3.5 h-3.5" />{' '}{t('profile.saved')}
                 </p>
               )}
             </div>
@@ -985,7 +989,7 @@ export default function ProfilePage() {
 
           {!prefsLoaded ? (
             <div className="flex items-center gap-2 py-6 text-sm text-warm-gray">
-              <Loader2 className="w-4 h-4 animate-spin" /> Loading your preferences…
+              <Loader2 className="w-4 h-4 animate-spin" />{' '}{t('profile.loadingPrefs')}
             </div>
           ) : (
             <ThemePicker
@@ -1016,25 +1020,25 @@ export default function ProfilePage() {
 
         {/* ── Danger Zone ── */}
         <section className="glass-panel p-6 border-2 border-danger/60">
-          <h2 className="text-xl font-semibold text-danger-ink mb-5">Danger Zone</h2>
+          <h2 className="text-xl font-semibold text-danger-ink mb-5">{t('profile.danger')}</h2>
           <div className="space-y-4">
             {/* Logout */}
             <div className="flex items-center justify-between py-3 border-b border-danger/30">
               <div>
-                <h3 className="text-sm font-medium text-brand-ink">Sign Out</h3>
-                <p className="text-xs text-warm-gray">End your current session.</p>
+                <h3 className="text-sm font-medium text-brand-ink">{t('profile.signOut')}</h3>
+                <p className="text-xs text-warm-gray">{t('profile.signOutHint')}</p>
               </div>
               <Button onClick={handleLogout} variant="secondary" className="text-sm py-1.5 px-3">
-                Sign Out
+                {t('profile.signOut')}
               </Button>
             </div>
 
             {/* Delete account */}
             <div className="flex items-start justify-between">
               <div>
-                <h3 className="text-sm font-medium text-danger-ink">Delete Account</h3>
+                <h3 className="text-sm font-medium text-danger-ink">{t('profile.deleteAccount')}</h3>
                 <p className="text-xs text-warm-gray">
-                  Permanently delete your account, characters, personal notes and personal files. This cannot be undone.
+                  {t('profile.deleteHint')}
                 </p>
               </div>
               {!deleteConfirmOpen && (
@@ -1042,7 +1046,7 @@ export default function ProfilePage() {
                   onClick={() => setDeleteConfirmOpen(true)}
                   className="ml-4 shrink-0 text-sm py-1.5 px-3 rounded-lg border border-danger/30 text-danger-ink hover:bg-danger/10 transition-colors font-medium"
                 >
-                  Delete Account
+                  {t('profile.deleteAccount')}
                 </button>
               )}
             </div>
@@ -1052,22 +1056,14 @@ export default function ProfilePage() {
                 <div className="flex items-start gap-3">
                   <AlertTriangle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
                   <div className="text-sm text-danger-ink space-y-1">
-                    <p className="font-semibold">This will permanently delete:</p>
+                    <p className="font-semibold">{t('profile.willDelete')}</p>
                     <ul className="list-disc list-inside text-xs space-y-0.5">
-                      <li>Your account and profile</li>
-                      <li>Your characters, personal notes and saved rolls</li>
-                      <li>Your avatar, and the personal files you uploaded that nothing uses</li>
+                      <li>{t('profile.deletes.account')}</li>
+                      <li>{t('profile.deletes.characters')}</li>
+                      <li>{t('profile.deletes.files')}</li>
                     </ul>
                     <p className="text-xs">
-                      Your chat messages and dice rolls stay where they are, a whisper still read by the other person in
-                      it, and the files you uploaded into a campaign
-                      and documents you shared into one stay there, no longer linked to you. A personal file a campaign
-                      still uses stays on the server with no owner, and the campaign cannot show it again until an
-                      administrator moves it there.
-                      Character templates you published stay in the shared library, and token templates and creatures
-                      you made stay in their campaigns, no longer linked to you; delete any you want gone first.
-                      A campaign you own passes to whoever is running it as GM; one you run yourself has to be handed
-                      to another GM, or deleted, first.
+                      {t('profile.deleteKeeps')}
                     </p>
                   </div>
                 </div>
@@ -1078,7 +1074,7 @@ export default function ProfilePage() {
 
                 <div>
                   <label className="block text-xs font-medium text-danger-ink mb-1">
-                    Type <strong>DELETE</strong> to confirm
+                    {t('profile.typeLead')}{' '}<strong>DELETE</strong>{' '}{t('profile.typeTail')}
                   </label>
                   <input
                     type="text"
@@ -1091,13 +1087,13 @@ export default function ProfilePage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-danger-ink mb-1">Your Password</label>
+                  <label className="block text-xs font-medium text-danger-ink mb-1">{t('profile.yourPassword')}</label>
                   <input
                     type="password"
                     value={deletePassword}
                     onChange={(e) => setDeletePassword(e.target.value)}
                     className="input-cozy w-full border-danger/30 focus:ring-danger"
-                    placeholder="Enter your password"
+                    placeholder={t('accountForm.enterPassword')}
                     autoComplete="current-password"
                   />
                 </div>
@@ -1109,7 +1105,7 @@ export default function ProfilePage() {
                     disabled={deleting}
                     variant="secondary" className="flex-1 text-sm"
                   >
-                    Cancel
+                    {t('common.cancel')}
                   </Button>
                   <button
                     type="submit"
@@ -1117,7 +1113,7 @@ export default function ProfilePage() {
                     className="flex-1 flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-danger-fill hover:bg-danger-fill text-white text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     {deleting && <Loader2 className="w-4 h-4 animate-spin" />}
-                    {deleting ? 'Deleting...' : 'Delete My Account'}
+                    {deleting ? t('profile.deleting') : t('profile.deleteMine')}
                   </button>
                 </div>
               </form>

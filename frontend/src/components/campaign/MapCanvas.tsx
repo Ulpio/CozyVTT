@@ -3,6 +3,7 @@
 // HTML Canvas-based map viewer with zoom/pan controls
 // ============================================
 
+import { serverText } from '@/utils/serverText';
 import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ZoomIn, ZoomOut, Maximize2, Grid3x3, Palette, Ghost, Ruler, Zap, MapPin, Pencil, Paintbrush, SlidersHorizontal } from 'lucide-react';
@@ -739,7 +740,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // and the traced outline of each, kept for every repaint.
   const mapDrawings = useMapDrawings({
     socket, mapId: currentMap?.id, joinedEpoch, role: userRole, userId: user?.id, markDirty,
-    onRefused: (message) => showToast(message, 'error'),
+    onRefused: (message) => showToast(serverText(message), 'error'),
   });
   const [drawingCache] = useState(createDrawingCache);
 
@@ -1728,7 +1729,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const resolvePingerName = useCallback((userId: string): string => {
     if (userId === user?.id) return user?.displayName ?? t('mapView.you');
     return campaign?.memberships?.find((m) => m.userId === userId)?.user?.displayName ?? '';
-  }, [user?.id, user?.displayName, campaign?.memberships]);
+  }, [user?.id, user?.displayName, t, campaign?.memberships]);
 
   useEffect(() => {
     if (!socket) return;
@@ -3560,7 +3561,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const lightToken = async (token: Token, light: Token['light']) => {
     if (!socket || !currentMap) return;
     const ack = await socket.setTokenLight({ mapId: currentMap.id, tokenId: token.id, light: light ?? null });
-    if (!ack.ok) showToast(ack.error, 'error');
+    if (!ack.ok) showToast(serverText(ack.error), 'error');
   };
 
   /**
@@ -5378,7 +5379,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             <Grid3x3 className="w-12 h-12 text-brand-ink/30 mx-auto mb-3" />
             <p className="text-sm text-warm-gray mb-2">{i18n.t('mapView.noMap')}</p>
             <p className="text-xs text-stone-gray/70">
-              {i18n.t('mapView.uploadToStart')}
+              {i18n.t(isGM ? 'mapView.uploadToStart' : 'mapView.waitForMap')}
             </p>
           </div>
         </div>

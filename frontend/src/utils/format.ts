@@ -2,9 +2,14 @@
 // Formatting Utilities
 // ============================================
 
+import i18n from '@/i18n';
+
+/** The language dates are written in: the app's, with English in its US form. */
+const dateLocale = () => (i18n.language === 'en' ? 'en-US' : i18n.language);
+
 export function formatDate(date: string | Date): string {
   const d = typeof date === 'string' ? new Date(date) : date;
-  return d.toLocaleDateString('en-US', {
+  return d.toLocaleDateString(dateLocale(), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -13,7 +18,7 @@ export function formatDate(date: string | Date): string {
 
 export function formatDateTime(date: string | Date): string {
   const d = typeof date === 'string' ? new Date(date) : date;
-  return d.toLocaleString('en-US', {
+  return d.toLocaleString(dateLocale(), {
     year: 'numeric',
     month: 'short',
     day: 'numeric',
@@ -38,14 +43,14 @@ export function formatRelativeTime(date: string | Date, options: RelativeTimeOpt
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  const ago = (n: number, short: string, word: string) =>
-    options.words ? `${n} ${word}${n === 1 ? '' : 's'} ago` : `${n}${short} ago`;
+  const ago = (count: number, unit: 'minute' | 'hour' | 'day') =>
+    options.words ? i18n.t(`relativeTime.${unit}Ago`, { count }) : i18n.t(`relativeTime.${unit}Short`, { count });
 
-  if (seconds < 60) return 'just now';
-  if (minutes < 60) return ago(minutes, 'm', 'minute');
-  if (hours < 24) return ago(hours, 'h', 'hour');
+  if (seconds < 60) return i18n.t('relativeTime.justNow');
+  if (minutes < 60) return ago(minutes, 'minute');
+  if (hours < 24) return ago(hours, 'hour');
   if (options.dateAfterDays !== undefined && days >= options.dateAfterDays) return formatDate(d);
-  return ago(days, 'd', 'day');
+  return ago(days, 'day');
 }
 
 /**
@@ -75,8 +80,8 @@ export function formatDuration(ms: number, style: DurationStyle): string {
   const totalMinutes = Math.floor(Math.max(0, ms) / 60000);
   const h = Math.floor(totalMinutes / 60);
   const m = totalMinutes % 60;
-  const minutesText = `${m} minute${m !== 1 ? 's' : ''}`;
-  return h === 0 ? minutesText : `${h} hour${h !== 1 ? 's' : ''} ${minutesText}`;
+  const minutesText = i18n.t('relativeTime.minutes', { count: m });
+  return h === 0 ? minutesText : i18n.t('relativeTime.hoursAnd', { count: h, minutes: minutesText });
 }
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'] as const;

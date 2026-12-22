@@ -36,7 +36,7 @@ describe('More in Portuguese', () => {
       expect(headings).toEqual(['Na mesa', 'Ferramentas do mestre']);
       expect(rows).toEqual(expect.arrayContaining([
         'Notas', 'Sessão', 'Documentos', 'Atalhos', 'Mapas', 'Tokens no mapa', 'Criaturas',
-        'Modelos de token', 'Biblioteca de itens', 'Camada oculta', 'Clima e efeitos', 'Teste secreto', 'Configurações da campanha',
+        'Modelos de token', 'Biblioteca de itens', 'Plano espiritual', 'Clima e efeitos', 'Teste secreto', 'Configurações da campanha',
       ]));
       for (const text of [...rows, ...headings]) expect(ENGLISH).not.toContain(text);
     });

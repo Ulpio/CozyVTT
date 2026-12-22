@@ -2,6 +2,7 @@
  * Section Header Component
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 
@@ -18,6 +19,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
   onToggle,
   showToggle = true,
 }) => {
+  const { t } = useTranslation();
   return (
     <div
       className={`flex items-center justify-between p-3 border-b border-moss-green/20 ${
@@ -30,7 +32,7 @@ export const SectionHeader: React.FC<SectionHeaderProps> = ({
         <button
           type="button"
           className="p-1 rounded-sm hover:bg-moss-green/10 transition-colors"
-          aria-label={isCollapsed ? 'Expand section' : 'Collapse section'}
+          aria-label={isCollapsed ? t('flexSheet.expand') : t('flexSheet.collapse')}
         >
           {isCollapsed ? (
             <ChevronDown className="w-5 h-5 text-brand-ink" />

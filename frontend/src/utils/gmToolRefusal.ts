@@ -2,9 +2,11 @@
  * The English texts the socket layer and the server give for a GM tool that
  * did not go through (no answer, no connection, a flood ceiling, a failure),
  * mapped to the app's own translations. A refusal the server already wrote in
- * Portuguese is not in this list and shows as it came.
+ * Portuguese is not in this list and shows as it came;
+ * serverText has the texts the rest of the app shares.
  */
 import type { TFunction } from 'i18next';
+import { serverText } from './serverText';
 
 const KEYS: Record<string, string> = {
   'Not connected to server': 'gmToolRefusal.noConnection',
@@ -20,5 +22,5 @@ const KEYS: Record<string, string> = {
 
 export function gmToolRefusal(t: TFunction, text: string): string {
   const key = KEYS[text];
-  return key ? t(key as never) : text;
+  return key ? t(key as never) : serverText(text);
 }

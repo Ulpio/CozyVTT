@@ -2,6 +2,7 @@
  * Add Section Menu Component
  */
 
+import { useTranslation } from 'react-i18next';
 import React, { useEffect, useRef } from 'react';
 import {
   Target,
@@ -36,6 +37,7 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
 };
 
 export const AddSectionMenu: React.FC<AddSectionMenuProps> = ({ onSelect, onClose }) => {
+  const { t } = useTranslation();
   const menuRef = useRef<HTMLDivElement>(null);
 
   // Close menu when clicking outside
@@ -82,7 +84,7 @@ export const AddSectionMenu: React.FC<AddSectionMenuProps> = ({ onSelect, onClos
     >
       <div className="p-2">
         <div className="px-3 py-2 text-xs font-semibold text-stone-gray uppercase tracking-wide">
-          Common Templates
+          {t('flexSheet.commonTemplates')}
         </div>
         <div className="space-y-1">
           {commonTemplates.map(renderTemplate)}
@@ -91,7 +93,7 @@ export const AddSectionMenu: React.FC<AddSectionMenuProps> = ({ onSelect, onClos
         <div className="my-2 border-t border-stone-gray/20"></div>
 
         <div className="px-3 py-2 text-xs font-semibold text-stone-gray uppercase tracking-wide">
-          Blank Templates
+          {t('flexSheet.blankTemplates')}
         </div>
         <div className="space-y-1">
           {blankTemplates.map(renderTemplate)}

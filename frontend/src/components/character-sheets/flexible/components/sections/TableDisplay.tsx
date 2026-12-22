@@ -2,6 +2,7 @@
  * Table Display Component
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import type { TableSection } from '../../../../../types/flexible-character-sheet';
 
@@ -10,10 +11,11 @@ interface TableDisplayProps {
 }
 
 export const TableDisplay: React.FC<TableDisplayProps> = ({ section }) => {
+  const { t } = useTranslation();
   if (section.rows.length === 0) {
     return (
       <div className="p-4 text-center text-stone-gray">
-        No rows in this table. Switch to edit mode to add rows.
+        {t('flexSheet.emptyTable')}
       </div>
     );
   }

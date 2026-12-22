@@ -4,6 +4,7 @@
 // Includes password strength validation and confirmation
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useState, FormEvent } from 'react';
 import { Link, Navigate } from 'react-router';
 import { useAuth } from '@/contexts/AuthContext';
@@ -18,6 +19,7 @@ import { apiErrorMessage, apiErrorStatus, apiErrorText } from '@/utils/errors';
 import { DISPLAY_NAME_MIN_LENGTH, DISPLAY_NAME_MAX_LENGTH } from '@/constants/accountLimits';
 
 export default function RegisterPage() {
+  const { t } = useTranslation();
   const { register, authenticated } = useAuth();
 
   // Form state
@@ -60,31 +62,31 @@ export default function RegisterPage() {
 
     // Validate display name
     if (displayName.trim().length < DISPLAY_NAME_MIN_LENGTH) {
-      errors.displayName = 'Display name is required';
+      errors.displayName = t('accountForm.nameRequired');
     } else if (displayName.trim().length > DISPLAY_NAME_MAX_LENGTH) {
-      errors.displayName = `Display name must be ${DISPLAY_NAME_MAX_LENGTH} characters or fewer`;
+      errors.displayName = t('accountForm.nameTooLong', { max: DISPLAY_NAME_MAX_LENGTH });
     }
 
     // Validate email
     if (!email) {
-      errors.email = 'Email is required';
+      errors.email = t('accountForm.emailRequired');
     } else if (!isValidEmail(email)) {
-      errors.email = 'Please enter a valid email address';
+      errors.email = t('accountForm.emailInvalid');
     }
 
     // Validate password
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = t('accountForm.passwordRequired');
     } else if (!isStrongPassword(password)) {
       errors.password =
-        'Password must be at least 12 characters with uppercase, lowercase, number, and special character';
+        t('accountForm.passwordRules');
     }
 
     // Validate confirm password
     if (!confirmPassword) {
-      errors.confirmPassword = 'Please confirm your password';
+      errors.confirmPassword = t('accountForm.confirmRequired');
     } else if (password !== confirmPassword) {
-      errors.confirmPassword = 'Passwords do not match';
+      errors.confirmPassword = t('accountForm.mismatch');
     }
 
     setFieldErrors(errors);
@@ -119,15 +121,15 @@ export default function RegisterPage() {
       // registered; its `error` is a short label, shown only without one.
       const serverError = apiErrorMessage(err) || apiErrorText(err);
       if (apiErrorStatus(err) === 403) {
-        setError(apiErrorMessage(err) || 'Registration is currently disabled.');
+        setError(apiErrorMessage(err) || t('register.disabled'));
       } else if (apiErrorStatus(err) === 429) {
-        setError(apiErrorMessage(err) || 'Too many registration attempts. Please try again later.');
+        setError(apiErrorMessage(err) || t('register.tooMany'));
       } else if (serverError) {
         setError(serverError);
       } else if (apiErrorStatus(err) === 409) {
-        setError('An account with this email already exists');
+        setError(t('register.emailTaken'));
       } else {
-        setError('An error occurred during registration. Please try again.');
+        setError(t('register.failed'));
       }
     } finally {
       setLoading(false);
@@ -141,12 +143,12 @@ export default function RegisterPage() {
           <div className="w-16 h-16 rounded-full bg-warning/10 flex items-center justify-center mx-auto">
             <span className="text-3xl">&#9203;</span>
           </div>
-          <h1 className="text-2xl font-bold text-brand-ink font-heading">Registration Submitted</h1>
+          <h1 className="text-2xl font-bold text-brand-ink font-heading">{t('register.submittedTitle')}</h1>
           <p className="text-warm-gray text-sm">
-            Your account has been created and is <strong>pending admin approval</strong>. You will be able to log in once an administrator approves your account.
+            {t('register.submittedLead')}{' '}<strong>{t('register.submittedPending')}</strong>{t('register.submittedTail')}
           </p>
           <Link to="/auth/login" className="btn-primary inline-block">
-            Back to Login
+            {t('register.backToLogin')}
           </Link>
         </div>
       </div>
@@ -159,10 +161,10 @@ export default function RegisterPage() {
         {/* Header */}
         <div className="text-center">
           <h1 className="text-3xl font-bold text-brand-ink font-heading">
-            Create Account
+            {t('register.title')}
           </h1>
           <p className="mt-2 text-sm text-warm-gray">
-            Join QuestForge VTT and start your adventure
+            {t('register.subtitle')}
           </p>
         </div>
 
@@ -181,7 +183,7 @@ export default function RegisterPage() {
               htmlFor="displayName"
               className="block text-sm font-medium text-brand-ink mb-1"
             >
-              Display Name
+              {t('accountForm.displayName')}
             </label>
             <input
               id="displayName"
@@ -197,7 +199,7 @@ export default function RegisterPage() {
                   ? 'border-spirit-red focus:ring-spirit-red'
                   : ''
               }`}
-              placeholder="Your name"
+              placeholder={t('accountForm.namePlaceholder')}
               disabled={loading}
               maxLength={DISPLAY_NAME_MAX_LENGTH}
               aria-required="true"
@@ -217,7 +219,7 @@ export default function RegisterPage() {
               htmlFor="email"
               className="block text-sm font-medium text-brand-ink mb-1"
             >
-              Email
+              {t('accountForm.email')}
             </label>
             <input
               id="email"
@@ -231,7 +233,7 @@ export default function RegisterPage() {
               className={`input-cozy w-full ${
                 fieldErrors.email ? 'border-spirit-red focus:ring-spirit-red' : ''
               }`}
-              placeholder="your@email.com"
+              placeholder={t('accountForm.emailPlaceholder')}
               disabled={loading}
               aria-required="true"
               aria-invalid={!!fieldErrors.email}
@@ -248,7 +250,7 @@ export default function RegisterPage() {
               htmlFor="password"
               className="block text-sm font-medium text-brand-ink mb-1"
             >
-              Password
+              {t('accountForm.password')}
             </label>
             <input
               id="password"
@@ -264,7 +266,7 @@ export default function RegisterPage() {
                   ? 'border-spirit-red focus:ring-spirit-red'
                   : ''
               }`}
-              placeholder="At least 12 characters"
+              placeholder={t('accountForm.passwordPlaceholder')}
               disabled={loading}
               aria-required="true"
               aria-invalid={!!fieldErrors.password}
@@ -288,7 +290,7 @@ export default function RegisterPage() {
               htmlFor="confirmPassword"
               className="block text-sm font-medium text-brand-ink mb-1"
             >
-              Confirm Password
+              {t('accountForm.confirmPassword')}
             </label>
             <input
               id="confirmPassword"
@@ -307,7 +309,7 @@ export default function RegisterPage() {
                   ? 'border-spirit-red focus:ring-spirit-red'
                   : ''
               }`}
-              placeholder="Re-enter your password"
+              placeholder={t('accountForm.confirmPlaceholder')}
               disabled={loading}
             />
             {fieldErrors.confirmPassword && (
@@ -345,10 +347,10 @@ export default function RegisterPage() {
                     d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                   ></path>
                 </svg>
-                Creating account...
+                {t('register.creating')}
               </span>
             ) : (
-              'Create Account'
+              t('register.title')
             )}
           </Button>
         </form>
@@ -356,12 +358,12 @@ export default function RegisterPage() {
         {/* Login Link */}
         <div className="text-center">
           <p className="text-sm text-warm-gray">
-            Already have an account?{' '}
+            {t('register.haveAccount')}{' '}
             <Link
               to="/auth/login"
               className="text-brand-ink hover:text-brand-ink/80 font-medium transition-colors"
             >
-              Sign in
+              {t('register.signIn')}
             </Link>
           </p>
         </div>

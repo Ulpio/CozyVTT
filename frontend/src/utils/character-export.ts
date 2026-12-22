@@ -5,6 +5,7 @@
  * and importing characters from JSON files.
  */
 
+import i18n from '@/i18n';
 import type { Character, CharacterData, GameSystem } from '@/types';
 import { downloadTextFile } from '@/utils/download';
 import { isGameSystem } from '@/constants/game-systems';
@@ -12,8 +13,7 @@ import { normaliseGameSystem } from '@/legacy/gameSystemAliases';
 import { RETIRED_GAME_SYSTEM } from '@/legacy/retiredGameSystem';
 
 /** What the import window says of a file naming the unreleased system versions before 1.7.0 could hold. */
-export const RETIRED_SYSTEM_FILE_NOTICE =
-  "This file's game system is no longer supported, so the character is imported with none, as a Flexible sheet.";
+export const retiredSystemFileNotice = () => i18n.t('characterFile.retiredSystem');
 
 export interface ExportMetadata {
   cozyVttVersion: string;
@@ -76,7 +76,7 @@ export function validateImportedCharacter(data: unknown): {
 } {
   // Check basic structure
   if (!data || typeof data !== 'object') {
-    return { valid: false, error: 'Invalid JSON format' };
+    return { valid: false, error: i18n.t('characterFile.badJson') };
   }
 
   // The argument is a file someone chose off disk, so nothing about its shape
@@ -89,7 +89,7 @@ export function validateImportedCharacter(data: unknown): {
 
   // Check for cozyVttVersion
   if (!candidate.cozyVttVersion) {
-    return { valid: false, error: 'Missing cozyVttVersion field' };
+    return { valid: false, error: i18n.t('characterFile.noVersion') };
   }
 
   // Check version compatibility
@@ -97,22 +97,22 @@ export function validateImportedCharacter(data: unknown): {
   if (typeof candidate.cozyVttVersion !== 'string' || !supportedVersions.includes(candidate.cozyVttVersion)) {
     return {
       valid: false,
-      error: `Unsupported cozyVttVersion: ${candidate.cozyVttVersion}. Supported versions: ${supportedVersions.join(', ')}`,
+      error: i18n.t('characterFile.badVersion', { version: String(candidate.cozyVttVersion), supported: supportedVersions.join(', ') }),
     };
   }
 
   // Check for character object
   if (!candidate.character || typeof candidate.character !== 'object') {
-    return { valid: false, error: 'Missing or invalid character data' };
+    return { valid: false, error: i18n.t('characterFile.noCharacter') };
   }
 
   // Check required fields
   if (!candidate.character.name || typeof candidate.character.name !== 'string') {
-    return { valid: false, error: 'Character name is required' };
+    return { valid: false, error: i18n.t('characterFile.noName') };
   }
 
   if (!candidate.character.data || typeof candidate.character.data !== 'object') {
-    return { valid: false, error: 'Character data is required' };
+    return { valid: false, error: i18n.t('characterFile.noData') };
   }
 
   // A file an older version exported names its system by the value that
@@ -126,7 +126,7 @@ export function validateImportedCharacter(data: unknown): {
   const retired = named === RETIRED_GAME_SYSTEM;
   const gameSystem = retired ? null : normaliseGameSystem(named) ?? named;
   if (gameSystem !== null && !isGameSystem(gameSystem)) {
-    return { valid: false, error: 'This character is for a game system this QuestForge VTT does not have.' };
+    return { valid: false, error: i18n.t('characterFile.otherSystem') };
   }
 
   // Return validated character data
@@ -137,7 +137,7 @@ export function validateImportedCharacter(data: unknown): {
       gameSystem,
       data: candidate.character.data as CharacterData,
     },
-    ...(retired ? { notice: RETIRED_SYSTEM_FILE_NOTICE } : {}),
+    ...(retired ? { notice: retiredSystemFileNotice() } : {}),
   };
 }
 
@@ -148,13 +148,13 @@ export function readJSONFile(file: File): Promise<unknown> {
   return new Promise((resolve, reject) => {
     // Check file size (max 5MB)
     if (file.size > 5 * 1024 * 1024) {
-      reject(new Error('File too large. Maximum size is 5MB'));
+      reject(new Error(i18n.t('characterFile.tooLarge')));
       return;
     }
 
     // Check file type
     if (file.type !== 'application/json' && !file.name.endsWith('.json')) {
-      reject(new Error('Invalid file type. Please upload a JSON file'));
+      reject(new Error(i18n.t('characterFile.notJson')));
       return;
     }
 
@@ -166,12 +166,12 @@ export function readJSONFile(file: File): Promise<unknown> {
         const parsed = JSON.parse(content);
         resolve(parsed);
       } catch {
-        reject(new Error('Invalid JSON format'));
+        reject(new Error(i18n.t('characterFile.badJson')));
       }
     };
 
     reader.onerror = () => {
-      reject(new Error('Failed to read file'));
+      reject(new Error(i18n.t('importCharacter.readFailed')));
     };
 
     reader.readAsText(file);

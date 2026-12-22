@@ -4,6 +4,7 @@
 
 import { useEffect, useRef } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
+import { serverText } from '@/utils/serverText';
 import { useToast } from '@/contexts/ToastContext';
 
 /** The same refusal again within this long is not shown twice. */
@@ -31,7 +32,7 @@ export default function TableRefusals() {
       const now = Date.now();
       if (now - (lastShown.current.get(message) ?? -Infinity) < REPEAT_WINDOW_MS) return;
       lastShown.current.set(message, now);
-      showToast(message, 'error');
+      showToast(serverText(message), 'error');
     };
     socket.onServerRefusal(handleRefusal);
     return () => socket.off('error', handleRefusal);

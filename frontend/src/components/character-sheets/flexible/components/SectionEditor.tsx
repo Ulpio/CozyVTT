@@ -2,6 +2,7 @@
  * Section Editor Wrapper Component
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { GripVertical, Trash2 } from 'lucide-react';
 import type { FlexibleSection } from '../../../../types/flexible-character-sheet';
@@ -24,6 +25,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({
   grip,
   children,
 }) => {
+  const { t } = useTranslation();
   const updateTitle = (title: string) => {
     onUpdate({ title });
   };
@@ -46,7 +48,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({
           onChange={(e) => updateTitle(e.target.value)}
           maxLength={SHEET_NAME_MAX}
           className="min-w-0 flex-1 text-lg font-semibold bg-transparent border-b border-transparent focus:border-moss-green focus:outline-hidden text-brand-ink"
-          placeholder="Section title"
+          placeholder={t('flexSheet.sectionTitle')}
         />
 
         <button
@@ -54,7 +56,7 @@ export const SectionEditor: React.FC<SectionEditorProps> = ({
           // Shown where nothing can hover, such as a phone, where a finger
           // never brings it up.
           className="shrink-0 touch-target inline-flex items-center justify-center p-2 rounded-sm bg-danger/10 text-danger-ink opacity-0 group-hover:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity hover:bg-danger/15"
-          title="Remove section"
+          title={t('flexSheet.removeSection')}
         >
           <Trash2 className="w-4 h-4" />
         </button>

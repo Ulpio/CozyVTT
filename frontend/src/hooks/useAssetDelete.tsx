@@ -8,6 +8,7 @@
 // Every other failure goes to `onError`, so a refusal is never silent.
 // ============================================
 
+import i18n from '@/i18n';
 import { useCallback, useState, type ReactNode } from 'react';
 import { api } from '@/services/api';
 import AssetInUseDialog from '@/components/assets/AssetInUseDialog';
@@ -34,7 +35,7 @@ interface Pending {
   omitted: number;
 }
 
-export function useAssetDelete({ onDeleted, onError, failureMessage = 'Failed to delete the asset.' }: Options): {
+export function useAssetDelete({ onDeleted, onError, failureMessage = i18n.t('assets.deleteFailed') }: Options): {
   /** Resolves once the first request is answered; a forced delete finishes in the dialog. */
   deleteAsset: (asset: AssetRef) => Promise<void>;
   /** Render this once, anywhere in the screen. */

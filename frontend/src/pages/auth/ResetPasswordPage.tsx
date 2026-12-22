@@ -8,6 +8,7 @@
 // and "reset yours" are the same operation with different wording.
 // ============================================
 
+import { useTranslation } from 'react-i18next';
 import { useState, FormEvent, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { KeyRound, ArrowLeft, CheckCircle, AlertCircle } from 'lucide-react';
@@ -21,6 +22,7 @@ interface ResetPasswordPageProps {
 }
 
 export default function ResetPasswordPage({ invite = false }: ResetPasswordPageProps) {
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
 
@@ -35,11 +37,11 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
     if (!token) {
       setError(
         invite
-          ? 'This invitation link is invalid. Ask your administrator to send a new one.'
-          : 'This password reset link is invalid. Please request a new one.'
+          ? t('resetPassword.invitationInvalid')
+          : t('resetPassword.linkInvalid')
       );
     }
-  }, [token, invite]);
+  }, [token, invite, t]);
 
   const requirementsMet = PASSWORD_REQUIREMENTS.map((r) => r.test(password));
   const allRequirementsMet = requirementsMet.every(Boolean);
@@ -47,14 +49,14 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
   const validate = (): boolean => {
     const errors: typeof fieldErrors = {};
     if (!password) {
-      errors.password = 'Password is required';
+      errors.password = t('accountForm.passwordRequired');
     } else if (!allRequirementsMet) {
-      errors.password = 'Password does not meet requirements';
+      errors.password = t('resetPassword.notMet');
     }
     if (!confirmPassword) {
-      errors.confirm = 'Please confirm your password';
+      errors.confirm = t('accountForm.confirmRequired');
     } else if (password !== confirmPassword) {
-      errors.confirm = 'Passwords do not match';
+      errors.confirm = t('accountForm.mismatch');
     }
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -75,8 +77,8 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
       setError(
         msg ||
           (invite
-            ? 'Failed to set your password. This invitation may have expired.'
-            : 'Failed to reset password. This link may have expired.')
+            ? t('resetPassword.inviteFailed')
+            : t('resetPassword.resetFailed'))
       );
     } finally {
       setLoading(false);
@@ -92,29 +94,29 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
           <div className="text-center space-y-4">
             <CheckCircle className="w-14 h-14 text-brand-ink mx-auto" aria-hidden="true" />
             <h1 className="text-2xl font-bold text-brand-ink font-heading">
-              {invite ? "You're all set!" : 'Password updated!'}
+              {invite ? t('resetPassword.allSet') : t('resetPassword.updated')}
             </h1>
             <p className="text-sm text-warm-gray">
               {invite
-                ? 'Your account is ready. Sign in with the password you just chose.'
-                : 'Your password has been reset successfully. You can now sign in with your new password.'}
+                ? t('resetPassword.accountReady')
+                : t('resetPassword.resetDone')}
             </p>
             <Link to="/auth/login" className="btn-primary inline-block px-6 py-2">
-              Sign In
+              {t('resetPassword.signIn')}
             </Link>
           </div>
         ) : !token ? (
           /* Invalid / missing token */
           <div className="text-center space-y-4">
             <AlertCircle className="w-14 h-14 text-danger-ink mx-auto" aria-hidden="true" />
-            <h1 className="text-2xl font-bold text-brand-ink font-heading">Invalid link</h1>
+            <h1 className="text-2xl font-bold text-brand-ink font-heading">{t('resetPassword.invalidTitle')}</h1>
             <p className="text-sm text-warm-gray">{error}</p>
             {!invite && (
               <Link
                 to="/auth/forgot-password"
                 className="inline-flex items-center gap-1.5 text-sm text-brand-ink hover:text-brand-ink/80 font-medium transition-colors"
               >
-                Request a new reset link
+                {t('resetPassword.requestNew')}
               </Link>
             )}
           </div>
@@ -126,12 +128,12 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
                 <KeyRound className="w-10 h-10 text-brand-ink/70" aria-hidden="true" />
               </div>
               <h1 className="text-2xl font-bold text-brand-ink font-heading">
-                {invite ? 'Welcome to QuestForge VTT' : 'Set new password'}
+                {invite ? t('resetPassword.welcome') : t('resetPassword.setNew')}
               </h1>
               <p className="mt-2 text-sm text-warm-gray">
                 {invite
-                  ? 'Choose a password to finish setting up your account.'
-                  : 'Choose a strong password for your account.'}
+                  ? t('resetPassword.finishSetup')
+                  : t('resetPassword.chooseStrong')}
               </p>
             </div>
 
@@ -146,7 +148,7 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
               {/* New password */}
               <div>
                 <label htmlFor="password" className="block text-sm font-medium text-brand-ink mb-1">
-                  New password
+                  {t('resetPassword.newPassword')}
                 </label>
                 <input
                   id="password"
@@ -171,11 +173,11 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
 
               {/* Password requirements checklist */}
               {password.length > 0 && (
-                <ul id="password-requirements" className="space-y-1" aria-label="Password requirements">
+                <ul id="password-requirements" className="space-y-1" aria-label={t('passwordRules.heading')}>
                   {PASSWORD_REQUIREMENTS.map((req, i) => (
                     <li key={i} className={`flex items-center gap-2 text-xs ${requirementsMet[i] ? 'text-brand-ink' : 'text-warm-gray'}`}>
                       <span aria-hidden="true">{requirementsMet[i] ? '✓' : '○'}</span>
-                      {req.label}
+                      {t(`passwordRules.${req.key}`)}
                     </li>
                   ))}
                 </ul>
@@ -184,7 +186,7 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
               {/* Confirm password */}
               <div>
                 <label htmlFor="confirm-password" className="block text-sm font-medium text-brand-ink mb-1">
-                  Confirm new password
+                  {t('resetPassword.confirmNew')}
                 </label>
                 <input
                   id="confirm-password"
@@ -217,10 +219,10 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
                       <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                       <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                     </svg>
-                    Updating...
+                    {t('resetPassword.updating')}
                   </span>
                 ) : (
-                  invite ? 'Create My Account' : 'Set New Password'
+                  invite ? t('resetPassword.createAccount') : t('resetPassword.submit')
                 )}
               </Button>
             </form>
@@ -231,7 +233,7 @@ export default function ResetPasswordPage({ invite = false }: ResetPasswordPageP
                 className="inline-flex items-center gap-1.5 text-sm text-brand-ink hover:text-brand-ink/80 transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" aria-hidden="true" />
-                Back to Sign In
+                {t('accountForm.backToSignIn')}
               </Link>
             </div>
           </>

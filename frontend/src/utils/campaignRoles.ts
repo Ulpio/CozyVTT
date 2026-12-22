@@ -15,6 +15,7 @@
  * One place to ask, so the answer cannot drift apart again.
  */
 
+import i18n from '@/i18n';
 import { CampaignRole } from '@/types';
 import type { Campaign, CampaignMembership } from '@/types';
 
@@ -60,7 +61,7 @@ export function campaignOwnerMembership(
  */
 export function campaignGmName(
   campaign: Pick<Campaign, 'memberships'> | null | undefined,
-  fallback = 'Unknown'
+  fallback = i18n.t('common.unknown')
 ): string {
   return campaignGmMembership(campaign)?.user?.displayName ?? fallback;
 }
@@ -68,7 +69,7 @@ export function campaignGmName(
 /** The display name of the owner, on the same terms. */
 export function campaignOwnerName(
   campaign: Pick<Campaign, 'memberships' | 'ownerId'> | null | undefined,
-  fallback = 'Unknown'
+  fallback = i18n.t('common.unknown')
 ): string {
   return campaignOwnerMembership(campaign)?.user?.displayName ?? fallback;
 }

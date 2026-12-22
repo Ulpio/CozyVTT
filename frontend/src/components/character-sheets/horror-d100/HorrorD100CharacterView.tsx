@@ -10,6 +10,9 @@
  * character's story. Organized in tabs for easy navigation.
  */
 
+import { characteristicMark, characteristicRollName, horrorD100ModifierText } from '@/utils/systemWords';
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import React, { useState, useEffect, useId } from 'react';
 import {
   User,
@@ -31,13 +34,12 @@ import { ArmorList } from './components/ArmorList';
 import { StoryNotes } from './components/StoryNotes';
 import { OriginalValues } from './components/OriginalValues';
 import {
-  HORROR_D100_CHARACTERISTIC_ROLLS,
   horrorD100DamageModifier,
   horrorD100ExperienceBonus,
   horrorD100MajorWoundLevel,
 } from '@/utils/rules/horrorD100';
 import { HORROR_D100_CHARACTERISTIC_ORDER, horrorD100BlasphemousLore } from './sheetForm';
-import { HORROR_D100_CONDITIONS } from '@/utils/conditions';
+import { HORROR_D100_CONDITIONS, conditionLabel } from '@/utils/conditions';
 import { isHexColor } from '@/utils/styleAllowlists';
 import { COLOR_PRESETS } from './colorPresets';
 import { headerInk } from '@/utils/themeColor';
@@ -59,21 +61,21 @@ interface HorrorD100CharacterViewProps {
 type TabId = 'overview' | 'skills' | 'combat' | 'possessions' | 'story';
 
 const TABS: SheetTab<TabId>[] = [
-  { id: 'overview', label: 'Overview', icon: User },
-  { id: 'skills', label: 'Skills', icon: Target },
-  { id: 'combat', label: 'Combat', icon: Swords },
-  { id: 'possessions', label: 'Possessions', icon: Package },
-  { id: 'story', label: 'Story', icon: BookText },
+  { id: 'overview', get label() { return i18n.t('horrorSheet.tabs.overview'); }, icon: User },
+  { id: 'skills', get label() { return i18n.t('horrorSheet.tabs.skills'); }, icon: Target },
+  { id: 'combat', get label() { return i18n.t('horrorSheet.tabs.combat'); }, icon: Swords },
+  { id: 'possessions', get label() { return i18n.t('horrorSheet.tabs.possessions'); }, icon: Package },
+  { id: 'story', get label() { return i18n.t('horrorSheet.tabs.story'); }, icon: BookText },
 ];
 
 /** The appearance fields, in the order the sheet shows them. */
 const APPEARANCE_FIELDS = [
-  { key: 'age', label: 'Age' },
-  { key: 'height', label: 'Height' },
-  { key: 'weight', label: 'Weight' },
-  { key: 'eyes', label: 'Eyes' },
-  { key: 'hair', label: 'Hair' },
-  { key: 'skin', label: 'Skin' },
+  { key: 'age', get label() { return i18n.t('sheet5e.age'); } },
+  { key: 'height', get label() { return i18n.t('sheet5e.height'); } },
+  { key: 'weight', get label() { return i18n.t('sheet5e.weight'); } },
+  { key: 'eyes', get label() { return i18n.t('sheet5e.eyes'); } },
+  { key: 'hair', get label() { return i18n.t('sheet5e.hair'); } },
+  { key: 'skin', get label() { return i18n.t('sheet5e.skin'); } },
 ] as const;
 
 const numberOr = (value: unknown, fallback: number): number => (typeof value === 'number' && Number.isFinite(value) ? value : fallback);
@@ -87,6 +89,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
   onRoll,
   showOriginalValues = false,
 }) => {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const sheetTabsId = useId();
   // The sheet as it is stored, which is what the roster card, the token's
@@ -139,10 +142,10 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
           <button
             onClick={onEdit}
             className={`ml-auto mb-3 w-fit sm:absolute sm:top-4 sm:right-4 sm:mb-0 px-4 py-2 ${ink.button} rounded-lg transition-colors flex items-center space-x-2 font-medium shadow-lg`}
-            title="Edit character"
+            title={t('horrorSheet.editCharacter')}
           >
             <Edit className="w-4 h-4" />
-            <span>Edit</span>
+            <span>{t('flexSheet.edit')}</span>
           </button>
         )}
 
@@ -168,22 +171,22 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
           {/* Character Info */}
           <div className="min-w-0">
             <h2 className="text-3xl font-bold mb-2 drop-shadow-lg">
-              {data.characterName || 'Unnamed Character'}
+              {data.characterName || t('horrorSheet.unnamedCharacter')}
             </h2>
             <div className={`space-y-1 ${ink.softer}`}>
               <div className="flex flex-wrap items-center gap-x-4">
-                <span className="font-medium">{data.profession || 'No Profession'}</span>
+                <span className="font-medium">{data.profession || t('horrorSheet.noProfession')}</span>
                 {data.era && <span>• {data.era}</span>}
               </div>
               {data.residence && (
                 <div className="text-sm">
-                  <span className={ink.soft}>Residence:</span> {data.residence}
+                  <span className={ink.soft}>{t('horrorSheet.residenceLine')}</span> {data.residence}
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-x-4 text-sm">
-                {data.age && <span>Age {data.age}</span>}
+                {data.age && <span>{t('horrorSheet.ageIs', { age: data.age })}</span>}
                 {data.sex && <span>• {data.sex}</span>}
-                {data.birthplace && <span>• Born in {data.birthplace}</span>}
+                {data.birthplace && <span>{t('horrorSheet.bornIn', { place: data.birthplace })}</span>}
               </div>
             </div>
           </div>
@@ -192,7 +195,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
         {/* Player Name */}
         {data.playerName && (
           <div className="sm:text-right">
-            <div className={`text-xs ${ink.soft} uppercase tracking-wide`}>Player</div>
+            <div className={`text-xs ${ink.soft} uppercase tracking-wide`}>{t('horrorSheet.player')}</div>
             <div className="text-lg font-semibold">{data.playerName}</div>
           </div>
         )}
@@ -208,15 +211,15 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       <div>
         <h3 className="text-lg font-bold text-ink mb-4 flex items-center space-x-2">
           <Target className="w-5 h-5" />
-          <span>Characteristics</span>
+          <span>{t('horrorSheet.characteristics')}</span>
         </h3>
         <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-8 gap-4">
           {HORROR_D100_CHARACTERISTIC_ORDER.filter((key) => characteristics[key] !== undefined).map((key) => (
             <CharacteristicBlock
               key={key}
-              label={key}
+              label={characteristicMark(key)}
               value={characteristics[key]}
-              roll={key === 'SIZ' ? undefined : HORROR_D100_CHARACTERISTIC_ROLLS[key]}
+              roll={key === 'SIZ' ? undefined : characteristicRollName(key)}
               onRoll={onRoll}
             />
           ))}
@@ -235,7 +238,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
 
       {/* Derived Stats Grid */}
       <div>
-        <h3 className="text-lg font-bold text-ink mb-4">Derived Attributes</h3>
+        <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.derived')}</h3>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {/* Hit Points */}
           {data.hitPoints && (
@@ -243,7 +246,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center space-x-2">
                   <Heart className="w-4 h-4 text-danger-ink" />
-                  <span className="text-xs font-semibold text-danger-ink uppercase">Hit Points</span>
+                  <span className="text-xs font-semibold text-danger-ink uppercase">{t('horrorSheet.hitPoints')}</span>
                 </div>
               </div>
               <div className="text-center">
@@ -253,7 +256,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
                 <span className="text-lg text-ink-muted"> / {data.hitPoints.maximum}</span>
               </div>
               <div className="text-xs text-ink-secondary text-center mt-1">
-                Major Wound: {horrorD100MajorWoundLevel(numberOr(data.hitPoints.maximum, 0))} HP
+                {t('horrorSheet.majorWoundAt', { value: horrorD100MajorWoundLevel(numberOr(data.hitPoints.maximum, 0)) })}
               </div>
             </div>
           )}
@@ -264,7 +267,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center space-x-2">
                   <Skull className="w-4 h-4 text-spirit-ink" />
-                  <span className="text-xs font-semibold text-spirit-ink uppercase">Power Points</span>
+                  <span className="text-xs font-semibold text-spirit-ink uppercase">{t('horrorSheet.powerPoints')}</span>
                 </div>
               </div>
               <div className="text-center">
@@ -273,23 +276,23 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
                 </span>
                 <span className="text-lg text-ink-muted"> / {data.powerPoints.maximum}</span>
               </div>
-              <div className="text-xs text-ink-secondary text-center mt-1">Maximum equal to POW</div>
+              <div className="text-xs text-ink-secondary text-center mt-1">{t('horrorSheet.ppEqualsPow')}</div>
             </div>
           )}
 
           <div className="bg-paper border border-ink/20 rounded-md p-3 text-center">
-            <div className="text-xs text-ink-secondary uppercase mb-1">Damage Modifier</div>
-            <div className="text-2xl font-bold text-ink">{damageModifier}</div>
-            <div className="text-xs text-ink-secondary mt-1">From STR + SIZ</div>
+            <div className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.damageModifier')}</div>
+            <div className="text-2xl font-bold text-ink">{horrorD100ModifierText(damageModifier)}</div>
+            <div className="text-xs text-ink-secondary mt-1">{t('horrorSheet.fromStrSiz')}</div>
           </div>
           <div className="bg-paper border border-ink/20 rounded-md p-3 text-center">
-            <div className="text-xs text-ink-secondary uppercase mb-1">Experience Bonus</div>
+            <div className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.experienceBonus')}</div>
             <div className="text-2xl font-bold text-ink">+{experienceBonus}%</div>
-            <div className="text-xs text-ink-secondary mt-1">Half INT, rounded up</div>
+            <div className="text-xs text-ink-secondary mt-1">{t('horrorSheet.halfInt')}</div>
           </div>
           {data.move !== undefined && (
             <div className="bg-paper border border-ink/20 rounded-md p-3 text-center">
-              <div className="text-xs text-ink-secondary uppercase mb-1">MOV</div>
+              <div className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.mov')}</div>
               <div className="text-2xl font-bold text-ink">{data.move}</div>
             </div>
           )}
@@ -299,7 +302,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Conditions */}
       {data.conditions && (
         <div className="bg-warning/10 border-2 border-warning/30 rounded-lg p-4">
-          <h4 className="text-sm font-semibold text-warning-ink mb-3 uppercase">Current Conditions</h4>
+          <h4 className="text-sm font-semibold text-warning-ink mb-3 uppercase">{t('horrorSheet.conditions')}</h4>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
             {HORROR_D100_CONDITIONS.map(({ key, label }) => {
               const value = data.conditions?.[key] === true;
@@ -314,10 +317,10 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
                     type="checkbox"
                     checked={value}
                     readOnly
-                    aria-label={label}
+                    aria-label={conditionLabel(label)}
                     className="w-4 h-4"
                   />
-                  <span className="text-sm">{label}</span>
+                  <span className="text-sm">{conditionLabel(label)}</span>
                 </div>
               );
             })}
@@ -362,19 +365,19 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
         <div className="bg-warning/10 border-2 border-warning/30 rounded-lg p-5">
           <h3 className="text-lg font-bold text-warning-ink mb-4 flex items-center space-x-2">
             <Package className="w-5 h-5" />
-            <span>Wealth & Assets</span>
+            <span>{t('horrorSheet.wealthAssets')}</span>
           </h3>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-3">
             <div>
-              <div className="text-xs text-ink-secondary uppercase mb-1">Wealth Level</div>
+              <div className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.wealthLevel')}</div>
               <div className="text-xl font-bold text-warning-ink">{data.wealth.level || '—'}</div>
             </div>
             <div>
-              <div className="text-xs text-ink-secondary uppercase mb-1">Cash on Hand</div>
+              <div className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.cash')}</div>
               <div className="text-xl font-bold text-warning-ink">{data.wealth.cash === undefined ? '—' : `$${data.wealth.cash}`}</div>
             </div>
             <div>
-              <div className="text-xs text-ink-secondary uppercase mb-1">Status</div>
+              <div className="text-xs text-ink-secondary uppercase mb-1">{t('horrorSheet.status')}</div>
               <div className="text-xl font-bold text-warning-ink">
                 {data.skills?.status?.value ?? 0}%
               </div>
@@ -382,13 +385,13 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
           </div>
           {data.wealth.assets && (
             <div className="bg-paper rounded-sm p-3 mt-3">
-              <div className="text-xs text-ink-secondary font-semibold mb-1">Assets</div>
+              <div className="text-xs text-ink-secondary font-semibold mb-1">{t('horrorSheet.assetsOwned')}</div>
               <p className="text-sm text-ink whitespace-pre-wrap">{data.wealth.assets}</p>
             </div>
           )}
           {data.wealth.notes && (
             <div className="bg-paper rounded-sm p-3 mt-3">
-              <div className="text-xs text-ink-secondary font-semibold mb-1">Notes</div>
+              <div className="text-xs text-ink-secondary font-semibold mb-1">{t('sheet5eEditor.notes')}</div>
               <p className="text-sm text-ink whitespace-pre-wrap">{data.wealth.notes}</p>
             </div>
           )}
@@ -398,7 +401,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Possessions */}
       {data.possessions && data.possessions.length > 0 && (
         <div>
-          <h3 className="text-lg font-bold text-ink mb-4">Possessions</h3>
+          <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.possessions')}</h3>
           <div className="space-y-2">
             {data.possessions.map((item, index) => (
               <div key={index} className="bg-paper border border-ink/20 rounded-md p-3">
@@ -415,13 +418,13 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Contacts */}
       {data.contacts && data.contacts.length > 0 && (
         <div>
-          <h3 className="text-lg font-bold text-ink mb-4">Contacts</h3>
+          <h3 className="text-lg font-bold text-ink mb-4">{t('horrorSheet.contacts')}</h3>
           <div className="space-y-2">
             {data.contacts.map((contact, index) => (
               <div key={index} className="bg-info/10 border border-info/30 rounded-md p-3">
                 <div className="flex items-start justify-between">
                   <div>
-                    <div className="font-semibold text-info-ink">{contact.name || 'Unnamed contact'}</div>
+                    <div className="font-semibold text-info-ink">{contact.name || t('horrorSheet.unnamedContact')}</div>
                     <div className="text-sm text-ink-secondary">{contact.role}</div>
                   </div>
                 </div>
@@ -442,7 +445,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Distinctive features */}
       {data.distinctiveFeatures && data.distinctiveFeatures.length > 0 && (
         <div className="bg-ink/5 border border-ink/20 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Distinctive Features</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('horrorSheet.distinctiveFeatures')}</h3>
           <ul className="list-disc pl-5 space-y-1 text-sm text-ink">
             {data.distinctiveFeatures.map((feature, index) => (
               <li key={index}>{feature}</li>
@@ -454,7 +457,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Appearance */}
       {data.appearance && (
         <div className="bg-ink/5 border border-ink/20 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-ink mb-3">Appearance</h3>
+          <h3 className="text-lg font-bold text-ink mb-3">{t('sheet5e.appearance')}</h3>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 text-sm">
             {APPEARANCE_FIELDS.map(({ key, label }) =>
               data.appearance?.[key] ? (
@@ -471,7 +474,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Spells */}
       {data.spells && data.spells.length > 0 && (
         <div className="bg-spirit/10 border-2 border-spirit/30 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-spirit-ink mb-3">Spells</h3>
+          <h3 className="text-lg font-bold text-spirit-ink mb-3">{t('sheet5eEditor.spells')}</h3>
           <div className="flex flex-wrap gap-2">
             {data.spells.map((spell, index) => (
               <span
@@ -488,7 +491,7 @@ export const HorrorD100CharacterView: React.FC<HorrorD100CharacterViewProps> = (
       {/* Notes */}
       {data.notes && (
         <div className="bg-warning/10 border-2 border-warning/30 rounded-lg p-4">
-          <h3 className="text-lg font-bold text-warning-ink mb-2">GM's Notes</h3>
+          <h3 className="text-lg font-bold text-warning-ink mb-2">{t('horrorSheet.gmNotes')}</h3>
           <p className="text-sm text-ink whitespace-pre-wrap">{data.notes}</p>
         </div>
       )}

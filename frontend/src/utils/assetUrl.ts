@@ -13,6 +13,7 @@
 // extraction lives here rather than being re-derived per component.
 // ============================================
 
+import i18n from '@/i18n';
 import { AssetType, AssetScope } from '@/types';
 import { PICTURE_VERSION_QUERY } from '@/constants/assetLimits';
 
@@ -67,20 +68,9 @@ export function assetDirectory(type: AssetType): AssetDirectory {
 }
 
 /**
- * What each scope is called in the interface.
- *
- * Written by hand in five components before this, which is how one of them
- * came to print the raw enum: a two-way check that named USER "Personal" and
- * fell through to `asset.scope` for the rest, so a campaign asset was labelled
- * CAMPAIGN where the rest of the app says Campaign.
+ * What a scope is called in the interface, in the app's language: one place,
+ * so no screen prints the stored value.
  */
-export const ASSET_SCOPE_LABEL: Record<AssetScope, string> = {
-  [AssetScope.USER]: 'Personal',
-  [AssetScope.CAMPAIGN]: 'Campaign',
-  [AssetScope.GLOBAL]: 'Global',
-};
-
-/** The label for a scope. */
 export function assetScopeLabel(scope: AssetScope): string {
-  return ASSET_SCOPE_LABEL[scope];
+  return i18n.t(`assetScope.${scope}`);
 }

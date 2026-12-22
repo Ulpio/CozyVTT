@@ -11,6 +11,7 @@
  * from that campaign's settings, where the GM decides.
  */
 
+import { Trans, useTranslation } from 'react-i18next';
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -29,6 +30,7 @@ import { assetScopeLabel } from '@/utils/assetUrl';
 import { formatFileSize } from '@/utils/format';
 
 export default function DocumentsPage() {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { showToast } = useToast();
@@ -57,10 +59,10 @@ export default function DocumentsPage() {
   const documentDelete = useAssetDelete({
     onDeleted: (doc) => {
       queryClient.invalidateQueries({ queryKey: ['assets'] });
-      showToast(`"${doc.name}" deleted`, 'success');
+      showToast(t('documents.deleted', { name: doc.name }), 'success');
     },
     onError: (message) => showToast(message, 'error'),
-    failureMessage: 'Could not delete that document.',
+    failureMessage: t('documents.deleteFailed'),
   });
 
   const handleDelete = async () => {
@@ -85,7 +87,7 @@ export default function DocumentsPage() {
               type="button"
               onClick={() => navigate('/dashboard')}
               className="p-2 rounded-lg hover:bg-surface transition-colors"
-              aria-label="Back to dashboard"
+              aria-label={t('documents.back')}
             >
               <ArrowLeft className="w-5 h-5 text-ink" />
             </button>
@@ -94,8 +96,8 @@ export default function DocumentsPage() {
                 <BookOpen className="w-6 h-6 text-brand-ink" />
               </div>
               <div>
-                <h1 className="text-2xl font-semibold text-brand-ink font-heading">Documents</h1>
-                <p className="text-sm text-warm-gray">Rulebooks, house rules and handouts, readable here</p>
+                <h1 className="text-2xl font-semibold text-brand-ink font-heading">{t('documents.title')}</h1>
+                <p className="text-sm text-warm-gray">{t('documents.subtitle')}</p>
               </div>
             </div>
           </div>
@@ -107,40 +109,35 @@ export default function DocumentsPage() {
               className="flex items-center gap-2"
             >
               <FilePlus className="w-4 h-4" />
-              <span className="max-sm:sr-only">Write one</span>
+              <span className="max-sm:sr-only">{t('documents.write')}</span>
             </Button>
             <Button type="button" onClick={() => setShowUpload(true)} className="flex items-center gap-2">
               <Upload className="w-4 h-4" />
-              Upload a document
+              {t('documents.upload')}
             </Button>
           </div>
         </div>
 
         <p className="text-sm text-ink-secondary">
-          PDF, plain text and Markdown, up to the size limit your instance allows. Who can read one
-          depends on where you put it: <strong>Personal</strong> is yours alone until a GM shares it
-          with a campaign; <strong>Campaign</strong> belongs to that table and its members can read
-          it; <strong>Global</strong> is readable by everyone on this instance. Text and Markdown
-          can be written here and edited later; a PDF is a file you upload.
+          <Trans i18nKey="documents.placesHint" components={{ b: <strong /> }} />
         </p>
 
         {/* List */}
         {query.isLoading ? (
           <div className="flex items-center gap-2 text-sm text-ink-secondary py-12 justify-center">
             <Loader2 className="w-4 h-4 animate-spin" />
-            Loading your documents…
+            {t('documents.loadingYours')}
           </div>
         ) : query.isError ? (
           <p className="text-sm text-danger-ink" role="alert">
-            Could not load your documents.
+            {t('documents.loadYoursFailed')}
           </p>
         ) : documents.length === 0 ? (
           <div className="glass-panel p-10 text-center">
             <FileText className="w-10 h-10 mx-auto mb-3 text-brand-ink/50" />
-            <p className="text-sm font-medium text-brand-ink mb-1">No documents yet</p>
+            <p className="text-sm font-medium text-brand-ink mb-1">{t('documents.none')}</p>
             <p className="text-xs text-warm-gray">
-              Upload a rulebook or a page of house rules and it will be readable from here and from any
-              campaign it is shared with.
+              {t('documents.noneHint')}
             </p>
           </div>
         ) : (
@@ -176,15 +173,15 @@ export default function DocumentsPage() {
                       className="flex items-center gap-2 text-sm"
                     >
                       <BookOpen className="w-4 h-4" />
-                      <span className="max-sm:sr-only">Read</span>
+                      <span className="max-sm:sr-only">{t('documents.read')}</span>
                     </Button>
                     <a
                       href={api.getDocumentUrl(doc.id)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="touch-target inline-flex items-center justify-center p-2 rounded-lg text-ink-secondary hover:bg-surface transition-colors"
-                      aria-label={`Open ${doc.name} in a new tab`}
-                      title="Open in a new tab"
+                      aria-label={t('documents.openOf', { name: doc.name })}
+                      title={t('documents.openTab')}
                     >
                       <ExternalLink className="w-4 h-4" />
                     </a>
@@ -194,8 +191,8 @@ export default function DocumentsPage() {
                         onClick={() => setToDelete(doc)}
                         disabled={deletingId === doc.id}
                         className="touch-target inline-flex items-center justify-center p-2 rounded-lg text-danger-ink hover:bg-danger/10 transition-colors disabled:opacity-40"
-                        aria-label={`Delete ${doc.name}`}
-                        title="Delete"
+                        aria-label={t('documents.deleteOf', { name: doc.name })}
+                        title={t('documents.delete')}
                       >
                         {deletingId === doc.id ? (
                           <Loader2 className="w-4 h-4 animate-spin" />
@@ -214,10 +211,10 @@ export default function DocumentsPage() {
         {pagination && pagination.total > pagination.limit && (
           <div className="flex items-center justify-center gap-3 text-sm">
             <Button type="button" variant="secondary" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
-              Previous
+              {t('assets.previous')}
             </Button>
             <span className="text-ink-secondary">
-              Page {pagination.page} of {Math.ceil(pagination.total / pagination.limit)}
+              {t('assets.page', { page: pagination.page, pages: Math.ceil(pagination.total / pagination.limit) })}
             </span>
             <Button
               type="button"
@@ -225,7 +222,7 @@ export default function DocumentsPage() {
               disabled={page * pagination.limit >= pagination.total}
               onClick={() => setPage((p) => p + 1)}
             >
-              Next
+              {t('assets.next')}
             </Button>
           </div>
         )}
@@ -236,7 +233,7 @@ export default function DocumentsPage() {
         onClose={() => setShowUpload(false)}
         onSuccess={() => {
           queryClient.invalidateQueries({ queryKey: ['assets'] });
-          showToast('Document uploaded', 'success');
+          showToast(t('documents.uploaded'), 'success');
         }}
         defaultType={AssetType.DOCUMENT}
       />
@@ -256,16 +253,16 @@ export default function DocumentsPage() {
         onClose={() => setShowNew(false)}
         onCreated={(asset) => {
           queryClient.invalidateQueries({ queryKey: ['assets'] });
-          showToast(`"${asset.name}" created`, 'success');
+          showToast(t('documents.created', { name: asset.name }), 'success');
         }}
       />
 
       <ConfirmDialog
         isOpen={toDelete !== null}
-        title="Delete document"
-        message={`Delete "${toDelete?.name ?? ''}"? Any campaign it was shared with loses it. This cannot be undone.`}
-        confirmLabel="Delete"
-        cancelLabel="Cancel"
+        title={t('documents.deleteTitle')}
+        message={t('documents.deleteConfirm', { name: toDelete?.name ?? '' })}
+        confirmLabel={t('documents.delete')}
+        cancelLabel={t('common.cancel')}
         variant="danger"
         onConfirm={handleDelete}
         onCancel={() => setToDelete(null)}

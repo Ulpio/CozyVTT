@@ -5,6 +5,8 @@
  * adds, titles, orders and removes.
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import React from 'react';
 import { BookText, ChevronDown, ChevronUp, Plus, X } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -25,12 +27,13 @@ interface StoryNotesProps {
 }
 
 /** What a note is called by its controls and where it has no title. */
-const called = (note: HorrorD100SheetStoryNote, index: number) => (note.title.trim() === '' ? `note ${index + 1}` : note.title);
+const called = (note: HorrorD100SheetStoryNote, index: number) => (note.title.trim() === '' ? i18n.t('horrorSheet.noteN', { n: index + 1 }) : note.title);
 
 /**
  * StoryNotes - the titled notes of a character's story
  */
 export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false, onChange }) => {
+  const { t } = useTranslation();
   const set = (index: number, field: keyof HorrorD100SheetStoryNote, value: string) =>
     onChange?.(notes.map((note, i) => (i === index ? { ...note, [field]: value } : note)));
 
@@ -49,7 +52,7 @@ export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false,
           <div key={index} className="bg-paper border border-ink/20 rounded-md p-4">
             <h4 className="flex items-center space-x-2 text-sm font-semibold text-ink mb-2">
               <BookText className="w-4 h-4 text-ink-secondary" />
-              <span>{note.title.trim() === '' ? 'Untitled note' : note.title}</span>
+              <span>{note.title.trim() === '' ? t('horrorSheet.untitledNote') : note.title}</span>
             </h4>
             <p className="text-sm text-ink whitespace-pre-wrap">{note.text}</p>
           </div>
@@ -64,21 +67,21 @@ export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false,
       <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
         <div className="flex items-center space-x-2">
           <BookText className="w-5 h-5 text-ink-secondary" />
-          <h3 className="text-lg font-bold text-ink">Story</h3>
+          <h3 className="text-lg font-bold text-ink">{t('horrorSheet.tabs.story')}</h3>
         </div>
         <Button
-          onClick={() => onChange?.([...notes, { title: 'New note', text: '' }])}
+          onClick={() => onChange?.([...notes, { title: t('horrorSheet.newNote'), text: '' }])}
           disabled={full}
           variant="secondary" className="text-sm py-1 px-3 flex items-center space-x-1"
         >
           <Plus className="w-4 h-4" />
-          <span>Add Note</span>
+          <span>{t('horrorSheet.addNote')}</span>
         </Button>
       </div>
       <ListLimitNote full={full} className={LIMIT_NOTE_CLASS} />
       {notes.length === 0 && (
         <p className="text-sm text-ink-secondary italic">
-          No notes yet. Add one for each part of the character&apos;s story you want to keep, such as a background, people who matter or old injuries.
+          {t('horrorSheet.noNotes')}
         </p>
       )}
       {notes.map((note, index) => (
@@ -90,8 +93,8 @@ export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false,
               type="text"
               value={note.title}
               onChange={(e) => set(index, 'title', e.target.value)}
-              aria-label={`Title of note ${index + 1}`}
-              placeholder="Title"
+              aria-label={t('horrorSheet.noteTitleOf', { n: index + 1 })}
+              placeholder={t('horrorSheet.noteTitle')}
               maxLength={SHEET_NAME_MAX}
               className="min-w-0 flex-1 basis-full sm:basis-0 px-2 py-1 border border-ink/20 rounded-sm text-sm font-semibold focus:outline-hidden focus:ring-2 focus:ring-brand"
             />
@@ -99,8 +102,8 @@ export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false,
               type="button"
               onClick={() => move(index, index - 1)}
               disabled={index === 0}
-              aria-label={`Move ${called(note, index)} up`}
-              title="Move up"
+              aria-label={t('horrorSheet.moveUpOf', { name: called(note, index) })}
+              title={t('horrorSheet.moveUp')}
               className="touch-target inline-flex items-center justify-center p-1 rounded-sm text-ink-secondary hover:bg-ink/5 disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ChevronUp className="w-4 h-4" />
@@ -109,8 +112,8 @@ export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false,
               type="button"
               onClick={() => move(index, index + 1)}
               disabled={index === notes.length - 1}
-              aria-label={`Move ${called(note, index)} down`}
-              title="Move down"
+              aria-label={t('horrorSheet.moveDownOf', { name: called(note, index) })}
+              title={t('horrorSheet.moveDown')}
               className="touch-target inline-flex items-center justify-center p-1 rounded-sm text-ink-secondary hover:bg-ink/5 disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ChevronDown className="w-4 h-4" />
@@ -118,8 +121,8 @@ export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false,
             <button
               type="button"
               onClick={() => onChange?.(notes.filter((_, i) => i !== index))}
-              aria-label={`Remove ${called(note, index)}`}
-              title="Remove"
+              aria-label={t('sheet5eEditor.removeNamed', { name: called(note, index) })}
+              title={t('sheet5eEditor.remove')}
               className="touch-target inline-flex items-center justify-center p-1 rounded-sm text-danger-ink hover:bg-danger/10"
             >
               <X className="w-4 h-4" />
@@ -128,7 +131,7 @@ export const StoryNotes: React.FC<StoryNotesProps> = ({ notes, editable = false,
           <textarea
             value={note.text}
             onChange={(e) => set(index, 'text', e.target.value)}
-            aria-label={`Text of note ${index + 1}`}
+            aria-label={t('horrorSheet.noteTextOf', { n: index + 1 })}
             rows={3}
             maxLength={SHEET_LONG_TEXT_MAX}
             className="w-full px-2 py-1 border border-ink/20 rounded-sm text-sm focus:outline-hidden focus:ring-2 focus:ring-brand"

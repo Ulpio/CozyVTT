@@ -1,3 +1,4 @@
+import { useTranslation } from 'react-i18next';
 import { memo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { useMotionExit } from '@/utils/motion';
@@ -34,6 +35,7 @@ interface AssetCardProps {
  * Displays a single asset with thumbnail and actions
  */
 function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
+  const { t } = useTranslation();
   const cardExit = useMotionExit({ opacity: 0, scale: 0.9 });
   const [isDeleting, setIsDeleting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -114,9 +116,9 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
   const confirmDialog = (
     <ConfirmDialog
       isOpen={confirmOpen}
-      title="Delete Asset"
-      message={`Are you sure you want to delete "${asset.name}"? This action cannot be undone.`}
-      confirmLabel="Delete"
+      title={t('assets.deleteTitle')}
+      message={t('assets.deleteConfirm', { name: asset.name })}
+      confirmLabel={t('assets.delete')}
       variant="danger"
       isLoading={isDeleting}
       onConfirm={handleConfirmDelete}
@@ -168,7 +170,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
                 {assetScopeLabel(asset.scope)}
               </span>
               <span>{formatFileSize(asset.fileSize, { largest: 'MB' })}</span>
-              <span>{asset.type}</span>
+              <span>{t(`assetUpload.types.${asset.type.toLowerCase() as 'map'}`)}</span>
             </div>
             {asset.tags.length > 0 && (
               <div className="flex items-center gap-2 mt-2 flex-wrap">
@@ -183,7 +185,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
                 ))}
                 {asset.tags.length > 3 && (
                   <span className="text-xs text-stone-gray/50">
-                    +{asset.tags.length - 3} more
+                    {t('assets.moreTags', { count: asset.tags.length - 3 })}
                   </span>
                 )}
               </div>
@@ -196,8 +198,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
               type="button"
               onClick={onView}
               className="p-2 rounded-lg bg-moss-green/10 hover:bg-moss-green/15 text-brand-ink transition-colors"
-              title="View details"
-              aria-label={`View ${asset.name}`}
+              title={t('assets.viewDetails')}
+              aria-label={t('assets.viewOf', { name: asset.name })}
             >
               <Eye className="w-5 h-5" />
             </button>
@@ -205,8 +207,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
               type="button"
               onClick={handleDownload}
               className="p-2 rounded-lg bg-sunset-orange/10 hover:bg-sunset-orange/15 text-accent-ink transition-colors"
-              title="Download"
-              aria-label={`Download ${asset.name}`}
+              title={t('assets.download')}
+              aria-label={t('assets.downloadOf', { name: asset.name })}
             >
               <Download className="w-5 h-5" />
             </button>
@@ -215,8 +217,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
                 onClick={handleDelete}
                 disabled={isDeleting}
                 className="p-2 rounded-lg bg-danger/10 hover:bg-danger/15 text-danger-ink transition-colors disabled:opacity-50"
-                title="Delete"
-                aria-label={`Delete ${asset.name}`}
+                title={t('assets.delete')}
+                aria-label={t('assets.deleteOf', { name: asset.name })}
               >
                 <Trash2 className="w-5 h-5" />
               </button>
@@ -280,8 +282,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
             type="button"
             onClick={onView}
             className="p-3 [@media(hover:none)]:p-2 [@media(hover:none)]:shadow-md bg-paper-white rounded-full hover:bg-white transition-colors"
-            title="View details"
-            aria-label={`View ${asset.name}`}
+            title={t('assets.viewDetails')}
+            aria-label={t('assets.viewOf', { name: asset.name })}
           >
             <Eye className="w-5 h-5 text-brand-ink" aria-hidden="true" />
           </button>
@@ -289,8 +291,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
             type="button"
             onClick={handleDownload}
             className="p-3 [@media(hover:none)]:p-2 [@media(hover:none)]:shadow-md bg-paper-white rounded-full hover:bg-white transition-colors"
-            title="Download"
-            aria-label={`Download ${asset.name}`}
+            title={t('assets.download')}
+            aria-label={t('assets.downloadOf', { name: asset.name })}
           >
             <Download className="w-5 h-5 text-accent-ink" aria-hidden="true" />
           </button>
@@ -300,8 +302,8 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
               onClick={handleDelete}
               disabled={isDeleting}
               className="p-3 [@media(hover:none)]:p-2 [@media(hover:none)]:shadow-md bg-danger/90 rounded-full hover:bg-danger transition-colors disabled:opacity-50"
-              title="Delete"
-              aria-label={`Delete ${asset.name}`}
+              title={t('assets.delete')}
+              aria-label={t('assets.deleteOf', { name: asset.name })}
             >
               <Trash2 className="w-5 h-5 text-white" aria-hidden="true" />
             </button>
@@ -316,7 +318,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
         </h3>
 
         <div className="flex items-center justify-between text-sm text-stone-gray mb-3">
-          <span className="capitalize">{asset.type.toLowerCase()}</span>
+          <span className="capitalize">{t(`assetUpload.types.${asset.type.toLowerCase() as 'map'}`)}</span>
           <span>{formatFileSize(asset.fileSize, { largest: 'MB' })}</span>
         </div>
 

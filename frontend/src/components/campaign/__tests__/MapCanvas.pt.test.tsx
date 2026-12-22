@@ -10,7 +10,7 @@ import type { CampaignMap } from '@/types';
 
 const h = vi.hoisted(() => {
   const raw = { on() { return raw; }, off() { return raw; }, emit() { return raw; } };
-  return { raw, state: { currentMap: null as unknown } };
+  return { raw, state: { currentMap: null as unknown, userRole: 'PLAYER' } };
 });
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
@@ -21,7 +21,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
   return {
     useCampaign: () => ({
       currentMap: h.state.currentMap, viewedMap: h.state.currentMap, setCurrentMap: noop, ...mapActions,
-      userRole: 'PLAYER', campaign, updateCampaignSpiritLayer: noop, gmViewBothPlanes: false, playerSpiritVisible: false,
+      userRole: h.state.userRole, campaign, updateCampaignSpiritLayer: noop, gmViewBothPlanes: false, playerSpiritVisible: false,
       setPlayerSpiritVisible: noop, activeVibeEffect: null, updateVibe: noop, activeAtmosphereEffect: null, characterHpCache: {},
     }),
   };
@@ -62,6 +62,7 @@ beforeAll(() => {
 beforeEach(() => {
   act(() => { useGameStore.getState().clearGameState(); });
   h.state.currentMap = map;
+  h.state.userRole = 'PLAYER';
 });
 
 describe('the map in Portuguese', () => {
@@ -73,6 +74,19 @@ describe('the map in Portuguese', () => {
       expect(screen.getByRole('button', { name: 'Sinalizar' }).getAttribute('title')).toMatch(/^Sinalizar: toque ou clique no mapa/);
       expect(screen.getByRole('button', { name: 'Ajustar à tela' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Zoom In' })).toBeNull();
+    });
+  });
+
+  it('tells a player without a map to wait for the GM, and the GM to upload one', async () => {
+    h.state.currentMap = null;
+    await inPortuguese(() => {
+      const { unmount } = render(<LayoutProvider compact={false}><MapCanvasOnly /></LayoutProvider>);
+      expect(screen.getByText('O mestre ainda não abriu um mapa')).toBeInTheDocument();
+      expect(screen.queryByText('Envie um mapa para começar')).toBeNull();
+      unmount();
+      h.state.userRole = 'GM';
+      render(<LayoutProvider compact={false}><MapCanvasOnly /></LayoutProvider>);
+      expect(screen.getByText('Envie um mapa para começar')).toBeInTheDocument();
     });
   });
 });

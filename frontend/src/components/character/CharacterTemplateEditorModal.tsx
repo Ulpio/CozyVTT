@@ -8,6 +8,7 @@
  * The sheet cannot tell the difference, and every system is supported for free.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import api from '@/services/api';
@@ -15,7 +16,7 @@ import { useToast } from '@/contexts/ToastContext';
 import { apiErrorMessage, apiValidationIssues } from '@/utils/errors';
 import { refusedSaveMessage } from '@/utils/sheetSaveRefusal';
 import type { Character, CharacterData, CharacterTemplate } from '@/types';
-import { TEMPLATE_PICTURE_NOT_USED } from '@/utils/templatePicture';
+import { templatePictureNotUsed } from '@/utils/templatePicture';
 import Modal from '@/components/ui/Modal';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import Button from '@/components/ui/Button';
@@ -36,6 +37,7 @@ export default function CharacterTemplateEditorModal({
   onClose,
   onSaved,
 }: CharacterTemplateEditorModalProps) {
+  const { t } = useTranslation();
   const { showToast } = useToast();
   // The template as last saved from here. The dialog stays open after a save,
   // and its sheet shows what was saved, not the version it opened with.
@@ -86,7 +88,7 @@ export default function CharacterTemplateEditorModal({
 
   const handleSaveDetails = async () => {
     if (!name.trim()) {
-      setError('A template name is required');
+      setError(t('characterTemplates.nameRequired'));
       return;
     }
     setSavingDetails(true);
@@ -108,7 +110,7 @@ export default function CharacterTemplateEditorModal({
         if (latest.name !== base.name || (latest.description ?? null) !== base.description) {
           detailsBaseRef.current = { name: latest.name, description: latest.description ?? null };
           setError(
-            `Someone else changed this template's name or description after you opened it. It is now named "${latest.name}". Press Save Details again to save yours in its place.`
+            t('characterTemplates.changedMeanwhile', { name: latest.name })
           );
           return;
         }
@@ -116,7 +118,7 @@ export default function CharacterTemplateEditorModal({
       }
       detailsBaseRef.current = { name: updated.name, description: updated.description ?? null };
       setTemplate(updated);
-      showToast('Template updated', 'success');
+      showToast(t('characterTemplates.updated'), 'success');
       onSaved();
       // Closing now would drop sheet edits not saved yet, so the dialog stays
       // open for them.
@@ -124,7 +126,7 @@ export default function CharacterTemplateEditorModal({
     } catch (err) {
       setError(
         (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-          'Failed to update the template'
+          t('characterTemplates.updateFailed')
       );
     } finally {
       setSavingDetails(false);
@@ -167,7 +169,7 @@ export default function CharacterTemplateEditorModal({
       // Name each box the server refused, as the character editors do, so
       // whoever is over a limit knows what to shorten.
       showToast(
-        refusedSaveMessage(apiValidationIssues(err) ?? [], apiErrorMessage(err), 'Failed to save the sheet'),
+        refusedSaveMessage(apiValidationIssues(err) ?? [], apiErrorMessage(err), t('characterTemplates.sheetFailed')),
         'error'
       );
       throw err;
@@ -183,9 +185,9 @@ export default function CharacterTemplateEditorModal({
     // own asset, and a template's picture must be a global one. Should a
     // picture come anyway, it is not sent, and the toast says so.
     if (tokenImageUrl !== undefined) {
-      showToast(TEMPLATE_PICTURE_NOT_USED, 'warning');
+      showToast(templatePictureNotUsed(), 'warning');
     } else {
-      showToast('Template sheet saved', 'success');
+      showToast(t('characterTemplates.sheetSaved'), 'success');
     }
     onSaved();
   };
@@ -195,14 +197,14 @@ export default function CharacterTemplateEditorModal({
     <Modal
       open
       onClose={confirmClose || staleSave.asking ? () => {} : requestClose}
-      title="Edit Template"
+      title={t('characterTemplates.editTitle')}
       icon={FileText}
       size="xl"
       closeDisabled={savingDetails}
     >
       <div className="space-y-6">
         <div className="space-y-4">
-          <Field label="Template name" required error={error}>
+          <Field label={t('characterTemplates.name')} required error={error}>
             {(props) => (
               <Input
                 {...props}
@@ -213,7 +215,7 @@ export default function CharacterTemplateEditorModal({
             )}
           </Field>
 
-          <Field label="Description">
+          <Field label={t('characterTemplates.description')}>
             {(props) => (
               <Textarea
                 {...props}
@@ -227,13 +229,13 @@ export default function CharacterTemplateEditorModal({
 
           <div className="flex justify-end">
             <Button onClick={handleSaveDetails} loading={savingDetails}>
-              Save Details
+              {t('characterTemplates.saveDetails')}
             </Button>
           </div>
         </div>
 
         <div className="border-t border-ink/10 pt-4">
-          <h3 className="text-sm font-semibold text-brand-ink mb-3">Sheet</h3>
+          <h3 className="text-sm font-semibold text-brand-ink mb-3">{t('characterTemplates.sheet')}</h3>
           <CharacterSheetRouter
             character={asCharacter}
             mode="edit"
@@ -248,10 +250,10 @@ export default function CharacterTemplateEditorModal({
     </Modal>
     <ConfirmDialog
       isOpen={confirmClose}
-      title="Discard Changes?"
-      message="The sheet has changes you haven't saved. Close it and lose them?"
-      confirmLabel="Discard"
-      cancelLabel="Keep Editing"
+      title={t('characterTemplates.discardTitle')}
+      message={t('characterTemplates.discardBody')}
+      confirmLabel={t('characterTemplates.discard')}
+      cancelLabel={t('characterTemplates.keepEditing')}
       variant="warning"
       onConfirm={onClose}
       onCancel={() => setConfirmClose(false)}

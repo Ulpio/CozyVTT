@@ -22,6 +22,8 @@ import {
   isValidDiceExpression,
 } from './characterRolls';
 import type { NpcStatBlock } from '@/types';
+import i18n from '@/i18n';
+import { fantasyD20SkillName } from './systemWords';
 import {
   ABILITY_KEYS,
   ABILITY_LABELS,
@@ -30,7 +32,7 @@ import {
   formatModifier,
   skillLabel,
 } from './rules/fifthEdition';
-import { abilityMark, abilityName, skillName, checkPurpose, savePurpose, saveLabel, attackLabel, npcDamageLabel, damageNth } from './rollText';
+import { abilityMark, abilityName, skillName, checkPurpose, savePurpose, saveShortPurpose, saveLabel, attackLabel, npcDamageLabel, damageNth } from './rollText';
 import { attackPurpose, damagePurpose } from './rollPurposes';
 
 // A creature's stat block carries a `hitDice` string for working out its hit
@@ -199,14 +201,11 @@ function buildFifthEditionRolls(statBlock: NpcStatBlock): CharacterRolls {
  *
  * Saves are Fortitude/Reflex/Will rather than six ability saves, and only
  * trained-or-better skills appear, both of which the stat block already
- * represents as plain keyed records. The stat block takes any save key, so
- * the labels are a Map: "constructor" found Object in a plain object.
+ * represents as plain keyed records. The stat block takes any save key; one
+ * that is none of the three is shown as it is.
  */
-const FANTASY_D20_SAVE_LABELS: ReadonlyMap<string, string> = new Map([
-  ['fortitude', 'Fortitude'],
-  ['reflex', 'Reflex'],
-  ['will', 'Will'],
-]);
+const FANTASY_D20_SAVES = ['fortitude', 'reflex', 'will'] as const;
+const isFantasyD20Save = (key: string): key is (typeof FANTASY_D20_SAVES)[number] => (FANTASY_D20_SAVES as readonly string[]).includes(key);
 
 function buildFantasyD20Rolls(statBlock: NpcStatBlock): CharacterRolls {
   const abilities:    RollOption[] = [];
@@ -224,31 +223,32 @@ function buildFantasyD20Rolls(statBlock: NpcStatBlock): CharacterRolls {
         : abilityModifier(statBlock.abilities?.[ability] ?? 10);
 
     abilities.push({
-      label:             `${ability.toUpperCase()} ${formatModifier(mod)}`,
+      label:             `${abilityMark(ability)} ${formatModifier(mod)}`,
       expression:        `1d20${formatModifier(mod)}`,
-      purpose:           `${ABILITY_LABELS[ability]} Check`,
+      purpose:           checkPurpose(abilityName(ABILITY_LABELS[ability])),
       supportsAdvantage: true, // Fortune / Misfortune
     });
   }
 
   for (const [key, bonus] of Object.entries(statBlock.savingThrows ?? {})) {
     if (typeof bonus !== 'number') continue;
-    const label = FANTASY_D20_SAVE_LABELS.get(key.toLowerCase()) ?? key;
+    const known = key.toLowerCase();
+    const label = isFantasyD20Save(known) ? i18n.t(`fantasyD20Words.saves.${known}`) : key;
     savingThrows.push({
       label:             `${label} ${formatModifier(bonus)}`,
       expression:        `1d20${formatModifier(bonus)}`,
-      purpose:           `${label} Save`,
+      purpose:           saveShortPurpose(label),
       supportsAdvantage: true,
     });
   }
 
   for (const [key, bonus] of Object.entries(statBlock.skills ?? {})) {
     if (typeof bonus !== 'number') continue;
-    const label = key.charAt(0).toUpperCase() + key.slice(1);
+    const label = fantasyD20SkillName(key.charAt(0).toUpperCase() + key.slice(1));
     skills.push({
       label:             `${label} ${formatModifier(bonus)}`,
       expression:        `1d20${formatModifier(bonus)}`,
-      purpose:           `${label} Check`,
+      purpose:           checkPurpose(label),
       supportsAdvantage: true,
     });
   }

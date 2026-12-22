@@ -140,10 +140,10 @@ describe('the map and table messages in Portuguese', () => {
   it('shows the picker empty state in Portuguese', async () => {
     await inPortuguese(async () => {
       render(<AssetPicker label="Imagem" type={AssetType.MAP} selectedAssetId={null} onSelect={() => {}} />);
-      fireEvent.click(screen.getByRole('button', { name: 'Procurar recursos' }));
-      expect(await screen.findByText('Nenhum recurso encontrado. Envie um para começar.')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'Procurar arquivos' }));
+      expect(await screen.findByText('Nenhum arquivo encontrado. Envie um para começar.')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Enviar novo/ })).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('Buscar recursos...')).toBeInTheDocument();
+      expect(screen.getByPlaceholderText('Buscar arquivos...')).toBeInTheDocument();
     });
   });
 

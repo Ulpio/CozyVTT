@@ -9,11 +9,13 @@
  * 10 light items = 1 bulk, fractions rounded down.
  */
 
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Package } from 'lucide-react';
 
 import type { FantasyD20InventoryItem as InventoryItem, FantasyD20Currency } from '@/types/game-systems';
-import { formatFantasyD20Bulk, fantasyD20BulkLimits, fantasyD20ItemBulk, fantasyD20TotalBulk } from '@/utils/rules/fantasyD20';
+import { bulkText } from '../sheetWords';
+import { fantasyD20BulkLimits, fantasyD20ItemBulk, fantasyD20TotalBulk } from '@/utils/rules/fantasyD20';
 
 interface BulkTrackerProps {
   inventory: InventoryItem[];
@@ -29,6 +31,7 @@ interface BulkTrackerProps {
  * than what was last stored.
  */
 export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, strengthModifier }) => {
+  const { t } = useTranslation();
   const carried = fantasyD20TotalBulk(inventory, currency);
   const { encumbered, maximum, isEncumbered, isOverloaded } = fantasyD20BulkLimits(strengthModifier, carried.bulk);
 
@@ -38,29 +41,29 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
       <div className="bg-info/10 border-2 border-info/30 rounded-lg p-4">
         <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
           <div>
-            <h4 className="font-bold text-info-ink text-lg mb-1">Bulk Carried</h4>
+            <h4 className="font-bold text-info-ink text-lg mb-1">{t('d20Sheet.bulkCarried')}</h4>
             <div className="text-sm text-info-ink">
-              <span className="font-semibold">{formatFantasyD20Bulk(carried)}</span>
+              <span className="font-semibold">{bulkText(carried)}</span>
               {' / '}
-              <span>Encumbered above: {encumbered}</span>
+              <span>{t('d20Sheet.encumberedAbove', { value: encumbered })}</span>
               {' / '}
-              <span>Max: {maximum}</span>
+              <span>{t('d20Sheet.bulkMax', { value: maximum })}</span>
             </div>
           </div>
           <div className="text-right">
             {isOverloaded && (
               <div className="px-3 py-1 bg-danger/15 border border-danger/30 text-danger-ink text-sm font-bold rounded-lg">
-                OVERLOADED
+                {t('d20Sheet.overloaded')}
               </div>
             )}
             {isEncumbered && !isOverloaded && (
               <div className="px-3 py-1 bg-warning/15 border border-warning/30 text-warning-ink text-sm font-bold rounded-lg">
-                ENCUMBERED
+                {t('d20Sheet.encumbered')}
               </div>
             )}
             {!isEncumbered && (
               <div className="px-3 py-1 bg-success/15 border border-success/30 text-success-ink text-sm font-bold rounded-lg">
-                UNENCUMBERED
+                {t('d20Sheet.unencumbered')}
               </div>
             )}
           </div>
@@ -82,7 +85,7 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
 
         {isEncumbered && (
           <div className="mt-2 text-xs text-info-ink">
-            <strong>Encumbered:</strong> -10 ft. to all speeds, Clumsy 1 condition
+            <strong>{t('d20Sheet.encumberedLine')}</strong>{' '}{t('d20Sheet.encumberedEffect')}
           </div>
         )}
       </div>
@@ -91,7 +94,7 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
       <div className="space-y-2">
         {inventory.length === 0 && (
           <div className="text-center py-8 text-ink-muted italic">
-            No items in inventory
+            {t('d20Sheet.noItems')}
           </div>
         )}
 
@@ -108,30 +111,30 @@ export const BulkTracker: React.FC<BulkTrackerProps> = ({ inventory, currency, s
                   <span className="font-semibold text-ink">{item.name}</span>
                   {item.equipped && (
                     <span className="px-2 py-0.5 bg-success/15 text-success-ink text-xs rounded-full font-medium">
-                      Equipped
+                      {t('d20Sheet.equipped')}
                     </span>
                   )}
                   {item.invested && (
                     <span className="px-2 py-0.5 bg-spirit/15 text-spirit-ink text-xs rounded-full font-medium">
-                      Invested
+                      {t('d20Sheet.invested')}
                     </span>
                   )}
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-xs text-ink-secondary mt-2">
                   <div>
-                    <span className="font-semibold">Qty:</span> {item.quantity ?? 1}
+                    <span className="font-semibold">{t('d20Sheet.qtyLine')}</span> {item.quantity ?? 1}
                   </div>
                   <div>
-                    <span className="font-semibold">Bulk:</span> {formatFantasyD20Bulk(fantasyD20ItemBulk(item.bulk))}
+                    <span className="font-semibold">{t('d20Sheet.bulkLine')}</span> {bulkText(fantasyD20ItemBulk(item.bulk))}
                     {(item.quantity ?? 1) > 1 && (
                       <span className="text-ink-muted">
-                        {' '}(× {item.quantity} = {formatFantasyD20Bulk(fantasyD20TotalBulk([item]))})
+                        {' '}(× {item.quantity} = {bulkText(fantasyD20TotalBulk([item]))})
                       </span>
                     )}
                   </div>
                   <div>
-                    <span className="font-semibold">Value:</span> {item.value != null ? `${item.value} gp` : '—'}
+                    <span className="font-semibold">{t('d20Sheet.valueLine')}</span> {item.value != null ? t('d20Sheet.goldValue', { value: item.value }) : '—'}
                   </div>
                 </div>
 

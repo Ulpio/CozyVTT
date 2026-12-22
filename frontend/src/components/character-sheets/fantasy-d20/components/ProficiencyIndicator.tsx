@@ -8,6 +8,7 @@
  * Fantasy d20 uses 5 proficiency ranks: Untrained, Trained, Expert, Master, Legendary
  */
 
+import i18n from '@/i18n';
 import React from 'react';
 
 export type ProficiencyRank = 'untrained' | 'trained' | 'expert' | 'master' | 'legendary';
@@ -29,36 +30,36 @@ const PROFICIENCY_CONFIG: Record<ProficiencyRank, {
   textColor: string;
 }> = {
   untrained: {
-    label: 'Untrained',
-    abbr: 'U',
+    get label() { return i18n.t('d20Sheet.ranks.untrained'); },
+    get abbr() { return i18n.t('d20Sheet.rankMark.untrained'); },
     color: 'stone-400',
     bgColor: 'bg-ink/10',
     textColor: 'text-ink-secondary',
   },
   trained: {
-    label: 'Trained',
-    abbr: 'T',
+    get label() { return i18n.t('d20Sheet.ranks.trained'); },
+    get abbr() { return i18n.t('d20Sheet.rankMark.trained'); },
     color: 'blue-500',
     bgColor: 'bg-info/15 border border-info/30',
     textColor: 'text-info-ink',
   },
   expert: {
-    label: 'Expert',
-    abbr: 'E',
+    get label() { return i18n.t('d20Sheet.ranks.expert'); },
+    get abbr() { return i18n.t('d20Sheet.rankMark.expert'); },
     color: 'green-500',
     bgColor: 'bg-success/15 border border-success/30',
     textColor: 'text-success-ink',
   },
   master: {
-    label: 'Master',
-    abbr: 'M',
+    get label() { return i18n.t('d20Sheet.ranks.master'); },
+    get abbr() { return i18n.t('d20Sheet.rankMark.master'); },
     color: 'purple-500',
     bgColor: 'bg-spirit/15 border border-spirit/30',
     textColor: 'text-spirit-ink',
   },
   legendary: {
-    label: 'Legendary',
-    abbr: 'L',
+    get label() { return i18n.t('d20Sheet.ranks.legendary'); },
+    get abbr() { return i18n.t('d20Sheet.rankMark.legendary'); },
     color: 'amber-500',
     bgColor: 'bg-warning/15 border border-warning/30',
     textColor: 'text-warning-ink',

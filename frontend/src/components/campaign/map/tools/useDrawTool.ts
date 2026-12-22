@@ -24,6 +24,7 @@
 // screen, this one included, and is never stored.
 // ============================================
 
+import { serverText } from '@/utils/serverText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DRAWING_LIMITS, type DrawingKind } from '@/constants/drawingLimits';
 import type { Drawing, DrawingPreview } from '@/types/drawings';
@@ -399,7 +400,7 @@ export function useDrawTool(options: DrawToolOptions) {
       drawings.erase(hit);
       return;
     }
-    if (drawingAt(at.mapPx, shown, tolerance)) hint(eraseRefusal(role ?? undefined));
+    if (drawingAt(at.mapPx, shown, tolerance)) hint(serverText(eraseRefusal(role ?? undefined)));
   };
 
   const tool: MapTool = {

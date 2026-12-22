@@ -8,6 +8,8 @@
  * Fantasy d20 strikes can be melee, ranged, or spells with saving throws.
  */
 
+import { saveWord, sheetFeet, strikeTypeWord } from '../sheetWords';
+import { useTranslation } from 'react-i18next';
 import React from 'react';
 import { Sword, Target, Zap, Dices } from 'lucide-react';
 import ProficiencyIndicator, { ProficiencyRank } from './ProficiencyIndicator';
@@ -66,10 +68,11 @@ const getStrikeIcon = (type: string | undefined, savingThrow?: string) => {
 };
 
 export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike, onRollDamage }) => {
+  const { t } = useTranslation();
   if (!strikes || strikes.length === 0) {
     return (
       <div className="text-center py-8 text-ink-muted italic">
-        No strikes/attacks recorded
+        {t('d20Sheet.noStrikesRecorded')}
       </div>
     );
   }
@@ -112,12 +115,12 @@ export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike,
               </div>
               <div className="text-right">
                 <div className="text-xs text-ink-muted uppercase tracking-wide">
-                  {strike.type}
+                  {strikeTypeWord(strike.type)}
                   {/* `!== null` alone let an absent range through as
                       "(undefined ft.)". The field is optional on the schema, so
                       a sheet written by an older version, or converted from one,
                       simply has no reach recorded. */}
-                  {typeof strike.range === 'number' && ` (${strike.range} ft.)`}
+                  {typeof strike.range === 'number' && ` (${sheetFeet(strike.range)})`}
                 </div>
               </div>
             </div>
@@ -127,11 +130,11 @@ export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike,
               {/* Attack Bonus or Saving Throw */}
               <div>
                 <div className="text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1">
-                  {strike.savingThrow ? 'Saving Throw' : 'Attack'}
+                  {strike.savingThrow ? t('d20Sheet.savingThrow') : t('d20Sheet.attack')}
                 </div>
                 <div className="text-2xl font-bold text-accent-ink">
                   {strike.savingThrow ? (
-                    <span className="text-lg capitalize">{strike.savingThrow}</span>
+                    <span className="text-lg capitalize">{saveWord(strike.savingThrow)}</span>
                   ) : (
                     formatBonus(strike.attackBonus)
                   )}
@@ -142,12 +145,12 @@ export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike,
               <div
                 className={rollsDamage ? 'cursor-pointer hover:text-danger-ink' : damageProblem ? 'cursor-default' : ''}
                 onClick={onRollDamage && damageRoll !== '' ? (e) => { e.stopPropagation(); onRollDamage(damageRoll, damagePurpose(strike.name)); } : undefined}
-                title={rollsDamage ? `Click to roll damage: ${damageRoll}` : undefined}
+                title={rollsDamage ? t('horrorSheet.clickToRollDamage', { roll: damageRoll }) : undefined}
                 {...(damageProblem ? notARoll(damageProblem) : undefined)}
                 {...(rollsDamage ? sheetRoll : undefined)}
               >
                 <div className="text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1">
-                  Damage
+                  {t('d20Sheet.damage')}
                 </div>
                 <div className="text-xl font-bold text-danger-ink">
                   {strike.damageRoll}
@@ -162,7 +165,7 @@ export const StrikesList: React.FC<StrikesListProps> = ({ strikes, onRollStrike,
             {strike.traits && strike.traits.length > 0 && (
               <div className="mb-2">
                 <div className="text-xs font-semibold text-ink-secondary uppercase tracking-wide mb-1">
-                  Traits
+                  {t('d20Sheet.traits')}
                 </div>
                 <div className="flex flex-wrap gap-1">
                   {strike.traits.map((trait, idx) => (
