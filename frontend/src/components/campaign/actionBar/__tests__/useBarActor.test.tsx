@@ -6,7 +6,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useGameStore } from '@/stores/gameStore';
-import { h, token } from './barHarness';
+import { useActionStore } from '@/stores/actionStore';
+import type { CombatState } from '@/types';
+import { h, longsword, token } from './barHarness';
 
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({ userRole: h.role, campaign: { id: 'camp-1', gameSystem: h.gameSystem, characters: h.characters }, currentMap: { id: 'map-1' } }),
@@ -22,6 +24,7 @@ beforeEach(() => {
   h.characters = [{ id: 'c1', userId: 'u1', name: 'A' }, { id: 'c2', userId: 'u1', name: 'B' }, { id: 'c3', userId: 'u2', name: 'C' }];
   window.localStorage.clear();
   act(() => {
+    useActionStore.getState().cancel();
     useGameStore.getState().clearGameState();
     useGameStore.getState().setTokens([
       token({ id: 't1', characterId: 'c1' }), token({ id: 't2', characterId: 'c2' }), token({ id: 't3', characterId: 'c3' }),
@@ -56,6 +59,61 @@ describe('useBarActor', () => {
     expect(result.current.actor?.token.id).toBe('t1');
     act(() => chooseBarActor('camp-1', 't2'));
     expect(result.current.actor?.token.id).toBe('t2');
+  });
+
+  describe('with several of the player\'s own', () => {
+    const turnOf = (tokenId: string | null, round = 1) => act(() => {
+      useGameStore.getState().setCombatState({ active: tokenId !== null, round, currentTokenId: tokenId, combatants: [] } as unknown as CombatState);
+    });
+    const barOf = () => renderHook(() => useBarActorChoice()).result;
+
+    it('takes the one whose turn it is, before the selected and the last used', () => {
+      window.localStorage.setItem('cozyvtt-action-bar-actor:camp-1', 't1');
+      const bar = barOf();
+      act(() => { useGameStore.getState().selectToken('t1'); });
+      turnOf('t2');
+      expect(bar.current.actor?.token.id).toBe('t2');
+    });
+
+    it("takes the selected one while it is nobody's turn or another's", () => {
+      window.localStorage.setItem('cozyvtt-action-bar-actor:camp-1', 't1');
+      const bar = barOf();
+      act(() => { useGameStore.getState().selectToken('t2'); });
+      expect(bar.current.actor?.token.id).toBe('t2');
+      turnOf('t3');
+      expect(bar.current.actor?.token.id).toBe('t2');
+      act(() => { useGameStore.getState().selectToken('npc'); });
+      expect(bar.current.actor?.token.id).toBe('t1');
+    });
+
+    it('keeps the one picked by hand until the turn changes', () => {
+      const bar = barOf();
+      turnOf('t2');
+      act(() => bar.current.choose('t1'));
+      expect(bar.current.actor?.token.id).toBe('t1');
+      turnOf('t3');
+      turnOf('t2', 2);
+      expect(bar.current.actor?.token.id).toBe('t2');
+    });
+
+    it('keeps the one whose action waits for its target when the turn passes', () => {
+      const bar = barOf();
+      turnOf('t1');
+      act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: longsword, picked: [], area: null } }); });
+      turnOf('t2');
+      expect(bar.current.actor?.token.id).toBe('t1');
+      act(() => { useActionStore.getState().cancel(); });
+      expect(bar.current.actor?.token.id).toBe('t2');
+    });
+
+    it('goes back to the last one used once the turn is over', () => {
+      const bar = barOf();
+      turnOf('t2');
+      act(() => { useActionStore.setState({ pending: { actorTokenId: 't2', option: longsword, picked: [], area: null } }); });
+      act(() => { useActionStore.getState().cancel(); });
+      turnOf('t3');
+      expect(bar.current.actor?.token.id).toBe('t2');
+    });
   });
 
   it('is null when the player has no token here', () => {

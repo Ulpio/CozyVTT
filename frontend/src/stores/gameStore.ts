@@ -73,6 +73,9 @@ export function chatOnScreen(s: { sessionTab: SessionTab; sessionShown: boolean 
   return s.sessionShown && s.sessionTab === 'chat';
 }
 
+/** One turn of a fight, told from every other; '' with no fight on. */
+export const turnKeyOf = (combat: CombatState): string => (combat.active ? `${combat.currentTokenId}|${combat.round}` : '');
+
 interface GameState {
   /**
    * Where a token someone else is carrying is drawn, by id. A drag frame moves
@@ -209,6 +212,9 @@ interface GameState {
   /** The last ask to centre the map on a token (initiative column rows); the nonce moves on every ask so the same token can be asked twice. */
   centreRequest: { tokenId: string; nonce: number } | null;
   requestCentreOn: (tokenId: string) => void;
+  /** The character token a player picked by hand for the action bar, and the turn (turnKeyOf) it was picked in: it holds until that turn passes. */
+  barPick: { campaignId: string; tokenId: string; turn: string } | null;
+  pickForBar: (campaignId: string, tokenId: string) => void;
   /** `character.hp.updated`: one character's hit points. */
   setCharacterHp: (characterId: string, hp: CharacterHpInfo) => void;
   /** The roster's answer: every character it lists that has hit points. */
@@ -262,6 +268,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   peekSource: null,
   selectedTokenId: null,
   centreRequest: null,
+  barPick: null,
   characterHp: {},
   onlineUserIds: new Set(),
   drawings: [],
@@ -418,10 +425,12 @@ export const useGameStore = create<GameState>((set, get) => ({
   requestCentreOn: (tokenId) =>
     set((s) => ({ centreRequest: { tokenId, nonce: (s.centreRequest?.nonce ?? 0) + 1 } })),
 
+  pickForBar: (campaignId, tokenId) => set((s) => ({ barPick: { campaignId, tokenId, turn: turnKeyOf(s.combat) } })),
+
   clearGameState: () =>
     set({
       tokens: {}, tokensMapId: null, loadingTokensOf: null, heldTokenEvents: [],
-      tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, peekTokenId: null, peekSource: null, selectedTokenId: null, centreRequest: null,
+      tokenOrder: [], heldAt: {}, combat: EMPTY_COMBAT, peekTokenId: null, peekSource: null, selectedTokenId: null, centreRequest: null, barPick: null,
       characterHp: {}, onlineUserIds: new Set(), drawings: [], drawingsMapId: null,
       sessionTab: storedSessionTab(), unreadChat: 0, missingBarNoteClosedFor: null,
     }),

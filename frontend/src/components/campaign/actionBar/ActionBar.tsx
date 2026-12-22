@@ -20,7 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { ChevronRight } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { useGameStore, useCharacterHp } from '@/stores/gameStore';
+import { turnKeyOf, useGameStore, useCharacterHp } from '@/stores/gameStore';
 import { pickAction, useActionStore } from '@/stores/actionStore';
 import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
 import { effectiveAttack } from '@/utils/effectiveAttacks';
@@ -97,7 +97,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const swapPending = useRef(false);
   // What the last swap put away, said for the actor and the turn it was made in.
   const [putAway, setPutAway] = useState<{ names: string[]; at: string } | null>(null);
-  const turnKey = useGameStore((s) => (s.combat.active ? `${s.combat.currentTokenId}|${s.combat.round}` : ''));
+  const turnKey = useGameStore((s) => turnKeyOf(s.combat));
   // The bar is the page's only reader of the selection here; kept to re-render on it.
   useGameStore((s) => s.selectedTokenId);
 
