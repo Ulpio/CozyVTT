@@ -61,9 +61,13 @@ export default function DashboardPage() {
     queryClient.invalidateQueries({ queryKey: queryKeys.leftCampaigns });
   };
 
+  /** A campaign just created or joined is opened: what its GM or player does next is there. */
+  const openCampaign = (campaignId: string) => navigate(`/campaigns/${campaignId}`);
+
   const handleCampaignCreated = (newCampaign: Campaign) => {
     queryClient.setQueryData<Campaign[]>(queryKeys.campaigns, (prev) => [newCampaign, ...(prev ?? [])]);
     showToast(t('dashboard.campaignCreated', { name: newCampaign.name }), 'success');
+    openCampaign(newCampaign.id);
   };
 
   const handleLogout = async () => {
@@ -145,6 +149,145 @@ export default function DashboardPage() {
       {/* Main Content */}
       <main id="main-content" className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="space-y-8">
+          {/* Pending Invitations Section */}
+          {!loading && invitations.length > 0 && (
+            <section className="glass-panel p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-2 rounded-lg bg-moss-green/10">
+                  <Mail className="w-6 h-6 text-brand-ink" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-semibold text-brand-ink font-heading">
+                    {t('dashboard.invitations.title')}
+                  </h2>
+                  <p className="text-sm text-warm-gray">
+                    {t('dashboard.invitations.count', { count: invitations.length })}
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {invitations.map((invitation) => (
+                  <button
+                    key={invitation.id}
+                    type="button"
+                    className="w-full p-4 rounded-lg text-left bg-parchment/50 border border-moss-green/20 hover:border-moss-green/40 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
+                    onClick={() => setSelectedInvitation(invitation)}
+                  >
+                    <h3 className="font-semibold text-brand-ink mb-1">
+                      {invitation.campaign?.name}
+                    </h3>
+                    {invitation.campaign?.description && (
+                      <p className="text-sm text-warm-gray mb-2 line-clamp-2">
+                        {invitation.campaign.description}
+                      </p>
+                    )}
+                    <div className="flex items-center justify-between text-xs text-warm-gray">
+                      <span>
+                        {invitation.campaign?.gm && `${t('roles.GM')}: ${invitation.campaign.gm.displayName}`}
+                      </span>
+                      <span className="text-brand-ink font-medium">
+                        {t('dashboard.invitations.view')}
+                      </span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Campaigns Section */}
+          <section>
+            <div className="flex items-center justify-between mb-6">
+              <h2 className="text-2xl font-semibold text-brand-ink font-heading">
+                {t('dashboard.campaigns.title')}
+              </h2>
+              <div className="flex items-center gap-2">
+                <Button
+                  onClick={() => setShowImportDialog(true)}
+                  variant="secondary" className="flex items-center gap-2"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span className="max-sm:sr-only">{t('dashboard.campaigns.import')}</span>
+                </Button>
+                <Button
+                  onClick={() => setShowCreateModal(true)}
+                  className="flex items-center gap-2"
+                >
+                  <Plus className="w-5 h-5" />
+                  {t('dashboard.campaigns.create')}
+                </Button>
+              </div>
+            </div>
+
+            {/* Error Message */}
+            {error && !loading && (
+              <div className="mb-6 bg-danger/10 border border-danger/20 rounded-lg p-4 flex items-start gap-3">
+                <AlertCircle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="text-sm text-danger-ink font-medium">{error}</p>
+                </div>
+                <Button
+                  onClick={loadData}
+                  variant="secondary" className="text-xs py-1 px-3 shrink-0"
+                >
+                  {t('common.tryAgain')}
+                </Button>
+              </div>
+            )}
+
+            {/* Loading State — skeleton cards */}
+            {loading && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[...Array(3)].map((_, i) => (
+                  <CampaignCardSkeleton key={i} />
+                ))}
+              </div>
+            )}
+
+            {/* Empty State */}
+            {!loading && campaigns.length === 0 && (
+              <div className="glass-panel p-12 text-center">
+                <div className="max-w-md mx-auto">
+                  <div className="mb-4 inline-block p-4 rounded-full bg-moss-green/10">
+                    <img src={mascotUrl} alt="" className="w-12 h-12 object-contain" />
+                  </div>
+                  <h3 className="text-xl font-semibold text-brand-ink mb-2">
+                    {t('dashboard.campaigns.emptyTitle')}
+                  </h3>
+                  {/* Most people here join a friend's game, so that comes first;
+                      running one yourself is the other way in. */}
+                  <p className="text-warm-gray mb-3">
+                    <strong className="text-brand-ink">{t('dashboard.campaigns.emptyJoinLead')}</strong> {t('dashboard.campaigns.emptyJoin')}
+                  </p>
+                  <p className="text-warm-gray mb-6">
+                    <strong className="text-brand-ink">{t('dashboard.campaigns.emptyRunLead')}</strong> {t('dashboard.campaigns.emptyRun')}
+                  </p>
+                  <Button
+                    onClick={() => setShowCreateModal(true)}
+                    className="inline-flex items-center gap-2"
+                  >
+                    <Plus className="w-5 h-5" />
+                    {t('dashboard.campaigns.emptyCreate')}
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {/* Campaign Grid */}
+            {!loading && campaigns.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {campaigns.map((campaign) => (
+                  <CampaignCard
+                    key={campaign.id}
+                    campaign={campaign}
+                    userRole={getUserRole(campaign)}
+                  />
+                ))}
+              </div>
+            )}
+          </section>
+
           {/* Quick Links Section */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             {/* Characters Section */}
@@ -370,144 +513,6 @@ export default function DashboardPage() {
             </section>
           </div>
 
-          {/* Pending Invitations Section */}
-          {!loading && invitations.length > 0 && (
-            <section className="glass-panel p-6">
-              <div className="flex items-center gap-3 mb-4">
-                <div className="p-2 rounded-lg bg-moss-green/10">
-                  <Mail className="w-6 h-6 text-brand-ink" />
-                </div>
-                <div>
-                  <h2 className="text-xl font-semibold text-brand-ink font-heading">
-                    {t('dashboard.invitations.title')}
-                  </h2>
-                  <p className="text-sm text-warm-gray">
-                    {t('dashboard.invitations.count', { count: invitations.length })}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {invitations.map((invitation) => (
-                  <div
-                    key={invitation.id}
-                    className="p-4 rounded-lg bg-parchment/50 border border-moss-green/20 hover:border-moss-green/40 transition-colors cursor-pointer"
-                    onClick={() => setSelectedInvitation(invitation)}
-                  >
-                    <h3 className="font-semibold text-brand-ink mb-1">
-                      {invitation.campaign?.name}
-                    </h3>
-                    {invitation.campaign?.description && (
-                      <p className="text-sm text-warm-gray mb-2 line-clamp-2">
-                        {invitation.campaign.description}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between text-xs text-warm-gray">
-                      <span>
-                        {invitation.campaign?.gm && `${t('roles.GM')}: ${invitation.campaign.gm.displayName}`}
-                      </span>
-                      <button className="text-brand-ink hover:underline font-medium">
-                        {t('dashboard.invitations.view')}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          )}
-
-          {/* Campaigns Section */}
-          <section>
-            <div className="flex items-center justify-between mb-6">
-              <h2 className="text-2xl font-semibold text-brand-ink font-heading">
-                {t('dashboard.campaigns.title')}
-              </h2>
-              <div className="flex items-center gap-2">
-                <Button
-                  onClick={() => setShowImportDialog(true)}
-                  variant="secondary" className="flex items-center gap-2"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span className="max-sm:sr-only">{t('dashboard.campaigns.import')}</span>
-                </Button>
-                <Button
-                  onClick={() => setShowCreateModal(true)}
-                  className="flex items-center gap-2"
-                >
-                  <Plus className="w-5 h-5" />
-                  {t('dashboard.campaigns.create')}
-                </Button>
-              </div>
-            </div>
-
-            {/* Error Message */}
-            {error && !loading && (
-              <div className="mb-6 bg-danger/10 border border-danger/20 rounded-lg p-4 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-danger-ink shrink-0 mt-0.5" />
-                <div className="flex-1">
-                  <p className="text-sm text-danger-ink font-medium">{error}</p>
-                </div>
-                <Button
-                  onClick={loadData}
-                  variant="secondary" className="text-xs py-1 px-3 shrink-0"
-                >
-                  {t('common.tryAgain')}
-                </Button>
-              </div>
-            )}
-
-            {/* Loading State — skeleton cards */}
-            {loading && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {[...Array(3)].map((_, i) => (
-                  <CampaignCardSkeleton key={i} />
-                ))}
-              </div>
-            )}
-
-            {/* Empty State */}
-            {!loading && campaigns.length === 0 && (
-              <div className="glass-panel p-12 text-center">
-                <div className="max-w-md mx-auto">
-                  <div className="mb-4 inline-block p-4 rounded-full bg-moss-green/10">
-                    <img src={mascotUrl} alt="" className="w-12 h-12 object-contain" />
-                  </div>
-                  <h3 className="text-xl font-semibold text-brand-ink mb-2">
-                    {t('dashboard.campaigns.emptyTitle')}
-                  </h3>
-                  {/* Most people here join a friend's game, so that comes first;
-                      running one yourself is the other way in. */}
-                  <p className="text-warm-gray mb-3">
-                    <strong className="text-brand-ink">{t('dashboard.campaigns.emptyJoinLead')}</strong> {t('dashboard.campaigns.emptyJoin')}
-                  </p>
-                  <p className="text-warm-gray mb-6">
-                    <strong className="text-brand-ink">{t('dashboard.campaigns.emptyRunLead')}</strong> {t('dashboard.campaigns.emptyRun')}
-                  </p>
-                  <Button
-                    onClick={() => setShowCreateModal(true)}
-                    className="inline-flex items-center gap-2"
-                  >
-                    <Plus className="w-5 h-5" />
-                    {t('dashboard.campaigns.emptyCreate')}
-                  </Button>
-                </div>
-              </div>
-            )}
-
-            {/* Campaign Grid */}
-            {!loading && campaigns.length > 0 && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {campaigns.map((campaign) => (
-                  <CampaignCard
-                    key={campaign.id}
-                    campaign={campaign}
-                    userRole={getUserRole(campaign)}
-                  />
-                ))}
-              </div>
-            )}
-          </section>
-
           {/* Notes and saved rolls from campaigns the user was removed from */}
           <LeftCampaignNotes />
 
@@ -566,8 +571,10 @@ export default function DashboardPage() {
           invitation={selectedInvitation}
           onClose={() => setSelectedInvitation(null)}
           onAccept={() => {
+            const { campaignId } = selectedInvitation;
             setSelectedInvitation(null);
             loadData(); // Refresh data to show new campaign membership
+            openCampaign(campaignId);
           }}
           onDecline={() => {
             setSelectedInvitation(null);

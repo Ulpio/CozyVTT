@@ -3,17 +3,20 @@
 // Modal dialog for creating a new campaign
 // ============================================
 
-import { useState, useCallback, useEffect, FormEvent } from 'react';
+import { useState, useCallback, useEffect, useId, FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { AlertTriangle, Plus } from 'lucide-react';
 import campaignService from '@/services/campaign.service';
-import type { Campaign, CompendiumBook, GameSystem } from '@/types';
+import { GameSystem, type Campaign, type CompendiumBook } from '@/types';
 import api from '@/services/api';
 import CampaignBooksPicker from '@/components/campaign/CampaignBooksPicker';
 import { GAME_SYSTEM_OPTIONS } from '@/constants/game-systems';
 import { Button, Modal, Field, Input, Textarea, Select } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/errors';
 import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
+
+/** The system a new campaign starts on: the one the compendium and the guided creation are for. */
+const FIRST_SYSTEM = GameSystem.FIFTH_EDITION;
 
 interface CreateCampaignModalProps {
   isOpen: boolean;
@@ -27,8 +30,9 @@ export default function CreateCampaignModal({
   onSuccess,
 }: CreateCampaignModalProps) {
   const { t } = useTranslation();
+  const systemFixedId = useId();
   const [name, setName] = useState('');
-  const [gameSystem, setGameSystem] = useState<GameSystem | null>(null);
+  const [gameSystem, setGameSystem] = useState<GameSystem | null>(FIRST_SYSTEM);
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -59,7 +63,7 @@ export default function CreateCampaignModal({
   const handleClose = useCallback(() => {
     if (!loading) {
       setName('');
-      setGameSystem(null);
+      setGameSystem(FIRST_SYSTEM);
       setDescription('');
       setError('');
       onClose();
@@ -88,7 +92,7 @@ export default function CreateCampaignModal({
 
       // Reset form
       setName('');
-      setGameSystem(null);
+      setGameSystem(FIRST_SYSTEM);
       setDescription('');
 
       // Notify parent
@@ -137,6 +141,7 @@ export default function CreateCampaignModal({
           {(field) => (
             <Select
               {...field}
+              aria-describedby={`${field['aria-describedby']} ${systemFixedId}`}
               value={gameSystem || ''}
               onChange={(e) => setGameSystem((e.target.value as GameSystem) || null)}
               disabled={loading}
@@ -150,6 +155,12 @@ export default function CreateCampaignModal({
             </Select>
           )}
         </Field>
+
+        {/* The campaign's settings have no field for the system. */}
+        <p id={systemFixedId} className="-mt-2 flex items-start gap-1.5 text-xs font-medium text-accent-ink">
+          <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {t('createCampaign.systemFixed')}
+        </p>
 
         {gameSystem && allBooks && (
           <CampaignBooksPicker
