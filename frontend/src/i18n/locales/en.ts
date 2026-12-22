@@ -3084,7 +3084,7 @@ const en = {
       diceError: 'Use dice such as 1d6 or 2d8+1 (d4, d6, d8, d10, d12 or d20).',
       healError: 'Use a number from 1 to 999 or dice, such as 5 or 1d4+1.',
       range: 'From {{min}} to {{max}}.',
-      someHidden: 'The menus only show combinations that work.',
+      someHidden: 'Combinations that never apply are left out of the menus.',
       moreOnAlways: 'To see the others, change "When" to "Always".',
       neverApplies: {
         limit: 'This effect never applies: what is always in force takes no limit. Change the limit to "Always".',

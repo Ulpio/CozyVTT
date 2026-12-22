@@ -207,7 +207,7 @@ describe('ItemEditor', () => {
     expect(within(row).getByLabelText('Limite')).toHaveValue('always');
     expect(values('Limite')).toEqual(['always']);
     expect(values('Quando')).toEqual(['always']);
-    expect(within(row).getByText(/só mostram combinações que funcionam/)).toBeInTheDocument();
+    expect(within(row).getByText(/Combinações que nunca valem não aparecem nos menus\./)).toBeInTheDocument();
 
     await user.selectOptions(within(row).getByLabelText('Faz'), 'extraDamage');
     await user.selectOptions(within(row).getByLabelText('Quando'), 'castSpell');

@@ -57,19 +57,65 @@ describe('neverApplies', () => {
     expect(at('hit', bonus('spellDc'))).toBe('trigger');
   });
 
-  it('offers only pairs that can apply, and always offers "always"', () => {
-    for (const on of TRIGGERS) {
-      const when = defaultTrigger(on);
-      for (const kind of offeredActions(when)) {
-        const action = startingAction(kind, when);
-        expect(neverApplies({ when, do: action, limit: FREE })).toBeNull();
-        expect(offeredTriggers(action)).toContain('always');
-        expect(offeredTriggers(action)).toContain(on);
-      }
-      for (const to of offeredBonusTargets(when)) expect(neverApplies({ when, do: bonus(to), limit: FREE })).toBeNull();
-      for (const target of offeredRollOn(when)) expect(neverApplies({ when, do: roll(target), limit: FREE })).toBeNull();
+  /**
+   * What each moment reads, taken down by hand from the engine
+   * (backend/src/rules/effects/modifiers.ts):
+   *  - attackModifiers (always, attack): bonus attack and spellAttack, rollMode attack, critRange
+   *  - hitEffects (always, attack, hit, crit): bonus damage, extraDamage, heal, note, applyCondition
+   *  - spellEffects (always, castSpell): bonus spellDc and damage, extraDamage, heal, note
+   *  - saveModifiers (always, save): bonus save, rollMode save
+   *  - the sheet and the defences (always): everything else
+   * Nothing reads takeDamage, kill, turnStart, rest and use yet: the table
+   * settles those by hand, so what is not passive stays. grantSpell is read
+   * nowhere yet and stays at any moment.
+   */
+  const ON_A_HIT = { do: ['bonus', 'extraDamage', 'applyCondition', 'heal', 'grantSpell', 'note'], bonus: ['damage'], roll: [] };
+  const BY_HAND = ON_A_HIT;
+  const ENGINE: Record<EffectTrigger['on'], { do: string[]; bonus: string[]; roll: string[] }> = {
+    always: {
+      do: ['bonus', 'extraDamage', 'damageDefense', 'conditionImmunity', 'rollMode', 'applyCondition', 'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'note'],
+      bonus: ['attack', 'damage', 'ac', 'save', 'spellDc', 'spellAttack', 'skill', 'initiative'],
+      roll: ['attack', 'save', 'skill'],
+    },
+    attack: {
+      do: ['bonus', 'extraDamage', 'rollMode', 'applyCondition', 'heal', 'grantSpell', 'critRange', 'note'],
+      bonus: ['attack', 'damage', 'spellAttack'],
+      roll: ['attack'],
+    },
+    hit: ON_A_HIT,
+    crit: ON_A_HIT,
+    castSpell: { do: ['bonus', 'extraDamage', 'heal', 'grantSpell', 'note'], bonus: ['damage', 'spellDc'], roll: [] },
+    save: { do: ['bonus', 'rollMode', 'grantSpell'], bonus: ['save'], roll: ['save'] },
+    takeDamage: BY_HAND,
+    kill: BY_HAND,
+    turnStart: BY_HAND,
+    rest: BY_HAND,
+    use: BY_HAND,
+  };
+
+  it.each(TRIGGERS)('the menus at "%s" offer what the engine reads there', (on) => {
+    const when = defaultTrigger(on);
+    expect(offeredActions(when)).toEqual(ENGINE[on].do);
+    expect(offeredBonusTargets(when)).toEqual(ENGINE[on].bonus);
+    expect(offeredRollOn(when)).toEqual(ENGINE[on].roll);
+    // The same table, read from the action's side: the "When" menu.
+    for (const kind of ACTIONS) {
+      if (kind === 'bonus' || kind === 'rollMode') continue;
+      expect(offeredTriggers(defaultAction(kind)).includes(on), kind).toBe(ENGINE[on].do.includes(kind));
     }
-    expect(offeredActions(ALWAYS)).toEqual([...ACTIONS]);
+    for (const to of ENGINE.always.bonus) expect(offeredTriggers(bonus(to as never)).includes(on), to).toBe(ENGINE[on].bonus.includes(to));
+    for (const target of ENGINE.always.roll) expect(offeredTriggers(roll(target as never)).includes(on), target).toBe(ENGINE[on].roll.includes(target));
+  });
+
+  it('starts an action on what works at that moment', () => {
+    expect(startingAction('bonus', { on: 'save' })).toMatchObject({ to: 'save' });
     expect(startingAction('rollMode', { on: 'save' })).toMatchObject({ on: 'save' });
+    expect(startingAction('bonus', { on: 'hit', scope: 'any' })).toMatchObject({ to: 'damage' });
+  });
+
+  it('warns on a stored effect that a saving throw never sets off', () => {
+    for (const action of [bonus('damage'), defaultAction('extraDamage'), defaultAction('heal'), defaultAction('note'), defaultAction('applyCondition')]) {
+      expect(neverApplies({ when: { on: 'save' }, do: action, limit: FREE })).toBe('trigger');
+    }
   });
 });

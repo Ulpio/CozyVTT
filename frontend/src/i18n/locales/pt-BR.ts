@@ -3086,7 +3086,7 @@ const ptBR: Messages = {
       diceError: 'Use dados como 1d6 ou 2d8+1 (d4, d6, d8, d10, d12 ou d20).',
       healError: 'Use um número de 1 a 999 ou dados, como 5 ou 1d4+1.',
       range: 'De {{min}} a {{max}}.',
-      someHidden: 'Os menus só mostram combinações que funcionam.',
+      someHidden: 'Combinações que nunca valem não aparecem nos menus.',
       moreOnAlways: 'Para ver as outras, mude "Quando" para "Sempre".',
       neverApplies: {
         limit: 'Este efeito nunca vale: o que está sempre ativo não aceita limite. Troque o limite para "Sempre".',

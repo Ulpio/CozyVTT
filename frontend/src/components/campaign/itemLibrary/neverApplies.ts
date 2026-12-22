@@ -19,8 +19,12 @@ type RollOn = Extract<EffectAction, { do: 'rollMode' }>['on'];
 
 export const ROLL_ON = ['attack', 'save', 'skill'] as const satisfies readonly RollOn[];
 
-/** The moments each bonus is read at; one that is not here is read at any. */
-const BONUS_AT: Partial<Record<BonusTarget, readonly Trigger[]>> = {
+/** Any moment but a saving throw, which reads its own bonuses and roll modes and nothing else. */
+const BUT_SAVES: readonly Trigger[] = TRIGGERS.filter((on) => on !== 'save');
+
+/** The moments each bonus is read at. */
+const BONUS_AT: Record<BonusTarget, readonly Trigger[]> = {
+  damage: BUT_SAVES,
   attack: ['always', 'attack'],
   spellAttack: ['always', 'attack'],
   spellDc: ['always', 'castSpell'],
@@ -36,11 +40,11 @@ const ROLL_AT: Record<RollOn, readonly Trigger[]> = {
   skill: ['always'],
 };
 
-/** The moments the action is read at, or null when none is ruled out. */
+/** The moments the action is read at, or null when none is ruled out (a granted spell, which nothing reads yet). */
 function readAt(action: EffectAction): readonly Trigger[] | null {
   switch (action.do) {
     case 'bonus':
-      return BONUS_AT[action.to] ?? null;
+      return BONUS_AT[action.to];
     case 'rollMode':
       return ROLL_AT[action.on];
     case 'critRange':
@@ -50,7 +54,12 @@ function readAt(action: EffectAction): readonly Trigger[] | null {
     case 'ability':
     case 'speed':
       return ['always'];
-    default:
+    case 'extraDamage':
+    case 'heal':
+    case 'note':
+    case 'applyCondition':
+      return BUT_SAVES;
+    case 'grantSpell':
       return null;
   }
 }
@@ -91,7 +100,7 @@ export const offeredLimits = (action: EffectAction): (typeof LIMITS)[number][] =
 
 export const offeredTriggers = (action: EffectAction): Trigger[] =>
   TRIGGERS.filter((on) => {
-    if (action.do === 'applyCondition') return on !== 'castSpell';
+    if (action.do === 'applyCondition' && on === 'castSpell') return false;
     return readAt(action)?.includes(on) ?? true;
   });
 
@@ -104,9 +113,12 @@ export const offeredRollOn = (when: EffectTrigger): RollOn[] =>
 /** The shape an action starts from at this moment: the usual one, or the first that works then. */
 export function startingAction(kind: EffectAction['do'], when: EffectTrigger): EffectAction {
   const usual = defaultAction(kind);
-  if (usual.do !== 'rollMode' || works(when, usual)) return usual;
+  if (works(when, usual)) return usual;
+  const to = offeredBonusTargets(when)[0];
+  if (usual.do === 'bonus' && to) return { ...usual, to };
   const on = offeredRollOn(when)[0];
-  return on ? { ...usual, on } : usual;
+  if (usual.do === 'rollMode' && on) return { ...usual, on };
+  return usual;
 }
 
 export const offeredActions = (when: EffectTrigger): EffectAction['do'][] =>
