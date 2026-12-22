@@ -3,7 +3,7 @@
  * value here is invented for the test; no book text is quoted.
  */
 
-import { validateEntries, validateMonsters } from '../schemas';
+import { entryDataSchemas, validateEntries, validateMonsters } from '../schemas';
 import type { RawEntry, RawMonster } from '../types';
 
 const known = { classSlugs: new Set(['mago', 'clerigo']) };
@@ -72,6 +72,23 @@ it('accepts rays, autoHit, castOnly, targetsPerSlot, selfHeal and a line width',
     area: { shape: 'linha', size: '30 m', width: '1,5 m' },
   };
   expect(validateEntries([spell({ level: 3, mechanics })], known)).toEqual([]);
+});
+
+it('accepts damage with the casting modifier, a die per two slot levels, and full damage on a save', () => {
+  const damage = [{ dice: '1d8', type: 'energia' }];
+  const mechanics = { attack: 'melee', damage, damageAddsModifier: true, scaling: { perSlot: '1d8', perSlotEvery: 2 } };
+  const stored = (m: object) => (entryDataSchemas.spell.parse(spell({ mechanics: m }).data) as { mechanics: unknown }).mechanics;
+  expect(stored(mechanics)).toEqual(mechanics);
+  const full = { save: 'con', damage, fullOnSave: true };
+  expect(stored(full)).toEqual(full);
+});
+
+it.each([
+  ['full and half damage on a save', { save: 'con', damage: [], fullOnSave: true, halfOnSave: true }],
+  ['full damage on a save it does not ask', { attack: 'melee', damage: [], fullOnSave: true }],
+  ['dice every 0 slot levels', { damage: [], scaling: { perSlot: '1d8', perSlotEvery: 0 } }],
+])('rejects %s', (_what, mechanics) => {
+  expect(validateEntries([spell({ mechanics })], known)).not.toEqual([]);
 });
 
 it('rejects damage dice "1d"', () => {

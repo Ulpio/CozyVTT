@@ -867,6 +867,7 @@ const ptBR: Messages = {
     loses: 'perde a concentração',
     save: 'Salvaguarda de {{ability}} CD {{dc}}',
     halfOnSave: 'metade se passar',
+    fullOnSave: 'o dano é inteiro; a salvaguarda só decide o efeito',
     damageRoll: 'Dano rolado: {{parts}}',
     waitingSaves_one: 'Aguardando {{count}} salvaguarda',
     waitingSaves_other: 'Aguardando {{count}} salvaguardas',

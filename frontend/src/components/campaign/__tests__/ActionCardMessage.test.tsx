@@ -163,6 +163,12 @@ describe('a saving throw card', () => {
     ],
   } as unknown as ActionCardView;
 
+  it('says when the save only decides the effect', () => {
+    const card = { ...playerSaveCard, save: { ability: 'con', dc: 15, halfOnSave: false, fullOnSave: true } } as unknown as ActionCardView;
+    render(<ChatMessage message={msg(card)} />);
+    expect(screen.getByText(/full damage either way; the save only decides the effect/)).toBeInTheDocument();
+  });
+
   const gmSaveCard = {
     kind: 'action', actor: { tokenId: 'w1', name: 'Merlin', userId: 'u3' }, actionName: 'Fireball', mode: 'normal',
     save: { ability: 'dex', dc: 15, halfOnSave: true }, damageRoll: [{ total: 28, type: 'fire', breakdown: '8d6' }],

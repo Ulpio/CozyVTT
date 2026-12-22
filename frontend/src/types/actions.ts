@@ -162,6 +162,8 @@ export interface ActionCardSave {
   ability: ActionAbility;
   dc: number;
   halfOnSave: boolean;
+  /** The damage is taken whole either way: the save decides only the rest of the effect. */
+  fullOnSave?: boolean;
 }
 export type ActionMonsterState = 'unharmed' | 'wounded' | 'badly-wounded' | 'down';
 

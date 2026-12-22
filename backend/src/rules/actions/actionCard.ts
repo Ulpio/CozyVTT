@@ -158,7 +158,8 @@ export interface ActionCard {
   disadvantageReason?: 'long-range';
   slotLevel?: number;
   targets: ActionCardTarget[];
-  save?: { ability: Ability; dc: number; halfOnSave: boolean };
+  /** `fullOnSave`: the damage is taken whole either way, the save decides only the rest of the effect. */
+  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true };
   /** The one damage roll shared by every target of a save effect. */
   damageRoll?: DamagePart[];
   area?: AreaSpec;
@@ -218,7 +219,7 @@ export interface PlayerActionCard {
   disadvantageReason?: 'long-range';
   slotLevel?: number;
   targets: PlayerActionCardTarget[];
-  save?: { ability: Ability; dc: number; halfOnSave: boolean };
+  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true };
   damageRoll?: DamagePart[];
   area?: AreaSpec;
   pendingSaves?: number;

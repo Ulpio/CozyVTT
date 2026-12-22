@@ -166,10 +166,15 @@ const SpellMechanics = z.object({
   attack: z.enum(['melee', 'ranged']).optional(),
   save: Ability.optional(),
   damage: z.array(Damage).default([]),
+  // Whether the first damage part adds the caster's spellcasting modifier (Spiritual Weapon):
+  // once per damage roll, so once per ray too, and not doubled by a critical hit.
+  damageAddsModifier: z.boolean().optional(),
   healing: z.string().optional(),
   // Whether the healing adds the caster's spellcasting modifier (Cure Wounds, Healing Word).
   healingAddsModifier: z.boolean().optional(),
   halfOnSave: z.boolean().optional(),
+  // The save does not reduce the damage, it only decides the rest of the effect (Heat Metal).
+  fullOnSave: z.boolean().optional(),
   targets: z.number().int().min(1).optional(),
   // Extra targets per slot level above the spell's own (Hold Person).
   targetsPerSlot: z.number().int().min(1).optional(),
@@ -190,9 +195,14 @@ const SpellMechanics = z.object({
   // Why the spell stays "conjurar"; the catalogue treats it as 'cast'.
   castOnly: z.string().optional(),
   // Dice added per slot level above the spell's own, or, for a cantrip,
-  // whether it grows at character levels 5, 11 and 17.
-  scaling: z.object({ perSlot: z.string().optional(), cantrip: z.boolean().optional() }).optional(),
-});
+  // whether it grows at character levels 5, 11 and 17. perSlotEvery N adds the
+  // dice once per N whole levels above ("for every two slot levels"); 1 when absent.
+  scaling: z
+    .object({ perSlot: z.string().optional(), perSlotEvery: z.number().int().min(1).optional(), cantrip: z.boolean().optional() })
+    .optional(),
+})
+  .refine((m) => !(m.fullOnSave && m.halfOnSave), { message: 'fullOnSave and halfOnSave exclude each other' })
+  .refine((m) => !m.fullOnSave || m.save !== undefined, { message: 'fullOnSave needs a save' });
 
 const Spell = z.object({
     level: z.number().int().min(0).max(9),

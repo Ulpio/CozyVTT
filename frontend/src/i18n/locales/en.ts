@@ -865,6 +865,7 @@ const en = {
     loses: 'loses concentration',
     save: '{{ability}} saving throw DC {{dc}}',
     halfOnSave: 'half on a save',
+    fullOnSave: 'full damage either way; the save only decides the effect',
     damageRoll: 'Damage rolled: {{parts}}',
     waitingSaves_one: 'Waiting for {{count}} save',
     waitingSaves_other: 'Waiting for {{count}} saves',

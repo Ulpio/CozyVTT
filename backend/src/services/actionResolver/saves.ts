@@ -145,7 +145,7 @@ function rollSaveFor(
   const roll = rollSave(save.bonus, m, rng);
   const success = saveSucceeds(roll.total, save.dc);
   Object.assign(save, { status: 'rolled', mode: m, d20s: roll.d20s, total: roll.total, success, rolledBy, rolledAt: new Date().toISOString() });
-  const parts = partsTaken(card.damageRoll ?? [], success, card.save?.halfOnSave ?? false);
+  const parts = partsTaken(card.damageRoll ?? [], success && !card.save?.fullOnSave, card.save?.halfOnSave ?? false);
   if (parts.length > 0) entry.damage = [...(entry.damage ?? []), ...parts];
   if (token) changeHitPoints(entry, token, sheet, -parts.reduce((s, d) => s + d.total, 0), edits, card.undo);
 }
@@ -310,6 +310,7 @@ export async function resolveTargetedAction(
       const lines = damageLines(spec, undefined, actorSheet?.data ?? null, slotLevel);
       if (lines.length > 0) card.damageRoll = rollLines(lines, rng);
       card.save = { ability: effect.ability, dc: effect.dc, halfOnSave: effect.halfOnSave };
+      if (effect.fullOnSave) card.save.fullOnSave = true;
       if (targeting?.kind === 'area') card.area = { ...targeting.area };
       for (const { token } of picked) {
         if (entries.has(token.id)) continue;

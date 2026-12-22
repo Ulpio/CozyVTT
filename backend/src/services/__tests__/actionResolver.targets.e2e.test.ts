@@ -13,6 +13,8 @@ import { resolve } from 'path';
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { resolveAction, rollConcentration, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
+import { rollPendingSave } from '../actionResolver/saves';
+import { spellcastingModifier } from '../../rules/actions/catalogue';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 
@@ -37,6 +39,10 @@ const SPELLS: Record<string, { level: number; range: string; concentration?: boo
   'dreno-inventado': { level: 1, range: 'Pessoal', mechanics: { attack: 'melee', damage: [{ dice: '3d6', type: 'necrótico' }], selfHeal: 'half-damage' } },
   'dreno-duplo': { level: 1, range: '9 metros', mechanics: { attack: 'melee', damage: [{ dice: '1d6', type: 'necrótico' }], selfHeal: 'half-damage', targets: 2 } },
   'cura-propria': { level: 1, range: 'Pessoal', mechanics: { healing: '1d8', damage: [] } },
+  // Level 2, to be cast with higher slots: a die per slot, a die per two slots with the caster's modifier, and damage a save does not reduce.
+  'arma-inventada': { level: 2, range: '18 metros', mechanics: { attack: 'melee', damage: [{ dice: '1d8', type: 'energia' }, { dice: '1d4', type: 'fogo' }], damageAddsModifier: true, scaling: { perSlot: '1d8', perSlotEvery: 2 } } },
+  'cura-lenta': { level: 2, range: 'Toque', mechanics: { healing: '1d8', damage: [], scaling: { perSlot: '1d8', perSlotEvery: 2 } } },
+  'brasa-inventada': { level: 2, range: '18 metros', mechanics: { save: 'con', damage: [{ dice: '2d8', type: 'fogo' }], fullOnSave: true, scaling: { perSlot: '1d8' } } },
   'raio-fraco': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [] } },
   'raio-ilegivel': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [{ dice: 'muito', type: 'fogo' }] } },
 };
@@ -206,6 +212,59 @@ describe('an attack with no damage', () => {
     const refused = { ok: false, error: 'This action cannot be resolved' };
     expect(await cast('raio-ilegivel', 'far')).toEqual(refused);
     expect(await resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: 'attack:1', targetTokenId: 'near', mode: 'normal' }, seq())).toEqual(refused);
+  });
+});
+
+describe('the numbers a spell adds', () => {
+  beforeEach(async () => {
+    const s = wizard();
+    for (const level of ['2', '3', '4', '5', '6']) s.spellcasting.slots[level] = { total: 4, expended: 0 };
+    await prisma.character.update({ where: { id: heroId }, data: { data: s } });
+  });
+  const totals = (card: any) => card.targets[0].damage.map((d: any) => d.total);
+
+  it('adds the casting modifier once, to the first damage part, critical or not', async () => {
+    const modifier = spellcastingModifier(await hero());
+    expect(modifier).toBeGreaterThan(0);
+    expect(totals(ok(await cast('arma-inventada', 'near', seq(15, 5, 2))).card)).toEqual([5 + modifier, 2]);
+    expect(totals(ok(await cast('arma-inventada', 'near', seq(20, 5, 6, 2, 3))).card)).toEqual([11 + modifier, 5]);
+  });
+
+  it('takes a negative casting modifier off', async () => {
+    const s = await hero();
+    s.stats.intelligence = { ...s.stats.intelligence, score: 8, modifier: -1 };
+    await prisma.character.update({ where: { id: heroId }, data: { data: s } });
+    expect(spellcastingModifier(await hero())).toBe(-1);
+    expect(totals(ok(await cast('arma-inventada', 'near', seq(15, 5, 2))).card)).toEqual([4, 2]);
+  });
+
+  it.each([[2, 1], [3, 1], [4, 2], [5, 2], [6, 3]])('grows once per two whole slot levels: slot %i rolls %i dice', async (slotLevel, dice) => {
+    const modifier = spellcastingModifier(await hero());
+    const attack = ok(await cast('arma-inventada', 'near', seq(15, ...Array(dice).fill(3), 1), { slotLevel }));
+    expect(totals(attack.card)).toEqual([3 * dice + modifier, 1]);
+    const heal = ok(await cast('cura-lenta', 'near', seq(...Array(dice).fill(3)), { slotLevel }));
+    expect(heal.card.targets[0].healing).toBe(3 * dice);
+  });
+
+  it('deals the whole damage on a save that only decides the effect, and still rolls it', async () => {
+    const saved = ok(await cast('brasa-inventada', 'near', seq(4, 5, 6, 19), { slotLevel: 3 }));
+    expect(saved.card.save).toMatchObject({ halfOnSave: false, fullOnSave: true });
+    expect(saved.card.targets[0]).toMatchObject({ save: { status: 'rolled', success: true }, hpAfter: 45 });
+    expect(projectActionCard(saved.card, p1).save).toMatchObject({ fullOnSave: true });
+    const failed = ok(await cast('brasa-inventada', 'ten', seq(4, 5, 1)));
+    expect(failed.card.targets[0]).toMatchObject({ save: { success: false }, hpAfter: 51 });
+  });
+
+  it('deals the whole damage when a player rolls that save later', async () => {
+    const out = ok(await cast('brasa-inventada', 'hero', seq(4, 5)));
+    expect((await hero()).hp.current).toBe(20);
+    const rolled = ok(await rollPendingSave(campaignId, p1, { messageId: out.messageId, targetTokenId: 'hero', mode: 'normal' }, seq(20)));
+    expect(rolled.card.targets[0]).toMatchObject({ save: { success: true }, hpAfter: 11 });
+    expect((await hero()).hp.current).toBe(11);
+  });
+
+  it('says nothing about it on the card of any other save', async () => {
+    expect(ok(await cast('golpe-inventado', 'near', seq(3, 4, 2))).card.save).not.toHaveProperty('fullOnSave');
   });
 });
 

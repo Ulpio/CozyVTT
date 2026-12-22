@@ -85,6 +85,8 @@ export interface SaveEffect {
   dc: number;
   damage: { dice: string; type: string }[];
   halfOnSave: boolean;
+  /** The save does not reduce the damage, it only decides the rest of the effect. */
+  fullOnSave?: true;
   /** Condition or follow-up text the numbers above do not capture. */
   extraText?: string;
 }

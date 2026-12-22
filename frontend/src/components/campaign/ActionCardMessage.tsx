@@ -147,6 +147,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
         <p>
           {t('actionCard.save', { ability: abilityName(card.save.ability), dc: card.save.dc })}
           {card.save.halfOnSave && <> · {t('actionCard.halfOnSave')}</>}
+          {card.save.fullOnSave && <> · {t('actionCard.fullOnSave')}</>}
         </p>
       )}
       {card.damageRoll && card.damageRoll.length > 0 && <p>{t('actionCard.damageRoll', { parts: damageText(card.damageRoll) })}</p>}

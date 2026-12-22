@@ -83,7 +83,9 @@ export interface ResolvedActionSpec {
   damage: { dice: string; type?: string }[];
   versatileDamage?: { dice: string; type?: string };
   healing?: { dice: string; addModifier: boolean };
-  scaling?: { perSlot?: string; cantrip?: boolean };
+  scaling?: { perSlot?: string; perSlotEvery?: number; cantrip?: boolean };
+  /** The first damage part adds the actor's spellcasting modifier, once and never doubled. */
+  damageAddsModifier?: true;
   extraText?: string;
   description?: string;
   save?: SaveEffect;
@@ -123,10 +125,12 @@ export interface CompendiumSpell {
     mechanics?: {
       attack?: 'melee' | 'ranged';
       damage?: { dice: string; type: string }[];
+      damageAddsModifier?: boolean;
       save?: Ability;
       healing?: string;
       healingAddsModifier?: boolean;
       halfOnSave?: boolean;
+      fullOnSave?: boolean;
       targets?: number;
       targetsPerSlot?: number;
       rays?: { count: number; perSlot?: number; cantripLevels?: boolean };
@@ -134,7 +138,7 @@ export interface CompendiumSpell {
       selfHeal?: 'half-damage';
       area?: { shape: string; size: string; width?: string };
       castOnly?: string;
-      scaling?: { perSlot?: string; cantrip?: boolean };
+      scaling?: { perSlot?: string; perSlotEvery?: number; cantrip?: boolean };
     };
   };
 }
@@ -289,10 +293,12 @@ function spellSpec(
   const heal = cleanDice(mech?.healing);
   if (resolution === 'heal' && heal) spec.healing = { dice: heal, addModifier: mech?.healingAddsModifier === true };
   if (mech?.scaling) spec.scaling = mech.scaling;
+  if (mech?.damageAddsModifier) spec.damageAddsModifier = true;
   if (mech?.selfHeal) spec.selfHeal = mech.selfHeal;
   if (resolution === 'save' && mech?.save) {
     const dc = fifthEditionSpellSaveDC(sheet);
     spec.save = { ability: mech.save, dc, damage: damage.map((d) => ({ dice: d.dice, type: d.type ?? '' })), halfOnSave: mech.halfOnSave === true };
+    if (mech.fullOnSave) spec.save.fullOnSave = true;
     option.saveAbility = mech.save;
     option.saveDc = dc;
   }

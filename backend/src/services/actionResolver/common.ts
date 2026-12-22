@@ -23,7 +23,7 @@ import { resendSoonIfCurrent, resendInitiativeFor } from '../../routes/maps';
 import logger from '../../utils/logger';
 import type { Token } from '../../websocket/shared';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
-import { characterLevel, type ResolvedActionSpec } from '../../rules/actions/catalogue';
+import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
 import type { ActionCard, ActionCardTarget, MaskedName, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { catalogueFor, featuresFor } from './catalogueFor';
@@ -305,6 +305,11 @@ export async function announce(campaignId: string, requester: Viewer, after: Aft
 // Dice, armour, slots
 // ---------------------------------------------------------------------------
 
+/** How many times a higher slot adds the spell's extra dice: one per level above its own, or one per `perSlotEvery` whole levels. */
+function slotSteps(spec: ResolvedActionSpec, slotLevel: number): number {
+  return Math.floor((slotLevel - (spec.option.spellLevel ?? 0)) / (spec.scaling?.perSlotEvery ?? 1));
+}
+
 /** The dice each damage line rolls for this cast or swing, before any critical. */
 export function damageLines(spec: ResolvedActionSpec, grip: 'one' | 'two' | undefined, sheet: Sheet | null, slotLevel: number | undefined) {
   let lines = spec.damage.map((d) => ({ ...d }));
@@ -319,15 +324,20 @@ export function damageLines(spec: ResolvedActionSpec, grip: 'one' | 'two' | unde
     lines = lines.map((d) => ({ ...d, dice: multiplyDice(d.dice, tier) }));
   }
   if (slotLevel !== undefined && lines.length > 0) {
-    const extra = repeatDice(spec.scaling?.perSlot, slotLevel - level);
+    const extra = repeatDice(spec.scaling?.perSlot, slotSteps(spec, slotLevel));
     if (extra) lines[0] = { ...lines[0], dice: `${lines[0].dice}+${extra}` };
+  }
+  // A flat number is not doubled by a critical hit.
+  if (spec.damageAddsModifier && sheet && lines.length > 0) {
+    const modifier = spellcastingModifier(sheet);
+    if (modifier !== 0) lines[0] = { ...lines[0], dice: `${lines[0].dice}${modifier > 0 ? '+' : ''}${modifier}` };
   }
   return lines;
 }
 
 export function healingDice(spec: ResolvedActionSpec, slotLevel: number | undefined): string | null {
   if (!spec.healing) return null;
-  const extra = slotLevel !== undefined ? repeatDice(spec.scaling?.perSlot, slotLevel - (spec.option.spellLevel ?? 0)) : null;
+  const extra = slotLevel !== undefined ? repeatDice(spec.scaling?.perSlot, slotSteps(spec, slotLevel)) : null;
   return extra ? `${spec.healing.dice}+${extra}` : spec.healing.dice;
 }
 
