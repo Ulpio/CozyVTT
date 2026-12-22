@@ -3,7 +3,8 @@ import type { Ability } from './monsterActions';
 import type { AreaSpec } from '../../utils/areaGeometry';
 import type { ItemEffect } from '../../utils/itemEffects';
 import type { TellingPart } from '../effects/aboutTarget';
-import type { CreatureFacts } from '../effects/types';
+import type { Moment } from '../effects/triggers';
+import type { CreatureFacts, EffectSource } from '../effects/types';
 import type { Item } from '../../utils/inventory';
 import type { ActionCost, TurnSpend } from '../../utils/turnEconomy';
 
@@ -253,6 +254,8 @@ export interface UndoRecord {
   consumed?: { characterId: string; entryId: string; entry: Item }[];
   /** The conditions the action put on tokens of `mapId`; one that was already there is not here. */
   appliedConditions?: { tokenId: string; name: string }[];
+  /** The once-a-turn effects of an item that fired by itself, marked used in that turn: `economy` holds those of an action. */
+  onceMarks?: { campaignId: string; tokenId: string; keys: string[]; round: number; currentTokenId: string | null };
   /** A pick-up of shot ammunition: per kind what went back on the stack and what had been counted, so the undo takes back just that. */
   ammoRecovered?: { characterId: string; back: { slug: string; itemId: string; amount: number; shot: number }[] };
   /** The rations a long rest ate: what to give back to each character, without touching the rest of the inventory. */
@@ -274,6 +277,39 @@ export interface EconomySpent {
   /** How many times the GM had given the action back when it was spent; absent for none. */
   restores?: number;
   dash?: true;
+}
+
+/** Why a question closed with nobody's answer: what it would have used, or who it was about, is no longer there. */
+export type PromptClosed = 'item' | 'charges' | 'once-per-turn' | 'gone' | 'target' | 'undone';
+
+/**
+ * A question on a card: whether to use an item's effect that fires at what the
+ * card tells, and costs a use. Only the GM and who controls the character are
+ * sent it.
+ */
+export interface CardPrompt {
+  id: string;
+  characterId: string;
+  itemName: string;
+  effect: ItemEffect;
+  status: 'open' | 'used' | 'declined' | 'closed';
+  /** Beside `closed`. */
+  reason?: PromptClosed;
+  /** GM-only: what the server needs to act on a yes. */
+  asked: {
+    source: EffectSource;
+    on: Moment['on'];
+    /** The character's token, which must still be on the map. */
+    tokenId?: string;
+    /** The other creature: who dealt the damage, or who was killed. */
+    otherTokenId?: string;
+    /** The card's target it answers to; undone with it. */
+    about?: string;
+    /** The players who controlled the character when it was asked. */
+    controllerUserIds: string[];
+    /** It would tell its player something of a creature they do not see: the GM alone reads and answers it. */
+    gmOnly?: true;
+  };
 }
 
 export interface ActionCard {
@@ -312,6 +348,12 @@ export interface ActionCard {
   /** GM-only: those that tell something of a target the actor's player does not see. */
   gmNotes?: string[];
   extraText?: string;
+  /** The items' effects waiting on a yes. */
+  prompts?: CardPrompt[];
+  /** GM-only: the cards of the items that fired at what this one did, in order, each with the target it answers to; undone with it. */
+  triggered?: { messageId: string; about?: string }[];
+  /** GM-only: the card is of an item that fired by itself, at this moment. Nothing fires at what it does. */
+  trigger?: Moment['on'];
   undo: UndoRecord;
   undoneAt?: string;
   undoPartial?: boolean;
@@ -384,6 +426,8 @@ export interface PlayerActionCard {
   itemOptionsUnused?: UnusedItemOption[];
   notes?: string[];
   extraText?: string;
+  /** Only those of the viewer's own characters. */
+  prompts?: Omit<CardPrompt, 'asked'>[];
   undoneAt?: string;
   undoPartial?: boolean;
 }
@@ -559,6 +603,8 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
     const healing = (card.itemHealing ?? []).filter((h) => !h.gmOnly);
     if (healing.length > 0) out.itemHealing = healing.map((h) => ({ ...h }));
   }
+  const prompts = (card.prompts ?? []).filter(({ asked }) => viewer.role === 'PLAYER' && !asked.gmOnly && asked.controllerUserIds.includes(viewer.userId));
+  if (prompts.length > 0) out.prompts = prompts.map(({ asked: _asked, ...prompt }) => prompt);
   // "Partial" names a target whose hit points the undo left: only one this
   // viewer sees, or a hidden one would show through. A card from before
   // targets were marked one by one keeps its own flag.

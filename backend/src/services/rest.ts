@@ -8,7 +8,8 @@
  * (at least one) of each pool, and ends every running state with its condition
  * on the character's tokens on the current map, and concentration with its
  * mark on every map. Either gives back the uses of
- * library items' effects that recharge on it. Neither is possible while a
+ * library items' effects that recharge on it, and then the items worn do what
+ * they do at the end of a rest (restEffects.ts). Neither is possible while a
  * fight is on. One card is posted per rest, listing for each character what
  * came back, and it records the sheets as they were so the GM can undo it.
  */
@@ -31,10 +32,11 @@ import { applyHpDelta } from '../websocket/handlers/characters';
 import type { Rng } from '../rules/actions/types';
 import { resourcePools, stateNameOf, type ActorFeature } from '../rules/actions/features';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
-import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
+import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, rolesIn, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
 import { endConcentration } from './actionResolver/concentration';
 import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
+import { fireOnRest } from './actionResolver/restEffects';
 import { spentItemUses } from './actionResolver/restUndo';
 
 export const COMBAT_REFUSAL = 'Não dá para descansar durante o combate.';
@@ -255,6 +257,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
   const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true, detailLevel: true } });
   const mapId = campaign?.currentMapId ?? undefined;
   const faithful = campaign?.detailLevel === 'FAITHFUL';
+  const roles = await rolesIn(campaignId);
 
   const outcome = await inMapLock(mapId, async (tx) => {
     const held = await holdSheetsWithItems(tx, ids);
@@ -264,6 +267,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
     const lines: string[] = [];
     const conditions: { tokenId: string; name: string }[] = [];
     const hungry: string[] = [];
+    const prompts: NonNullable<ActionCard['prompts']> = [];
     const library = await spentLibrary(tx, campaignId, [...held.values()]);
 
     for (const id of ids) {
@@ -283,6 +287,9 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       }
       const items = restItems(sheet, library, kind);
       came.push(...items.names.map((name) => `${name}: cargas`));
+      const fired = fireOnRest(sheet, edits.tokens.find((t) => t?.characterId === id), kind, roles, edits, rng);
+      came.push(...fired.came);
+      prompts.push(...fired.prompts);
       const { hp: _hp, ...after } = snapshot(sheet.data);
       const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], effectiveOf(sheet).sheet)).map(([key, pool]) => [key, pool.max]));
       const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before, after, usesMax: { ...usesMax, ...items.usesMax } };
@@ -323,6 +330,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       mode: 'normal',
       targets: [],
       extraText: lines.join('\n'),
+      ...(prompts.length > 0 ? { prompts } : {}),
       undo,
     };
     await writeTokens(tx, mapId, edits);

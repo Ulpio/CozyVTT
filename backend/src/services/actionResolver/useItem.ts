@@ -27,6 +27,7 @@ import { withMapsLocked } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { getSpiritVisibility, tokensSentTo } from '../../utils/spirit-layer';
 import { REFUSAL_MESSAGES } from '../../utils/turnEconomy';
+import type { Token } from '../../websocket/shared';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
 import { freshId } from './ammunition';
 import { markUsed, type Marked } from './attackItems';
@@ -55,13 +56,16 @@ import {
   writeSheets,
   writeTokens,
   type Actor,
+  type DealtBy,
   type HeldSheet,
+  type TokenEdits,
 } from './common';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, turnMarks, type EconomyUndo } from './economy';
 import { requestedIds } from './features';
 import { carriedLibrary, factsOf, holdSheetsWithItems } from './itemEffects';
 import { ItemUse, itemDamage, rollHealing } from './itemUse';
 import { settleItems } from './saves';
+import { eventsOf } from './triggerEvents';
 
 /** How far a touch reaches. */
 const TOUCH_FEET = 5;
@@ -120,6 +124,52 @@ function linesKept(effects: ActiveEffect[], happening: ActiveEffect[]): KeptLine
   const open = new Set(happening.filter((a) => !tellsOfTarget(a.effect)).map(lineOf));
   const asking = new Set(effects.filter((a) => tellsOfTarget(a.effect)).map(lineOf));
   return (['damage', 'healing', 'temporaryHealing'] as const).filter((line) => asking.has(line) && !open.has(line));
+}
+
+/**
+ * What an item's effects do: on `at` its damage and conditions when they are
+ * `aimed` at it, the healing beside them being the user's own, else its healing;
+ * and the notes. settleItems lands the conditions and gives the user's healing.
+ */
+export function applyItemEffects(
+  items: ItemUse,
+  effects: ActiveEffect[],
+  at: { entry: ActionCardTarget; token: Token; sheet: HeldSheet | null } | undefined,
+  aimed: boolean,
+  by: DealtBy,
+  edits: TokenEdits,
+  rng: Rng,
+): void {
+  const { undo } = items;
+  const of = <D extends EffectAction['do']>(kind: D): Sourced<Extract<EffectAction, { do: D }>>[] =>
+    effects.flatMap(({ source, effect }) => (effect.do.do === kind ? [{ value: effect.do as Extract<EffectAction, { do: D }>, source }] : []));
+  const heals = of('heal');
+  if (at && aimed) {
+    const { entry, token, sheet } = at;
+    const parts = of('extraDamage').map((d) => itemDamage(d, items.named(d.source, entry), false, rng));
+    if (parts.length > 0) entry.damage = parts;
+    takeDamage(entry, token, sheet, parts, edits, undo, by);
+    const conditions = of('applyCondition');
+    // A masked target is asked for one save: that of a condition everyone reads, before one that asks about it.
+    const secret = conditions.filter((c) => items.named(c.source, entry).gmOnly);
+    items.condition([...conditions.filter((c) => !secret.includes(c)), ...secret], entry);
+    items.heal(heals, entry, rng);
+  } else if (at) {
+    const { entry, token, sheet } = at;
+    const rolled = heals.map(({ value }) => ({ temporary: value.temporary, amount: rollHealing(value.amount, rng) }));
+    const healing = rolled.filter((h) => !h.temporary);
+    if (healing.length > 0) entry.healing = healing.reduce((sum, h) => sum + h.amount, 0);
+    changeHitPoints(entry, token, sheet, entry.healing ?? 0, edits, undo);
+    const temporary = rolled.filter((h) => h.temporary);
+    if (temporary.length > 0) {
+      entry.temporaryHealing = Math.max(...temporary.map((h) => h.amount));
+      raiseTemporaryHitPoints(entry, token, sheet, entry.temporaryHealing, edits, undo);
+    }
+  }
+  const notes = of('note').map(({ value, source }) => ({ value: value.text, source }));
+  items.note(notes, at?.entry);
+  // A condition's use is spent when it is known whether it is put on (saves.ts settleItems).
+  items.spend([...of('extraDamage'), ...heals, ...notes].map((s) => s.source));
 }
 
 /** Resolves the use of an item, for actionResolver.resolveAction. */
@@ -192,39 +242,13 @@ export async function resolveItemUse(
       damageTypes: able.flatMap(({ effect }) => (effect.do.do === 'extraDamage' ? [effect.do.damageType] : [])),
     };
     const happening = able.filter(({ effect }) => conditionsHold(effect.if, ctx));
-    const of = <D extends EffectAction['do']>(kind: D): Sourced<Extract<EffectAction, { do: D }>>[] =>
-      happening.flatMap(({ source, effect }) => (effect.do.do === kind ? [{ value: effect.do as Extract<EffectAction, { do: D }>, source }] : []));
 
     const items = new ItemUse(actorSheet, actorToken, effects, undo, effects);
     const edits = tokenEdits(tokens);
     const entry: ActionCardTarget | undefined = target ? newEntry(target, targetSheet, namedCharacter, roles) : undefined;
     const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: use.itemName, mode: 'normal', targets: entry ? [entry] : [], undo };
 
-    const heals = of('heal');
-    if (target && entry && use.targeting === 'creature') {
-      const parts = of('extraDamage').map((d) => itemDamage(d, items.named(d.source, entry), false, rng));
-      if (parts.length > 0) entry.damage = parts;
-      takeDamage(entry, target, targetSheet, parts, edits, undo, { target: self, distanceFeet });
-      const conditions = of('applyCondition');
-      // A masked target is asked for one save: that of a condition everyone reads, before one that asks about it.
-      const secret = conditions.filter((c) => items.named(c.source, entry).gmOnly);
-      items.condition([...conditions.filter((c) => !secret.includes(c)), ...secret], entry);
-      items.heal(heals, entry, rng);
-    } else if (target && entry) {
-      const rolled = heals.map(({ value }) => ({ temporary: value.temporary, amount: rollHealing(value.amount, rng) }));
-      const healing = rolled.filter((h) => !h.temporary);
-      if (healing.length > 0) entry.healing = healing.reduce((sum, h) => sum + h.amount, 0);
-      changeHitPoints(entry, target, targetSheet, entry.healing ?? 0, edits, undo);
-      const temporary = rolled.filter((h) => h.temporary);
-      if (temporary.length > 0) {
-        entry.temporaryHealing = Math.max(...temporary.map((h) => h.amount));
-        raiseTemporaryHitPoints(entry, target, targetSheet, entry.temporaryHealing, edits, undo);
-      }
-    }
-    const notes = of('note').map(({ value, source }) => ({ value: value.text, source }));
-    items.note(notes, entry);
-    // A condition's use is spent when it is known whether it is put on (saves.ts settleItems).
-    items.spend([...of('extraDamage'), ...heals, ...notes].map((s) => s.source));
+    applyItemEffects(items, happening, target && entry ? { entry, token: target, sheet: targetSheet } : undefined, use.targeting === 'creature', { target: self, distanceFeet }, edits, rng);
     settleItems(items, card, target && entry ? [{ entry, token: target, sheet: targetSheet }] : [], edits, rng);
     if (entry?.maskedName) items.spendUnmet(able.filter((a) => tellsOfTarget(a.effect)).map((a) => a.source));
     marked = await markUsed(campaignId, actorToken.id, items.onceKeys, turn.at, undo);
@@ -250,7 +274,7 @@ export async function resolveItemUse(
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
+    return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy);
     if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
@@ -259,5 +283,5 @@ export async function resolveItemUse(
 
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, messageId: outcome.messageId, card: outcome.card };
+  return { ok: true, messageId: outcome.messageId, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }

@@ -49,9 +49,10 @@ export interface CombatState {
 /**
  * A state as it is held and stored. `away` is what the combatants that left
  * the order during this round had spent, by tokenId, for one that is put back
- * in it; it is never sent.
+ * in it; it is never sent. Nor is `turnsFired`: the characters whose items
+ * have answered the start of their turn in that round (claimTurnStart).
  */
-export type HeldCombatState = CombatState & { away?: Record<string, TurnSpend> };
+export type HeldCombatState = CombatState & { away?: Record<string, TurnSpend>; turnsFired?: { round: number; characterIds: string[] } };
 
 /** A state as callers build it: a missing `spend` is filled in as fresh. */
 export type CombatStateInput = Omit<HeldCombatState, 'spend'> & { spend?: Record<string, TurnSpend> };
@@ -251,6 +252,22 @@ export function setState(campaignId: string, input: CombatStateInput): void {
       if (!state.combatants.some((c) => c.tokenId === tokenId)) rolled.delete(tokenId);
     }
   }
+}
+
+/**
+ * Claims the start of a character's turn in this round for its items to answer
+ * to; false when it was claimed already, whatever the order did since (the
+ * combatant taken out and put back, the same turn begun twice). The version is
+ * left as it is: nothing any page is sent has changed.
+ */
+export function claimTurnStart(campaignId: string, round: number, characterId: string): boolean {
+  const state = campaignStates.get(campaignId);
+  if (!state?.active) return false;
+  const claimed = state.turnsFired?.round === round ? state.turnsFired.characterIds : [];
+  if (claimed.includes(characterId)) return false;
+  state.turnsFired = { round, characterIds: [...claimed, characterId] };
+  queueWrite(campaignId);
+  return true;
 }
 
 /**

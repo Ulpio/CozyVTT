@@ -11,8 +11,13 @@
  * what it spent of the actor's turn (and an extra action it gave, and a once-a-turn mark it made)
  * while that turn is still going. A target undone on its own is skipped by the later undo of
  * the whole card, so nothing is given back twice.
+ *
+ * What items did by themselves at the action (triggered.ts) is on cards of their
+ * own, undone with it, or with the target they answer to, before anything else;
+ * and the questions still open close.
  */
 
+import type { Prisma } from '@prisma/client';
 import type { ActionCard, Viewer } from '../../rules/actions/actionCard';
 import { toJson } from '../../utils/prisma-json';
 import {
@@ -21,6 +26,7 @@ import {
   INVALID_TARGET,
   afterCommit,
   announce,
+  cardOf,
   mapTokensTx,
   refuse,
   restoreHitPoints,
@@ -40,11 +46,13 @@ import { giveBack, markOncePerTurn } from './economy';
 import { takeOffConditions } from './itemConditions';
 import { giveBackEffect, holdSheetsWithItems } from './itemEffects';
 import { changeUses } from './features';
+import { withPromptsClosed } from './prompts';
 import { restoreConsumed } from './useItem';
 import { atZero, restoreStates, setActiveState } from './statesAtZero';
 import { takeBackRest } from './restUndo';
 
-type UndoOutcome = { ok: true; card: ActionCard; partial: boolean } | { ok: false; error: string };
+/** `triggered`: the cards of items that had fired at what is undone, undone with it. */
+type UndoOutcome = { ok: true; card: ActionCard; partial: boolean; triggered?: { messageId: string; card: ActionCard }[] } | { ok: false; error: string };
 
 /** Gives a monster's spent recharge back to its token. */
 function restoreRecharge(card: ActionCard, edits: TokenEdits): void {
@@ -58,102 +66,159 @@ function restoreRecharge(card: ActionCard, edits: TokenEdits): void {
   if (!edits.changedTokenIds.includes(spent.tokenId)) edits.changedTokenIds.push(spent.tokenId);
 }
 
-/** The GM takes an action back: hit points that nothing changed since, and the slot, concentration and recharge always. */
+/** The characters whose sheets undoing a card may change. */
+function charactersOf({ undo }: ActionCard): (string | undefined)[] {
+  return [
+    ...undo.hp.map((h) => h.characterId),
+    undo.slot?.characterId,
+    undo.concentration?.characterId,
+    ...(undo.concentrationEnded ?? []).map((c) => c.characterId),
+    ...(undo.statesEnded ?? []).map((s) => s.characterId),
+    ...(undo.uses ?? []).map((u) => u.characterId),
+    ...(undo.effectUses ?? []).map((u) => u.characterId),
+    ...(undo.consumed ?? []).map((c) => c.characterId),
+    undo.state?.characterId,
+    ...(undo.sheets ?? []).map((s) => s.characterId),
+    undo.ammo?.characterId,
+    undo.ammoRecovered?.characterId,
+    ...(undo.rations ?? []).map((r) => r.characterId),
+  ];
+}
+
+/** Locks and holds what undoing these cards may change, every sheet at once and in one order. */
+async function holdFor(tx: Prisma.TransactionClient, mapId: string | undefined, characterIds: (string | undefined)[]) {
+  const held = await holdSheetsWithItems(tx, characterIds.filter((id): id is string => !!id));
+  return { held, edits: await mapTokensTx(tx, mapId) };
+}
+
+interface StoredCard {
+  messageId: string;
+  card: ActionCard;
+}
+
+/** The cards of items that fired at what is being undone and still stand, the latest first, their rows locked. */
+async function triggeredCards(tx: Prisma.TransactionClient, campaignId: string, links: NonNullable<ActionCard['triggered']>): Promise<StoredCard[]> {
+  const found: StoredCard[] = [];
+  for (const { messageId } of [...links].reverse()) {
+    await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${messageId} FOR UPDATE`;
+    const row = await tx.message.findFirst({ where: { id: messageId, campaignId }, select: { metadata: true } });
+    const card = row ? cardOf(row.metadata) : null;
+    if (card && !card.undoneAt) found.push({ messageId, card });
+  }
+  return found;
+}
+
+/** Takes back all a card did on the sheets and tokens held, and returns the card as undone. */
+async function takeBack(
+  tx: Prisma.TransactionClient,
+  campaignId: string,
+  { messageId, card }: StoredCard,
+  held: Map<string, HeldSheet>,
+  edits: TokenEdits,
+): Promise<{ messageId: string; card: ActionCard; partial: boolean }> {
+  const { undo } = card;
+  // A target the GM already undid on its own is not given back again.
+  const alreadyUndone = new Set(card.targets.filter((t) => t.undoneAt).map((t) => t.tokenId));
+  const entries = undo.hp.filter((h) => !alreadyUndone.has(h.tokenId));
+
+  // Latest first, so a target changed twice by this card unwinds in order.
+  const left = new Set<string>();
+  for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) left.add(h.tokenId);
+
+  // What its damage ended comes back before what the action itself took up is dropped.
+  await restoreConcentration(tx, campaignId, undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
+  await restoreStates(tx, campaignId, undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
+
+  if (undo.slot) {
+    const sheet = held.get(undo.slot.characterId);
+    const slots = sheet?.data.spellcasting?.slots as Record<string, { total: number; expended: number }> | undefined;
+    const slot = slots?.[String(undo.slot.level)];
+    if (sheet && slots && slot) {
+      slots[String(undo.slot.level)] = { ...slot, expended: Math.max(0, (slot.expended ?? 0) - 1) };
+      sheet.changed = true;
+    }
+  }
+  if (undo.concentration) {
+    const sheet = held.get(undo.concentration.characterId);
+    // Only the concentration this action took up is taken back; a newer one stays. What it replaced
+    // comes back unless the cast behind that was undone in the meantime.
+    if (sheet && sameJson(sheet.data.concentratingOn ?? null, undo.concentration.after ?? null)) {
+      const posted = await tx.message.findUniqueOrThrow({ where: { id: messageId }, select: { createdAt: true } });
+      const { characterId, before } = undo.concentration;
+      sheet.data.concentratingOn = (await standingConcentration(tx, characterId, campaignId, before, posted.createdAt)) as Sheet['concentratingOn'];
+      sheet.changed = true;
+    }
+  }
+  restoreRecharge(card, edits);
+  restoreFeature(card, held, edits);
+  for (const tokenId of await takeOffConditions(tx, campaignId, undo, edits, (id) => !alreadyUndone.has(id))) left.add(tokenId);
+  // Before the uses, which are counted on the entry.
+  const renamed = restoreConsumed(undo, held);
+  for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), { ...use, itemId: renamed.get(use.itemId) ?? use.itemId });
+  const restLeft = restoreRest(card, held, edits);
+  restoreAmmunition(undo, held);
+  restoreRecovery(undo, held);
+  restoreRations(undo, held);
+
+  const now = new Date().toISOString();
+  // Every target still standing is undone with the card: a pending save is cancelled.
+  const targets = card.targets.map((t) => {
+    if (t.undoneAt) return t;
+    const next = { ...t, undoneAt: now };
+    if (left.has(t.tokenId)) next.undoSkipped = true;
+    return next;
+  });
+  const updated: ActionCard = { ...withPromptsClosed(card, 'undone'), targets, undoneAt: now };
+  const partial = left.size > 0 || restLeft;
+  if (partial) updated.undoPartial = true;
+  return { messageId, card: updated, partial };
+}
+
+/**
+ * Gives back what an undone card spent of a turn, while that turn is still
+ * going: its action, and the once-a-turn marks it made.
+ */
+async function giveTurnBack({ undo }: ActionCard): Promise<void> {
+  const { economy, onceMarks } = undo;
+  if (onceMarks) await markOncePerTurn(onceMarks.campaignId, onceMarks.tokenId, onceMarks.keys, onceMarks, false);
+  if (!economy) return;
+  await giveBack(economy, { extraAction: undo.extraAction === true });
+  // A once-a-turn mark its hit made is taken back too, only in that same turn.
+  const once = economy.oncePerTurn;
+  if (once) await markOncePerTurn(economy.campaignId, economy.tokenId, once.keys, { round: economy.round, currentTokenId: once.currentTokenId }, false);
+}
+
+/**
+ * The GM takes an action back: hit points that nothing changed since, and the
+ * slot, concentration and recharge always. What items did at it is undone first,
+ * and the questions still open on it close.
+ */
 export async function undoAction(campaignId: string, requester: Viewer, messageId: string): Promise<UndoOutcome> {
   if (requester.role !== 'GM') return refuse(GM_ONLY);
   const outcome = await withCardLocked(campaignId, messageId, async (tx, card) => {
     if (card.undoneAt) return refuse(ALREADY_UNDONE);
-    const { undo } = card;
-    // A target the GM already undid on its own is not given back again.
-    const alreadyUndone = new Set(card.targets.filter((t) => t.undoneAt).map((t) => t.tokenId));
-    const entries = undo.hp.filter((h) => !alreadyUndone.has(h.tokenId));
-
-    const characterIds = [
-      ...entries.map((h) => h.characterId),
-      undo.slot?.characterId,
-      undo.concentration?.characterId,
-      ...(undo.concentrationEnded ?? []).map((c) => c.characterId),
-      ...(undo.statesEnded ?? []).map((s) => s.characterId),
-      ...(undo.uses ?? []).map((u) => u.characterId),
-      ...(undo.effectUses ?? []).map((u) => u.characterId),
-      ...(undo.consumed ?? []).map((c) => c.characterId),
-      undo.state?.characterId,
-      ...(undo.sheets ?? []).map((s) => s.characterId),
-      undo.ammo?.characterId,
-      undo.ammoRecovered?.characterId,
-      ...(undo.rations ?? []).map((r) => r.characterId),
-    ].filter((id): id is string => !!id);
-    const held = await holdSheetsWithItems(tx, characterIds);
-    const edits = await mapTokensTx(tx, undo.mapId);
-
-    // Latest first, so a target changed twice by this card unwinds in order.
-    const left = new Set<string>();
-    for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) left.add(h.tokenId);
-
-    // What its damage ended comes back before what the action itself took up is dropped.
-    await restoreConcentration(tx, campaignId, undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
-    await restoreStates(tx, campaignId, undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
-
-    if (undo.slot) {
-      const sheet = held.get(undo.slot.characterId);
-      const slots = sheet?.data.spellcasting?.slots as Record<string, { total: number; expended: number }> | undefined;
-      const slot = slots?.[String(undo.slot.level)];
-      if (sheet && slots && slot) {
-        slots[String(undo.slot.level)] = { ...slot, expended: Math.max(0, (slot.expended ?? 0) - 1) };
-        sheet.changed = true;
-      }
-    }
-    if (undo.concentration) {
-      const sheet = held.get(undo.concentration.characterId);
-      // Only the concentration this action took up is taken back; a newer one stays. What it replaced
-      // comes back unless the cast behind that was undone in the meantime.
-      if (sheet && sameJson(sheet.data.concentratingOn ?? null, undo.concentration.after ?? null)) {
-        const posted = await tx.message.findUniqueOrThrow({ where: { id: messageId }, select: { createdAt: true } });
-        const { characterId, before } = undo.concentration;
-        sheet.data.concentratingOn = (await standingConcentration(tx, characterId, campaignId, before, posted.createdAt)) as Sheet['concentratingOn'];
-        sheet.changed = true;
-      }
-    }
-    restoreRecharge(card, edits);
-    restoreFeature(card, held, edits);
-    for (const tokenId of await takeOffConditions(tx, campaignId, undo, edits, (id) => !alreadyUndone.has(id))) left.add(tokenId);
-    // Before the uses, which are counted on the entry.
-    const renamed = restoreConsumed(undo, held);
-    for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), { ...use, itemId: renamed.get(use.itemId) ?? use.itemId });
-    const restLeft = restoreRest(card, held, edits);
-    restoreAmmunition(undo, held);
-    restoreRecovery(undo, held);
-    restoreRations(undo, held);
-
-    await writeTokens(tx, undo.mapId, edits);
+    const { mapId } = card.undo;
+    const cards = [...(await triggeredCards(tx, campaignId, card.triggered ?? [])), { messageId, card }];
+    const { held, edits } = await holdFor(tx, mapId, cards.flatMap((c) => charactersOf(c.card)));
+    const undone: Awaited<ReturnType<typeof takeBack>>[] = [];
+    for (const each of cards) undone.push(await takeBack(tx, campaignId, each, held, edits));
+    await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
-    const now = new Date().toISOString();
-    // Every target still standing is undone with the card: a pending save is cancelled.
-    const targets = card.targets.map((t) => {
-      if (t.undoneAt) return t;
-      const next = { ...t, undoneAt: now };
-      if (left.has(t.tokenId)) next.undoSkipped = true;
-      return next;
-    });
-    const updated: ActionCard = { ...card, targets, undoneAt: now };
-    const partial = left.size > 0 || restLeft;
-    if (partial) updated.undoPartial = true;
-    await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(updated) } });
-    return { ok: true as const, card: updated, partial, after: afterCommit(written, held, edits.changedTokenIds, undo.mapId, edits.elsewhere) };
+    for (const { messageId: id, card: updated } of undone) await tx.message.update({ where: { id }, data: { metadata: toJson(updated) } });
+    return { ok: true as const, undone, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   });
 
   if (!outcome.ok) return outcome;
-  // The turn's spend comes back only while that turn is still going.
-  const { economy } = outcome.card.undo;
-  if (economy) {
-    await giveBack(economy, { extraAction: outcome.card.undo.extraAction === true });
-    // A once-a-turn mark its hit made is taken back too, only in that same turn.
-    const once = economy.oncePerTurn;
-    if (once) await markOncePerTurn(economy.campaignId, economy.tokenId, once.keys, { round: economy.round, currentTokenId: once.currentTokenId }, false);
-  }
+  const { undone } = outcome;
+  for (const { card } of undone) await giveTurnBack(card);
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, card: outcome.card, partial: outcome.partial };
+  const { card } = undone[undone.length - 1];
+  return { ok: true, card, partial: undone.some((u) => u.partial), ...triggeredOf(undone.slice(0, -1)) };
 }
+
+/** The undone cards of items, for the table to be told. */
+const triggeredOf = (undone: StoredCard[]): Pick<Extract<UndoOutcome, { ok: true }>, 'triggered'> =>
+  (undone.length > 0 ? { triggered: undone.map(({ messageId, card }) => ({ messageId, card })) } : {});
 
 /**
  * Gives a class feature's spent uses back to its pools, and puts a state it
@@ -255,8 +320,14 @@ export async function undoTarget(
     const entries = card.undo.hp.filter((h) => h.tokenId === targetTokenId);
     const ended = (card.undo.concentrationEnded ?? []).filter((c) => c.tokenId === targetTokenId);
     const healed = drainedHealing(card);
-    const held = await holdSheetsWithItems(tx, [...entries, ...ended, ...(card.undo.statesEnded ?? []).filter((s) => s.tokenId === targetTokenId), ...(healed ? [healed] : [])].map((h) => h.characterId).filter((id): id is string => !!id));
-    const edits = await mapTokensTx(tx, card.undo.mapId);
+    // What items did at what happened to this target goes first, as with the whole card.
+    const fired = await triggeredCards(tx, campaignId, (card.triggered ?? []).filter((t) => t.about === targetTokenId));
+    const { held, edits } = await holdFor(tx, card.undo.mapId, [
+      ...[...entries, ...ended, ...(card.undo.statesEnded ?? []).filter((s) => s.tokenId === targetTokenId), ...(healed ? [healed] : [])].map((h) => h.characterId),
+      ...fired.flatMap((f) => charactersOf(f.card)),
+    ]);
+    const undone: Awaited<ReturnType<typeof takeBack>>[] = [];
+    for (const each of fired) undone.push(await takeBack(tx, campaignId, each, held, edits));
     let partial = false;
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
     if ((await takeOffConditions(tx, campaignId, card.undo, edits, (tokenId) => tokenId === targetTokenId)).length > 0) partial = true;
@@ -270,11 +341,13 @@ export async function undoTarget(
     target.undoneAt = new Date().toISOString();
     if (skipped) target.undoSkipped = true;
     if (partial) card.undoPartial = true;
-    await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(card) } });
-    return { ok: true as const, card, partial, after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId, edits.elsewhere) };
+    const updated = withPromptsClosed(card, 'undone', (p) => p.asked.about === targetTokenId);
+    for (const u of [...undone, { messageId, card: updated }]) await tx.message.update({ where: { id: u.messageId }, data: { metadata: toJson(u.card) } });
+    return { ok: true as const, card: updated, undone, partial: partial || undone.some((u) => u.partial), after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId, edits.elsewhere) };
   });
 
   if (!outcome.ok) return outcome;
+  for (const { card } of outcome.undone) await giveTurnBack(card);
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, card: outcome.card, partial: outcome.partial };
+  return { ok: true, card: outcome.card, partial: outcome.partial, ...triggeredOf(outcome.undone) };
 }

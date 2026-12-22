@@ -48,6 +48,7 @@ import { castItems, spellOf } from './spellItems';
 import { holdGrant } from './grantedSpell';
 import { cantripTier } from './dice';
 import { areaTargets } from './areaTargets';
+import { eventsOf, type TriggerEvent } from './triggerEvents';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 import {
   ALREADY_ROLLED,
@@ -576,7 +577,7 @@ export async function resolveTargetedAction(
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
+    return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy);
     if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
@@ -585,14 +586,14 @@ export async function resolveTargetedAction(
 
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, messageId: outcome.messageId, card: outcome.card };
+  return { ok: true, messageId: outcome.messageId, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 // ---------------------------------------------------------------------------
 // Pending saves
 // ---------------------------------------------------------------------------
 
-type CardOutcome = { ok: true; card: ActionCard } | Refusal;
+type CardOutcome = { ok: true; card: ActionCard; events?: TriggerEvent[] } | Refusal;
 
 /** Rolls these pending targets' saves on a card held under its lock, applies their damage and stores the card. */
 async function rollOnCard(
@@ -621,7 +622,9 @@ async function rollOnCard(
   await writeTokens(tx, mapId, edits);
   const written = await writeSheets(tx, held);
   await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(card) } });
-  return { ok: true as const, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
+  // What a trigger's own save does fires nothing more.
+  const events = card.trigger ? {} : eventsOf(edits, card.actor.tokenId, mapId);
+  return { ok: true as const, card, ...events, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
 }
 
 /** A target's player (or the GM) rolls its pending save; its damage enters with the result. */
@@ -644,7 +647,7 @@ export async function rollPendingSave(
   });
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, card: outcome.card };
+  return { ok: true, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 /** The GM rolls every save still pending on a card, each with no advantage picked. */
@@ -663,7 +666,7 @@ export async function rollRemainingSaves(
   });
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, card: outcome.card };
+  return { ok: true, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 /** The most cards a pending-save listing reads back. */

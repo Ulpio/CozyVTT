@@ -34,6 +34,7 @@ import { effectiveFor, effectiveOf, factsOf, originOf, type EffectChange, type I
 import { cantripTier, multiplyDice, repeatDice } from './dice';
 import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
 import { endStatesFallen } from './statesAtZero';
+import { noteHurt, type Hurt } from './triggerEvents';
 
 export { combineModes } from '../../rules/actions/rollMode';
 
@@ -447,6 +448,8 @@ export interface TokenEdits {
   endedStates?: NonNullable<UndoRecord['statesEnded']>;
   /** The marks, and conditions of tokens that moved, to change on other maps after the commit. */
   elsewhere?: MarksElsewhere[];
+  /** The damage taken, for the items that fire at it (triggerEvents.ts). */
+  hurt?: Hurt[];
 }
 
 export function tokenEdits(tokens: Token[]): TokenEdits {
@@ -540,7 +543,18 @@ export function takeDamage(
     }
   }
   const taken = parts.reduce((sum, p) => sum + takenOf(p), 0);
+  const current = () => (sheet ? extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>) : edits.tokens.find((t) => t?.id === target.id)?.hp)?.current;
+  const before = current();
   changeHitPoints(entry, target, sheet, -taken, edits, undo);
+  if (taken > 0) {
+    noteHurt(edits, {
+      tokenId: target.id,
+      ...(sheet ? { characterId: sheet.character.id } : {}),
+      damageTypes: parts.flatMap((p) => (p.type && takenOf(p) > 0 ? [p.type] : [])),
+      amount: taken,
+      fell: (before ?? 0) > 0 && (current() ?? 1) <= 0,
+    });
+  }
   return taken;
 }
 
@@ -671,14 +685,15 @@ export async function inMapLock<T>(mapId: string | undefined, fn: (tx: Prisma.Tr
  * Reads an action card for a change: under the map's lock (every write to a
  * card, and every hit point change on that map, takes it) and the message
  * row's own lock, read afresh once both are held. Two saves rolled on one
- * card at the same moment therefore apply one after the other.
+ * card at the same moment therefore apply one after the other. A whisper may
+ * hold one too: the card of an item that fired, told to the GM alone.
  */
 export async function withCardLocked<T>(
   campaignId: string,
   messageId: string,
   fn: (tx: Prisma.TransactionClient, card: ActionCard) => Promise<T | Refusal>,
 ): Promise<T | Refusal> {
-  const first = await prisma.message.findFirst({ where: { id: messageId, campaignId, type: 'CHARACTER_ACTION' }, select: { metadata: true } });
+  const first = await prisma.message.findFirst({ where: { id: messageId, campaignId, type: { in: ['CHARACTER_ACTION', 'WHISPER'] } }, select: { metadata: true } });
   const stored = first ? cardOf(first.metadata) : null;
   if (!stored) return refuse(NOT_FOUND);
   return inMapLock(stored.undo.mapId, async (tx) => {

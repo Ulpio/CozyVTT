@@ -1,0 +1,185 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- fixture sheets and socket payloads are JSON read loosely */
+/**
+ * What the table is sent when an item effect fires by itself: damage the GM
+ * deals by hand, an action's damage, the start of a turn, and `effect.answer`.
+ * Requires PostgreSQL at DATABASE_URL.
+ */
+
+import { readFileSync } from 'fs';
+import { resolve } from 'path';
+import request from 'supertest';
+import type { Socket as ClientSocket } from 'socket.io-client';
+import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
+import { createTestApp } from '../../__tests__/helpers/test-app';
+import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
+import { backgroundWork } from '../../utils/backgroundWork';
+import { clearState, flushCombatWrites, getState, setState } from '../initiativeState';
+
+jest.setTimeout(30000);
+
+const app = createTestApp();
+const SHEET = resolve(__dirname, '../../../../frontend/src/utils/guidedCreation/__tests__/fixtures/sheets/guerreiro.json');
+let server: WsTestServer;
+let gmId: string, gmEmail: string, p1Id: string, p2Id: string;
+let campaignId: string, mapId: string, heroId: string;
+let gm: ClientSocket, p1: ClientSocket, p2: ClientSocket;
+/** Every card each reader was sent, posted or changed, in order. */
+const got: Record<'gm' | 'p1' | 'p2', { event: string; id: string; type?: string; metadata: any }[]> = { gm: [], p1: [], p2: [] };
+
+const heal = (amount: string) => ({ do: 'heal', amount, temporary: false });
+const effect = (id: string, on: string, action: object, over: object = {}) => ({ id, when: { on }, if: [], do: action, limit: { kind: 'always' }, ...over });
+const charges = { limit: { kind: 'charges', max: 1, recharge: 'long' } };
+
+/** The hero wearing a ring that does this. */
+async function wears(...effects: object[]): Promise<void> {
+  const { id } = await prisma.campaignItem.create({ data: { campaignId, createdById: gmId, name: 'Anel de Seiva', kind: 'ring', rarity: 'uncommon', effects } as any });
+  await prisma.character.update({
+    where: { id: heroId },
+    data: {
+      data: {
+        ...JSON.parse(readFileSync(SHEET, 'utf8')), hp: { current: 20, maximum: 40, temporary: 0 },
+        inventory: [{ id: 'ring', name: 'Anel', quantity: 1, slot: 'ring1', equipped: true, campaignItemId: id }],
+      } as any,
+    },
+  });
+}
+const sheetOf = async () => (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as any;
+const settled = async () => {
+  await new Promise((r) => setTimeout(r, 400));
+  await backgroundWork.finished();
+};
+const ask = (who: ClientSocket, event: string, ...payload: unknown[]) => who.timeout(5000).emitWithAck(event, ...payload);
+const token = (over: object) => ({
+  imageUrl: '', size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, ...over,
+});
+
+beforeAll(async () => {
+  const users = await Promise.all(['GM', 'P1', 'P2'].map((n) => createTestUser({ displayName: `Triggers ws ${n}` })));
+  [gmId, p1Id, p2Id] = users.map((u) => u.id);
+  gmEmail = users[0].email;
+  campaignId = (await createTestCampaign(gmId, { name: 'Triggers ws', gameSystem: 'FIFTH_EDITION' })).id;
+  await prisma.campaignMembership.createMany({
+    data: [[gmId, 'GM'], [p1Id, 'PLAYER'], [p2Id, 'PLAYER']].map(([userId, role]) => ({ userId, campaignId, role: role as 'GM' | 'PLAYER', characterIds: [] })),
+  });
+  heroId = (await prisma.character.create({ data: { userId: p1Id, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Heroína', data: {} } })).id;
+  mapId = (await prisma.map.create({
+    data: {
+      campaignId, name: 'Arena', imageUrl: '', baseLayerUrl: '', width: 40, height: 40, gridSize: 50, feetPerSquare: 5, diagonalRule: 'flat', annotations: [],
+      tokens: [
+        token({ id: 'hero', name: 'Heroína', position: { x: 10, y: 10 }, characterId: heroId, controlledBy: p1Id, type: 'player' }),
+        token({
+          id: 'goblin', name: 'Goblin', position: { x: 11, y: 10 }, type: 'npc', hp: { current: 90, max: 90, temp: 0 },
+          statBlock: { ac: 10, hpMax: 90, abilities: {}, actions: [{ name: 'Nuvem', description: 'Ataque Corpo-a-Corpo com Arma: +40 para atingir, alcance 1,5 m, um alvo. Acerto: 3 (1d4 + 1) de dano cortante.' }] },
+        }),
+      ] as any,
+    },
+  })).id;
+  await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
+  server = await createWsTestServer();
+  const connect = async (id: string, who: keyof typeof got) => {
+    const s = await server.connectAndAuth(await server.loginAs(id), campaignId);
+    for (const event of ['chat.message', 'chat.message.updated']) s.on(event, (m: any) => got[who].push({ event, ...m }));
+    return s;
+  };
+  gm = await connect(gmId, 'gm');
+  p1 = await connect(p1Id, 'p1');
+  p2 = await connect(p2Id, 'p2');
+});
+
+beforeEach(async () => {
+  clearState(campaignId);
+  await prisma.message.deleteMany({ where: { campaignId } });
+  for (const list of Object.values(got)) list.length = 0;
+});
+
+afterAll(async () => {
+  for (const s of [gm, p1, p2]) s?.close();
+  clearState(campaignId);
+  await flushCombatWrites();
+  await server?.close();
+  await cleanupCampaigns([campaignId]);
+  await cleanupUsers([gmId, p1Id, p2Id]);
+  await prisma.$disconnect();
+});
+
+describe('damage dealt by hand', () => {
+  it('by the GM fires, on the character\'s hit points; healing and the player\'s own change do not', async () => {
+    await wears(effect('h', 'takeDamage', heal('2')));
+    p1.emit('character.hp.update', { characterId: heroId, delta: -5 });
+    gm.emit('character.hp.update', { characterId: heroId, delta: 1 });
+    await settled();
+    expect([(await sheetOf()).hp.current, got.p1.length]).toEqual([16, 0]);
+    gm.emit('character.hp.update', { characterId: heroId, delta: -5 });
+    await settled();
+    expect((await sheetOf()).hp.current).toBe(13);
+    expect(got.p2).toMatchObject([{ event: 'chat.message', metadata: { kind: 'action', actionName: 'Anel de Seiva', targets: [{ tokenId: 'hero', healing: 2 }] } }]);
+  });
+
+  it('on the sheet the GM saves fires; not with another maximum', async () => {
+    await wears(effect('h', 'takeDamage', heal('2')));
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
+    const { body } = await agent.get(`/api/characters/${heroId}`).expect(200);
+    const save = (hp: object) => agent.put(`/api/characters/${heroId}`).send({ data: { ...body.character.data, hp } });
+    const first = await save({ current: 12, maximum: 40, temporary: 0 });
+    expect(first.status).toBe(200);
+    await settled();
+    expect((await sheetOf()).hp.current).toBe(14);
+    await save({ current: 5, maximum: 30, temporary: 0 }).expect(200);
+    await settled();
+    expect((await sheetOf()).hp.current).toBe(5);
+  });
+});
+
+describe('effect.answer', () => {
+  it('answers a question on an action\'s card, the changed card and the new one going to each reader as they may read them', async () => {
+    await wears(effect('t', 'takeDamage', { do: 'extraDamage', dice: '1d4', damageType: 'piercing' }, charges));
+    // An 11 on the d20: the goblin hits.
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+    const { messageId } = await ask(gm, 'action.resolve', { mapId, actorTokenId: 'goblin', actionId: 'npc:actions:0', targetTokenId: 'hero', mode: 'normal' });
+    await settled();
+    dice.mockRestore();
+    // The action first, then its question.
+    expect(got.p1.map((m) => m.event)).toEqual(['chat.message', 'chat.message.updated']);
+    const [prompt] = got.p1[1].metadata.prompts;
+    expect(prompt).toEqual({ id: expect.any(String), characterId: heroId, itemName: 'Anel de Seiva', effect: expect.any(Object), status: 'open' });
+    expect(got.p2[1].metadata).not.toHaveProperty('prompts');
+
+    expect(await ask(p2, 'effect.answer', { messageId, promptId: prompt.id, use: true })).toMatchObject({ ok: false, error: 'Not your token' });
+    expect(await ask(p1, 'effect.answer', { messageId, promptId: prompt.id })).toMatchObject({ ok: false });
+    expect(await ask(p1, 'effect.answer', { messageId, promptId: prompt.id, use: true })).toEqual({ ok: true, status: 'used' });
+    await settled();
+    expect(got.p1.slice(2)).toMatchObject([
+      { event: 'chat.message.updated', id: messageId, metadata: { prompts: [{ status: 'used' }] } },
+      { event: 'chat.message', metadata: { targets: [{ tokenId: 'goblin' }] } },
+    ]);
+    expect(JSON.stringify([got.p1, got.p2])).not.toMatch(/"(undo|asked|triggered|trigger)"/);
+    expect(await ask(p1, 'effect.answer', { messageId, promptId: prompt.id, use: false })).toMatchObject({ ok: false, error: 'Essa pergunta já foi respondida.' });
+
+    // The GM's undo of the action tells of both cards.
+    await ask(gm, 'action.undo', { messageId });
+    await settled();
+    expect(got.p1.slice(4).map((m) => [m.event, m.metadata.undoneAt !== undefined])).toEqual([['chat.message.updated', true], ['chat.message.updated', true]]);
+  });
+});
+
+describe('the turn in the tracker', () => {
+  it('fires as the hero\'s turn begins, once for a double click', async () => {
+    await wears(effect('t', 'turnStart', heal('1')));
+    const entry = (tokenId: string, initiative: number, characterId: string | null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId });
+    setState(campaignId, { active: false, round: 0, currentTokenId: null, combatants: [entry('goblin', 20, null), entry('hero', 10, heroId)] });
+    gm.emit('initiative.start');
+    await settled();
+    expect(got.gm).toEqual([]);
+    const from = { round: 1, currentTokenId: 'goblin' };
+    gm.emit('initiative.next', from);
+    gm.emit('initiative.next', from);
+    await settled();
+    expect([getState(campaignId).currentTokenId, got.gm.length, (await sheetOf()).hp.current]).toEqual(['hero', 1, 21]);
+    // Round 2, the goblin gone from the order: the turn passes to the hero.
+    gm.emit('initiative.next', { round: 1, currentTokenId: 'hero' });
+    gm.emit('initiative.remove', { tokenId: 'goblin' });
+    await settled();
+    expect([getState(campaignId).round, got.gm.length, (await sheetOf()).hp.current]).toEqual([2, 2, 22]);
+  });
+});

@@ -28,6 +28,8 @@
  * a weapon hit adds: Sneak Attack, Divine Smite), attackItems.ts (what the
  * items of both sides bring to an attack), useItem.ts (an item used by
  * itself: a wand, a potion), grantedSpell.ts (a spell cast from an item),
+ * triggered.ts (items that fire by themselves on what an action did), prompts.ts
+ * (the questions those ask),
  * common.ts (what they share), dice.ts and catalogueFor.ts.
  */
 
@@ -96,6 +98,7 @@ import { spendAmmunition } from './actionResolver/ammunition';
 import { normalizedSheet } from './inventory';
 import type { SheetLike } from '../utils/inventory';
 import { applyRiders, chosenRiders, riderRefusal } from './actionResolver/riders';
+import { eventsOf, type TriggerEvent } from './actionResolver/triggerEvents';
 
 export {
   NOT_YOUR_TOKEN,
@@ -144,7 +147,7 @@ export interface ActionRequest {
 }
 
 export type ResolveOutcome =
-  | { ok: true; messageId: string; card: ActionCard }
+  | { ok: true; messageId: string; card: ActionCard; events?: TriggerEvent[] }
   | { ok: false; error: string; code?: 'needs-concentration-confirm' };
 
 // ---------------------------------------------------------------------------
@@ -438,7 +441,7 @@ export async function resolveAction(
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
+    return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy);
     if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
@@ -447,7 +450,7 @@ export async function resolveAction(
 
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, messageId: outcome.messageId, card: outcome.card };
+  return { ok: true, messageId: outcome.messageId, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 // ---------------------------------------------------------------------------
@@ -487,7 +490,7 @@ export async function rollConcentration(
   | { ok: false; error: string }
 > {
   if (requester.role === 'SPECTATOR') return refuse(NOT_YOUR_TOKEN);
-  const message = await prisma.message.findFirst({ where: { id: messageId, campaignId, type: 'CHARACTER_ACTION' }, select: { metadata: true } });
+  const message = await prisma.message.findFirst({ where: { id: messageId, campaignId, type: { in: ['CHARACTER_ACTION', 'WHISPER'] } }, select: { metadata: true } });
   const card = message ? cardOf(message.metadata) : null;
   if (!card) return refuse(NOT_FOUND);
   const target = card.targets.find((t) => t.tokenId === targetTokenId && t.concentrationCheckDc !== undefined);

@@ -993,6 +993,7 @@ const en = {
       itemNotAttuned: 'Attune to the item before using it.',
       itemUsedUp: 'There is none of that item left.',
       itemConditions: 'The item\'s conditions do not hold right now.',
+      alreadyAnswered: 'That question has already been answered.',
       oncePerTurn: 'Once per turn.',
       useAttackFirst: 'Use the Attack action first.',
       tooLongToCast: 'Takes too long to cast in a fight.',

@@ -22,6 +22,7 @@ import { z } from 'zod';
 import { takeRest } from '../../services/rest';
 import { clearConcentrationMarks } from '../../services/actionResolver/concentration';
 import { endStatesAtZero } from '../../services/actionResolver/features';
+import { runTriggers } from '../../services/actionResolver/triggered';
 import {
   COMPENDIUM_ITEM_NOT_FOUND, GIVE_NAME, GIVE_NOTES, GIVE_ONE_OF, GIVE_QUANTITY, attuneItem, equipItem, giveItem, openPack, recoverAmmo, type GiveTarget,
 } from '../../services/inventory';
@@ -29,7 +30,7 @@ import { GM_ONLY, NOTICE_LENGTH, NO_CHARACTER, sendNotice } from '../../services
 import { getState } from '../initiativeState';
 import { resendInitiative } from './initiative';
 import { viewerOf } from '../../services/actionMessages';
-import { announceMessage } from './actions';
+import { announceMessage } from '../cardMessages';
 import { emitCharacterUpdated } from '../utils';
 import { characterInCampaign } from '../../utils/characterCampaign';
 import { applyHitPointChange, grantTemporaryHitPoints } from '../../utils/rules/hitPoints';
@@ -293,7 +294,10 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
           logger.warn('States not ended at 0 hit points; the change of hit points stands', { err, characterId });
         }
       }
-
+      // Hit points the GM takes are damage, dealt by nobody the table knows; a player's own change is a correction.
+      if (delta < 0 && socket.role === 'GM') {
+        await runTriggers(socket.campaignId, [{ characterId, moment: { on: 'takeDamage', damageTypes: [], amount: -delta } }], {});
+      }
     } catch (error) {
       logger.error('character.hp.update failed', { err: error });
       socket.emit('error', { message: 'Não foi possível atualizar os PV do personagem.' });

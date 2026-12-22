@@ -40,12 +40,14 @@ import {
   type CombatantEntry,
   type CombatantSource,
   type CombatState,
+  type HeldCombatState,
 } from '../initiativeState';
 import { breakdownOf } from '../rollLog';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
 import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
 import { characterInitiative, readInitiativeSheets, type InitiativeSheets } from '../../services/itemInitiative';
 import { endAllStates } from '../../services/actionResolver/features';
+import { turnStarted } from '../../services/actionResolver/triggered';
 import { GM_ONLY } from '../../services/gmNotice';
 
 /** The parts of a turn the GM can give back with combat.restore. */
@@ -246,8 +248,8 @@ async function sentToEveryPlayer(campaignId: string, token: ReturnType<typeof re
 }
 
 /** The fight begun: round 1, on the first in the order (the highest initiative, unless the GM moved it). */
-function startedFight(state: CombatState): CombatState {
-  return beginTurn({ ...state, active: true, round: 1, acted: [] }, state.combatants[0].tokenId);
+function startedFight(state: CombatState): HeldCombatState {
+  return beginTurn({ ...state, active: true, round: 1, acted: [], turnsFired: undefined }, state.combatants[0].tokenId);
 }
 
 /** The campaigns whose missing initiatives are being rolled right now, and whether the fight starts after it. */
@@ -523,9 +525,12 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
 
       // The turn passes on, and an emptied order ends the fight, as when a
       // combatant's token is deleted (withoutCombatants).
-      const next = withoutCombatants(getCombatState(socket.campaignId), (c) => c.tokenId === tokenId);
-      if (next) setCombatState(socket.campaignId, next);
-      await broadcastInitiativeState(socket.campaignId);
+      const campaignId = socket.campaignId;
+      const before = getCombatState(campaignId);
+      const next = withoutCombatants(before, (c) => c.tokenId === tokenId);
+      if (next) setCombatState(campaignId, next);
+      await broadcastInitiativeState(campaignId);
+      if (next) await turnStarted(campaignId, before, next);
     } catch (error) {
       logger.error('initiative.remove failed', { err: error });
       socket.emit('error', { message: 'Não foi possível remover da iniciativa.' });
@@ -728,8 +733,10 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       const rolled = getCombatState(campaignId);
       const failed = rolled.combatants.filter((c) => c.initiative === null && missing.some((m) => m.tokenId === c.tokenId));
       const starts = request.start && !rolled.active && rolled.combatants.length > 0;
-      if (starts && failed.length === 0) setCombatState(campaignId, startedFight(rolled));
+      const started = starts && failed.length === 0 ? startedFight(rolled) : null;
+      if (started) setCombatState(campaignId, started);
       await broadcastInitiativeState(campaignId);
+      if (started) await turnStarted(campaignId, rolled, started);
       if (failed.length > 0) {
         const names = failed.map((c) => c.name).join(', ');
         socket.emit('error', { message: `Não foi possível rolar a iniciativa de: ${names}.${starts ? ' O combate não começou.' : ''}` });
@@ -786,8 +793,10 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       if (state.active) { socket.emit('error', { message: 'O combate já começou.' }); return; }
       if (state.combatants.length === 0) { socket.emit('error', { message: 'Adicione combatentes antes de iniciar o combate.' }); return; }
 
-      setCombatState(socket.campaignId, startedFight(state));
+      const started = startedFight(state);
+      setCombatState(socket.campaignId, started);
       await broadcastInitiativeState(socket.campaignId);
+      await turnStarted(socket.campaignId, state, started);
       logger.info('initiative.start', { campaignId: socket.campaignId, first: state.combatants[0].name });
     } catch (error) {
       logger.error('initiative.start failed', { err: error });
@@ -834,6 +843,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       const moved = nextTurn(state);
       setCombatState(campaignId, moved);
       await broadcastInitiativeState(campaignId);
+      await turnStarted(campaignId, state, moved);
       logger.debug('initiative.next', { round: moved.round, current: moved.currentTokenId, campaignId });
     } catch (error) {
       logger.error('initiative.next failed', { err: error });

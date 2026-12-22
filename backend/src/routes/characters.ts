@@ -46,6 +46,8 @@ import type { Sheet } from '../services/actionResolver/common';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting } from '../utils/rules/fifthEdition';
 import { clearConcentrationMarks, sheetAtZero } from '../services/actionResolver/concentration';
 import { endStatesAtZero } from '../services/actionResolver/features';
+import { runTriggers } from '../services/actionResolver/triggered';
+import { inBackground } from '../utils/backgroundWork';
 import { endFreedAttunements, keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
 const router = Router();
@@ -1042,6 +1044,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         } catch (error) {
           logger.warn('States not ended at 0 hit points; the save stands', { err: error, characterId: updatedCharacter.id });
         }
+      }
+      // Hit points the GM lowers on the sheet are damage, dealt by nobody the table knows. With another maximum, or on a player's own save, it is the sheet being edited.
+      const [had, has] = [character.data, updatedCharacter.data].map((sheet) => extractCharacterHp(updatedCharacter.gameSystem, readJsonObject(sheet)));
+      const lost = had && has && had.max === has.max && has.current < had.current ? had.current + had.temp - has.current - has.temp : 0;
+      if (isGm && lost > 0) {
+        inBackground('item effects on damage dealt on the sheet', () =>
+          runTriggers(sheetCampaignId, [{ characterId: updatedCharacter.id, moment: { on: 'takeDamage', damageTypes: [], amount: lost } }], {}));
       }
     }
 

@@ -76,6 +76,7 @@ import { abilityOrigin, addModifiers, effectiveOf, factsOf, holdSheetsWithItems 
 import { AttackItems, withFlat, type Marked } from './attackItems';
 import { ItemUse } from './itemUse';
 import { settleItems } from './saves';
+import { eventsOf } from './triggerEvents';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 
 /** How far a touch reaches, and an unarmed strike. */
@@ -341,7 +342,7 @@ export async function resolveFeature(
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
+    return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy, { extraAction: granted });
     if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
@@ -350,7 +351,7 @@ export async function resolveFeature(
 
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
-  return { ok: true, messageId: outcome.messageId, card: outcome.card };
+  return { ok: true, messageId: outcome.messageId, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
 /**

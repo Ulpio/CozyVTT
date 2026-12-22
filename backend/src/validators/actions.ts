@@ -142,6 +142,12 @@ export const ActionUndoTargetSchema = z.object(
   { error: 'messageId and targetTokenId required' },
 );
 
+/** `effect.answer`: whether to use the item effect a card asks about. */
+export const EffectAnswerSchema = z.object(
+  { messageId: id('messageId'), promptId: id('promptId'), use: z.boolean({ error: 'use must be true or false' }) },
+  { error: 'messageId, promptId and use required' },
+);
+
 /** `action.pendingSaves` carries nothing; anything sent with it is ignored. */
 export const ActionPendingSavesSchema = z.unknown();
 
