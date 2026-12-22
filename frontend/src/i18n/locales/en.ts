@@ -1309,6 +1309,7 @@ const en = {
     character: 'Character',
     unnamed: 'Unnamed Character',
     levelLine: 'Level {{level}} {{race}} {{class}}',
+    levelLineOne: 'Level {{level}} {{name}}',
     player: 'Player: {{name}}',
     experience: 'Experience',
     abilityScores: 'Ability Scores',

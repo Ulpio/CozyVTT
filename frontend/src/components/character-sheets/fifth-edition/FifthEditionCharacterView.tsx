@@ -196,7 +196,11 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
             <h2 className="text-3xl font-bold mb-1">{data.characterName || t('sheet5e.unnamed')}</h2>
             <div className={`flex flex-wrap items-center gap-x-4 ${ink.soft}`}>
               <span>
-                {t('sheet5e.levelLine', { level: data.level, race: data.race, class: data.class })}
+                {data.race && data.class
+                  ? t('sheet5e.levelLine', { level: data.level, race: data.race, class: data.class })
+                  : data.race || data.class
+                    ? t('sheet5e.levelLineOne', { level: data.level, name: data.race || data.class })
+                    : t('sheet5e.level', { level: data.level })}
               </span>
               {data.alignment && <span>• {data.alignment}</span>}
               {data.background && <span>• {data.background}</span>}

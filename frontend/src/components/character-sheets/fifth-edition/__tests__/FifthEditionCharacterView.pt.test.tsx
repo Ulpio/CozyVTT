@@ -37,6 +37,17 @@ describe('the 5e sheet in Portuguese', () => {
     });
   });
 
+  it.each([
+    [{ race: '' }, 'Fighter, nível 1'],
+    [{ class: '' }, 'Human, nível 1'],
+    [{ race: '', class: '' }, 'Nível 1'],
+  ])('leaves out what the sheet does not say: %o', async (missing, line) => {
+    await inPortuguese(() => {
+      render(<FifthEditionCharacterView character={fifthEditionCharacter(missing)} onEdit={() => {}} />);
+      expect(screen.getByText(line)).toBeInTheDocument();
+    });
+  });
+
   it('shows spells, attacks, conditions and items in Portuguese', async () => {
     const character = fifthEditionCharacter({
       conditions: ['Blinded'],

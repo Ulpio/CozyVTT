@@ -1310,6 +1310,7 @@ const ptBR: Messages = {
     character: 'Personagem',
     unnamed: 'Personagem sem nome',
     levelLine: '{{class}} {{race}}, nível {{level}}',
+    levelLineOne: '{{name}}, nível {{level}}',
     player: 'Jogador: {{name}}',
     experience: 'Experiência',
     abilityScores: 'Atributos',
