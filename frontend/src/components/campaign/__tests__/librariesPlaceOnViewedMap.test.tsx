@@ -74,6 +74,18 @@ describe('placing from a library while the GM prepares a map', () => {
     await waitFor(() => expect(useGameStore.getState().tokenOrder).toEqual(['bat-token']));
   });
 
+  it('puts a second creature of a name beside the first, numbered', async () => {
+    act(() => { useGameStore.getState().setTokens([{ id: 'x', name: 'Boss Bat', type: 'npc', layer: 'token', position: { x: 10, y: 10 }, size: { width: 1, height: 1 } } as unknown as Token], 'map-prepared'); });
+    api.addToken.mockResolvedValue(placed('bat-token'));
+    render(<CreatureLibrary isOpen onClose={() => {}} />);
+    await userEvent.click(await screen.findByText('Boss Bat'));
+    await userEvent.click(screen.getByText('Place on Map'));
+    await waitFor(() => expect(api.addToken).toHaveBeenCalled());
+    const request = api.addToken.mock.calls[0][2];
+    expect(request.name).toBe('Boss Bat 2');
+    expect(request.position).not.toEqual({ x: 10, y: 10 });
+  });
+
   it('places a token template on the map on screen', async () => {
     api.addToken.mockResolvedValue(placed('torch-token'));
     render(<TokenTemplateLibrary isOpen onClose={() => {}} />);

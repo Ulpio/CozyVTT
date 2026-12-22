@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useTokenListIgnoringMovement } from '@/stores/gameStore';
+import { settleOnMap } from '@/utils/tokenPlacement';
 import api from '@/services/api';
 import type { Asset, CreateTokenRequest, Token, TokenDisplayMode } from '@/types';
 import { AssetType, AssetScope, TokenLayer, TokenType, TokenDisposition } from '@/types';
@@ -243,7 +244,7 @@ export default function TokenManager({ isOpen, onClose }: TokenManagerProps) {
         };
       }
 
-      const result = await api.addToken(campaign.id, viewedMap.id, tokenPayload);
+      const result = await api.addToken(campaign.id, viewedMap.id, settleOnMap(tokenPayload, viewedMap));
 
       // Optimistic local update then broadcast so other clients get the new token
       useGameStore.getState().addToken(result.token, viewedMap.id);
