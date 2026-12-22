@@ -1,4 +1,4 @@
-import { attackRowFor } from '../libraryWeapon';
+import { attackRowFor, refitAttackRows, type AttackRow } from '../libraryWeapon';
 
 const item = { id: 'inv-1', name: 'Espada' };
 const sheet = (str: number, dex: number, proficiencyBonus = 2) => ({
@@ -26,5 +26,33 @@ describe('attackRowFor', () => {
     expect(attackRowFor(item, { damage: { dice: '1d6', type: 'x' }, properties: [] }, sheet(8, 10)).damageRoll).toBe('1d6-1');
     const s = { proficiencyBonus: 2, stats: { strength: { score: 8, modifier: 3 } } };
     expect(attackRowFor(item, { damage: { dice: '1d6', type: 'x' }, properties: [] }, s).damageRoll).toBe('1d6+3');
+  });
+});
+
+describe('refitAttackRows', () => {
+  const stats = sheet(16, 10);
+  const long = { damage: { dice: '1d8', type: 'cortante' }, properties: ['versátil'], range: 'melee', versatile: '1d10' };
+  const spear = { damage: { dice: '1d6', type: 'perfurante' }, properties: ['versátil'], range: 'melee', versatile: '1d8', normalRange: 6 };
+  const made: AttackRow = attackRowFor(item, long, stats);
+  const twoHanded = { label: 'Duas mãos', damageRoll: '1d10+3', damageType: 'cortante' };
+
+  it('replaces only what is still as the old base made it', () => {
+    const typed = { ...made, attackBonus: 7, damageRoll: '2d8+3' };
+    expect(refitAttackRows([typed], [item], long, spear, stats, 5)).toEqual([{ ...typed, damageType: 'perfurante', range: 6 }]);
+  });
+
+  it("gives the two-handed line the new weapon's dice, and leaves one the player changed", () => {
+    const [row] = refitAttackRows([{ ...made, additionalDamage: [twoHanded, { ...twoHanded, damageRoll: '1d12' }] }], [item], long, spear, stats, 5);
+    expect(row.additionalDamage).toEqual([{ label: 'Duas mãos', damageRoll: '1d8+3', damageType: 'perfurante' }, { ...twoHanded, damageRoll: '1d12' }]);
+  });
+
+  it('leaves rows alone when the books no longer hold one of the weapons', () => {
+    expect(refitAttackRows([made], [item], 'unknown', spear, stats, 5)).toEqual([made]);
+    expect(refitAttackRows([made], [item], long, 'unknown', stats, 5)).toEqual([made]);
+  });
+
+  it('adds rows for a base gained only while the list has room', () => {
+    const other = { id: 'inv-2', name: 'Outra' };
+    expect(refitAttackRows([{ name: 'Soco' }], [item, other], 'none', long, stats, 2)).toEqual([{ name: 'Soco' }, made]);
   });
 });
