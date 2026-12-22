@@ -110,6 +110,7 @@ const ptBR: Messages = {
 
   gmNotice: {
     label: 'Aviso do mestre',
+    several: 'Avisos do mestre ({{count}})',
     labelTo: 'Aviso do mestre para {{name}}',
     close: 'Fechar',
   },

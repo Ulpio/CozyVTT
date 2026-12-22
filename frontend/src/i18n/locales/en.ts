@@ -107,6 +107,7 @@ const en = {
 
   gmNotice: {
     label: 'GM notice',
+    several: 'GM notice ({{count}})',
     labelTo: 'GM notice to {{name}}',
     close: 'Close',
   },

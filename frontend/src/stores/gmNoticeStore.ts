@@ -1,5 +1,5 @@
 // ============================================
-// The GM's notices waiting to be closed (zustand).
+// The GM's notices on the card (zustand).
 //
 // A card is raised only by a notice that arrives live; the chat's history
 // never reaches this store, so a reload shows none. Newest first.
@@ -16,14 +16,12 @@ export interface GmNotice {
 interface GmNoticeState {
   notices: GmNotice[];
   add: (notice: GmNotice) => void;
-  dismiss: (id: string) => void;
   clear: () => void;
 }
 
 export const useGmNoticeStore = create<GmNoticeState>((set) => ({
   notices: [],
   add: (notice) => set((s) => (s.notices.some((n) => n.id === notice.id) ? s : { notices: [notice, ...s.notices] })),
-  dismiss: (id) => set((s) => ({ notices: s.notices.filter((n) => n.id !== id) })),
   clear: () => set({ notices: [] }),
 }));
 
