@@ -9,7 +9,7 @@
 
 import { prisma } from '../config/database';
 import { sheetAsRead } from '../legacy/sheetConversion';
-import { fifthEditionBackfilledInitiativeBonus, resolveCharacterInitiative, type InitiativeResolution } from '../utils/rules/initiative';
+import { resolveCharacterInitiative, type InitiativeResolution } from '../utils/rules/initiative';
 import type { Token } from '../websocket/shared';
 import type { Sheet } from './actionResolver/common';
 import { libraryFor, statsWithItems } from './actionResolver/itemEffects';
@@ -43,12 +43,5 @@ export function characterInitiative({ characters, library }: InitiativeSheets, t
   const character = token.characterId ? characters.get(token.characterId) : undefined;
   if (!character) return null;
   const { gameSystem, sheet } = character;
-  if (gameSystem !== 'FIFTH_EDITION') return resolveCharacterInitiative(gameSystem, sheet);
-  const raised = statsWithItems(sheet as Sheet, library, token);
-  if (raised === sheet) return resolveCharacterInitiative(gameSystem, sheet);
-  // A sheet that stores only the total has its other bonus read off it with
-  // the Dexterity it was written for; read with the raised one, it would shrink
-  // by as much as the item gives.
-  const otherBonus = fifthEditionBackfilledInitiativeBonus(sheet);
-  return resolveCharacterInitiative(gameSystem, otherBonus === null ? raised : { ...raised, initiativeBonus: otherBonus });
+  return resolveCharacterInitiative(gameSystem, gameSystem === 'FIFTH_EDITION' ? statsWithItems(sheet as Sheet, library, token) : sheet);
 }

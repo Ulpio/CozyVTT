@@ -14,7 +14,7 @@ import { prisma } from '../../config/database';
 import { enabledBookIds } from '../../compendium/campaignBooks';
 import { collectEffects } from '../../rules/effects/collect';
 import { sameCondition } from '../../rules/effects/conditions';
-import { effectiveSheet } from '../../rules/effects/effectiveSheet';
+import { effectiveSheet, originOf, type EffectChange } from '../../rules/effects/effectiveSheet';
 import { saveModifiers } from '../../rules/effects/modifiers';
 import type { ActiveEffect, ArmourFacts, CreatureFacts, EffectSource, LibraryEffects } from '../../rules/effects/types';
 import type { ActionCardTarget, CardModifier, UndoRecord } from '../../rules/actions/actionCard';
@@ -25,14 +25,14 @@ import { extractCharacterHp } from '../../utils/characterHp';
 import type { ItemEffect } from '../../utils/itemEffects';
 import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
-import { runningStates, stateNameOf, type ActorFeature } from '../../rules/actions/features';
+import { runningStates, stateNameOf, statesInArmour, type ActorFeature } from '../../rules/actions/features';
 import { armourWorn } from '../inventory';
 import { featuresFor } from './catalogueFor';
 import { combineModes, holdSheets, type HeldSheet, type Sheet } from './common';
 import { MARK } from './concentration';
 
 type Db = PrismaClient | Prisma.TransactionClient;
-export type EffectChange = ReturnType<typeof effectiveSheet>['changes'][number];
+export { originOf, type EffectChange };
 
 interface BookWeapon {
   properties: string[];
@@ -116,15 +116,16 @@ export async function effectiveFor(
 }
 
 /**
- * The sheet with its abilities as its items leave them and every other number
- * as stored: what a roll that adds only an ability needs, with no read of the
- * armour or the weapons. The same sheet when no ability changes.
+ * The sheet with its abilities, and the initiative that follows from them, as
+ * its items leave them and every other number as stored: what a roll that adds
+ * only an ability needs, with no read of the armour or the weapons. The same
+ * sheet when no ability changes.
  */
 export function statsWithItems(sheet: Sheet, library: Map<string, LibraryEffects>, token?: Token): Sheet {
   const active = collectEffects(wornLibraryItems(sheet), library);
   if (active.length === 0) return sheet;
-  const { stats } = applied(sheet, active, { armour: { body: undefined, shield: false }, weapons: new Map() }, token).sheet;
-  return stats === sheet.stats ? sheet : { ...sheet, stats };
+  const { stats, initiativeBonus } = applied(sheet, active, { armour: { body: undefined, shield: false }, weapons: new Map() }, token).sheet;
+  return stats === sheet.stats ? sheet : { ...sheet, stats, ...(initiativeBonus === undefined ? {} : { initiativeBonus }) };
 }
 
 /** A character's running states whose benefits count now; no query with none running. */
@@ -134,8 +135,7 @@ async function statesFor(campaignId: string, sheet: Sheet, db: Db): Promise<Acto
   if (!states.some((s) => s.action.unlessHeavyArmor)) return states;
   // An armour the books do not know is not taken for a heavy one.
   const { body } = await armourWorn(campaignId, Array.isArray(sheet.inventory) ? sheet.inventory : [], db);
-  const heavy = typeof body === 'object' && body.category === 'heavy';
-  return states.filter((s) => !(heavy && s.action.unlessHeavyArmor));
+  return statesInArmour(states, typeof body === 'object' && body.category === 'heavy');
 }
 
 /** holdSheets with the effects of each sheet's items and its running states, for what reads numbers off them; nothing is set on a sheet with none. */
@@ -183,12 +183,6 @@ export function factsOf(token: Token | undefined, sheet: Sheet | null): Creature
     ...(typeof creatureType === 'string' ? { creatureType } : {}),
     ...(token?.hp ? { hp: { current: token.hp.current, max: token.hp.max } } : {}),
   };
-}
-
-/** A change the effective sheet made to one field, as a card names it: by its items, with their total. */
-export function originOf(changes: EffectChange[], field: string): CardModifier[] {
-  const change = changes.find((c) => c.field === field);
-  return change ? [{ label: [...new Set(change.sources.map((s) => s.itemName))].join(', '), value: change.to - change.from }] : [];
 }
 
 /** What items brought to a number that adds the best modifier of `abilities`: the items behind the one it now uses. */

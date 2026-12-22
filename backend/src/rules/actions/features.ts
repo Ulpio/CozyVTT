@@ -192,7 +192,7 @@ export function stateDamageBonus(states: ActorFeature[], spec: ResolvedActionSpe
 }
 
 /** The condition a state feature shows on its token: its state name, else the feature's. */
-export function stateNameOf(feature: ActorFeature): string {
+export function stateNameOf(feature: { name: string; action: Pick<FeatureAction, 'stateName'> }): string {
   return feature.action.stateName ?? feature.name;
 }
 
@@ -207,6 +207,11 @@ export function runningStates(features: ActorFeature[], sheet: FifthEditionChara
   return features
     .filter((f) => f.action.kind === 'state' && running.has(f.id))
     .map((f) => (Object.prototype.hasOwnProperty.call(STATE_GIVES, f.action.key) ? { ...f, action: { ...STATE_GIVES[f.action.key], ...f.action } } : f));
+}
+
+/** The running states that give what they give in the armour worn: some (Rage) give nothing in heavy armour. */
+export function statesInArmour(states: ActorFeature[], heavyArmour: boolean): ActorFeature[] {
+  return states.filter((s) => !(heavyArmour && s.action.unlessHeavyArmor));
 }
 
 /**
