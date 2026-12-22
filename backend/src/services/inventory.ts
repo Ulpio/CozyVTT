@@ -20,7 +20,7 @@ import type { CampaignItem, Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { characterInCampaign, mayReadCharacter } from '../utils/characterCampaign';
-import { acAfter, fitsSlot, planEquip, worn, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
+import { acAfter, fitsSlot, handFor, planEquip, worn, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
 import { ammoBundleSize, normalizeInventory, wornSlotsForSlug, type InventoryHints, type InventorySlot, type Item, type ItemKind, type SheetLike } from '../utils/inventory';
 import { freshSpend, getState, setState, withCombatLock, type TurnSpend } from '../websocket/initiativeState';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -29,7 +29,7 @@ import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { SHEET_LIST_MAX } from '../validators/game-systems/sheetLimits';
 import type { ArmourFacts } from '../rules/effects/types';
 import { enabledBookIds } from '../compendium/campaignBooks';
-import { attackRowFor, refitAttackRows, type AttackRow, type RowBase, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
+import { attackRowFor, refitAttackRows, withWeaponRow, type AttackRow, type RowBase, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
 import { MAX_ATTUNED } from '../rules/inventory/libraryFields';
 import { ITEM_KINDS, slotsForKind, type LibraryItemKind } from '../utils/itemEffects';
 import { GM_ONLY, NO_CHARACTER, noticeRecipient, sendNotice } from './gmNotice';
@@ -499,6 +499,19 @@ function weaponData(data: unknown): LibraryWeaponData | undefined {
   return { ...d, damage: d.damage, properties: Array.isArray(d.properties) ? d.properties : [] };
 }
 
+/**
+ * The attack rows with one for the weapon of the books `item` is
+ * (rules/inventory/libraryWeapon.ts); undefined when nothing changes: any
+ * other entry, or a weapon that has its row.
+ */
+function rowsWithWeapon(rows: unknown, item: Item, entry: Entry | undefined, items: Item[], sheet: unknown): AttackRow[] | undefined {
+  if (entry?.type !== 'weapon') return undefined;
+  const before = Array.isArray(rows) ? (rows as AttackRow[]) : [];
+  const ids = new Set(items.map((i) => i.id).filter((id): id is string => !!id));
+  const after = withWeaponRow(before, { id: item.id as string, name: item.name }, entry, entry.data, weaponData(entry.data), sheet as LibraryWeaponSheet, ids);
+  return after === before ? undefined : after;
+}
+
 /** How long an edit may run and wait to start, in ms: it holds every sheet of the campaign that carries the item. */
 const EDIT_TIMEOUT_MS = 30_000;
 const EDIT_MAX_WAIT_MS = 10_000;
@@ -526,8 +539,8 @@ export async function mayReadLibraryItem(campaignId: string, campaignItemId: str
 }
 
 /**
- * Edit a library item and, when its kind or base changes, fit every copy of it
- * to what it is now, all or nothing. The item's row is locked first and read
+ * Edit a library item and, when its name, kind or base changes, fit every copy
+ * of it to what it is now, all or nothing. The item's row is locked first and read
  * under the lock, so of two edits the second starts from what the first left,
  * and so does a copy given meanwhile (giveItem). Returns the item and the
  * characters whose sheets changed; null when the campaign has no such item.
@@ -542,7 +555,7 @@ export async function editLibraryItem(
     const before = await tx.campaignItem.findFirst({ where: { id: itemId, campaignId } });
     if (!before) return null;
     const item = await tx.campaignItem.update({ where: { id: itemId }, data });
-    return { item, changed: libraryRulesChanged(before, item) ? await refitLibraryCopies(tx, before, item) : [] };
+    return { item, changed: before.name !== item.name || libraryRulesChanged(before, item) ? await refitLibraryCopies(tx, before, item) : [] };
   }, { timeout: EDIT_TIMEOUT_MS, maxWait: EDIT_MAX_WAIT_MS });
   for (const id of outcome?.changed ?? []) {
     try {
@@ -557,8 +570,10 @@ export async function editLibraryItem(
 /**
  * Fit the copies of a library item to what it is now (`after`; it was
  * `before`): a copy in a body slot stays there if what it is now may be there,
- * and goes back to the backpack if not. The armour class follows by
- * difference, and the attack rows of the copies follow the base weapon.
+ * moves to the hand (or both) it now takes when nothing else is held, and goes
+ * back to the backpack if not. The armour class follows by difference, and the
+ * attack rows of the copies follow the base weapon. A copy and its attack row
+ * still named as the item was are renamed with it.
  * A sheet none of this changes is not written, so a page with it open can
  * still save it. Returns the characters changed.
  */
@@ -584,16 +599,24 @@ async function refitLibraryCopies(tx: Prisma.TransactionClient, before: Campaign
     const copies = inventory.filter((i) => i.campaignItemId === libraryId);
     // It left the campaign, or the copy left it, before its row was held.
     if (copies.length === 0 || h.character.campaignId !== campaignId) continue;
-    const next = inventory.map((i) => {
-      if (i.campaignItemId !== libraryId || i.slot === undefined) return i;
+    const renamed = <T extends { name: string }>(what: T): T => (before.name !== after.name && what.name === before.name ? { ...what, name: after.name } : what);
+    const next = inventory.map((copy) => {
+      if (copy.campaignItemId !== libraryId) return copy;
+      const i = renamed(copy);
+      if (i.slot === undefined) return i;
       if (mayGoInASlot(nowKnown, i) && fitsSlot(nowFacts(i), i.slot)) return i;
+      const hand = handFor(nowFacts(i), i.slot);
+      const alone = !inventory.some((o) => o !== copy && (o.slot === 'main' || o.slot === 'off' || o.slot === 'both'));
+      if (hand && hand !== i.slot && alone && mayGoInASlot(nowKnown, i)) return { ...i, slot: hand };
       const stowed: Item = { ...i, equipped: false };
       delete stowed.slot;
       return stowed;
     });
     const { ac } = acAfter(sheet, inventory, next, facts, nowFacts);
     const rows = (sheet.attacks ?? []) as AttackRow[];
-    const attacks = !baseChanged ? rows : refitAttackRows(rows, copies, oldBase, newBase, h.data as LibraryWeaponSheet, SHEET_LIST_MAX);
+    const copyIds = new Set(copies.map((c) => c.id));
+    const named = rows.map((row) => (row?.itemId !== undefined && copyIds.has(row.itemId) ? renamed(row) : row));
+    const attacks = !baseChanged ? named : refitAttackRows(named, copies.map(renamed), oldBase, newBase, h.data as LibraryWeaponSheet, SHEET_LIST_MAX);
     const acChanged = ac !== (sheet.armorClass ?? 10);
     const attacksChanged = JSON.stringify(attacks) !== JSON.stringify(rows);
     if (!acChanged && !attacksChanged && next.every((i, n) => i === inventory[n])) continue;
@@ -617,7 +640,8 @@ function newId(taken: Set<string>): string {
 /**
  * Open one pack of the inventory: it is replaced by its items (one of a
  * stack of packs is opened), each added to an item of the same compendium
- * entry, or of the same name when typed by hand, if the inventory has one.
+ * entry, or of the same name when typed by hand, if the inventory has one. A
+ * weapon comes with its attack row.
  */
 export async function openPack(campaignId: string, requester: Viewer, characterId: string, itemId: string): Promise<{ ok: true } | Refusal> {
   const refused = await characterToChange(campaignId, requester, characterId);
@@ -644,6 +668,7 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
     else items.splice(items.indexOf(pack), 1);
 
     const taken = new Set(items.map((i) => i.id).filter((id): id is string => !!id));
+    let attacks: AttackRow[] | undefined;
     for (const content of contents) {
       if ('ref' in content) {
         const key = `${book}/${content.ref.slug}`;
@@ -658,6 +683,7 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
         const same = items.find((i) => keyOf(i.compendiumRef) === key);
         if (same) {
           same.quantity = (same.quantity ?? 1) + quantity;
+          attacks = rowsWithWeapon(attacks ?? sheet.attacks, same, found, items, h.data) ?? attacks;
           continue;
         }
         // The books weigh in kilograms, the sheet in pounds (as the guided creation stores it); a bundle's weight is shared by its units.
@@ -669,6 +695,7 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
           ...(typeof kg === 'number' ? { weight: (kg * 2) / (bundle ?? 1) } : {}),
           compendiumRef: { bookId: book, slug: content.ref.slug },
         });
+        attacks = rowsWithWeapon(attacks ?? sheet.attacks, items[items.length - 1], found, items, h.data) ?? attacks;
       } else {
         const same = items.find((i) => !keyOf(i.compendiumRef) && plain(i.name) === plain(content.name));
         if (same) same.quantity = (same.quantity ?? 1) + content.quantity;
@@ -677,8 +704,9 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
     }
     // A longer list is a sheet no save would take. `items` is a copy: nothing has changed yet.
     if (items.length > SHEET_LIST_MAX) return refuse(PACK_DOES_NOT_FIT);
+    if (attacks && attacks.length > SHEET_LIST_MAX) return refuse(ATTACKS_FULL);
 
-    h.data = { ...sheet, inventory: items } as Sheet;
+    h.data = { ...sheet, inventory: items, ...(attacks ? { attacks } : {}) } as Sheet;
     h.changed = true;
     await writeSheets(tx, held);
     return { ok: true as const };
@@ -707,7 +735,8 @@ export type GiveTarget = { ref: { bookId: string; slug: string } } | { name: str
  * (an entry of a book the campaign uses: it takes the entry's name, weight in
  * pounds and `compendiumRef`; ammunition bundles become units) or typed free.
  * It adds to a stack of the same entry already in the backpack (or the ammo
- * slot) and never to a weapon or armour held in a hand or body slot. The row
+ * slot) and never to a weapon or armour held in a hand or body slot. A weapon
+ * comes with its attack row, unless the sheet has one for it. The row
  * is held like the other inventory changes. Then the owner, when a player at
  * the table, gets the "Você recebeu" notice; the item stands whether or not it
  * could be sent.
@@ -825,6 +854,7 @@ export async function giveItem(
       const same = apart ? undefined : items.find((i) => keyOf(i.compendiumRef) === key && i.slot === undefined) ?? items.find((i) => keyOf(i.compendiumRef) === key && i.slot === 'ammo');
       if (same) {
         same.quantity = (same.quantity ?? 1) + units;
+        attacks = rowsWithWeapon(sheet.attacks, same, entry, items, h.data);
         given = { id: same.id as string, name, quantity: units, ref: { bookId: entry.bookId, slug: entry.slug } };
       } else {
         const added = apart ? units : 1;
@@ -842,8 +872,10 @@ export async function giveItem(
             compendiumRef: { bookId: entry.bookId, slug: entry.slug },
           });
         }
+        attacks = rowsWithWeapon(sheet.attacks, items[items.length - 1], entry, items, h.data);
         given = { id, name, quantity: units, ref: { bookId: entry.bookId, slug: entry.slug } };
       }
+      if (attacks && attacks.length > SHEET_LIST_MAX) return refuse(ATTACKS_FULL);
     } else {
       if (items.length >= SHEET_LIST_MAX) return refuse(BACKPACK_FULL);
       const id = newId(taken);

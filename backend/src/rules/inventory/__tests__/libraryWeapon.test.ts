@@ -12,6 +12,11 @@ describe('attackRowFor', () => {
     expect(row).toMatchObject({ name: 'Espada', itemId: 'inv-1', attackBonus: 5, damageRoll: '1d8+3', damageType: 'cortante' });
   });
 
+  it('a versatile weapon also has its two-handed line, with the larger die', () => {
+    const row = attackRowFor(item, { damage: { dice: '1d8', type: 'cortante' }, properties: ['versátil'], range: 'melee', versatile: '1d10' }, sheet(16, 10));
+    expect(row).toMatchObject({ damageRoll: '1d8+3', additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d10+3', damageType: 'cortante' }] });
+  });
+
   it('a finesse weapon takes the better of strength and dexterity', () => {
     const row = attackRowFor(item, { damage: { dice: '1d8', type: 'perfurante' }, properties: ['acuidade'], range: 'melee' }, sheet(10, 18));
     expect(row).toMatchObject({ attackBonus: 6, damageRoll: '1d8+4' });
@@ -38,12 +43,29 @@ describe('refitAttackRows', () => {
 
   it('replaces only what is still as the old base made it', () => {
     const typed = { ...made, attackBonus: 7, damageRoll: '2d8+3' };
-    expect(refitAttackRows([typed], [item], long, spear, stats, 5)).toEqual([{ ...typed, damageType: 'perfurante', range: 6 }]);
+    expect(refitAttackRows([typed], [item], long, spear, stats, 5)).toEqual([
+      { ...typed, damageType: 'perfurante', range: 6, additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d8+3', damageType: 'perfurante' }] },
+    ]);
   });
 
   it("gives the two-handed line the new weapon's dice, and leaves one the player changed", () => {
     const [row] = refitAttackRows([{ ...made, additionalDamage: [twoHanded, { ...twoHanded, damageRoll: '1d12' }] }], [item], long, spear, stats, 5);
     expect(row.additionalDamage).toEqual([{ label: 'Duas mãos', damageRoll: '1d8+3', damageType: 'perfurante' }, { ...twoHanded, damageRoll: '1d12' }]);
+  });
+
+  it('adds the two-handed line for a versatile base, to a row that never had it too, and takes it off for one that is not', () => {
+    const short = { damage: { dice: '1d6', type: 'perfurante' }, properties: ['leve'], range: 'melee' };
+    const fire = { label: 'Fogo', damageRoll: '1d4' };
+    const { additionalDamage: _none, ...older } = made;
+    const [gained] = refitAttackRows([{ ...attackRowFor(item, short, stats), additionalDamage: [fire] }], [item], short, long, stats, 5);
+    expect(gained.additionalDamage).toEqual([twoHanded, fire]);
+    expect(refitAttackRows([older], [item], long, spear, stats, 5)[0].additionalDamage).toEqual([{ label: 'Duas mãos', damageRoll: '1d8+3', damageType: 'perfurante' }]);
+    expect(refitAttackRows([made], [item], long, short, stats, 5)[0]).not.toHaveProperty('additionalDamage');
+  });
+
+  it('takes off with its base a row made before rows had the two-handed line', () => {
+    const { additionalDamage: _none, ...older } = made;
+    expect(refitAttackRows([older, made], [item], long, 'none', stats, 5)).toEqual([]);
   });
 
   it('leaves rows alone when the books no longer hold one of the weapons', () => {

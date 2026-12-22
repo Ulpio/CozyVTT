@@ -270,14 +270,46 @@ describe('the GM changes the base of a library item', () => {
     expect(sheet.attacks[0]).toMatchObject({ itemId: entryId, damageRoll: '1d6+2' });
   });
 
-  it('a sword held in one hand turned into a two-handed one goes to the backpack', async () => {
+  it('a sword held in one hand turned into a two-handed one is held in both when the other hand is free', async () => {
     const { id, entryId } = await given('espada-longa');
     ok(await equipItem(campaignId, player, characterId, entryId, 'main'));
     await edit(id, weapon('espada-grande'));
     const sheet = await data();
+    expect(item(sheet, entryId)).toMatchObject({ slot: 'both', equipped: true });
+    expect(sheet.attacks[0]).toMatchObject({ damageRoll: '2d6' });
+  });
+
+  it('and goes to the backpack when something is in the other hand', async () => {
+    const { id, entryId } = await given('espada-longa');
+    const shield = ok(await giveItem(campaignId, gm, characterId, { campaignItemId: await libraryItem('shield') }, 1)).itemId;
+    ok(await equipItem(campaignId, player, characterId, entryId, 'main'));
+    ok(await equipItem(campaignId, player, characterId, shield, 'off'));
+    await edit(id, weapon('espada-grande'));
+    const sheet = await data();
+    expect(item(sheet, shield).slot).toBe('off');
     expect(item(sheet, entryId).slot).toBeUndefined();
     expect(item(sheet, entryId).equipped).toBe(false);
     expect(sheet.attacks[0]).toMatchObject({ damageRoll: '2d6' });
+  });
+
+  it('renames the copies and their rows with the item, but for a name the player typed', async () => {
+    const { id, entryId } = await given('espada-longa');
+    const other = ok(await giveItem(campaignId, gm, characterId, { campaignItemId: id }, 1)).itemId;
+    const sheet = await data();
+    sheet.inventory.find((i: any) => i.id === other).name = 'Presente da avó';
+    sheet.attacks.find((a: any) => a.itemId === other).name = 'Golpe da avó';
+    sheet.attacks.push({ name: 'Lâmina', attackBonus: 1, itemId: 'outra-coisa' });
+    await prisma.character.update({ where: { id: characterId }, data: { data: sheet } });
+
+    await edit(id, { ...weapon('espada-longa'), name: 'Lâmina do Alvorecer' });
+    const after = await data();
+    expect(item(after, entryId).name).toBe('Lâmina do Alvorecer');
+    expect(item(after, other).name).toBe('Presente da avó');
+    expect(after.attacks.map((a: any) => a.name)).toEqual(['Lâmina do Alvorecer', 'Golpe da avó', 'Lâmina']);
+    expect(after.attacks[0]).toEqual({ ...sheet.attacks[0], name: 'Lâmina do Alvorecer' });
+
+    await edit(id, { ...weapon('espada-curta'), name: 'Ferrão' });
+    expect((await data()).attacks[0]).toMatchObject({ name: 'Ferrão', damageRoll: '1d6+2' });
   });
 
   it('gives a row to a weapon that gains a base, and takes it from one that loses it', async () => {

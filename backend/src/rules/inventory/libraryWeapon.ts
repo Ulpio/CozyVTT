@@ -1,12 +1,15 @@
 /**
- * The attack rows of a library weapon: the one it is given with, from the compendium weapon it is built
- * on and the sheet it is given to. Ruling: a library weapon is treated as
- * proficient (the bonus is modifier plus proficiency bonus); revisited later.
+ * The attack rows of a weapon given to a sheet: a library weapon's, from the
+ * compendium weapon it is built on, and a compendium weapon's own. Ruling: the
+ * weapon is treated as proficient (the bonus is modifier plus proficiency
+ * bonus); revisited later.
  * When the GM changes the base weapon, the rows follow it without losing what
  * the player typed on them.
  */
 
 import type { Item } from '../../utils/inventory';
+import { FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX } from '../../validators/game-systems/sheetLimits';
+import { metresToFeet } from '../actions/rangeText';
 
 const FINESSE = 'acuidade';
 /** The label of the line that holds a versatile weapon's two-handed dice, as the action catalogue reads it. */
@@ -42,13 +45,21 @@ function weaponModifier(weapon: LibraryWeaponData, sheet: LibraryWeaponSheet): n
   return weapon.range === 'ranged' ? dex : str;
 }
 
+/** The two-handed damage line of a versatile weapon; undefined for any other. */
+function twoHandedLine(weapon: LibraryWeaponData, sheet: LibraryWeaponSheet): DamageLine | undefined {
+  if (!weapon.versatile) return undefined;
+  return { label: VERSATILE_LABEL, damageRoll: `${weapon.versatile}${signed(weaponModifier(weapon, sheet))}`, damageType: weapon.damage.type };
+}
+
+/** The row a library weapon is given with. */
 export function attackRowFor(
   item: { id: string; name: string },
   weapon: LibraryWeaponData,
   sheet: LibraryWeaponSheet,
-): { name: string; itemId: string; attackBonus: number; damageRoll: string; damageType: string; range?: number; properties: string[] } {
+): { name: string; itemId: string; attackBonus: number; damageRoll: string; damageType: string; range?: number; properties: string[]; additionalDamage?: DamageLine[] } {
   const properties = Array.isArray(weapon.properties) ? weapon.properties : [];
   const m = weaponModifier(weapon, sheet);
+  const twoHanded = twoHandedLine(weapon, sheet);
   return {
     name: item.name,
     itemId: item.id,
@@ -57,10 +68,11 @@ export function attackRowFor(
     damageType: weapon.damage.type,
     ...(typeof weapon.normalRange === 'number' ? { range: weapon.normalRange } : {}),
     properties,
+    ...(twoHanded ? { additionalDamage: [twoHanded] } : {}),
   };
 }
 
-interface DamageLine {
+export interface DamageLine {
   label?: string;
   damageRoll?: string;
   damageType?: string;
@@ -76,6 +88,46 @@ export interface AttackRow {
   range?: number;
   properties?: string[];
   additionalDamage?: DamageLine[];
+  compendiumRef?: { bookId: string; slug: string };
+}
+
+/** A weapon of the books that deals no damage (a net: none listed, or "0d0"). */
+const harmless = (weapon: Pick<LibraryWeaponData, 'damage'> | undefined) => !weapon || /^0/.test(weapon.damage.dice.trim());
+
+const plain = (text: unknown) => (typeof text === 'string' ? text.trim().toLowerCase() : '');
+
+/**
+ * The attack rows with one for `item`, a weapon of the books given with
+ * `ref`: the same rows when it has one, a row of that weapon or that name
+ * linked to no item of the sheet linked to it, else a new row, as the guided
+ * creation writes it (its range in feet). `weapon` is undefined for a weapon
+ * with no damage.
+ */
+export function withWeaponRow(
+  rows: AttackRow[],
+  item: { id: string; name: string },
+  ref: { bookId: string; slug: string },
+  data: Record<string, unknown>,
+  weapon: LibraryWeaponData | undefined,
+  sheet: LibraryWeaponSheet,
+  itemIds: ReadonlySet<string>,
+): AttackRow[] {
+  if (rows.some((row) => row?.itemId === item.id)) return rows;
+  const same = (row: AttackRow) => (row.compendiumRef ? row.compendiumRef.bookId === ref.bookId && row.compendiumRef.slug === ref.slug : plain(row.name) === plain(item.name));
+  const free = rows.findIndex((row) => row && (row.itemId === undefined || !itemIds.has(row.itemId)) && same(row));
+  if (free >= 0) return rows.map((row, n) => (n === free ? { ...row, itemId: item.id } : row));
+  const none = harmless(weapon);
+  const { range, additionalDamage, ...row } = attackRowFor(item, { ...(data as Partial<LibraryWeaponData>), properties: weapon?.properties ?? (Array.isArray(data.properties) ? data.properties : []), damage: weapon?.damage ?? { dice: '', type: '' } }, sheet);
+  return [
+    ...rows,
+    {
+      ...row,
+      ...(none ? { damageRoll: '', damageType: '' } : {}),
+      ...(range !== undefined ? { range: metresToFeet(range) } : {}),
+      ...(additionalDamage && !none ? { additionalDamage } : {}),
+      compendiumRef: { bookId: ref.bookId, slug: ref.slug },
+    },
+  ];
 }
 
 /** The weapon a library item is built on: none, one the books no longer hold, or what the book says. */
@@ -87,15 +139,21 @@ function sameRow(a: AttackRow, b: AttackRow): boolean {
   return text(a) === text(b);
 }
 
-/** The further damage lines without the old weapon's two-handed one, or with the new weapon's in its place. */
+const isTwoHanded = (line: DamageLine) => (line.label ?? '').trim() === VERSATILE_LABEL;
+
+/**
+ * The further damage lines without the old weapon's two-handed one, or with
+ * the new weapon's in its place. A versatile weapon with no two-handed line
+ * gains one: its old base had none, or the row is older than the line.
+ */
 function refitLines(lines: DamageLine[], was: LibraryWeaponData, now: LibraryWeaponData, sheet: LibraryWeaponSheet): DamageLine[] {
-  const roll = (weapon: LibraryWeaponData) => (weapon.versatile ? `${weapon.versatile}${signed(weaponModifier(weapon, sheet))}` : undefined);
-  const old = roll(was);
+  const old = twoHandedLine(was, sheet)?.damageRoll;
+  const made = twoHandedLine(now, sheet);
+  if (made && !lines.some(isTwoHanded) && lines.length < FIFTH_EDITION_ATTACK_DAMAGE_ROLLS_MAX) return [made, ...lines];
   return lines.flatMap((line) => {
-    const generated = old !== undefined && (line.label ?? '').trim() === VERSATILE_LABEL && line.damageRoll === old && (line.damageType ?? was.damage.type) === was.damage.type;
+    const generated = old !== undefined && isTwoHanded(line) && line.damageRoll === old && (line.damageType ?? was.damage.type) === was.damage.type;
     if (!generated) return [line];
-    const damageRoll = roll(now);
-    return damageRoll === undefined ? [] : [{ ...line, damageRoll, ...(line.damageType === undefined ? {} : { damageType: now.damage.type }) }];
+    return made ? [{ ...line, damageRoll: made.damageRoll, ...(line.damageType === undefined ? {} : { damageType: made.damageType }) }] : [];
   });
 }
 
@@ -111,11 +169,9 @@ function refitRow(row: AttackRow, was: LibraryWeaponData, now: LibraryWeaponData
     else Object.assign(kept, { [field]: made[field] });
   }
   kept.attackBonus = (row.attackBonus ?? 0) + (made.attackBonus ?? 0) - (old.attackBonus ?? 0);
-  if (row.additionalDamage) {
-    const lines = refitLines(row.additionalDamage, was, now, sheet);
-    if (lines.length > 0 || row.additionalDamage.length === 0) kept.additionalDamage = lines;
-    else delete kept.additionalDamage;
-  }
+  const lines = refitLines(row.additionalDamage ?? [], was, now, sheet);
+  if (lines.length > 0 || row.additionalDamage?.length === 0) kept.additionalDamage = lines;
+  else delete kept.additionalDamage;
   return kept;
 }
 
@@ -135,7 +191,12 @@ export function refitAttackRows(rows: AttackRow[], copies: Item[], was: RowBase,
     return rows.flatMap((row): AttackRow[] => {
       const copy = linkedTo(row);
       if (!copy) return [row];
-      if (typeof was === 'object' && sameRow(row, attackRowFor({ id: copy.id as string, name: copy.name }, was, sheet))) return [];
+      if (typeof was === 'object') {
+        const made: AttackRow = attackRowFor({ id: copy.id as string, name: copy.name }, was, sheet);
+        const { additionalDamage: _lines, ...older } = made;
+        // A row given before rows had the two-handed line is as it was made too.
+        if (sameRow(row, made) || sameRow(row, older)) return [];
+      }
       const { itemId: _itemId, ...own } = row;
       return [own];
     });
