@@ -141,6 +141,7 @@ import TemporaryHpDialog from '@/components/campaign/TemporaryHpDialog';
 import TokenLightDialog from '@/components/campaign/TokenLightDialog';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName, unknownCreature } from '@/utils/tokenDisplayName';
 import { setTokenFlag } from '@/utils/tokenFlags';
+import { MAP_FOCUS_ID } from '@/utils/focusMap';
 import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
 import FogCoversNotice from '@/components/campaign/FogCoversNotice';
 import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
@@ -483,6 +484,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // echo of it can be told from anyone else's change (map/ownEdits.ts).
   const [ownEdits] = useState(() => createOwnEdits());
   const [fogState, setFogState] = useState<FogState | null>(null);
+  /** The map the fog last received is of: until the next one's arrives, the last map's is still held. */
+  const [fogOfMap, setFogOfMap] = useState<string | null>(null);
   /** The map whose "players see nothing" notice the GM closed. */
   const [fogNoticeClosedFor, setFogNoticeClosedFor] = useState<string | null>(null);
   // Player view: list of revealed fog cell indices (derived from server fog:cells event).
@@ -1581,6 +1584,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     const handleFogUpdated = (data: { mapId: string; fogState: FogState }) => {
       if (!currentMapId || data.mapId !== currentMapId) return;
+      setFogOfMap(data.mapId);
       // Track newly-revealed cells for fade animation
       setFogState((prev) => {
         if (prev) {
@@ -1596,6 +1600,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
     const handleFogCells = (data: { mapId: string; revealedCells: number[] }) => {
       if (!currentMapId || data.mapId !== currentMapId) return;
+      setFogOfMap(data.mapId);
       setRevealedCells((prev) => {
         const newSet = new Set<number>(data.revealedCells);
         // Animate newly revealed cells
@@ -4483,13 +4488,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // The table's map wholly under fog, so its players see nothing of it: said
   // once the fog has arrived, not while previewing, preparing or painting.
   const fogCoversAll = isGM && !isPreparing && !previewing && !paint.on && fogEnabled && currentMap !== null
-    && fogState !== null && fogState.revealed.length > 0 && !fogState.revealed.some(Boolean)
+    && fogOfMap === currentMap.id && fogState !== null && fogState.revealed.length > 0 && !fogState.revealed.some(Boolean)
     && fogNoticeClosedFor !== currentMap.id;
   const fogNotice = fogCoversAll && (
     <FogCoversNotice onRevealAll={revealAll} onTurnOff={() => { void changeFogEnabled(false); }} onClose={() => setFogNoticeClosedFor(currentMap.id)} />
   );
   // The same map as a player has it, or as the GM previews them.
-  const unrevealedNote = currentMap && fogEnabled && viewerRevealed?.size === 0
+  const unrevealedNote = currentMap && fogEnabled && fogOfMap === currentMap.id && viewerRevealed?.size === 0
     && (previewing ? fogState !== null : userRole !== 'GM' && revealedCells !== null)
     ? i18n.t('mapView.notRevealed')
     : null;
@@ -4588,6 +4593,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           over it keep theirs. */}
       <div
         ref={layersRef}
+        id={MAP_FOCUS_ID}
         // The map's focus stop: it takes the token keys, and holds only the
         // canvases, so the panels over the map keep their own roles.
         tabIndex={0}
@@ -4937,6 +4943,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           {/* On a phone the stack is put away while Paint is on, so the map keeps room to paint on. */}
           {userRole === 'GM' && !(compact && paint.on) && (<>
           <GmFogControls
+            mapId={currentMap.id}
             fogMode={fogMode}
             fogEnabled={fogEnabled}
             onResetExploration={(currentMap.lightingEnabled ?? false) && explorationEnabled

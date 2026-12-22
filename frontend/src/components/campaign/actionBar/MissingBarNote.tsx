@@ -5,13 +5,13 @@
 // put one there. Closed, it stays closed for that map.
 // ============================================
 
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Info, X } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
+import { focusMap } from '@/utils/focusMap';
 
 export default function MissingBarNote() {
   const { t } = useTranslation();
@@ -20,7 +20,8 @@ export default function MissingBarNote() {
   const compact = useCompactLayout();
   const tokensMapId = useGameStore((s) => s.tokensMapId);
   const characterOnMap = useGameStore((s) => Object.values(s.tokens).some((token) => token.characterId));
-  const [closedFor, setClosedFor] = useState<string | null>(null);
+  const closedFor = useGameStore((s) => s.missingBarNoteClosedFor);
+  const close = useGameStore((s) => s.closeMissingBarNote);
 
   // Until this map's tokens have arrived, none on it means nothing.
   if (campaign?.gameSystem !== 'FIFTH_EDITION' || !currentMap || tokensMapId !== currentMap.id || closedFor === currentMap.id) return null;
@@ -43,7 +44,7 @@ export default function MissingBarNote() {
       <button
         type="button"
         aria-label={t('actionBar.missing.close')}
-        onClick={() => setClosedFor(currentMap.id)}
+        onClick={() => { close(currentMap.id); focusMap(); }}
         className="touch-target inline-flex min-h-8 min-w-8 shrink-0 items-center justify-center rounded-sm text-ink-muted hover:bg-brand/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
       >
         <X className="h-4 w-4" aria-hidden="true" />

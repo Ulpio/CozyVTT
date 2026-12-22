@@ -16,6 +16,7 @@ import tailwindTheme from 'tailwindcss/theme.css?raw';
 
 function renderPanel(over: Partial<{ fogMode: FogToolMode; fogEnabled: boolean; onResetExploration: () => void }> = {}) {
   const props = {
+    mapId: 'map-a',
     fogMode: null as FogToolMode,
     onFogModeChange: vi.fn(),
     onRevealAll: vi.fn(),
@@ -24,9 +25,9 @@ function renderPanel(over: Partial<{ fogMode: FogToolMode; fogEnabled: boolean; 
     onFogEnabledChange: vi.fn(),
     ...over,
   };
-  render(<GmFogControls {...props} />);
+  const view = render(<GmFogControls {...props} />);
   fireEvent.click(screen.getByText('Fog of War')); // the panel starts folded
-  return props;
+  return { ...props, change: (to: object) => view.rerender(<GmFogControls {...props} {...to} />) };
 }
 
 describe('GmFogControls', () => {
@@ -81,7 +82,7 @@ describe('GmFogControls', () => {
 describe('the Fog of War title', () => {
   it('is a button that says whether the panel is open, and folds it', () => {
     render(
-      <GmFogControls fogMode={null} onFogModeChange={vi.fn()} onRevealAll={vi.fn()} onHideAll={vi.fn()} fogEnabled onFogEnabledChange={vi.fn()} />
+      <GmFogControls mapId="map-a" fogMode={null} onFogModeChange={vi.fn()} onRevealAll={vi.fn()} onHideAll={vi.fn()} fogEnabled onFogEnabledChange={vi.fn()} />
     );
     const title = screen.getByRole('button', { name: 'Fog of War' });
     expect(title).toHaveAttribute('aria-expanded', 'false');
@@ -209,5 +210,35 @@ describe('a bulk action waiting to be confirmed', () => {
     expect(screen.getByLabelText('Reveal entire map')).toHaveTextContent('Reveal all');
     expect(props.onRevealAll).not.toHaveBeenCalled();
     expect(props.onHideAll).not.toHaveBeenCalled();
+  });
+
+  it('is dropped, with the word that one was done, when the map changes', () => {
+    const { change, ...props } = renderPanel();
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    change({ mapId: 'map-b' });
+    expect(screen.getByLabelText('Reveal entire map')).toHaveTextContent('Reveal all');
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    expect(props.onRevealAll).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    expect(screen.getByText('Entire map revealed.')).toBeInTheDocument();
+    change({ mapId: 'map-a' });
+    expect(screen.queryByText('Entire map revealed.')).toBeNull();
+  });
+
+  it('is dropped when a fog tool is picked, and stays dropped when it is put down', () => {
+    const { change } = renderPanel();
+    fireEvent.click(screen.getByLabelText('Hide entire map'));
+    change({ fogMode: 'fog-reveal' });
+    expect(screen.getByLabelText('Hide entire map')).toHaveTextContent('Hide all');
+    change({ fogMode: null });
+    expect(screen.getByLabelText('Hide entire map')).toHaveTextContent('Hide all');
+  });
+
+  it('gives the keyboard back to its button when cancelled', () => {
+    renderPanel();
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    screen.getByRole('button', { name: 'Cancel' }).focus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByLabelText('Reveal entire map')).toHaveFocus();
   });
 });

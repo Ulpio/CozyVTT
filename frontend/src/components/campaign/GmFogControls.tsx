@@ -7,13 +7,15 @@
  * nothing that would change what players see.
  */
 
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Eye, EyeOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export type FogToolMode = 'fog-reveal' | 'fog-hide' | null;
 
 interface GmFogControlsProps {
+  /** The map the panel acts on: a question asked of one map is not answered on another. */
+  mapId: string;
   fogMode: FogToolMode;
   onFogModeChange: (mode: FogToolMode) => void;
   onRevealAll: () => void;
@@ -47,6 +49,7 @@ function ConfirmPulse({ ring }: { ring: 'ring-brand' | 'ring-accent' }) {
 type BulkAction = 'revealAll' | 'hideAll' | 'reset';
 
 export default function GmFogControls({
+  mapId,
   fogMode,
   onFogModeChange,
   onRevealAll,
@@ -62,6 +65,18 @@ export default function GmFogControls({
   const [asking, setAsking] = useState<BulkAction | null>(null);
   /** The bulk action just done, said until the next one. */
   const [done, setDone] = useState<BulkAction | null>(null);
+  // Another map, or a fog tool picked: what was asked and what was done are
+  // of before. Set while drawing, so no click falls between.
+  const [seen, setSeen] = useState({ mapId, fogMode });
+  if (seen.mapId !== mapId || seen.fogMode !== fogMode) {
+    setSeen({ mapId, fogMode });
+    if (seen.mapId !== mapId || fogMode) {
+      setAsking(null);
+      setDone(null);
+    }
+  }
+  /** The bulk actions' buttons: Cancel gives the keyboard back to the one that asked. */
+  const buttons = useRef<Partial<Record<BulkAction, HTMLButtonElement | null>>>({});
   const confirmRevealAll = asking === 'revealAll';
   const confirmHideAll = asking === 'hideAll';
   const confirmReset = asking === 'reset';
@@ -83,7 +98,7 @@ export default function GmFogControls({
       {asking && actions.includes(asking) && (
         <span className="flex items-center justify-between gap-2">
           <span>{t(`gmFog.${asking}ConfirmHint`)}</span>
-          <button type="button" onClick={() => setAsking(null)} className="touch-target shrink-0 rounded px-2 py-1 font-medium text-brand-ink underline hover:bg-moss-green/10">
+          <button type="button" onClick={() => { buttons.current[asking]?.focus({ preventScroll: true }); setAsking(null); }} className="touch-target shrink-0 rounded px-2 py-1 font-medium text-brand-ink underline hover:bg-moss-green/10">
             {t('common.cancel')}
           </button>
         </span>
@@ -183,6 +198,7 @@ export default function GmFogControls({
         {/* Each Confirm? state takes dark text on its light fill, readable
             in every theme, and pulses a ring round it, never its label. */}
         <button
+          ref={(el) => { buttons.current.revealAll = el; }}
           onClick={() => press('revealAll', onRevealAll)}
           className={`touch-target relative flex-1 px-2 py-1 rounded font-medium transition-colors ${
             confirmRevealAll
@@ -196,6 +212,7 @@ export default function GmFogControls({
           {confirmRevealAll ? t('gmFog.confirm') : t('gmFog.revealAll')}
         </button>
         <button
+          ref={(el) => { buttons.current.hideAll = el; }}
           onClick={() => press('hideAll', onHideAll)}
           className={`touch-target relative flex-1 px-2 py-1 rounded font-medium transition-colors ${
             confirmHideAll
@@ -217,6 +234,7 @@ export default function GmFogControls({
       {onResetExploration && (
         <div className="pt-1 border-t border-moss-green/20">
           <button
+            ref={(el) => { buttons.current.reset = el; }}
             onClick={() => press('reset', () => onResetExploration?.())}
             className={`touch-target relative w-full px-2 py-1 rounded font-medium transition-colors ${
               confirmReset

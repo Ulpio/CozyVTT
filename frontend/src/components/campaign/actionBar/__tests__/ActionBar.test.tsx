@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useGameStore } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
+import { MAP_FOCUS_ID } from '@/utils/focusMap';
 import { h, token, longsword, fireBolt, magicMissile, scimitar, shortbow, fireBreath, rage, healingWord, sneakAttack, divineSmite, combatTurn } from './barHarness';
 
 vi.mock('@/contexts/CampaignContext', () => ({
@@ -632,6 +633,20 @@ describe("a character's weapon", () => {
 });
 
 describe('where the bar would be, with no token on the map', () => {
+  beforeEach(() => { act(() => { useGameStore.getState().closeMissingBarNote(null); }); });
+
+  it('stays closed for that map after a bar came and went, and leaves the keyboard on the map', () => {
+    const goblin = token({ id: 'goblin', name: 'Goblin' });
+    only(goblin);
+    render(<><div id={MAP_FOCUS_ID} tabIndex={0} /><ActionBar /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Close this note' }));
+    expect(document.getElementById(MAP_FOCUS_ID)).toHaveFocus();
+    only(goblin, token({ id: 'tok-fighter', characterId: 'c-fighter', name: 'Brienne' }));
+    expect(screen.getByRole('region', { name: 'Action bar' })).toBeInTheDocument();
+    only(goblin);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   const only = (...tokens: ReturnType<typeof token>[]) => act(() => { useGameStore.getState().setTokens(tokens, 'map-1'); });
 
   it('tells a player with a character why, and what to ask the GM; the note can be closed', () => {

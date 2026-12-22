@@ -182,6 +182,34 @@ describe('the GM on a map wholly under fog', () => {
     expect(notice()).toBeNull();
   });
 
+  it("is not told of a map whose fog has not arrived yet from the last map's", () => {
+    show();
+    gmFog(covered);
+    act(() => { h.set({ currentMap: map({ id: 'map-b' }) }); });
+    expect(notice()).toBeNull();
+    gmFog(covered, 'map-b');
+    expect(notice()).not.toBeNull();
+  });
+
+  it.each(['Reveal all', 'Turn fog off', 'Close this notice'])('leaves the keyboard on the map after %s', async (name) => {
+    show();
+    gmFog(covered);
+    const button = within(notice()!).getByRole('button', { name });
+    button.focus();
+    await act(async () => { fireEvent.click(button); });
+    expect(screen.getByRole('application')).toHaveFocus();
+  });
+
+  it("drops the panel's Confirm? when the map changes, so one click cannot reveal the next map", () => {
+    show();
+    gmFog(covered);
+    fireEvent.click(screen.getByText('Fog of War'));
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    act(() => { h.set({ currentMap: map({ id: 'map-b' }) }); });
+    fireEvent.click(screen.getByLabelText('Reveal entire map'));
+    expect(h.sent.filter(([event]) => event === 'fog:operation')).toEqual([]);
+  });
+
   it('may close it, for that map alone', () => {
     show();
     gmFog(covered);
@@ -204,6 +232,15 @@ describe('a player on a map wholly under fog', () => {
     expect(notice()).toBeNull();
     receive('fog:cells', { mapId: 'map-a', revealedCells: [1] });
     expect(screen.queryByText(PLAYER_NOTE)).toBeNull();
+  });
+
+  it("is not told so from the last map's fog", () => {
+    show();
+    receive('fog:cells', { mapId: 'map-a', revealedCells: [] });
+    act(() => { h.set({ currentMap: map({ id: 'map-b' }) }); });
+    expect(screen.queryByText(PLAYER_NOTE)).toBeNull();
+    receive('fog:cells', { mapId: 'map-b', revealedCells: [] });
+    expect(screen.getByText(PLAYER_NOTE)).toBeInTheDocument();
   });
 });
 
