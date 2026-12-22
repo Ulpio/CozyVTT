@@ -47,25 +47,17 @@ export function parseMonsterAction(description: string): MonsterAttack | null {
 
   if (acerto >= 0) {
     const after = rest.slice(acerto + 'Acerto:'.length);
-    const part = new RegExp(`${NUM}(?:\\s*\\(([^)]+)\\))?\\s+(?:de\\s+)?dano(?:\\s+(?:de|do|da))?\\s+([\\p{L}-]+)`, 'uy');
-    let first = new RegExp(part.source, 'u').exec(after);
+    let dmg = readDamage(after);
     // A damage figure that only follows the save is the save's, not the hit's.
     const saveAt = SAVE_RE.exec(after)?.index;
-    if (first && saveAt !== undefined && saveAt < first.index) first = null;
+    if (saveAt !== undefined && saveAt < dmg.start) dmg = NO_DAMAGE;
+    const first = dmg.parts.length > 0;
     let tail = '';
     if (first) {
-      let end = first.index;
-      let m: RegExpExecArray | null = first;
-      const next = new RegExp(`\\s*(?:,\\s*)?(?:mais|e)\\s+${part.source}`, 'uy');
-      while (m) {
-        const typeWord = m[3];
-        attack.damage.push({ dice: (m[2] ?? m[1]).trim(), type: /^(um|uma)$/i.test(typeWord) ? 'variável' : typeWord });
-        end = m.index + m[0].length;
-        next.lastIndex = end;
-        const n = next.exec(after);
-        m = n;
-      }
-      tail = after.slice(end).replace(/^[\s.,;]+/, '').trim();
+      attack.damage.push(...dmg.parts);
+      tail = after.slice(dmg.end).replace(/^[\s.,;]+/, '').trim();
+      // The two-handed figure is for the GM to read, not rolled.
+      if (dmg.alternative) tail = tail ? `${dmg.alternative}. ${tail}` : dmg.alternative;
     } else if (saveAt !== undefined) {
       tail = after.replace(/^[\s.,;]+/, '').trim();
     }
@@ -128,20 +120,45 @@ function sentenceEnd(text: string, index: number): number {
   return m ? index + m.index + m[0].length : text.length;
 }
 
-function readDamage(region: string): { parts: { dice: string; type: string }[]; end: number } {
+interface DamageRead {
+  parts: { dice: string; type: string }[];
+  /** Where the first part starts, and just past the last. */
+  start: number;
+  end: number;
+  /** A two-handed figure passed over to reach the damage added after it. */
+  alternative?: string;
+}
+
+const NO_DAMAGE: DamageRead = { parts: [], start: 0, end: 0 };
+
+/**
+ * The damage a text gives and what it adds to it ("mais 7 (2d6) de dano
+ * ..."). A two-handed figure between the two ("ou 6 (1d8 + 2) ... com as duas
+ * mãos, mais ...") only replaces the first, so the addition counts either way.
+ */
+function readDamage(region: string): DamageRead {
   const first = new RegExp(DAMAGE_PART, 'u').exec(region);
-  const parts: { dice: string; type: string }[] = [];
-  if (!first) return { parts, end: 0 };
-  const next = new RegExp(String.raw`\s*(?:,\s*)?(?:mais|e)\s+${DAMAGE_PART}`, 'uy');
+  if (!first) return NO_DAMAGE;
+  const more = String.raw`\s*(?:,\s*)?(?:mais|e)\s+${DAMAGE_PART}`;
+  const next = new RegExp(more, 'uy');
+  const twoHanded = new RegExp(String.raw`\s*(?:,\s*)?(ou\s+${DAMAGE_PART}[^.,;]*?\sm[ãa]os[^.,;]*?)(?=${more})`, 'uy');
+  const read: DamageRead = { parts: [], start: first.index, end: first.index };
   let m: RegExpExecArray | null = first;
-  let end = first.index;
   while (m) {
-    parts.push({ dice: (m[2] ?? m[1]).trim(), type: /^(um|uma)$/i.test(m[3]) ? 'variável' : m[3] });
-    end = m.index + m[0].length;
-    next.lastIndex = end;
+    // "(1d6 + 3 mais 1d4)" is one roll.
+    const dice = (m[2] ?? m[1]).trim().replace(/\s+mais\s+/gi, ' + ');
+    read.parts.push({ dice, type: /^(um|uma)$/i.test(m[3]) ? 'variável' : m[3] });
+    read.end = m.index + m[0].length;
+    next.lastIndex = twoHanded.lastIndex = read.end;
     m = next.exec(region);
+    const other = m || read.alternative ? null : twoHanded.exec(region);
+    if (other) {
+      read.alternative = other[1].trim();
+      next.lastIndex = other.index + other[0].length;
+      m = next.exec(region);
+    }
   }
-  return { parts, end };
+  return read;
 }
 
 /**
@@ -170,7 +187,7 @@ function readSave(text: string): SaveEffect | null {
   }
   // Damage that repeats ("no início de cada turno") is not the failed-save damage: leave it in the text.
   const sentenceStart = text.slice(0, m.index).lastIndexOf('. ') + 1;
-  if (dmg.parts.length > 0 && RECURRING.test(text.slice(sentenceStart, regionEnd))) dmg = { parts: [], end: 0 };
+  if (dmg.parts.length > 0 && RECURRING.test(text.slice(sentenceStart, regionEnd))) dmg = NO_DAMAGE;
   let rest: string;
   if (dmg.parts.length > 0) {
     save.damage = dmg.parts;

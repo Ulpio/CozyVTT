@@ -61,6 +61,36 @@ describe('parseMonsterAction', () => {
     expect(a?.damage).toEqual([{ dice: '3d10 + 5', type: 'concussão' }]);
   });
 
+  it.each([
+    ['after a comma', ', ou 6 (1d8 + 2) de dano cortante se usada com as duas mãos, mais 5 (2d4) de dano ácido.'],
+    ['with no comma before it', ' ou 6 (1d8 + 2) de dano cortante se for usado com duas mãos em ataques corpo-a-corpo, mais 5 (2d4) de dano de ácido.'],
+  ])('keeps the extra damage that follows a two-handed alternative, %s', (_n, rest) => {
+    const a = parseMonsterAction(`Ataque Corpo-a-Corpo com Arma: +4 para atingir, alcance 1,5 m, um alvo. Acerto: 5 (1d6 + 2) de dano cortante${rest}`);
+    expect(a?.damage).toEqual([
+      { dice: '1d6 + 2', type: 'cortante' },
+      { dice: '2d4', type: 'ácido' },
+    ]);
+    // The two-handed figure stays in the text for the GM.
+    expect(a?.extraText).toContain('ou 6 (1d8 + 2)');
+  });
+
+  it('keeps a two-handed alternative with nothing after it as text', () => {
+    const a = parseMonsterAction('Ataque Corpo-a-Corpo com Arma: +4 para atingir, alcance 1,5 m, um alvo. Acerto: 5 (1d6 + 2) de dano cortante, ou 6 (1d8 + 2) de dano cortante se usada com as duas mãos.');
+    expect(a?.damage).toEqual([{ dice: '1d6 + 2', type: 'cortante' }]);
+    expect(a?.extraText).toBe('ou 6 (1d8 + 2) de dano cortante se usada com as duas mãos.');
+  });
+
+  it('reads the rider that follows an extra after a two-handed alternative', () => {
+    const a = parseMonsterAction('Ataque Corpo-a-Corpo com Arma: +4 para atingir, alcance 1,5 m, um alvo. Acerto: 5 (1d6 + 2) de dano cortante, ou 6 (1d8 + 2) de dano cortante se usada com as duas mãos, mais 5 (2d4) de dano ácido, e o alvo faz um teste de resistência de Força CD 11 ou cai.');
+    expect(a?.damage).toHaveLength(2);
+    expect(a?.onHitSave).toMatchObject({ ability: 'str', dc: 11 });
+  });
+
+  it('reads dice joined by "mais" as one roll', () => {
+    const a = parseMonsterAction('Ataque Corpo-a-Corpo com Arma: +4 para atingir, alcance 1,5 m, um alvo. Acerto: 9 (1d6 + 3 mais 1d4) de dano cortante.');
+    expect(a?.damage).toEqual([{ dice: '1d6 + 3 + 1d4', type: 'cortante' }]);
+  });
+
   it('gives an attack with no damage an empty damage list', () => {
     const a = parseMonsterAction('Ataque Corpo-a-Corpo com Arma: +7 para atingir, alcance 15 m, uma criatura. Acerto: o alvo é agarrado (CD 15 para escapar).');
     expect(a).toMatchObject({ kind: 'melee', bonus: 7, reachFeet: 50, damage: [] });

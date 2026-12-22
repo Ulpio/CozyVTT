@@ -279,6 +279,12 @@ describe('npcActions', () => {
     expect(out[0].option).toMatchObject({ resolution: 'post', cost: 'action' });
   });
 
+  it('rolls an attack whose dice are joined by "mais"', () => {
+    const out = npcActions({ actions: [{ name: 'X', description: 'Ataque Corpo-a-Corpo com Arma: +4 para atingir, alcance 1,5 m, um alvo. Acerto: 9 (1d6 + 3 mais 1d4) de dano cortante.' }] } as any);
+    expect(out[0].option).toMatchObject({ resolution: 'attack', summary: '+4, 1d6 + 3 + 1d4 cortante' });
+    expect(out[0].damage).toEqual([{ dice: '1d6 + 3 + 1d4', type: 'cortante' }]);
+  });
+
   it('posts the text of an attack whose damage cannot be read (a net, say)', () => {
     const description = 'Ataque Corpo-a-Corpo com Arma: +4 para atingir, alcance 1,5 m, um alvo. Acerto: 5 (muito) de dano cortante.';
     const out = npcActions({ actions: [{ name: 'X', description }] } as any);
