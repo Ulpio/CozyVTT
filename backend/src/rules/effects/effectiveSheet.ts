@@ -120,7 +120,7 @@ function movedTotal<E extends Total>(entry: E, modifier: number, bonus: number):
 const DICE_TEXT = /^(?:[+-]?(?:\d*d\d+|\d+))(?:[+-](?:\d*d\d+|\d+))*$/i;
 
 /** The dice and the fixed modifier of a damage roll, or null for text that is not one. */
-function readDamage(text: string | undefined): { dice: string; flat: number } | null {
+export function readDamage(text: string | undefined): { dice: string; flat: number } | null {
   const compact = (text ?? '').replace(/[\u2212\u2013]/g, '-').replace(/\s+/g, '');
   if (!DICE_TEXT.test(compact)) return null;
   let dice = '';

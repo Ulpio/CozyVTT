@@ -483,4 +483,42 @@ describe('GET /api/characters/:id/effective', () => {
     expect(effective.status).toBe(404);
     expect([effective.status, effective.body]).toEqual([sheet.status, sheet.body]);
   });
+
+  it('counts, for an attack row, the bonuses of its rolls that always apply, and the roll of the bar gives the same number', async () => {
+    const on = (trigger: string, scope: string) => ({ when: { on: trigger, scope } });
+    const bonus = (id: string, to: string, amount: number, over: Record<string, unknown> = {}) => ({ ...always(id, { do: 'bonus', to, amount }), ...over });
+    const sword = await libraryItem('Lâmina', [
+      bonus('hit', 'attack', 1, on('attack', 'thisWeapon')),
+      bonus('dmg', 'damage', 2, on('hit', 'thisWeapon')),
+      bonus('if', 'attack', 5, { ...on('attack', 'thisWeapon'), if: [{ is: 'targetConcentrating' }] }),
+      bonus('few', 'attack', 9, { ...on('attack', 'thisWeapon'), limit: { kind: 'charges', max: 1, recharge: 'long' } }),
+      bonus('far', 'attack', 7, on('attack', 'ranged')),
+    ], { kind: 'weapon' });
+    const ring = await libraryItem('Anel', [bonus('all', 'attack', 1)]);
+    const sheet = sheetWith([worn(sword, { id: 'blade', slot: 'main' }), worn(ring)]);
+    sheet.attacks[0] = { ...sheet.attacks[0], itemId: 'blade', additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d10', damageType: 'cortante' }, { label: 'Fogo', damageRoll: '1d6', damageType: 'fogo' }] };
+    await setSheet(heroId, sheet);
+    const { changes } = (await get(emails[1], `/api/characters/${heroId}/effective`)).body;
+    const changed = (field: string) => changes.find((c: any) => c.field === field);
+    expect(changed('attacks.0.attackBonus')).toMatchObject({ from: 3, to: 5 });
+    expect(changed('attacks.0.attackBonus').sources.map((s: any) => s.itemName).sort()).toEqual(['Anel', 'Lâmina']);
+    expect(changed('attacks.0.damageRoll')).toMatchObject({ from: 0, to: 2 });
+    expect(changed('attacks.0.additionalDamage.0.damageRoll')).toMatchObject({ from: 0, to: 2 });
+    expect(changed('attacks.0.additionalDamage.1.damageRoll')).toBeUndefined();
+    expect(changed('attacks.1.attackBonus')).toMatchObject({ from: 5, to: 6 });
+    expect(changed('attacks.1.damageRoll')).toBeUndefined();
+    // The resolver adds them itself: the sheet it starts from has none.
+    expect((await effectiveFor(campaignId, sheet)).changes).toEqual([]);
+    const { card } = ok(await resolveAction(campaignId, p1, act({ targetTokenId: 'beast' }), seq(10, 4, 4)));
+    expect(card.targets[0].attack!.total).toBe(10 + 5);
+    expect(await stored(heroId)).toMatchObject({ attacks: [{ attackBonus: 3 }, { attackBonus: 5 }] });
+  });
+
+  it('adds them to what an ability an item raises already changed of the row', async () => {
+    const both = await libraryItem('Luvas', [always('str', { do: 'ability', ability: 'str', mode: 'set', value: 18 }), { ...always('hit', { do: 'bonus', to: 'attack', amount: 1 }), when: { on: 'attack', scope: 'anyWeapon' } }]);
+    await setSheet(heroId, sheetWith([worn(both)]));
+    const { changes } = (await get(emails[1], `/api/characters/${heroId}/effective`)).body;
+    expect(changes.filter((c: any) => c.field === 'attacks.0.attackBonus')).toMatchObject([{ from: 3, to: 8 }]);
+    expect(changes.find((c: any) => c.field === 'attacks.0.damageRoll')).toMatchObject({ from: 0, to: 4 });
+  });
 });
