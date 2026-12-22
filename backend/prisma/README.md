@@ -7,7 +7,7 @@ through the `pg` driver (`src/config/prismaClient.ts`).
 
 ## Models
 
-The schema is in [`schema.prisma`](./schema.prisma) — 28 models grouped by domain:
+The schema is in [`schema.prisma`](./schema.prisma) — 30 models grouped by domain:
 
 **User & auth**
 - `User` — accounts with optional MFA, which an administrator must turn on within 7 days
@@ -19,6 +19,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 28 models grouped by dom
 - `CampaignMembership` — join table with role (`GM`, `PLAYER` or `SPECTATOR`)
 - `CampaignInvitation` — pending/accepted/declined invites
 - `Session` — live game sessions with full state snapshots
+- `CombatState` — the combat order, the turn and what each combatant has spent this turn; one row per campaign with a fight going, so it outlasts a restart (`websocket/initiativeState.ts`)
 
 **Game content**
 - `Character` — flexible JSON-backed character sheets, optionally bound to a campaign + game system
@@ -31,6 +32,7 @@ The schema is in [`schema.prisma`](./schema.prisma) — 28 models grouped by dom
 - `CompendiumEntry` — one rules entry of one book (a spell, class, race, item...), unique by book, type and slug: its name, English name, a `search` key over both, the text and the structured `data`; `editedAt` and `editedById` mark one the admin corrected
 - `CampaignBook` — a book a campaign uses; its creature library and character creation offer only those books' content (`src/compendium/campaignBooks.ts`)
 - `CreatureFavorite` — GM's per-campaign starred creatures
+- `CampaignItem` — an item in a campaign's library, built by the GM; its effects are the closed list of `utils/itemEffects.ts`. Archived rather than deleted, so a character holding it keeps it, and `createdById` becomes null when its maker's account is deleted
 - `TokenTemplate` — reusable token configurations copyable across campaigns
 - `CharacterTemplate` — shareable starter sheets any signed-in user can copy
 - `PersonalNote` — a player's own Markdown notes for one campaign. **Private to
@@ -97,7 +99,7 @@ Note: `AssetType` includes `OTHER`, but the upload route rejects it — only MAP
 
 - **Email uniqueness** — `User.email` unique index, case-folded to lowercase before insert
 - **One GM per campaign** — enforced in `routes/campaigns.ts` (the hand-over and the role route) and `services/campaignMembers.ts` (a removal or a leave never takes the GM out), not by a constraint, because the GM role is a value in the membership row. The database enforces one membership per user per campaign (`@@unique([userId, campaignId])`)
-- **Cascade deletions** — deleting a campaign removes its memberships, invitations, maps (and their explored memory and drawings), sessions, messages, dice rolls, creature templates and favourites, token templates, personal notes, dice macros and document links. Its campaign-scoped assets are kept: the delete route turns each into its uploader's USER asset first, and `Asset.campaignId` is `SetNull`
+- **Cascade deletions** — deleting a campaign removes its memberships, invitations, maps (and their explored memory and drawings), sessions, messages, dice rolls, creature templates and favourites, token templates, library items, the combat in progress, personal notes, dice macros and document links. Its campaign-scoped assets are kept: the delete route turns each into its uploader's USER asset first, and `Asset.campaignId` is `SetNull`
 - **Unbounded text is bounded by the validator, not the column** — `PersonalNote.content` is `TEXT`, which Postgres would let grow to a gigabyte. The 100,000-character limit lives in `validators/personalNotes.ts` so the column never has to change if it is revisited, and the list endpoint does not select the column at all
 - **Soft references** — `Character.campaignId` uses `SetNull` so deleting a campaign doesn't kill the player's character
 - **Deleting a user** keeps their chat messages, dice rolls, the uploads that stay (see `Asset` above), their published character templates and the creatures they made, with the user column set to null. Whispers sent to them stay too, with `Message.recipientId` set to null, and so does what they drew on maps, with `MapDrawing.authorId` set to null. `Campaign.ownerId` still refuses the deletion: `services/accountDeletion.ts` passes a campaign they own to its sitting GM first, and refuses while they hold the GM seat of any campaign, owned or not, or own one with nobody in the seat. It also refuses the instance's only admin

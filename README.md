@@ -160,7 +160,7 @@ If you find a security issue, please report it privately per [SECURITY.md](SECUR
 ### Docker (Recommended)
 
 ```bash
-git clone https://github.com/CheekyChinchilla/CozyVTT.git
+git clone https://github.com/Ulpio/CozyVTT.git
 cd CozyVTT
 
 # Copy it, then set at least DATABASE_PASSWORD and SESSION_SECRET (see docs/DEPLOYMENT.md)

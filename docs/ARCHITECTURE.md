@@ -736,6 +736,23 @@ erDiagram
         datetime createdAt
     }
 
+    CampaignItem {
+        string id PK
+        string campaignId FK
+        string createdById FK
+        string name
+        string kind
+        string rarity
+        json effects
+        datetime archivedAt
+    }
+
+    CombatState {
+        string campaignId PK,FK
+        json state
+        datetime updatedAt
+    }
+
     SystemSettings {
         string id PK
         bool setupCompleted
@@ -804,6 +821,9 @@ erDiagram
     Asset ||--o{ DocumentPicture : "names, as a document"
     Asset ||--o{ DocumentPicture : "is named in"
     User ||--o{ CampaignDocument : "linked by"
+    Campaign ||--o{ CampaignItem : "has"
+    User ||--o{ CampaignItem : "made"
+    Campaign ||--o| CombatState : "is fighting in"
 ```
 
 ### Key Schema Notes
