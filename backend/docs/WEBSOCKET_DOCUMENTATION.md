@@ -117,7 +117,7 @@ Five things people expect on the socket are not there:
 
 **User Rooms:**
 - Each user has a personal room (userId), holding every socket of theirs in every campaign they have open
-- The server uses it to reach all of them at once: `invitation.received`, a role change, a removal or a leave, an ended sign-in
+- The server uses it to reach all of them at once: `invitation.received` and `invitation.withdrawn`, a role change, a removal or a leave, an ended sign-in
 - A whisper does not go through it: it goes to the sender's and the recipient's sockets in the campaign it was sent in
 
 **Campaign Rooms:**
@@ -1474,6 +1474,7 @@ _Sent to: map readers are every member while the map is the one the campaign is 
 | `fog:updated` | Members the handler picks; the sender | `fog.ts` |
 | `initiative.state` | Members the handler picks | `initiative.ts` |
 | `invitation.received` | One user's sockets | `campaigns.ts` |
+| `invitation.withdrawn` | One user's sockets | `campaigns.ts` |
 | `light:added` | Map readers, as their role sees it | `lights.ts` |
 | `light:removed` | Map readers, as their role sees it | `lights.ts` |
 | `light:updated` | Map readers, as their role sees it | `lights.ts` |

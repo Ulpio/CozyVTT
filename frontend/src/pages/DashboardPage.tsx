@@ -13,6 +13,7 @@ import { Plus, LogOut, User, ArrowRight, Mail, FolderOpen, Shield, AlertCircle, 
 import { useTheme } from '@/contexts/ThemeContext';
 import { useTranslation } from 'react-i18next';
 import { useCampaignsQuery, useCharactersQuery, usePendingInvitationsQuery, queryKeys } from '@/hooks/queries';
+import { useInvitationNotices } from '@/hooks/useInvitationNotices';
 import CampaignCard from '@/components/CampaignCard';
 import CreateCampaignModal from '@/components/CreateCampaignModal';
 import CampaignImportDialog from '@/components/campaign/CampaignImportDialog';
@@ -60,6 +61,13 @@ export default function DashboardPage() {
     invitationsQuery.refetch();
     queryClient.invalidateQueries({ queryKey: queryKeys.leftCampaigns });
   };
+
+  useInvitationNotices((withdrawnId) => {
+    void invitationsQuery.refetch();
+    if (!withdrawnId || selectedInvitation?.id !== withdrawnId) return;
+    setSelectedInvitation(null);
+    showToast(t('dashboard.invitations.withdrawn'), 'info');
+  });
 
   /** A campaign just created or joined is opened: what its GM or player does next is there. */
   const openCampaign = (campaignId: string) => navigate(`/campaigns/${campaignId}`);

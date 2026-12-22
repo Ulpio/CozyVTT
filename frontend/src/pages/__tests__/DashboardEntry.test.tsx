@@ -5,7 +5,7 @@
  */
 
 import { it, expect, vi, beforeEach } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { CampaignStatus, InvitationStatus, type CampaignInvitation } from '@/types';
 
 const { navigate, refetch, showToast } = vi.hoisted(() => ({ navigate: vi.fn(), refetch: vi.fn(), showToast: vi.fn() }));
@@ -21,6 +21,10 @@ vi.mock('@/hooks/queries', () => ({
   useCharactersQuery: () => ({ data: [], isPending: false, error: null, refetch }),
   usePendingInvitationsQuery: () => ({ data: [invitation], isPending: false, error: null, refetch }),
   queryKeys: { campaigns: ['campaigns'], characters: ['characters'], pendingInvitations: ['invitations'], leftCampaigns: ['left'] },
+}));
+let invitationsChanged: (withdrawnId?: string) => void = () => {};
+vi.mock('@/hooks/useInvitationNotices', () => ({
+  useInvitationNotices: (onChange: (withdrawnId?: string) => void) => { invitationsChanged = onChange; },
 }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: vi.fn() }) }));
 vi.mock('react-router', () => ({ useNavigate: () => navigate }));
@@ -82,4 +86,18 @@ it('closes an invitation that no longer stands, says why and reads the lists aga
   // Campaigns and invitations among them.
   expect(refetch.mock.calls.length).toBeGreaterThanOrEqual(2);
   expect(navigate).not.toHaveBeenCalled();
+});
+
+it('reads the invitations again when one arrives, and closes the open one when it is withdrawn', () => {
+  render(<DashboardPage />);
+  refetch.mockClear();
+  act(() => invitationsChanged());
+  expect(refetch).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByRole('button', { name: /The Old Mill/ }));
+  act(() => invitationsChanged('another'));
+  expect(screen.getByText('stub accept')).toBeInTheDocument();
+  act(() => invitationsChanged('inv-1'));
+  expect(screen.queryByText('stub accept')).not.toBeInTheDocument();
+  expect(showToast).toHaveBeenCalledWith('The GM withdrew this invitation.', 'info');
 });

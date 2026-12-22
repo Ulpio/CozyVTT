@@ -28,6 +28,7 @@ vi.mock('@/hooks/queries', () => ({
   queryKeys: { campaigns: ['campaigns'], characters: ['characters'], pendingInvitations: ['invitations'] },
 }));
 vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries: vi.fn(), setQueryData: vi.fn() }) }));
+vi.mock('@/hooks/useInvitationNotices', () => ({ useInvitationNotices: () => {} }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
 vi.mock('@/contexts/ThemeContext', () => ({ useTheme: () => ({ mascotUrl: '', appearance: null, applyUserPreferences: vi.fn() }) }));
 vi.mock('@/components/LeftCampaignNotes', () => ({ default: () => null }));
