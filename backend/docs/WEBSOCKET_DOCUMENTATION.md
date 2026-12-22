@@ -78,11 +78,13 @@ Five things people expect on the socket are not there:
   `gameSystem`, `chatCooldownEnabled`, `chatCooldownSeconds` and
   `playersMayDraw` as stored. A refused save sends nothing.
 - **Changing the item library** is a set of REST calls
-  (`/api/campaigns/{campaignId}/items`). Creating, editing, duplicating,
-  archiving or restoring an item sends every connected member
+  (`/api/campaigns/{campaignId}/items`). Editing, archiving or restoring an
+  item that a character of the campaign carries sends every connected member
   `campaign.item.changed` with `campaignItemId` and nothing else; a page that
-  shows the item reads it again (`GET .../items/{itemId}`). A refused change
-  sends nothing. An edit that changed characters' sheets also sends
+  shows the item reads it again (`GET .../items/{itemId}`). Creating or
+  duplicating an item, changing one nobody carries, and a refused change send
+  nothing: any member may read an item by its id, so the id of one not yet
+  given is not told. An edit that changed characters' sheets also sends
   `character.updated` for each.
 - **Handing the GM's seat to another member** is a REST call
   (`PUT /api/campaigns/{campaignId}/gm`, also answered at `.../dm`, the path

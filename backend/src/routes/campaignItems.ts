@@ -16,7 +16,7 @@ import { prisma } from '../config/database';
 import { CampaignItemInputSchema, ITEM_INPUT_INVALID, ITEM_NAME_MAX } from '../validators/campaignItems';
 import { searchKey } from '../compendium/searchKey';
 import logger from '../utils/logger';
-import { libraryRulesChanged, unequipLibraryCopies } from '../services/inventory';
+import { editLibraryItem, isCarried } from '../services/inventory';
 import { broadcastToCampaign, emitCharacterUpdated } from '../websocket/utils';
 
 const router = Router();
@@ -30,11 +30,13 @@ function failure(res: Response, what: string, error: unknown) {
 
 /**
  * Tell the whole table that an item changed, by its id alone: what it is stays
- * in the library, where a page reads it again. The change stands whatever
- * happens here.
+ * in the library, where a page reads it again. Any member may read an item
+ * whose id they know, so one no character of the campaign carries is not
+ * named. The change stands whatever happens here.
  */
-function announceItem(campaignId: string, campaignItemId: string): void {
+async function announceItem(campaignId: string, campaignItemId: string): Promise<void> {
   try {
+    if (!(await isCarried(campaignId, campaignItemId))) return;
     broadcastToCampaign(campaignId, 'campaign.item.changed', { campaignItemId });
   } catch (error) {
     logger.warn('campaign.item.changed not broadcast; the change stands', { err: error, campaignId, campaignItemId });
@@ -132,7 +134,6 @@ router.post('/:campaignId/items', campaignGM, async (req: AuthenticatedRequest, 
         createdById: req.session.userId!,
       },
     });
-    announceItem(item.campaignId, item.id);
     return res.status(201).json({ item });
   } catch (error) {
     return failure(res, 'creating', error);
@@ -146,16 +147,12 @@ router.put('/:campaignId/items/:itemId', campaignGM, async (req: AuthenticatedRe
     if (!parsed.success) {
       return res.status(400).json({ error: 'Validation Error', message: ITEM_INPUT_INVALID });
     }
-    const existing = await findInCampaign(req.params.campaignId, req.params.itemId);
-    if (!existing) return res.status(404).json(NOT_FOUND);
+    const edited = await editLibraryItem(req.params.campaignId, req.params.itemId, toData(parsed.data));
+    if (!edited) return res.status(404).json(NOT_FOUND);
 
-    const item = await prisma.campaignItem.update({ where: { id: existing.id }, data: toData(parsed.data) });
-    announceItem(item.campaignId, item.id);
-    // A copy that no longer goes where it is worn comes off, its armour class judged by what it was.
-    if (libraryRulesChanged(existing, item)) {
-      const changed = await unequipLibraryCopies(existing.campaignId, existing);
-      await tellTable(existing.campaignId, changed, req.session.userId);
-    }
+    const { item, changed } = edited;
+    await announceItem(item.campaignId, item.id);
+    await tellTable(item.campaignId, changed, req.session.userId);
     return res.status(200).json({ item });
   } catch (error) {
     return failure(res, 'updating', error);
@@ -193,7 +190,6 @@ router.post('/:campaignId/items/:itemId/duplicate', campaignGM, async (req: Auth
         effects: source.effects as Prisma.InputJsonValue,
       },
     });
-    announceItem(item.campaignId, item.id);
     return res.status(201).json({ item });
   } catch (error) {
     return failure(res, 'duplicating', error);
@@ -207,7 +203,7 @@ router.delete('/:campaignId/items/:itemId', campaignGM, async (req: Authenticate
     if (!existing) return res.status(404).json(NOT_FOUND);
 
     await prisma.campaignItem.update({ where: { id: existing.id }, data: { archivedAt: new Date() } });
-    announceItem(existing.campaignId, existing.id);
+    await announceItem(existing.campaignId, existing.id);
     return res.status(204).send();
   } catch (error) {
     return failure(res, 'archiving', error);
@@ -221,7 +217,7 @@ router.post('/:campaignId/items/:itemId/restore', campaignGM, async (req: Authen
     if (!existing) return res.status(404).json(NOT_FOUND);
 
     const item = await prisma.campaignItem.update({ where: { id: existing.id }, data: { archivedAt: null } });
-    announceItem(item.campaignId, item.id);
+    await announceItem(item.campaignId, item.id);
     return res.status(200).json({ item });
   } catch (error) {
     return failure(res, 'restoring', error);

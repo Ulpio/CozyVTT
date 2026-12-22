@@ -11,7 +11,7 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
-import { attuneItem, ATTUNE_LIMIT, NO_ATTUNEMENT, equipItem, giveItem, normalizedSheet, unequipLibraryCopies, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF, ATTACKS_FULL } from '../inventory';
+import { attuneItem, ATTUNE_LIMIT, NO_ATTUNEMENT, equipItem, giveItem, normalizedSheet, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF, ATTACKS_FULL } from '../inventory';
 import { NOT_YOUR_TOKEN } from '../actionResolver/common';
 import { SHEET_LIST_MAX } from '../../validators/game-systems/sheetLimits';
 import type { Viewer } from '../../rules/actions/actionCard';
@@ -33,6 +33,7 @@ const ENTRIES: { type: string; slug: string; name: string; data: Record<string, 
     data: { category: 'martial', range: 'melee', damage: { dice: '1d6', type: 'perfurante' }, properties: ['acuidade', 'leve'], cost: '10 po', weight: 1 },
   },
   { type: 'armor', slug: 'batido', name: 'Couro batido', data: { category: 'light', baseAc: 12, addDex: true, stealthDisadvantage: false, cost: '45 po', weight: 6 } },
+  { type: 'armor', slug: 'placas', name: 'Placas', data: { category: 'heavy', baseAc: 18, addDex: false, stealthDisadvantage: true, cost: '1500 po', weight: 32 } },
   { type: 'armor', slug: 'couro', name: 'Couro', data: { category: 'light', baseAc: 11, addDex: true, stealthDisadvantage: false, cost: '1 po', weight: 5 } },
 ];
 
@@ -206,9 +207,8 @@ describe('the GM changes what a worn library item is', () => {
     const shield = await libraryItem('shield');
     await setInventory([{ id: 'shield', name: 'Escudo +1', quantity: 1, campaignItemId: shield }]);
     expect(ok(await equipItem(campaignId, player, characterId, 'shield', 'off')).ac).toBe(14);
-    const before = await prisma.campaignItem.findUniqueOrThrow({ where: { id: shield } });
-    await prisma.campaignItem.update({ where: { id: shield }, data: { kind: 'amulet' } });
-    expect(await unequipLibraryCopies(campaignId, before)).toEqual([characterId]);
+    const agent = await gmAgent();
+    expect((await agent.put(`/api/campaigns/${campaignId}/items/${shield}`).send(itemBody({ name: 'Escudo +1', kind: 'amulet' }))).status).toBe(200);
     const sheet = await data();
     expect(item(sheet, 'shield').slot).toBeUndefined();
     expect(sheet.armorClass).toBe(12);
@@ -245,16 +245,19 @@ describe('the GM changes the base of a library item', () => {
     await prisma.character.update({ where: { id: characterId }, data: { data: { ...sheet, attacks: change(sheet.attacks) } } });
   };
 
-  it('a longsword turned into a shortsword stays in the hand with the new die', async () => {
+  it('a longsword turned into a shortsword stays in the hand with the new die, and what the player typed stays', async () => {
     const { id, entryId } = await given('espada-longa');
     ok(await equipItem(campaignId, player, characterId, entryId, 'main'));
-    await setAttacks((rows) => rows.map((r) => ({ ...r, name: 'Minha lâmina', notes: 'Herança.', additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d10' }] })));
+    await setAttacks((rows) => rows.map((r) => ({
+      ...r, name: 'Minha lâmina', notes: 'Herança.', attackBonus: r.attackBonus + 1,
+      additionalDamage: [{ label: 'Duas mãos', damageRoll: '1d10', damageType: 'cortante' }, { label: 'Fogo', damageRoll: '1d4' }],
+    })));
     await edit(id, weapon('espada-curta'));
     const sheet = await data();
     expect(item(sheet, entryId)).toMatchObject({ slot: 'main', equipped: true });
-    // Finesse: the dexterity 14 now counts. What the player called and noted of it stays; the longsword's second die does not.
+    // Finesse: the dexterity 14 now counts, beside the +1 typed. Only the longsword's own two-handed line goes.
     expect(sheet.attacks).toEqual([
-      { name: 'Minha lâmina', notes: 'Herança.', itemId: entryId, attackBonus: 2, damageRoll: '1d6+2', damageType: 'perfurante', properties: ['acuidade', 'leve'] },
+      { name: 'Minha lâmina', notes: 'Herança.', itemId: entryId, attackBonus: 3, damageRoll: '1d6+2', damageType: 'perfurante', properties: ['acuidade', 'leve'], additionalDamage: [{ label: 'Fogo', damageRoll: '1d4' }] },
     ]);
   });
 
@@ -284,6 +287,87 @@ describe('the GM changes the base of a library item', () => {
     expect((await data()).attacks).toMatchObject([{ name: 'Soco' }, { name: 'Lâmina', itemId: entryId, damageRoll: '1d6+2' }]);
     await edit(id, weapon());
     expect((await data()).attacks).toMatchObject([{ name: 'Soco' }]);
+  });
+
+  it('unlinks, and does not delete, a row the player changed when the base goes', async () => {
+    const { id } = await given('espada-longa');
+    await setAttacks((rows) => rows.map((r) => ({ ...r, name: 'Minha lâmina', damageRoll: '1d8+3' })));
+    await edit(id, weapon());
+    const { attacks } = await data();
+    expect(attacks).toMatchObject([{ name: 'Minha lâmina', damageRoll: '1d8+3', damageType: 'cortante' }]);
+    expect(attacks[0]).not.toHaveProperty('itemId');
+  });
+
+  it('a shield turned into a one-handed weapon stays in the off hand and takes its +2 with it', async () => {
+    const shield = await libraryItem('shield');
+    await setInventory([{ id: 'shield', name: 'Escudo', quantity: 1, campaignItemId: shield }]);
+    expect(ok(await equipItem(campaignId, player, characterId, 'shield', 'off')).ac).toBe(14);
+    await edit(shield, weapon('espada-curta'));
+    const sheet = await data();
+    expect(item(sheet, 'shield').slot).toBe('off');
+    expect(sheet.armorClass).toBe(12);
+  });
+
+  it('a weapon in the off hand turned into a shield gives its +2, under armour the books do not know too', async () => {
+    const { id, entryId } = await given('espada-curta');
+    const unknown = await libraryItem('armor');
+    const sheet = await data();
+    sheet.inventory.push({ id: 'armour', name: 'Couraça', quantity: 1, campaignItemId: unknown, slot: 'armor', equipped: true });
+    await prisma.character.update({ where: { id: characterId }, data: { data: { ...sheet, armorClass: 15 } } });
+    ok(await equipItem(campaignId, player, characterId, entryId, 'off'));
+    await edit(id, itemBody({ kind: 'shield' }));
+    const after = await data();
+    expect(item(after, entryId).slot).toBe('off');
+    expect(after.armorClass).toBe(17);
+  });
+
+  it('two edits at once leave the armour class and the armour of the same base', async () => {
+    const armour = await libraryItem('armor', { baseArmorRef: ref('couro') });
+    await setInventory([{ id: 'armour', name: 'Couro', quantity: 1, campaignItemId: armour }]);
+    ok(await equipItem(campaignId, player, characterId, 'armour', 'armor'));
+    const agents = [await gmAgent(), await gmAgent()];
+    const put = (n: number, slug: string) => agents[n].put(`/api/campaigns/${campaignId}/items/${armour}`).send(itemBody({ kind: 'armor', baseArmorRef: ref(slug) }));
+    for (let round = 0; round < 6; round++) {
+      const slugs = round % 2 ? ['couro', 'batido'] : ['batido', 'placas'];
+      const done = await Promise.all(slugs.map((slug, n) => put(n, slug)));
+      expect(done.map((r) => r.status)).toEqual([200, 200]);
+      const { baseArmorRef } = await prisma.campaignItem.findUniqueOrThrow({ where: { id: armour } });
+      const expected = { couro: 13, batido: 14, placas: 18 }[(baseArmorRef as { slug: 'couro' | 'batido' | 'placas' }).slug];
+      expect((await data()).armorClass).toBe(expected);
+    }
+  });
+
+  it('a copy given while the base changes has the row of the new base', async () => {
+    const agent = await gmAgent();
+    for (let round = 0; round < 6; round++) {
+      await setInventory([]);
+      const id = await libraryItem('weapon', { baseWeaponRef: ref('espada-longa') });
+      const [out, put] = await Promise.all([
+        giveItem(campaignId, gm, characterId, { campaignItemId: id }, 1),
+        agent.put(`/api/campaigns/${campaignId}/items/${id}`).send(weapon('espada-curta')),
+      ]);
+      ok(out);
+      expect(put.status).toBe(200);
+      expect((await data()).attacks).toMatchObject([{ damageRoll: '1d6+2' }]);
+    }
+  });
+
+  it('changes nothing at all when one sheet cannot be changed', async () => {
+    const { id, entryId } = await given('espada-longa');
+    ok(await equipItem(campaignId, player, characterId, entryId, 'main'));
+    const before = await data();
+    // An inventory no save would take: it cannot be read as items.
+    const broken = await prisma.character.create({
+      data: { userId: playerId, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Quebrada', data: sheetWith([{ id: 'x', name: 'Lâmina', campaignItemId: id }, null]) },
+    });
+    try {
+      const put = await (await gmAgent()).put(`/api/campaigns/${campaignId}/items/${id}`).send(weapon('espada-grande'));
+      expect(put.status).toBe(500);
+      expect(await prisma.campaignItem.findUniqueOrThrow({ where: { id } })).toMatchObject({ name: 'Lâmina', baseWeaponRef: ref('espada-longa') });
+      expect(await data()).toEqual(before);
+    } finally {
+      await prisma.character.delete({ where: { id: broken.id } });
+    }
   });
 
   it('does not bring back a row the player took off', async () => {

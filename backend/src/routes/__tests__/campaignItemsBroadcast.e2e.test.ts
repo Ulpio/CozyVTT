@@ -1,7 +1,8 @@
 /**
- * Writing, editing, copying, archiving or restoring a library item tells the
- * whole table which item changed, and nothing else of it: a player holding it
- * reads it again by its id.
+ * Editing, archiving or restoring a library item a character of the campaign
+ * carries tells the whole table which item changed, and nothing else of it: a
+ * page showing it reads it again by its id. Of an item nobody carries nothing
+ * is said, since any member may read an item whose id they know.
  *
  * Requires PostgreSQL at DATABASE_URL.
  */
@@ -60,32 +61,46 @@ afterAll(async () => {
 });
 
 /** What every page of the campaign hears while `change` runs. */
-async function heard<T>(change: () => Promise<T>): Promise<{ result: T; payloads: unknown[] }> {
+async function heard(change: () => PromiseLike<unknown>): Promise<{ payloads: unknown[] }> {
   const events = Promise.all([player, gmPage].map((page) => waitForEvent(page, EVENT)));
   // Read below; a change that throws first must not leave it unhandled.
   events.catch(() => undefined);
-  const result = await change();
-  return { result, payloads: await events };
+  await change();
+  return { payloads: await events };
 }
 
-it('tells the whole table, with the id alone, of each change to an item', async () => {
+const make = async (): Promise<string> => {
+  const made = await gm.post(`/api/campaigns/${campaignId}/items`).send(body());
+  expect(made.status).toBe(201);
+  return made.body.item.id;
+};
+
+it('tells the whole table, with the id alone, of each change to an item someone carries', async () => {
   const quiet = expectNoEvent(elsewhere, EVENT, 2500);
-  const base = `/api/campaigns/${campaignId}/items`;
-
-  const made = await heard(() => gm.post(base).send(body()));
-  expect(made.result.status).toBe(201);
-  const id = made.result.body.item.id;
+  const id = await make();
+  await prisma.character.create({
+    data: { userId: playerId, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Aldra', data: { inventory: [{ id: 'anel', name: 'Anel', quantity: 1, campaignItemId: id }] } },
+  });
+  const url = `/api/campaigns/${campaignId}/items/${id}`;
   const only = [{ campaignItemId: id }, { campaignItemId: id }];
-  expect(made.payloads).toEqual(only);
+  expect((await heard(() => gm.put(url).send(body({ name: 'Outro' })))).payloads).toEqual(only);
+  expect((await heard(() => gm.delete(url))).payloads).toEqual(only);
+  expect((await heard(() => gm.post(`${url}/restore`))).payloads).toEqual(only);
+  await quiet;
+});
 
-  expect((await heard(() => gm.put(`${base}/${id}`).send(body({ name: 'Outro' })))).payloads).toEqual(only);
-  expect((await heard(() => gm.delete(`${base}/${id}`))).payloads).toEqual(only);
-  expect((await heard(() => gm.post(`${base}/${id}/restore`))).payloads).toEqual(only);
-
-  const copy = await heard(() => gm.post(`${base}/${id}/duplicate`));
-  const copied = { campaignItemId: copy.result.body.item.id };
-  expect(copied.campaignItemId).not.toBe(id);
-  expect(copy.payloads).toEqual([copied, copied]);
+it("says nothing of an item nobody in the campaign carries, a new one and a copy among them", async () => {
+  const quiet = expectNoEvent(player, EVENT, 2000);
+  const id = await make();
+  // Carried in another campaign only.
+  await prisma.character.create({
+    data: { userId: playerId, campaignId: otherCampaignId, gameSystem: 'FIFTH_EDITION', name: 'Longe', data: { inventory: [{ id: 'anel', name: 'Anel', campaignItemId: id }] } },
+  });
+  const url = `/api/campaigns/${campaignId}/items/${id}`;
+  expect((await gm.post(`${url}/duplicate`)).status).toBe(201);
+  expect((await gm.put(url).send(body({ name: 'Outro' }))).status).toBe(200);
+  expect((await gm.delete(url)).status).toBe(204);
+  expect((await gm.post(`${url}/restore`)).status).toBe(200);
   await quiet;
 });
 

@@ -16,11 +16,11 @@
 
 import { randomUUID } from 'crypto';
 import logger from '../utils/logger';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { CampaignItem, Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../config/database';
 import { readTokens, toJson } from '../utils/prisma-json';
 import { characterInCampaign } from '../utils/characterCampaign';
-import { acAfter, acContribution, fitsSlot, planEquip, worn, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
+import { acAfter, fitsSlot, planEquip, worn, type EquipSheet, type ItemFacts } from '../rules/inventory/equip';
 import { ammoBundleSize, normalizeInventory, wornSlotsForSlug, type InventoryHints, type InventorySlot, type Item, type ItemKind, type SheetLike } from '../utils/inventory';
 import { freshSpend, getState, setState, withCombatLock, type TurnSpend } from '../websocket/initiativeState';
 import { resendInitiative } from '../websocket/handlers/initiative';
@@ -29,7 +29,7 @@ import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { SHEET_LIST_MAX } from '../validators/game-systems/sheetLimits';
 import type { ArmourFacts } from '../rules/effects/types';
 import { enabledBookIds } from '../compendium/campaignBooks';
-import { attackRowFor, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
+import { attackRowFor, refitAttackRows, type AttackRow, type RowBase, type LibraryWeaponData, type LibraryWeaponSheet } from '../rules/inventory/libraryWeapon';
 import { MAX_ATTUNED } from '../rules/inventory/libraryFields';
 import { ITEM_KINDS, slotsForKind, type LibraryItemKind } from '../utils/itemEffects';
 import { GM_ONLY, NO_CHARACTER, noticeRecipient, sendNotice } from './gmNotice';
@@ -488,7 +488,7 @@ export async function attuneItem(
 const sameRef = (a: unknown, b: unknown): boolean => keyOf(a as Ref) === keyOf(b as Ref);
 
 /** Whether an edit changed what decides where the item goes and what it gives the armour class. */
-export function libraryRulesChanged(before: Omit<LibraryItemRules, 'id'>, after: Omit<LibraryItemRules, 'id'>): boolean {
+function libraryRulesChanged(before: Omit<LibraryItemRules, 'id'>, after: Omit<LibraryItemRules, 'id'>): boolean {
   return before.kind !== after.kind || !sameRef(before.baseWeaponRef, after.baseWeaponRef) || !sameRef(before.baseArmorRef, after.baseArmorRef);
 }
 
@@ -499,109 +499,91 @@ function weaponData(data: unknown): LibraryWeaponData | undefined {
   return { ...d, damage: d.damage, properties: Array.isArray(d.properties) ? d.properties : [] };
 }
 
-/**
- * The armour class when the body armour worn is a copy of `libraryId` that
- * stays on while its base changes: by difference between the two bases, or as
- * stored when either is not known. Null when it is not such an armour.
- */
-function armourInPlace(sheet: EquipSheet, before: Item[], after: Item[], libraryId: string, was: (i: Item) => ItemFacts, now: (i: Item) => ItemFacts): number | null {
-  const old = worn(before, was);
-  const current = worn(after, now);
-  if (old.bodyId === undefined || old.bodyId !== current.bodyId) return null;
-  if (after.find((i) => i.id === old.bodyId)?.campaignItemId !== libraryId) return null;
-  const stored = sheet.armorClass ?? 10;
-  const gave = acContribution(old.body, old.shield, sheet);
-  const gives = acContribution(current.body, current.shield, sheet);
-  return gave === 'unknown' || gives === 'unknown' ? stored : stored - gave + gives;
+/** How long an edit may run and wait to start, in ms: it holds every sheet of the campaign that carries the item. */
+const EDIT_TIMEOUT_MS = 30_000;
+const EDIT_MAX_WAIT_MS = 10_000;
+
+/** The characters of the campaign with a copy of the library item in their inventory. */
+function carriersOf(campaignId: string, campaignItemId: string): Prisma.CharacterWhereInput {
+  return { campaignId, data: { path: ['inventory'], array_contains: [{ campaignItemId }] } };
 }
 
-type AttackRow = { name?: string; itemId?: string; notes?: string };
-
-/**
- * The attack rows after the base weapon of the copies in `copies` changed to
- * `now`: each linked row is made again, keeping what the player called it and
- * noted on it. A copy that had no base gets a row, if the list has room; one left with none loses its row. A row taken off stays off.
- */
-function refreshedAttacks(attacks: AttackRow[], copies: Item[], hadBase: boolean, now: LibraryWeaponData | undefined, sheet: LibraryWeaponSheet): AttackRow[] {
-  const byId = new Map(copies.map((copy) => [copy.id, copy]));
-  const rows = attacks.flatMap((row): AttackRow[] => {
-    const copy = row?.itemId === undefined ? undefined : byId.get(row.itemId);
-    if (!copy) return [row];
-    if (!now) return [];
-    return [{ ...attackRowFor({ id: copy.id as string, name: row.name ?? copy.name }, now, sheet), ...(row.notes === undefined ? {} : { notes: row.notes }) }];
-  });
-  if (hadBase || !now) return rows;
-  const linked = new Set(rows.map((row) => row?.itemId));
-  const added = copies.filter((copy) => !linked.has(copy.id)).map((copy) => attackRowFor({ id: copy.id as string, name: copy.name }, now, sheet));
-  return [...rows, ...added.slice(0, Math.max(0, SHEET_LIST_MAX - rows.length))];
+/** Whether any character of the campaign has a copy of the library item. */
+export async function isCarried(campaignId: string, campaignItemId: string): Promise<boolean> {
+  return (await prisma.character.findFirst({ where: carriersOf(campaignId, campaignItemId), select: { id: true } })) !== null;
 }
 
 /**
- * The library item `before.id` of the campaign no longer is what it was (its
- * kind or base changed): a copy of it in a body slot stays there if what it is
- * now may be there, and goes back to the backpack if not. The armour class
- * follows by difference with what the item was (`before`), which the copy's
- * stored contribution was made of, and the attack rows of the copies are made
- * again when the base weapon changed. Each sheet is held like any other
- * inventory change. Returns the characters changed.
+ * Edit a library item and, when its kind or base changes, fit every copy of it
+ * to what it is now, all or nothing. The item's row is locked first and read
+ * under the lock, so of two edits the second starts from what the first left,
+ * and so does a copy given meanwhile (giveItem). Returns the item and the
+ * characters whose sheets changed; null when the campaign has no such item.
  */
-export async function unequipLibraryCopies(campaignId: string, before: LibraryItemRules): Promise<string[]> {
-  const item = await prisma.campaignItem.findFirst({ where: { id: before.id, campaignId }, select: { baseWeaponRef: true } });
-  const weaponBefore = keyOf(before.baseWeaponRef as Ref);
-  const weaponAfter = keyOf(item?.baseWeaponRef as Ref);
-  const candidates = await prisma.character.findMany({
-    where: { campaignId, gameSystem: 'FIFTH_EDITION' },
-    select: { id: true, data: true },
-  });
-  const carries = (data: unknown) =>
-    Array.isArray((data as SheetLike | null)?.inventory) &&
-    ((data as SheetLike).inventory as Item[]).some((i) => i?.campaignItemId === before.id);
-  const ids = candidates.filter((c) => carries(c.data)).map((c) => c.id);
-  if (ids.length === 0) return [];
-
-  const changed = await prisma.$transaction(async (tx) => {
-    const held = await holdSheets(tx, ids);
-    const old = await libraryFrom([before], tx);
-    for (const h of held.values()) {
-      if (!carries(h.data)) continue;
-      const nowKnown = await lookUp(h.data.inventory as Item[], campaignId, tx);
-      const was = old.get(before.id);
-      const now = nowKnown.library.get(before.id);
-      if (!was || !now) continue;
-      const known: Known = { ...nowKnown, library: new Map(nowKnown.library).set(before.id, was) };
-      const facts = factsFrom(known);
-      const nowFacts = factsFrom(nowKnown);
-      const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
-      const inventory = (sheet.inventory ?? []) as Item[];
-      const after = inventory.map((i) => {
-        if (i.campaignItemId !== before.id || i.slot === undefined) return i;
-        if (mayGoInASlot(nowKnown, i) && fitsSlot(nowFacts(i), i.slot)) return i;
-        const stowed: Item = { ...i, equipped: false };
-        delete stowed.slot;
-        return stowed;
-      });
-      const copies = inventory.filter((i) => i.campaignItemId === before.id);
-      const attacks = (Array.isArray(sheet.attacks) ? sheet.attacks : []) as AttackRow[];
-      const base = now.weapon && weaponData(now.weapon.data);
-      // A base the books no longer hold says nothing of the row, which stays as it is.
-      const rowsChange = weaponBefore !== weaponAfter && (weaponAfter === null || base !== undefined);
-      const nextAttacks = rowsChange ? refreshedAttacks(attacks, copies, weaponBefore !== null, base, h.data as LibraryWeaponSheet) : attacks;
-      const armorClass = armourInPlace(sheet, inventory, after, before.id, facts, nowFacts) ?? acAfter(sheet, inventory, after, facts).ac;
-      const moved = after.some((i, n) => i !== inventory[n]);
-      if (!moved && !rowsChange && armorClass === sheet.armorClass) continue;
-      h.data = { ...sheet, inventory: after, armorClass, ...(rowsChange ? { attacks: nextAttacks } : {}) } as Sheet;
-      h.changed = true;
-    }
-    return (await writeSheets(tx, held)).map((c) => c.id);
-  });
-  for (const id of changed) {
+export async function editLibraryItem(
+  campaignId: string,
+  itemId: string,
+  data: Prisma.CampaignItemUpdateInput,
+): Promise<{ item: CampaignItem; changed: string[] } | null> {
+  const outcome = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "CampaignItem" WHERE id = ${itemId} AND "campaignId" = ${campaignId} FOR UPDATE`;
+    const before = await tx.campaignItem.findFirst({ where: { id: itemId, campaignId } });
+    if (!before) return null;
+    const item = await tx.campaignItem.update({ where: { id: itemId }, data });
+    return { item, changed: libraryRulesChanged(before, item) ? await refitLibraryCopies(tx, before, item) : [] };
+  }, { timeout: EDIT_TIMEOUT_MS, maxWait: EDIT_MAX_WAIT_MS });
+  for (const id of outcome?.changed ?? []) {
     try {
       await syncItemLight(id);
     } catch (error) {
       logger.warn('Item light not updated after a library item changed; the change stands', { err: error, characterId: id });
     }
   }
-  return changed;
+  return outcome;
+}
+
+/**
+ * Fit the copies of a library item to what it is now (`after`; it was
+ * `before`): a copy in a body slot stays there if what it is now may be there,
+ * and goes back to the backpack if not. The armour class follows by
+ * difference, and the attack rows of the copies follow the base weapon.
+ * Returns the characters changed.
+ */
+async function refitLibraryCopies(tx: Prisma.TransactionClient, before: CampaignItem, after: CampaignItem): Promise<string[]> {
+  const { id: libraryId, campaignId } = after;
+  const carriers = await tx.character.findMany({ where: { ...carriersOf(campaignId, libraryId), gameSystem: 'FIFTH_EDITION' }, select: { id: true } });
+  if (carriers.length === 0) return [];
+  const held = await holdSheets(tx, carriers.map((c) => c.id));
+  // Read once for every sheet: what an item is does not depend on who carries it.
+  const nowKnown = await lookUp([...held.values()].flatMap((h) => (Array.isArray(h.data.inventory) ? (h.data.inventory as Item[]) : [])), campaignId, tx);
+  const was = (await libraryFrom([before], tx)).get(libraryId)!;
+  const known: Known = { ...nowKnown, library: new Map(nowKnown.library).set(libraryId, was) };
+  const facts = factsFrom(known);
+  const nowFacts = factsFrom(nowKnown);
+  const baseChanged = !sameRef(before.baseWeaponRef, after.baseWeaponRef);
+  const base = (ref: unknown, entry: Entry | undefined): RowBase => (keyOf(ref as Ref) === null ? 'none' : (weaponData(entry?.data) ?? 'unknown'));
+  const oldBase = base(before.baseWeaponRef, was.weapon);
+  const newBase = base(after.baseWeaponRef, nowKnown.library.get(libraryId)?.weapon);
+
+  for (const h of held.values()) {
+    const sheet = normalizeInventory(h.data as Held, hintsFrom(known));
+    const inventory = (sheet.inventory ?? []) as Item[];
+    const copies = inventory.filter((i) => i.campaignItemId === libraryId);
+    // It left the campaign, or the copy left it, before its row was held.
+    if (copies.length === 0 || h.character.campaignId !== campaignId) continue;
+    const next = inventory.map((i) => {
+      if (i.campaignItemId !== libraryId || i.slot === undefined) return i;
+      if (mayGoInASlot(nowKnown, i) && fitsSlot(nowFacts(i), i.slot)) return i;
+      const stowed: Item = { ...i, equipped: false };
+      delete stowed.slot;
+      return stowed;
+    });
+    const { ac } = acAfter(sheet, inventory, next, facts, nowFacts);
+    const attacks = baseChanged && refitAttackRows((sheet.attacks ?? []) as AttackRow[], copies, oldBase, newBase, h.data as LibraryWeaponSheet, SHEET_LIST_MAX);
+    h.data = { ...sheet, inventory: next, armorClass: ac, ...(attacks ? { attacks } : {}) } as Sheet;
+    h.changed = true;
+  }
+  return (await writeSheets(tx, held)).map((c) => c.id);
 }
 
 type PackItem = { ref: { type: string; slug: string }; quantity: number } | { name: string; quantity: number };
@@ -742,25 +724,8 @@ export async function giveItem(
   if (!character || character.campaignId !== campaignId) return refuse(NO_CHARACTER);
   if (character.gameSystem !== 'FIFTH_EDITION') return refuse(NOT_FIFTH_EDITION);
 
-  let library: { id: string; name: string; kind: string; weight: number | null; requiresAttunement: boolean } | undefined;
-  let libraryWeapon: LibraryWeaponData | undefined;
-  if (fromLibrary) {
-    const row = await prisma.campaignItem.findFirst({ where: { id: (item as { campaignItemId: string }).campaignItemId, campaignId } });
-    if (!row) return refuse(COMPENDIUM_ITEM_NOT_FOUND);
-    if (row.archivedAt) return refuse(ITEM_ARCHIVED);
-    library = row;
-    const base = row.baseWeaponRef as Ref;
-    if (keyOf(base)) {
-      const weapon = await prisma.compendiumEntry.findFirst({
-        where: { bookId: base!.bookId as string, slug: base!.slug as string, type: 'weapon' },
-        select: { data: true },
-      });
-      libraryWeapon = weaponData(weapon?.data);
-    }
-  }
-
   let entry: Entry | undefined;
-  if (!free && !library) {
+  if (!free && !fromLibrary) {
     const wanted = (item as { ref: { bookId: unknown; slug: unknown } }).ref;
     const key = keyOf(wanted);
     if (!key) return refuse(COMPENDIUM_ITEM_NOT_FOUND);
@@ -776,6 +741,25 @@ export async function giveItem(
   }
 
   const outcome = await prisma.$transaction(async (tx) => {
+    let library: { id: string; name: string; kind: string; weight: number | null; requiresAttunement: boolean } | undefined;
+    let libraryWeapon: LibraryWeaponData | undefined;
+    if (fromLibrary) {
+      const wanted = (item as { campaignItemId: string }).campaignItemId;
+      // Locked before the sheet, as editLibraryItem does: an edit waits for this copy, or this reads what it left.
+      await tx.$queryRaw`SELECT id FROM "CampaignItem" WHERE id = ${wanted} AND "campaignId" = ${campaignId} FOR SHARE`;
+      const row = await tx.campaignItem.findFirst({ where: { id: wanted, campaignId } });
+      if (!row) return refuse(COMPENDIUM_ITEM_NOT_FOUND);
+      if (row.archivedAt) return refuse(ITEM_ARCHIVED);
+      library = row;
+      const base = row.baseWeaponRef as Ref;
+      if (keyOf(base)) {
+        const weapon = await tx.compendiumEntry.findFirst({
+          where: { bookId: base!.bookId as string, slug: base!.slug as string, type: 'weapon' },
+          select: { data: true },
+        });
+        libraryWeapon = weaponData(weapon?.data);
+      }
+    }
     const held = await holdSheets(tx, [characterId]);
     const h = held.get(characterId);
     if (!h) return refuse(NO_CHARACTER);
