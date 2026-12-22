@@ -131,6 +131,8 @@ export interface ActionRequest {
   replaceConcentration?: boolean;
   /** A feature that heals from a pool (Lay on Hands): how much of it to spend, 1 to what is left. */
   amount?: number;
+  /** End a state of the actor that is running (Rage), instead of starting it. */
+  end?: boolean;
   /** Features added to a weapon attack's hit (Sneak Attack; Divine Smite with the slot it spends). */
   riders?: { featureId: string; slotLevel?: number }[];
   /** The limited item effects chosen for an attack, by the `key` of its `itemOptions`. */
@@ -197,7 +199,7 @@ export async function resolveAction(
   if (!mayNameItemEffects(req.itemEffects, spec)) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'feature') return spec.feature ? resolveFeature(campaignId, requester, req, actor, spec.feature, rng) : refuse(CANNOT_RESOLVE);
   // Only a feature that heals from a pool takes an amount.
-  if (req.amount !== undefined) return refuse(CANNOT_RESOLVE);
+  if (req.amount !== undefined || req.end !== undefined) return refuse(CANNOT_RESOLVE);
   // Riders only on a weapon attack that lists them.
   const riders = chosenRiders(req.riders, spec, actor.features);
   if (!riders) return refuse(CANNOT_RESOLVE);

@@ -16,7 +16,7 @@ import { resolve } from 'path';
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { holdWeapons } from '../../__tests__/helpers/holdWeapons';
-import { resolveAction, listActions, undoAction, type ActionRequest } from '../actionResolver';
+import { resolveAction, listActions, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
 import { endAllStates } from '../actionResolver/features';
 import { beginTurn, clearState, flushCombatWrites, freshSpend, getState, setState, type CombatantEntry } from '../../websocket/initiativeState';
 import { restoreAction } from '../../utils/turnEconomy';
@@ -53,6 +53,7 @@ const CLASSES: Record<string, { name: string; features: unknown[] }> = {
         resources: [{ key: 'rage', max: { '1': 2, '3': 3 }, recovers: 'long' }], spends: { key: 'rage' }, damageBonus: { '1': 2 },
         filter: { melee: true, strength: true },
       }),
+      feature('Transe Inventado', 1, { key: 'transe', kind: 'state', cost: 'none', stateName: 'Transe' }),
       feature('Pancada Inventada', 1, {
         key: 'brutal', kind: 'addDamage', cost: 'none', resources: [{ key: 'brutal', max: 1, recovers: 'short' }],
         spends: { key: 'brutal' }, dice: { '1': '1d4' }, filter: { melee: true }, damageType: 'frio',
@@ -123,8 +124,12 @@ const HANDS = fid('paladino', 'lay-on-hands');
 const SNEAK = fid('ladino', 'sneak-attack');
 const SMITE = fid('paladino', 'divine-smite');
 const BRUTAL = fid('barbaro', 'brutal');
+const TRANCE = fid('barbaro', 'transe');
 const CANNOT_RESOLVE = 'This action cannot be resolved';
 const ONCE_PER_TURN = 'Uma vez por turno.';
+const RUNNING = 'Esse estado já está ativo.';
+const NOT_RUNNING = 'Esse estado não está ativo.';
+const AT_ZERO = 'Com 0 pontos de vida não dá para entrar nesse estado.';
 
 let gmId: string;
 let p1Id: string;
@@ -193,6 +198,12 @@ function startFight(current: string) {
 const spent = (tokenId: string) => getState(campaignId).spend[tokenId];
 
 function ok(out: Awaited<ReturnType<typeof resolveAction>>) {
+  if (!out.ok) throw new Error(`expected success, got ${out.error}`);
+  return out;
+}
+
+/** An undo that went through. */
+function ok2(out: Awaited<ReturnType<typeof undoAction>>) {
   if (!out.ok) throw new Error(`expected success, got ${out.error}`);
   return out;
 }
@@ -274,14 +285,35 @@ describe('Rage, a state', () => {
     expect((await charData('barb')).activeStates ?? []).toEqual([]);
   });
 
-  it('ends when clicked while running, spending nothing, off turn and out of uses too', async () => {
+  it('refuses to start while it runs, and to end while it does not, spending nothing', async () => {
+    startFight('barb');
+    expect(await resolveAction(campaignId, p1, req('barb', RAGE, { end: true }), seq())).toEqual({ ok: false, error: NOT_RUNNING });
+    expect((await charData('barb')).featureUses ?? {}).toEqual({});
+    const twice = await Promise.all([0, 1].map(() => resolveAction(campaignId, p1, req('barb', RAGE), seq())));
+    expect(twice.filter((r) => r.ok)).toHaveLength(1);
+    expect(twice.find((r) => !r.ok)).toEqual({ ok: false, error: RUNNING });
+    const before = spent('barb');
+    expect(await resolveAction(campaignId, p1, req('barb', RAGE), seq())).toEqual({ ok: false, error: RUNNING });
+    const data = await charData('barb');
+    expect([data.activeStates, data.featureUses]).toEqual([[RAGE], { rage: 1 }]);
+    expect((await mapToken('barb')).conditions).toEqual(['Fúria']);
+    expect(spent('barb')).toEqual(before);
+    expect(await prisma.message.count({ where: { campaignId } })).toBe(1);
+  });
+
+  it('takes the end of a state on no other action', async () => {
+    expect(await resolveAction(campaignId, p1, req('fighter', SECOND_WIND, { end: true }), seq())).toEqual({ ok: false, error: CANNOT_RESOLVE });
+    expect(await resolveAction(campaignId, p1, req('fighter', 'attack:0', { end: true, targetTokenId: 'goblin' }), seq())).toEqual({ ok: false, error: CANNOT_RESOLVE });
+  });
+
+  it('ends when asked to while running, spending nothing, off turn and out of uses too', async () => {
     startFight('barb');
     ok(await resolveAction(campaignId, p1, req('barb', RAGE), seq()));
     await setSheet('barb', (s) => { s.featureUses = { rage: 3 }; });
     const state = getState(campaignId);
     setState(campaignId, { ...state, currentTokenId: 'fighter' });
     const before = spent('barb');
-    ok(await resolveAction(campaignId, p1, req('barb', RAGE), seq()));
+    ok(await resolveAction(campaignId, p1, req('barb', RAGE, { end: true }), seq()));
     const data = await charData('barb');
     expect(data.activeStates).toEqual([]);
     expect(data.featureUses).toEqual({ rage: 3 });
@@ -302,7 +334,7 @@ describe('Rage, a state', () => {
 
   it('comes back running when its end is undone', async () => {
     ok(await resolveAction(campaignId, p1, req('barb', RAGE), seq()));
-    const ended = ok(await resolveAction(campaignId, p1, req('barb', RAGE), seq()));
+    const ended = ok(await resolveAction(campaignId, p1, req('barb', RAGE, { end: true }), seq()));
     expect((await undoAction(campaignId, gm, ended.messageId)).ok).toBe(true);
     expect((await charData('barb')).activeStates).toEqual([RAGE]);
     expect((await mapToken('barb')).conditions).toEqual(['Fúria']);
@@ -314,6 +346,85 @@ describe('Rage, a state', () => {
     await endAllStates(campaignId);
     expect((await charData('barb')).activeStates).toEqual([]);
     expect((await mapToken('barb')).conditions).toEqual([]);
+  });
+});
+
+describe('Rage at 0 hit points', () => {
+  /** The goblin's scimitar on the barbarian: 1d6+2, halved while it rages. */
+  const cut = async (die = 4) => ok(await resolveAction(campaignId, gm, req('goblin', 'npc:actions:0', { targetTokenId: 'barb' }), seq(19, die)));
+  const raging = async (current: number) => {
+    await setSheet('barb', (s) => { s.hp.current = current; });
+    return ok(await resolveAction(campaignId, p1, req('barb', RAGE), seq()));
+  };
+  let sideId: string | undefined;
+  const side = async () => (await prisma.map.findUniqueOrThrow({ where: { id: sideId } })).tokens as any[];
+  afterEach(async () => {
+    if (sideId) await prisma.map.delete({ where: { id: sideId } });
+    sideId = undefined;
+  });
+
+  it('does not start, and spends nothing', async () => {
+    await setSheet('barb', (s) => { s.hp.current = 0; });
+    startFight('barb');
+    expect(await resolveAction(campaignId, p1, req('barb', RAGE), seq())).toEqual({ ok: false, error: AT_ZERO });
+    expect((await charData('barb')).featureUses ?? {}).toEqual({});
+    expect(spent('barb')?.bonus ?? false).toBe(false);
+  });
+
+  it('ends with its condition when damage leaves the character at 0, on every map, and the undo brings both back', async () => {
+    await raging(2);
+    sideId = (await prisma.map.create({ data: {
+      campaignId, name: 'Ao lado', imageUrl: '', baseLayerUrl: '', width: 100, height: 100, gridSize: 50, annotations: [],
+      tokens: [token({ id: 'barb-side', name: 'barb', position: { x: 1, y: 1 }, characterId: ids.barb, conditions: ['Fúria', 'Abençoado'] })],
+    } })).id;
+    const hit = await cut();
+    expect(hit.card.targets[0].hpAfter).toBe(0);
+    expect((await charData('barb')).activeStates).toEqual([]);
+    expect((await mapToken('barb')).conditions).toEqual([]);
+    expect((await side())[0].conditions).toEqual(['Abençoado']);
+
+    expect(ok2(await undoAction(campaignId, gm, hit.messageId)).partial).toBe(false);
+    const back = await charData('barb');
+    expect([back.hp.current, back.activeStates, back.featureUses]).toEqual([2, [RAGE], { rage: 1 }]);
+    expect((await mapToken('barb')).conditions).toEqual(['Fúria']);
+    expect((await side())[0].conditions).toEqual(['Abençoado', 'Fúria']);
+  });
+
+  it('comes back with the undo of the one target too', async () => {
+    await raging(2);
+    const hit = await cut();
+    ok2(await undoTarget(campaignId, gm, { messageId: hit.messageId, targetTokenId: 'barb' }));
+    expect((await charData('barb')).activeStates).toEqual([RAGE]);
+    expect((await mapToken('barb')).conditions).toEqual(['Fúria']);
+  });
+
+  it('goes on above 0, and does not come back when its start was undone since', async () => {
+    const start = await raging(5);
+    await cut();
+    expect((await charData('barb')).activeStates).toEqual([RAGE]);
+    const last = await cut(6);
+    expect((await charData('barb')).activeStates).toEqual([]);
+    ok2(await undoAction(campaignId, gm, start.messageId));
+    ok2(await undoAction(campaignId, gm, last.messageId));
+    expect((await charData('barb')).activeStates).toEqual([]);
+    expect((await mapToken('barb')).conditions).toEqual([]);
+  });
+
+  it('does not come back to a character at 0 by the undo of its end', async () => {
+    await raging(2);
+    const ended = ok(await resolveAction(campaignId, p1, req('barb', RAGE, { end: true }), seq()));
+    await cut();
+    ok2(await undoAction(campaignId, gm, ended.messageId));
+    expect((await charData('barb')).activeStates).toEqual([]);
+    expect((await mapToken('barb')).conditions).toEqual([]);
+  });
+
+  it('leaves alone a state whose data does not say it ends', async () => {
+    await setSheet('barb', (s) => { s.hp.current = 1; });
+    ok(await resolveAction(campaignId, p1, req('barb', TRANCE), seq()));
+    await cut();
+    expect((await charData('barb')).activeStates).toEqual([TRANCE]);
+    expect((await mapToken('barb')).conditions).toEqual(['Transe']);
   });
 });
 

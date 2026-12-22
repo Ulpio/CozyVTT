@@ -60,6 +60,9 @@ describe('actionErrorKey', () => {
   it('maps the server refusals and falls back to a generic key', () => {
     expect(actionErrorKey('Out of range')).toBe('actionBar.errors.outOfRange');
     expect(actionErrorKey('Os alvos estão longe demais um do outro.')).toBe('actionBar.errors.targetsApart');
+    expect(actionErrorKey('Esse estado já está ativo.')).toBe('actionBar.errors.stateRunning');
+    expect(actionErrorKey('Esse estado não está ativo.')).toBe('actionBar.errors.stateNotRunning');
+    expect(actionErrorKey('Com 0 pontos de vida não dá para entrar nesse estado.')).toBe('actionBar.errors.stateAtZero');
     expect(actionErrorKey('Not your token')).toBe('actionBar.errors.notYourToken');
     expect(actionErrorKey('Whatever')).toBe('actionBar.errors.generic');
     expect(actionErrorKey(undefined)).toBe('actionBar.errors.generic');

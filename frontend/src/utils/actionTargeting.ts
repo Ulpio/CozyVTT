@@ -108,7 +108,7 @@ export const PICK_EVERY_RAY = 'Pick a target for every ray';
 export const PICK_A_TARGET = 'Pick at least one target';
 export const AIM_THE_AREA = 'Aim the area first';
 
-type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'generic';
+type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'stateRunning' | 'stateNotRunning' | 'stateAtZero' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'generic';
 
 const ERROR_KEYS: Record<string, ErrorKey> = {
   'Not your token': 'notYourToken',
@@ -128,6 +128,9 @@ const ERROR_KEYS: Record<string, ErrorKey> = {
   'Não é a sua vez.': 'notYourTurn',
   'Sem usos restantes.': 'noUses',
   'Uma vez por turno.': 'oncePerTurn',
+  'Esse estado já está ativo.': 'stateRunning',
+  'Esse estado não está ativo.': 'stateNotRunning',
+  'Com 0 pontos de vida não dá para entrar nesse estado.': 'stateAtZero',
   'Use a ação Atacar antes.': 'useAttackFirst',
   'Leva tempo demais para conjurar em combate.': 'tooLongToCast',
   'Não dá para descansar durante o combate.': 'noRestInCombat',

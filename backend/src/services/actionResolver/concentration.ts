@@ -63,23 +63,26 @@ export interface MarksElsewhere {
 }
 
 /**
- * Notes, on the records of the concentrations a change to `mapId` ended, the
- * characters' marked tokens on the campaign's other maps, and leaves them on
+ * Notes, on the records of the concentrations and states a change to `mapId`
+ * ended, the characters' marked tokens on the campaign's other maps, and leaves them on
  * `edits` to be cleared after the commit. Those maps are only read here: their
  * locks are never taken while this one's is held.
  */
 export async function findMarksElsewhere(tx: Prisma.TransactionClient, mapId: string, edits: TokenEdits): Promise<void> {
   const { campaignId } = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { campaignId: true } });
   const maps = await tx.map.findMany({ where: { campaignId, id: { not: mapId } }, select: { id: true, tokens: true } });
-  for (const ended of edits.ended ?? []) {
+  const records = [...(edits.ended ?? []).map((ended) => ({ ended, name: MARK })), ...(edits.endedStates ?? []).map((ended) => ({ ended, name: ended.stateName }))];
+  for (const { ended, name } of records) {
+    const wears = (t: TokenEdits['tokens'][number] | undefined) => t?.characterId === ended.characterId && Array.isArray(t?.conditions) && t.conditions.includes(name);
     const elsewhere = maps
-      .map((map) => ({ mapId: map.id, tokenIds: readTokens(map.tokens).filter((t) => t?.characterId === ended.characterId && isMarked(t)).map((t) => t.id) }))
+      .map((map) => ({ mapId: map.id, tokenIds: readTokens(map.tokens).filter(wears).map((t) => t.id) }))
       .filter((m) => m.tokenIds.length > 0);
     if (elsewhere.length === 0) continue;
     ended.elsewhere = elsewhere;
-    (edits.elsewhere ??= []).push(...elsewhere.map((m) => ({ ...m, on: false })));
+    (edits.elsewhere ??= []).push(...elsewhere.map((m) => ({ ...m, name, on: false })));
   }
   delete edits.ended;
+  delete edits.endedStates;
 }
 
 /** Puts on or takes off the marks a committed change left to other maps, each under its own lock. A failure leaves the change standing. */

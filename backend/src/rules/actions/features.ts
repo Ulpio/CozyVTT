@@ -197,16 +197,19 @@ export function stateNameOf(feature: ActorFeature): string {
 }
 
 /** What a state gives whose data does not say: Rage, in books imported before these fields existed. */
-const STATE_GIVES: Record<string, Pick<FeatureAction, 'resists' | 'advantageOn' | 'unlessHeavyArmor'>> = {
-  rage: { resists: { damageTypes: ['concussão', 'cortante', 'perfurante'] }, advantageOn: ['str'], unlessHeavyArmor: true },
+const STATE_GIVES: Record<string, Pick<FeatureAction, 'resists' | 'advantageOn' | 'unlessHeavyArmor' | 'endsAtZeroHp'>> = {
+  rage: { resists: { damageTypes: ['concussão', 'cortante', 'perfurante'] }, advantageOn: ['str'], unlessHeavyArmor: true, endsAtZeroHp: true },
 };
+
+/** A state feature with all its state gives, what its data leaves out included. */
+export function withStateGifts(f: ActorFeature): ActorFeature {
+  return Object.prototype.hasOwnProperty.call(STATE_GIVES, f.action.key) ? { ...f, action: { ...STATE_GIVES[f.action.key], ...f.action } } : f;
+}
 
 /** The actor's running states (`sheet.activeStates`), with all they give. */
 export function runningStates(features: ActorFeature[], sheet: FifthEditionCharacterData): ActorFeature[] {
   const running = new Set(sheet?.activeStates ?? []);
-  return features
-    .filter((f) => f.action.kind === 'state' && running.has(f.id))
-    .map((f) => (Object.prototype.hasOwnProperty.call(STATE_GIVES, f.action.key) ? { ...f, action: { ...STATE_GIVES[f.action.key], ...f.action } } : f));
+  return features.filter((f) => f.action.kind === 'state' && running.has(f.id)).map(withStateGifts);
 }
 
 /**

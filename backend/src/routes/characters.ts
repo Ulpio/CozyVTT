@@ -45,6 +45,7 @@ import { effectiveFor } from '../services/actionResolver/itemEffects';
 import type { Sheet } from '../services/actionResolver/common';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting } from '../utils/rules/fifthEdition';
 import { clearConcentrationMarks, sheetAtZero } from '../services/actionResolver/concentration';
+import { endStatesAtZero } from '../services/actionResolver/features';
 import { endFreedAttunements, keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
 const router = Router();
@@ -1031,6 +1032,14 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
           await clearConcentrationMarks(sheetCampaignId, updatedCharacter.id, userId);
         } catch (error) {
           logger.warn('Concentration mark not taken off the tokens; the save stands', { err: error, characterId: updatedCharacter.id });
+        }
+      }
+      // Rage ends there too, whatever the hit points were before: a page that still had it running may save it back.
+      if (updatedCharacter.gameSystem === 'FIFTH_EDITION' && hpOf(updatedCharacter.data) <= 0) {
+        try {
+          await endStatesAtZero(sheetCampaignId, updatedCharacter.id, userId);
+        } catch (error) {
+          logger.warn('States not ended at 0 hit points; the save stands', { err: error, characterId: updatedCharacter.id });
         }
       }
     }

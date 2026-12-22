@@ -21,7 +21,6 @@ import {
   INVALID_TARGET,
   afterCommit,
   announce,
-  holdSheets,
   mapTokensTx,
   refuse,
   restoreHitPoints,
@@ -39,8 +38,9 @@ import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition
 import { restoreConcentration, standingConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
 import { takeOffConditions } from './itemConditions';
-import { giveBackEffect } from './itemEffects';
-import { changeUses, setActiveState } from './features';
+import { giveBackEffect, holdSheetsWithItems } from './itemEffects';
+import { changeUses } from './features';
+import { atZero, restoreStates, setActiveState } from './statesAtZero';
 import { takeBackRest } from './restUndo';
 
 type UndoOutcome = { ok: true; card: ActionCard; partial: boolean } | { ok: false; error: string };
@@ -72,6 +72,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
       undo.slot?.characterId,
       undo.concentration?.characterId,
       ...(undo.concentrationEnded ?? []).map((c) => c.characterId),
+      ...(undo.statesEnded ?? []).map((s) => s.characterId),
       ...(undo.uses ?? []).map((u) => u.characterId),
       ...(undo.effectUses ?? []).map((u) => u.characterId),
       undo.state?.characterId,
@@ -80,7 +81,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
       undo.ammoRecovered?.characterId,
       ...(undo.rations ?? []).map((r) => r.characterId),
     ].filter((id): id is string => !!id);
-    const held = await holdSheets(tx, characterIds);
+    const held = await holdSheetsWithItems(tx, characterIds);
     const edits = await mapTokensTx(tx, undo.mapId);
 
     // Latest first, so a target changed twice by this card unwinds in order.
@@ -89,6 +90,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
 
     // What its damage ended comes back before what the action itself took up is dropped.
     await restoreConcentration(tx, campaignId, undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
+    await restoreStates(tx, campaignId, undo, held, edits, (tokenId) => !alreadyUndone.has(tokenId));
 
     if (undo.slot) {
       const sheet = held.get(undo.slot.characterId);
@@ -161,6 +163,8 @@ function restoreFeature(card: ActionCard, held: Map<string, HeldSheet>, edits: T
   const state = card.undo.state;
   if (!state) return;
   const sheet = held.get(state.characterId);
+  // A state that ends at 0 hit points does not come back to a character there.
+  if (!state.started && state.endsAtZeroHp && sheet && atZero(sheet)) return;
   if (sheet) setActiveState(sheet, state.featureId, !state.started);
   if (state.mapId === card.undo.mapId) setCondition(edits, state.tokenId, state.stateName, !state.started);
 }
@@ -247,7 +251,7 @@ export async function undoTarget(
     const entries = card.undo.hp.filter((h) => h.tokenId === targetTokenId);
     const ended = (card.undo.concentrationEnded ?? []).filter((c) => c.tokenId === targetTokenId);
     const healed = drainedHealing(card);
-    const held = await holdSheets(tx, [...entries, ...ended, ...(healed ? [healed] : [])].map((h) => h.characterId).filter((id): id is string => !!id));
+    const held = await holdSheetsWithItems(tx, [...entries, ...ended, ...(card.undo.statesEnded ?? []).filter((s) => s.tokenId === targetTokenId), ...(healed ? [healed] : [])].map((h) => h.characterId).filter((id): id is string => !!id));
     const edits = await mapTokensTx(tx, card.undo.mapId);
     let partial = false;
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
@@ -255,6 +259,7 @@ export async function undoTarget(
     const skipped = partial;
     if (healed && !takeBackDrain(card, targetTokenId, healed, held, edits)) partial = true;
     await restoreConcentration(tx, campaignId, card.undo, held, edits, (tokenId) => tokenId === targetTokenId);
+    await restoreStates(tx, campaignId, card.undo, held, edits, (tokenId) => tokenId === targetTokenId);
 
     await writeTokens(tx, card.undo.mapId, edits);
     const written = await writeSheets(tx, held);

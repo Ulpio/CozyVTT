@@ -105,6 +105,8 @@ export const FeatureActionSchema = z
     advantageOn: z.array(Ability).min(1).optional(),
     // state: nothing it gives (damageBonus included) counts in heavy armour.
     unlessHeavyArmor: z.literal(true).optional(),
+    // state: it cannot start at 0 hit points, and ends when its character falls to 0 (Rage).
+    endsAtZeroHp: z.literal(true).optional(),
     attacks: z
       .object({
         count: z.number().int().min(1),

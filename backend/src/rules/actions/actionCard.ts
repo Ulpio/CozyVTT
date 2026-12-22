@@ -170,6 +170,12 @@ export interface UndoRecord {
    * and the character's tokens that lost it on the campaign's other maps.
    */
   concentrationEnded?: { tokenId: string; characterId?: string; before: unknown; marked: string[]; at?: string; elsewhere?: { mapId: string; tokenIds: string[] }[] }[];
+  /**
+   * The states (Rage) that ended because the damage left their character at 0:
+   * the tokens of `mapId` that lost the state's condition, when, and the
+   * character's tokens that lost it on the campaign's other maps.
+   */
+  statesEnded?: { tokenId: string; characterId: string; featureId: string; stateName: string; marked: string[]; at: string; elsewhere?: { mapId: string; tokenIds: string[] }[] }[];
   recharge?: { mapId: string; tokenId: string; optionId: string };
   /**
    * What the action itself spent of its actor's turn in a fight. Given back
@@ -190,7 +196,7 @@ export interface UndoRecord {
   /** What a class feature spent of its character's pools (`featureUses`), by resource key. */
   uses?: { characterId: string; key: string; amount: number }[];
   /** A state feature (Rage) this card started, or ended (`started: false`), and the condition it put on or took off the token. */
-  state?: { characterId: string; featureId: string; tokenId: string; mapId: string; stateName: string; started: boolean };
+  state?: { characterId: string; featureId: string; tokenId: string; mapId: string; stateName: string; started: boolean; endsAtZeroHp?: true };
   /**
    * The card gave its actor an extra action this turn (Action Surge); the
    * undo takes it back with the rest of `economy`, while that turn is going.

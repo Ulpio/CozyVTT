@@ -21,6 +21,7 @@ import { ackFrom, refuseRequest } from '../ack';
 import { z } from 'zod';
 import { takeRest } from '../../services/rest';
 import { clearConcentrationMarks } from '../../services/actionResolver/concentration';
+import { endStatesAtZero } from '../../services/actionResolver/features';
 import {
   COMPENDIUM_ITEM_NOT_FOUND, GIVE_NAME, GIVE_NOTES, GIVE_ONE_OF, GIVE_QUANTITY, attuneItem, equipItem, giveItem, openPack, recoverAmmo, type GiveTarget,
 } from '../../services/inventory';
@@ -279,6 +280,11 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
           await clearConcentrationMarks(socket.campaignId, characterId, socket.userId!);
         } catch (err) {
           logger.warn('Concentration mark not taken off the tokens; the change of hit points stands', { err, characterId });
+        }
+        try {
+          await endStatesAtZero(socket.campaignId, characterId, socket.userId!);
+        } catch (err) {
+          logger.warn('States not ended at 0 hit points; the change of hit points stands', { err, characterId });
         }
       }
 

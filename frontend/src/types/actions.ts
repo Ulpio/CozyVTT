@@ -113,6 +113,8 @@ export interface ActionRequest {
   replaceConcentration?: boolean;
   /** Lay on Hands: how much of the pool to spend. */
   amount?: number;
+  /** End a running state (Rage); without it the request starts the state, and is refused while it runs. */
+  end?: true;
   riders?: ActionRiderChoice[];
   /** The item effects chosen, by the `key` of the option's `itemOptions`. */
   itemEffects?: string[];

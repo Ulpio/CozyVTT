@@ -33,6 +33,7 @@ import { stateNameOf, type ActorFeature } from '../../rules/actions/features';
 import { effectiveFor, effectiveOf, factsOf, originOf, type EffectChange, type ItemRules } from './itemEffects';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
 import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
+import { endStatesFallen } from './statesAtZero';
 
 export const NOT_YOUR_TOKEN = 'Not your token';
 export const INVALID_TARGET = 'Invalid target';
@@ -51,6 +52,10 @@ export const NOT_SPENT = 'This action is not spent';
 export const NOT_FOUND = 'Ação não encontrada.';
 /** A class feature's pool has too little left for what it spends. */
 export const NO_USES = 'Sem usos restantes.';
+/** A state asked to start while it runs, to end while it does not, or to start with its character at 0 hit points. */
+export const STATE_RUNNING = 'Esse estado já está ativo.';
+export const STATE_NOT_RUNNING = 'Esse estado não está ativo.';
+export const STATE_AT_ZERO = 'Com 0 pontos de vida não dá para entrar nesse estado.';
 
 export const defaultRng: Rng = (sides) => Math.floor(Math.random() * sides) + 1;
 
@@ -261,6 +266,8 @@ export interface HeldSheet {
   itemRules?: ItemRules;
   /** Its running states (Rage) that count now, read with the effects: one whose benefits its armour takes away is not here. Absent when there are none. */
   states?: ActorFeature[];
+  /** Its running states that end at 0 hit points, whether or not they count now. Absent when there are none. */
+  endAtZero?: ActorFeature[];
 }
 
 /** Locks the characters' rows in id order and reads them afresh. What rolls or compares numbers wants holdSheetsWithItems (itemEffects.ts). */
@@ -439,6 +446,8 @@ export interface TokenEdits {
   changed: boolean;
   /** Characters' concentrations ended by this change, whose marks on the campaign's other maps writeTokens looks for. */
   ended?: NonNullable<UndoRecord['concentrationEnded']>;
+  /** The states it ended, whose conditions are looked for the same way. */
+  endedStates?: NonNullable<UndoRecord['statesEnded']>;
   /** The marks, and conditions of tokens that moved, to change on other maps after the commit. */
   elsewhere?: MarksElsewhere[];
 }
@@ -564,6 +573,7 @@ export function changeHitPoints(
     }
     if (delta < 0 && applied.hp.current <= 0) {
       endConcentration(target.id, sheet, edits, undo);
+      endStatesFallen(target.id, sheet, edits, undo);
       delete entry.concentrationCheckDc;
     } else if (delta < 0 && sheet.data.concentratingOn) entry.concentrationCheckDc = Math.max(10, Math.floor(-delta / 2));
     return;
@@ -590,7 +600,7 @@ export function changeHitPoints(
 /**
  * Puts one undo entry's hit points back when they are still what the action
  * left; returns false (and changes nothing) when something has changed them
- * since. A creature this leaves at 0 stops concentrating.
+ * since. A creature this leaves at 0 stops concentrating, and raging.
  */
 export function restoreHitPoints(
   h: UndoRecord['hp'][number],
@@ -607,7 +617,10 @@ export function restoreHitPoints(
     (sheet.data as { hp: Record<string, unknown> }).hp = next;
     sheet.changed = true;
     sheet.hpChanged = true;
-    if (h.before.current <= 0 && h.after.current > 0) endConcentration(h.tokenId, sheet, edits, { hp: [] });
+    if (h.before.current <= 0 && h.after.current > 0) {
+      endConcentration(h.tokenId, sheet, edits, { hp: [] });
+      endStatesFallen(h.tokenId, sheet, edits, { hp: [] });
+    }
     return true;
   }
   const index = edits.tokens.findIndex((t) => t?.id === h.tokenId);
@@ -677,6 +690,6 @@ export async function mapTokensTx(tx: Prisma.TransactionClient, mapId: string | 
 
 /** Writes the map's tokens. Run it before the card is stored: it completes what the undo records of concentrations ended. */
 export async function writeTokens(tx: Prisma.TransactionClient, mapId: string | undefined, edits: TokenEdits): Promise<void> {
-  if (mapId && edits.ended) await findMarksElsewhere(tx, mapId, edits);
+  if (mapId && (edits.ended || edits.endedStates)) await findMarksElsewhere(tx, mapId, edits);
   if (mapId && edits.changed) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(edits.tokens) } });
 }

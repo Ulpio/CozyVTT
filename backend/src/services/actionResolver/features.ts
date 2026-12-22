@@ -9,8 +9,10 @@
  *   the actor or a creature within touch (Lay on Hands);
  * - `extraAction`: one more action this turn (Action Surge);
  * - `state`: a state that runs until it is ended (Rage), kept in the sheet's
- *   `activeStates` and shown as a condition on the actor's token; clicking it
- *   again ends it, for nothing, at any time;
+ *   `activeStates` and shown as a condition on the actor's token; a request
+ *   that says so (`end`) ends it, for nothing, at any time, and one that asks
+ *   to start it while it runs is refused; Rage neither starts nor goes on at 0
+ *   hit points;
  * - `attacks`: unarmed strikes, one target each (Flurry of Blows), after the
  *   Attack action where the feature asks for it.
  *
@@ -30,7 +32,7 @@ import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
 import { ABILITY_NAMES } from '../../rules/actions/savingThrow';
-import { atLevel, resourcePools, stateNameOf, type ActorFeature } from '../../rules/actions/features';
+import { atLevel, resourcePools, runningStates, stateNameOf, withStateGifts, type ActorFeature } from '../../rules/actions/features';
 import type { ActionCard, ActionCardTarget, DamagePart, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
@@ -40,6 +42,9 @@ import {
   NOT_YOUR_TOKEN,
   NO_USES,
   OUT_OF_RANGE,
+  STATE_AT_ZERO,
+  STATE_NOT_RUNNING,
+  STATE_RUNNING,
   actingPlayer,
   afterCommit,
   announce,
@@ -66,6 +71,7 @@ import {
   type Sheet,
 } from './common';
 import { featuresFor } from './catalogueFor';
+import { atZero, setActiveState } from './statesAtZero';
 import { abilityOrigin, addModifiers, effectiveOf, factsOf, holdSheetsWithItems } from './itemEffects';
 import { AttackItems, withFlat, type Marked } from './attackItems';
 import { ItemUse } from './itemUse';
@@ -77,14 +83,6 @@ const TOUCH_FEET = 5;
 
 /** The damage type of an unarmed strike, as the sheets write it. */
 const UNARMED_DAMAGE_TYPE = 'contundente';
-
-/** Adds a feature id to a sheet's running states, or takes it out. */
-export function setActiveState(sheet: HeldSheet, featureId: string, on: boolean): void {
-  const now = Array.isArray(sheet.data.activeStates) ? sheet.data.activeStates : [];
-  if (now.includes(featureId) === on) return;
-  sheet.data.activeStates = on ? [...now, featureId] : now.filter((id) => id !== featureId);
-  sheet.changed = true;
-}
 
 /** Changes what a sheet has spent of a pool by `delta`, never below nothing. */
 export function changeUses(sheet: HeldSheet, key: string, delta: number): void {
@@ -148,6 +146,7 @@ export async function resolveFeature(
   const chosen = action.spends?.chosen === true;
   if (chosen ? !Number.isInteger(req.amount) || (req.amount as number) < 1 : req.amount !== undefined) return refuse(CANNOT_RESOLVE);
   if (action.kind === 'attacks' && !action.attacks) return refuse(CANNOT_RESOLVE);
+  if (req.end !== undefined && action.kind !== 'state') return refuse(CANNOT_RESOLVE);
   const mode: RollMode = req.mode === 'advantage' || req.mode === 'disadvantage' ? req.mode : 'normal';
 
   // Every feature of the actor: a pool may be declared by another (the ki of Flurry of Blows).
@@ -219,13 +218,17 @@ export async function resolveFeature(
     const edits = tokenEdits(tokens);
     const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: option.name, mode: 'normal', targets: [], undo };
     const running = action.kind === 'state' && (actorSheet.data.activeStates ?? []).includes(feature.id);
+    const endsAtZeroHp = withStateGifts(feature).action.endsAtZeroHp === true;
+    if (req.end === true && !running) return refuse(STATE_NOT_RUNNING);
+    if (req.end !== true && running) return refuse(STATE_RUNNING);
+    if (action.kind === 'state' && !running && endsAtZeroHp && atZero(actorSheet)) return refuse(STATE_AT_ZERO);
 
     if (running) {
       // Ending a state costs nothing: no use, no part of the turn.
       const stateName = stateNameOf(feature);
       setActiveState(actorSheet, feature.id, false);
       setCondition(edits, actorToken.id, stateName, false);
-      undo.state = { characterId: actorSheet.character.id, featureId: feature.id, tokenId: actorToken.id, mapId, stateName, started: false };
+      undo.state = { characterId: actorSheet.character.id, featureId: feature.id, tokenId: actorToken.id, mapId, stateName, started: false, ...(endsAtZeroHp ? { endsAtZeroHp: true as const } : {}) };
       card.actionName = `${option.name}: fim`;
     } else {
       // The pool, refused when it has too little left.
@@ -354,21 +357,33 @@ export async function resolveFeature(
  * empties their `activeStates` and takes the states' conditions off the
  * tokens bound to them, on every map of the campaign.
  */
-export async function endAllStates(campaignId: string, byUserId = ''): Promise<void> {
-  const rows = await prisma.character.findMany({ where: { campaignId }, select: { id: true, data: true } });
+export function endAllStates(campaignId: string, byUserId = ''): Promise<void> {
+  return endStates(campaignId, byUserId);
+}
+
+/** Ends a character's states that end at 0 hit points, for a change made outside an action that left it there. */
+export function endStatesAtZero(campaignId: string, characterId: string, byUserId: string): Promise<void> {
+  return endStates(campaignId, byUserId, characterId);
+}
+
+async function endStates(campaignId: string, byUserId: string, fallenId?: string): Promise<void> {
+  const rows = await prisma.character.findMany({ where: { campaignId, ...(fallenId ? { id: fallenId } : {}) }, select: { id: true, data: true } });
   const running = rows.filter((c) => {
     const states = (c.data as { activeStates?: unknown } | null)?.activeStates;
     return Array.isArray(states) && states.length > 0;
   });
   if (running.length === 0) return;
 
-  // The conditions each character's running states show.
+  // The states to end, and the conditions they show.
+  const ending = new Map<string, Set<string>>();
   const names = new Map<string, string[]>();
   for (const c of running) {
     const sheet = c.data as unknown as Sheet;
     const features = await featuresFor(campaignId, sheet);
-    const ids = new Set(sheet.activeStates ?? []);
-    names.set(c.id, features.filter((f) => ids.has(f.id)).map(stateNameOf));
+    const states = runningStates(features, sheet).filter((f) => !fallenId || f.action.endsAtZeroHp);
+    if (fallenId && states.length === 0) return;
+    ending.set(c.id, new Set(states.map((f) => f.id)));
+    names.set(c.id, states.map(stateNameOf));
   }
   const maps = await prisma.map.findMany({ where: { campaignId }, select: { id: true, tokens: true } });
   const mapIds = maps.filter((m) => readTokens(m.tokens).some((t) => t?.characterId && names.has(t.characterId))).map((m) => m.id);
@@ -377,7 +392,9 @@ export async function endAllStates(campaignId: string, byUserId = ''): Promise<v
     const held = await holdSheets(tx, [...names.keys()]);
     for (const sheet of held.values()) {
       if ((sheet.data.activeStates ?? []).length === 0) continue;
-      sheet.data.activeStates = [];
+      // Healed in the meantime: nothing ends.
+      if (fallenId && !atZero(sheet)) return { written: [], changed: [] };
+      sheet.data.activeStates = fallenId ? sheet.data.activeStates!.filter((id) => !ending.get(sheet.character.id)!.has(id)) : [];
       sheet.changed = true;
     }
     const changed: { mapId: string; tokenIds: string[] }[] = [];

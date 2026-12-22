@@ -382,6 +382,19 @@ describe('class features on the bar', () => {
     expect(within(panel).getByRole('button', { name: /End Frenzy/ })).toBeEnabled();
   });
 
+  it('does not end a state with the second click of a double click on its start', async () => {
+    const { actionsService } = await import('@/services/actions.service');
+    vi.mocked(actionsService.resolve).mockClear();
+    h.options['tok-fighter'] = [{ ...rage, active: true }];
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Features' }));
+    const button = await screen.findByRole('button', { name: /End Rage/ });
+    fireEvent.click(button, { detail: 2 });
+    expect(actionsService.resolve).not.toHaveBeenCalled();
+    fireEvent.click(button, { detail: 1 });
+    await waitFor(() => expect(actionsService.resolve).toHaveBeenCalledWith(expect.objectContaining({ end: true })));
+  });
+
   it('uses a feature at once, naming no target', async () => {
     const { actionsService } = await import('@/services/actions.service');
     vi.mocked(actionsService.resolve).mockClear();

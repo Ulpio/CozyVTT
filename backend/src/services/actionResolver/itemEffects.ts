@@ -128,14 +128,12 @@ export function statsWithItems(sheet: Sheet, library: Map<string, LibraryEffects
 }
 
 /** A character's running states whose benefits count now; no query with none running. */
-async function statesFor(campaignId: string, sheet: Sheet, db: Db): Promise<ActorFeature[]> {
-  if ((sheet.activeStates ?? []).length === 0) return [];
-  const states = runningStates(await featuresFor(campaignId, sheet, db), sheet);
-  if (!states.some((s) => s.action.unlessHeavyArmor)) return states;
+async function statesFor(campaignId: string, running: ActorFeature[], sheet: Sheet, db: Db): Promise<ActorFeature[]> {
+  if (!running.some((s) => s.action.unlessHeavyArmor)) return running;
   // An armour the books do not know is not taken for a heavy one.
   const { body } = await armourWorn(campaignId, Array.isArray(sheet.inventory) ? sheet.inventory : [], db);
   const heavy = typeof body === 'object' && body.category === 'heavy';
-  return states.filter((s) => !(heavy && s.action.unlessHeavyArmor));
+  return running.filter((s) => !(heavy && s.action.unlessHeavyArmor));
 }
 
 /** holdSheets with the effects of each sheet's items and its running states, for what reads numbers off them; nothing is set on a sheet with none. */
@@ -144,8 +142,11 @@ export async function holdSheetsWithItems(tx: Prisma.TransactionClient, ids: str
   for (const sheet of held.values()) {
     const { campaignId, gameSystem } = sheet.character;
     if (!campaignId || gameSystem !== 'FIFTH_EDITION') continue;
-    const states = await statesFor(campaignId, sheet.data, tx);
+    const running = (sheet.data.activeStates ?? []).length > 0 ? runningStates(await featuresFor(campaignId, sheet.data, tx), sheet.data) : [];
+    const states = await statesFor(campaignId, running, sheet.data, tx);
     if (states.length > 0) sheet.states = states;
+    const falling = running.filter((s) => s.action.endsAtZeroHp);
+    if (falling.length > 0) sheet.endAtZero = falling;
     const active = await activeEffectsFor(campaignId, sheet.data, tx);
     if (active.length === 0) continue;
     sheet.active = active;
