@@ -150,7 +150,7 @@ vi.mock('@/services/map.service', () => ({
 
 // The sheet says how its rolls would go out.
 vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
-  default: ({ publicName, token }: { publicName?: string; token?: unknown }) => <div data-testid="sheet">{JSON.stringify({ publicName, token })}</div>,
+  default: ({ publicName, token, secretRolls }: { publicName?: string; token?: unknown; secretRolls?: boolean }) => <div data-testid="sheet">{JSON.stringify({ publicName, token, secretRolls: secretRolls || undefined })}</div>,
 }));
 vi.mock('../CharacterRollPicker', () => ({
   default: ({ characterId, onRoll, token }: { characterId: string; token?: unknown; onRoll: (expression: string, purpose: string, name?: string, check?: unknown) => void }) =>
@@ -483,7 +483,19 @@ describe("on the table's map", () => {
     it.each([['Guarda', {}], ['Unknown creature', { obscured: true, controlledBy: 'ana' }]])('keeps the map it was opened on and the name %s for the GM away from the token', async (publicName, extra) => {
       await openSheet('GM', extra);
       tableMovesTo(NEXT);
-      expect(rollsAs()).toEqual({ publicName, token: { tokenId: 'tok-hero', mapId: 'map-table' } });
+      expect(rollsAs()).toEqual({ publicName, token: { tokenId: 'tok-hero', mapId: 'map-table' }, secretRolls: true });
+    });
+
+    it("stays the GM's alone for a sheet opened on a map in preparation, once the screen is back on the table's", async () => {
+      h.set({ role: 'GM', tableMap: HERE, viewedMap: NEXT });
+      render(<MapCanvas />);
+      show(hero());
+      fireEvent.contextMenu(surface(), square(0, 19));
+      await act(async () => { fireEvent.click(screen.getByText('View Character Sheet')); });
+      expect(rollsAs()).toMatchObject({ secretRolls: true });
+      act(() => { h.set({ viewedMap: HERE }); });
+      show();
+      expect(rollsAs()).toEqual({ publicName: 'Guarda', token: { tokenId: 'tok-hero', mapId: 'map-next' }, secretRolls: true });
     });
   });
 

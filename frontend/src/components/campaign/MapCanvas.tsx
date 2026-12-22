@@ -5608,10 +5608,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             campaignId={campaign.id}
             membership={membership}
             // Rolls from it reach the whole table, as from Roll... below,
-            // or the GM alone from a map being prepared.
+            // or the GM alone from a map being prepared, and still the GM
+            // alone once that map is off screen with the sheet left open: its
+            // token's name may never have been shown to the players.
             publicName={characterRollPublicName(rollsFor, user?.id)}
             token={rollsFor && onMap ? { tokenId: rollsFor.id, mapId: onMap } : undefined}
-            secretRolls={isPreparing}
+            secretRolls={isPreparing || (isGM && !onScreen && viewingSheet.mapId !== currentMap?.id)}
             onClose={() => setViewingSheet(null)}
           />
         );
