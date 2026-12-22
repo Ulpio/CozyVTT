@@ -66,12 +66,15 @@ export default function ActionBar() {
   const [gripFor, setGripFor] = useState<ActionOption | null>(null);
   const [swapping, setSwapping] = useState(false);
   const swapPending = useRef(false);
-  const [putAway, setPutAway] = useState<string[]>([]);
+  // What the last swap put away, said for the actor and the turn it was made in.
+  const [putAway, setPutAway] = useState<{ names: string[]; at: string } | null>(null);
+  const turnKey = useGameStore((s) => (s.combat.active ? `${s.combat.currentTokenId}|${s.combat.round}` : ''));
   // The bar is the page's only reader of the selection here; kept to re-render on it.
   useGameStore((s) => s.selectedTokenId);
 
   if (!actor) return null;
   const { token } = actor;
+  const now = `${token.id}|${turnKey}`;
   const gameSystem = campaign?.gameSystem ?? null;
   const sheetData = sheet?.data as FifthEditionCharacterData | undefined;
 
@@ -91,6 +94,7 @@ export default function ActionBar() {
   /** Pick an action: an attack or a heal waits for a target on the map; the rest resolve at once. */
   const run = (option: ActionOption, extra: { slotLevel?: number; grip?: 'one' | 'two'; amount?: number } = {}) => {
     const store = useActionStore.getState();
+    setPutAway(null);
     store.begin({ actorTokenId: token.id, option, ...extra });
     if (option.reach?.kind !== 'self' && (option.resolution === 'cast' || option.resolution === 'post')) void store.resolvePending();
     setMenu(null);
@@ -108,7 +112,7 @@ export default function ActionBar() {
     setMenu(null);
   };
 
-  const toggle = (next: Menu) => { setMenu(menu === next ? null : next); setGripFor(null); setPutAway([]); };
+  const toggle = (next: Menu) => { setMenu(menu === next ? null : next); setGripFor(null); setPutAway(null); };
 
   /** The GM rolls a spent recharge (a d6 posted to the chat) or brings it back by hand; the map sent again lists the bar anew. */
   const recharge = async (option: ActionOption, how: 'roll' | 'reset') => {
@@ -144,13 +148,13 @@ export default function ActionBar() {
     if (swapPending.current || !characterId || !item.id) return;
     swapPending.current = true;
     setSwapping(true);
-    setPutAway([]);
+    setPutAway(null);
     try {
       const send = (slot: 'main' | 'both' | null) => socketClient.equipItem({ characterId, itemId: item.id as string, slot });
       const twoHanded = /duas m[aã]os|two-handed/i.test(item.notes ?? '');
       let answer = await send(stow ? null : twoHanded ? 'both' : 'main');
       if (!answer.ok && !stow && !twoHanded && answer.error === 'Esse item não vai nesse espaço.') answer = await send('both');
-      if (answer.ok) { setMenu(null); setPutAway(answer.stowed ?? []); }
+      if (answer.ok) { setMenu(null); setPutAway({ names: answer.stowed ?? [], at: now }); }
       else useActionStore.getState().report(answer.error ?? '');
     } finally {
       swapPending.current = false;
@@ -164,7 +168,7 @@ export default function ActionBar() {
   return (
     <section aria-label={t('actionBar.label')} className="shrink-0 space-y-2 border-t border-moss-green/20 bg-parchment/40 px-3 py-2">
       {combat && <TurnStrip combat={combat} />}
-      {putAway.length > 0 && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.join(', ') })}</p>}
+      {putAway && putAway.names.length > 0 && putAway.at === now && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.names.join(', ') })}</p>}
       {pending && <TargetingHint variant="bar" />}
       {pending && pending.actorTokenId === token.id && pending.option.riders && pending.option.riders.length > 0 && (
         <RiderToggles riders={pending.option.riders} slots={sheetData?.spellcasting?.slots} combat={combat} />

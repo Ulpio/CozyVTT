@@ -508,6 +508,43 @@ describe('the bar\'s items, weapon swap and ammunition', () => {
     expect(screen.queryByText(/Put away/)).toBeNull();
   });
 
+  describe('what the swap put away', () => {
+    const fight = (currentTokenId: string, round = 1) =>
+      act(() => { useGameStore.getState().setCombatState({ active: true, round, currentTokenId, combatants: [], spend: {} } as never); });
+    const swapped = async () => {
+      h.characters = [{ id: 'c-fighter', userId: 'u1', name: 'Brienne' }, { id: 'c-wizard', userId: 'u1', name: 'Merlo' }];
+      h.sheets['c-fighter'] = archerSheet([{ id: 'great', name: 'Greatsword', notes: 'two-handed', compendiumRef: { bookId: 'b', slug: 'espada-grande' } }]);
+      h.equip.mockResolvedValueOnce({ ok: true, ac: 15, acUnknown: false, stowed: ['Shield'] });
+      render(<ActionBar />);
+      await screen.findByRole('button', { name: 'Longsword' });
+      fireEvent.click(screen.getByRole('button', { name: 'Swap weapon' }));
+      fireEvent.click(await screen.findByRole('button', { name: /Greatsword/ }));
+      expect(await screen.findByText('Put away in the backpack: Shield.')).toBeInTheDocument();
+    };
+
+    it('is no longer said once an action is picked', async () => {
+      await swapped();
+      fireEvent.click(screen.getByRole('button', { name: 'Longsword' }));
+      fireEvent.click(await screen.findByRole('button', { name: /two hands/i }));
+      expect(screen.queryByText(/Put away/)).toBeNull();
+    });
+
+    it('nor once the turn changes', async () => {
+      fight('tok-fighter');
+      await swapped();
+      fight('goblin');
+      expect(screen.queryByText(/Put away/)).toBeNull();
+    });
+
+    it('nor of another character the player turns the bar to', async () => {
+      await swapped();
+      const [, wizard] = within(screen.getByRole('group', { name: 'Switch character' })).getAllByRole('button');
+      fireEvent.click(wizard);
+      await screen.findByRole('button', { name: 'Spells' });
+      expect(screen.queryByText(/Put away/)).toBeNull();
+    });
+  });
+
   it('tries main first and again with both when the server says the item does not go there', async () => {
     h.sheets['c-fighter'] = archerSheet([{ id: 'great', name: 'Greatsword', compendiumRef: { bookId: 'b', slug: 'espada-grande' } }]);
     h.equip.mockResolvedValueOnce({ ok: false, error: 'Esse item não vai nesse espaço.' }).mockResolvedValueOnce({ ok: true });
