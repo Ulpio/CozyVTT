@@ -4,15 +4,27 @@
  * left alone when the rest did not move it.
  */
 
+import { effectKey } from '../../rules/effects/collect';
 import type { Sheet } from './common';
 
 /** The parts of a sheet a rest moves by an amount, before it or after it. */
 export type RestParts = Partial<Pick<Sheet, 'featureUses' | 'hitDice' | 'activeStates'>> & {
   spellcasting?: { slots?: Record<string, { total: number; expended: number }> };
+  /** Uses spent of library items' effects, by inventory entry and effect. */
+  itemUses?: Record<string, Counts>;
 };
 
 type Counts = Record<string, number>;
 const count = (n: unknown): number => (typeof n === 'number' ? n : 0);
+
+/** The uses spent of the library items' effects on a sheet, by inventory entry and effect. */
+export function spentItemUses(sheet: Sheet): Record<string, Counts> {
+  const uses: Record<string, Counts> = {};
+  for (const entry of Array.isArray(sheet.inventory) ? sheet.inventory : []) {
+    if (entry?.id && entry.campaignItemId && entry.effectUses && Object.keys(entry.effectUses).length > 0) uses[entry.id] = { ...entry.effectUses };
+  }
+  return uses;
+}
 
 /**
  * Puts back on `now` the spent counts a rest cleared (`before` less `after`),
@@ -30,7 +42,29 @@ export function spendAgain(now: Counts, before: Counts, after: Counts, limit: (k
   return { counts, changed };
 }
 
-/** Takes back the slots, uses, hit dice and states a rest changed on a sheet; returns whether any had changed since. */
+/**
+ * Spends again the item uses a rest gave back, entry by entry, so that the
+ * rest of the inventory stays as it is now. An entry that has left it is
+ * passed over. Returns whether any had changed since.
+ */
+function takeBackItemUses(sheet: Sheet, before: Record<string, Counts>, after: Record<string, Counts>, usesMax: Counts): boolean {
+  let changed = false;
+  for (const [itemId, was] of Object.entries(before)) {
+    const left = after[itemId] ?? {};
+    if (!Object.keys(was).some((effectId) => count(was[effectId]) > count(left[effectId]))) continue;
+    const entry = sheet.inventory?.find((i) => i?.id === itemId);
+    if (!entry) {
+      changed = true;
+      continue;
+    }
+    const back = spendAgain(entry.effectUses ?? {}, was, left, (effectId) => usesMax[effectKey({ itemId, itemName: '', effectId })] ?? Infinity);
+    if (back.changed) changed = true;
+    sheet.inventory = sheet.inventory!.map((i) => (i === entry ? { ...i, effectUses: back.counts } : i));
+  }
+  return changed;
+}
+
+/** Takes back the slots, uses, hit dice, states and item uses a rest changed on a sheet; returns whether any had changed since. */
 export function takeBackRest(sheet: Sheet, before: RestParts, after: RestParts, usesMax: Counts = {}): boolean {
   let changed = false;
 
@@ -63,5 +97,7 @@ export function takeBackRest(sheet: Sheet, before: RestParts, after: RestParts, 
     if (running.length !== (after.activeStates ?? []).length) changed = true;
     sheet.activeStates = [...new Set([...running, ...ended])];
   }
+
+  if (before.itemUses && takeBackItemUses(sheet, before.itemUses, after.itemUses ?? {}, usesMax)) changed = true;
   return changed;
 }

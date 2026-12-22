@@ -5,24 +5,31 @@
  * and a warlock's spell slots. A long rest gives back hit points up to the
  * maximum, zeroes temporary hit points, every slot and pool, half the hit dice
  * (at least one) of each pool, and ends every running state with its condition
- * on the character's tokens on the current map. Neither is possible while a
+ * on the character's tokens on the current map. Either gives back the uses of
+ * library items' effects that recharge on it. Neither is possible while a
  * fight is on. One card is posted per rest, listing for each character what
  * came back, and it records the sheets as they were so the GM can undo it.
  */
 
 import { prisma } from '../config/database';
 import { toJson } from '../utils/prisma-json';
+import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import logger from '../utils/logger';
 import { whisperGm } from './gmWhisper';
 import { characterInCampaign } from '../utils/characterCampaign';
 import { getState } from '../websocket/initiativeState';
 import { resourcePools, type ActorFeature } from '../rules/actions/features';
+import { rechargeItems } from '../rules/effects/recharge';
+import type { LibraryEffects } from '../rules/effects/types';
+import type { Item } from '../utils/inventory';
+import type { ItemEffect } from '../utils/itemEffects';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
 import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
 import { setCondition, stateNameOf } from './actionResolver/features';
+import { spentItemUses } from './actionResolver/restUndo';
 
 export const COMBAT_REFUSAL = 'Não dá para descansar durante o combate.';
 const NOT_FOUND_CHARACTER = 'Personagem não encontrado.';
@@ -52,6 +59,8 @@ function snapshot(sheet: Sheet): Record<string, unknown> {
   if (sheet.featureUses) before.featureUses = structuredClone(sheet.featureUses);
   if (sheet.hitDice) before.hitDice = structuredClone(sheet.hitDice);
   if (sheet.activeStates) before.activeStates = structuredClone(sheet.activeStates);
+  const itemUses = spentItemUses(sheet);
+  if (Object.keys(itemUses).length > 0) before.itemUses = itemUses;
   return before;
 }
 
@@ -82,6 +91,26 @@ function eatRation(held: HeldSheet): NonNullable<ActionCard['undo']['rations']>[
   stack.quantity = (stack.quantity ?? 1) - 1;
   held.changed = true;
   return { characterId: '', itemId: stack.id, name: stack.name ?? '', ...(stack.compendiumRef ? { compendiumRef: stack.compendiumRef } : {}), amount: 1 };
+}
+
+/** Gives back the library items' uses that recharge on this rest; returns the items by name, and what each effect holds. */
+async function restItems(tx: Prisma.TransactionClient, campaignId: string, held: HeldSheet, kind: 'short' | 'long'): Promise<{ names: string[]; usesMax: Record<string, number> }> {
+  const inventory = (Array.isArray(held.data.inventory) ? held.data.inventory : []) as Item[];
+  const spent = inventory.filter((i) => typeof i?.campaignItemId === 'string' && i.effectUses && Object.keys(i.effectUses).length > 0);
+  if (spent.length === 0) return { names: [], usesMax: {} };
+  const rows = await tx.campaignItem.findMany({
+    where: { campaignId, id: { in: [...new Set(spent.map((i) => i.campaignItemId as string))] } },
+    select: { id: true, name: true, requiresAttunement: true, effects: true },
+  });
+  const library = new Map<string, LibraryEffects>(
+    rows.map((row) => [row.id, { ...row, effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[] }]),
+  );
+  const after = rechargeItems(inventory, library, kind);
+  if (after.names.length > 0) {
+    held.data.inventory = after.inventory;
+    held.changed = true;
+  }
+  return after;
 }
 
 /** Gives back what the rest gives to one held sheet; returns what came back, in words, and the states ended. */
@@ -200,9 +229,11 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
+      const items = await restItems(tx, campaignId, sheet, kind);
+      came.push(...items.names.map((name) => `${name}: cargas`));
       const { hp: _hp, ...after } = snapshot(sheet.data);
       const usesMax = Object.fromEntries(Object.entries(resourcePools(features.get(id) ?? [], effectiveOf(sheet).sheet)).map(([key, pool]) => [key, pool.max]));
-      const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before, after, usesMax };
+      const entry: NonNullable<ActionCard['undo']['sheets']>[number] = { characterId: id, before, after, usesMax: { ...usesMax, ...items.usesMax } };
       if (sheet.hpChanged && sheet.data.hp) entry.hpAfter = { current: sheet.data.hp.current, temp: sheet.data.hp.temporary ?? 0 };
       else delete before.hp;
       undo.sheets!.push(entry);
