@@ -1,3 +1,4 @@
+import { fifthEditionSaveBonus } from '../../utils/rules/fifthEdition';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import type { Ability } from './monsterActions';
 import type { Rng, RollMode } from './types';
@@ -32,13 +33,9 @@ export const ABILITY_NAMES = {
   cha: 'charisma',
 } as const satisfies Record<Ability, string>;
 
-/** A character's saving throw bonus: the sheet's total, else the ability modifier, else 0. */
+/** A character's saving throw bonus, as the sheet shows and rolls it. */
 export function characterSaveBonus(sheet: FifthEditionCharacterData, ability: Ability): number {
-  const name = ABILITY_NAMES[ability];
-  const save = (sheet?.savingThrows as Record<string, { bonus?: unknown } | undefined> | undefined)?.[name]?.bonus;
-  if (typeof save === 'number') return save;
-  const mod = (sheet?.stats as Record<string, { modifier?: unknown } | undefined> | undefined)?.[name]?.modifier;
-  return typeof mod === 'number' ? mod : 0;
+  return fifthEditionSaveBonus(sheet, ABILITY_NAMES[ability]);
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

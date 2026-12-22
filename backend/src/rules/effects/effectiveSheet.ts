@@ -25,6 +25,7 @@ import {
   spellcastingAbilityKey,
   type FifthEditionAbilityName,
 } from '../../utils/rules/fifthEdition';
+import { fifthEditionBackfilledInitiativeBonus } from '../../utils/rules/initiative';
 import { acContribution, type EquipSheet } from '../inventory/equip';
 import { conditionsHold, inEffectiveSheet, plain } from './conditions';
 import type { ActiveEffect, ArmourFacts, CreatureFacts, EffectSource } from './types';
@@ -48,6 +49,9 @@ export interface EffectiveSheetInput extends Pick<EquipSheet, 'armorClass' | 'cl
   stats?: Partial<Record<FifthEditionAbilityName, { score: number; modifier: number }>>;
   savingThrows?: Partial<Record<FifthEditionAbilityName, Total>>;
   skills?: Partial<Record<string, Total>>;
+  /** A total from before `initiativeBonus` existed. */
+  initiative?: number;
+  initiativeBonus?: number;
   speed?: number;
   attacks?: Attack[];
   spellcasting?: {
@@ -63,7 +67,7 @@ export interface EffectiveSheetInput extends Pick<EquipSheet, 'armorClass' | 'cl
 }
 
 /** `field` is the path in the sheet (`stats.strength.score`, a `damageRoll`'s numbers are its fixed modifier). */
-type Change = { field: string; from: number; to: number; sources: EffectSource[] };
+export type EffectChange = { field: string; from: number; to: number; sources: EffectSource[] };
 type SumTarget = 'ac' | 'save' | 'spellDc' | 'spellAttack' | 'speed';
 type Sum = { amount: number; sources: EffectSource[] };
 
@@ -110,7 +114,7 @@ function sumOf(passive: ActiveEffect[], to: SumTarget, ability?: AbilityKey): Su
 }
 
 /** A save or skill with its ability's modifier moved by `modifier` and an item's `bonus` added. */
-function movedTotal<E extends Total>(entry: E, modifier: number, bonus: number): E {
+export function movedTotal<E extends Total>(entry: E, modifier: number, bonus: number): E {
   const out = { ...entry };
   if (typeof entry.bonus === 'number') out.bonus = entry.bonus + modifier + bonus;
   if (typeof entry.otherBonus === 'number') out.otherBonus = entry.otherBonus + bonus;
@@ -180,9 +184,9 @@ export function effectiveSheet<T extends EffectiveSheetInput>(
   active: ActiveEffect[],
   armour: ArmourFacts,
   self: CreatureFacts,
-): { sheet: T; changes: Change[] } {
+): { sheet: T; changes: EffectChange[] } {
   const passive = active.filter(({ effect }) => inEffectiveSheet(effect) && conditionsHold(effect.if, { self }));
-  const changes: Change[] = [];
+  const changes: EffectChange[] = [];
   const next: EffectiveSheetInput = { ...sheet };
   const note = (field: string, from: number, to: number, sources: EffectSource[]) => {
     if (from !== to) changes.push({ field, from, to, sources: [...new Set(sources)] });
@@ -206,6 +210,12 @@ export function effectiveSheet<T extends EffectiveSheetInput>(
     amount: sheetAbilityModifier(next, name) - sheetAbilityModifier(sheet, name),
     sources: raisedBy.get(name) ?? [],
   });
+
+  // A sheet that stores only its initiative total has its other bonus read off
+  // it with the Dexterity it was written for; read with the raised one, it
+  // would shrink by as much as the item gives.
+  const otherInitiative = raisedBy.has('dexterity') ? fifthEditionBackfilledInitiativeBonus(sheet) : null;
+  if (otherInitiative !== null) next.initiativeBonus = otherInitiative;
 
   // Saving throws
   for (const key of ABILITY_KEYS) {
@@ -306,6 +316,12 @@ export function effectiveSheet<T extends EffectiveSheetInput>(
   }
 
   return { sheet: next as T, changes };
+}
+
+/** A change made to one field, as a card names it: by its items, with their total. */
+export function originOf(changes: EffectChange[], field: string): { label: string; value: number }[] {
+  const change = changes.find((c) => c.field === field);
+  return change ? [{ label: [...new Set(change.sources.map((s) => s.itemName))].join(', '), value: change.to - change.from }] : [];
 }
 
 /** `acContribution` with the modifiers worked out from the scores, as every other number here is. */

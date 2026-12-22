@@ -41,6 +41,7 @@ import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } 
 import { NO_CAMPAIGN } from './abilityRolls';
 import { ATTUNE_LIMIT, freedFromAttunement, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
+import { shownChanges } from '../rules/effects/shownChanges';
 import { effectiveFor } from '../services/actionResolver/itemEffects';
 import type { Sheet } from '../services/actionResolver/common';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting } from '../utils/rules/fifthEdition';
@@ -524,16 +525,17 @@ router.get('/:id/effective', authenticated, async (req: AuthenticatedRequest, re
     const stored = character.data as unknown as Sheet;
     // A library is its campaign's: a character out of the campaign has none.
     const { campaignId } = character;
-    const { sheet, changes } = campaignId && (await ownerStillIn(character.userId, campaignId))
+    const { sheet, active, changes: onSheet } = campaignId && (await ownerStillIn(character.userId, campaignId))
       ? await effectiveFor(campaignId, stored)
-      : { sheet: stored, changes: [] };
+      : { sheet: stored, active: [], changes: [] };
+    const { skills, changes } = shownChanges(stored, sheet, active, onSheet);
     const caster = hasSpellcasting(sheet);
     return res.status(200).json({
       armorClass: sheet.armorClass ?? null,
       speed: sheet.speed ?? null,
       stats: sheet.stats ?? {},
       savingThrows: sheet.savingThrows ?? {},
-      skills: sheet.skills ?? {},
+      skills: skills ?? {},
       spellSaveDc: caster ? fifthEditionSpellSaveDC(sheet) : null,
       spellAttackBonus: caster ? fifthEditionSpellAttackBonus(sheet) : null,
       changes,

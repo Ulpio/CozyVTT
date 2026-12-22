@@ -14,8 +14,9 @@ import { prisma } from '../../config/database';
 import { enabledBookIds } from '../../compendium/campaignBooks';
 import { collectEffects } from '../../rules/effects/collect';
 import { sameCondition } from '../../rules/effects/conditions';
-import { effectiveSheet } from '../../rules/effects/effectiveSheet';
+import { effectiveSheet, originOf, type EffectChange } from '../../rules/effects/effectiveSheet';
 import { saveModifiers } from '../../rules/effects/modifiers';
+import { withModifiers } from '../../rules/effects/sheetChecks';
 import type { ActiveEffect, ArmourFacts, CreatureFacts, EffectSource, LibraryEffects } from '../../rules/effects/types';
 import type { ActionCardTarget, CardModifier, UndoRecord } from '../../rules/actions/actionCard';
 import type { Ability } from '../../rules/actions/monsterActions';
@@ -25,14 +26,14 @@ import { extractCharacterHp } from '../../utils/characterHp';
 import type { ItemEffect } from '../../utils/itemEffects';
 import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
-import { runningStates, stateNameOf, type ActorFeature } from '../../rules/actions/features';
+import { runningStates, statesInArmour, type ActorFeature } from '../../rules/actions/features';
 import { armourWorn } from '../inventory';
 import { featuresFor } from './catalogueFor';
-import { combineModes, holdSheets, type HeldSheet, type Sheet } from './common';
+import { holdSheets, type HeldSheet, type Sheet } from './common';
 import { MARK } from './concentration';
 
 type Db = PrismaClient | Prisma.TransactionClient;
-export type EffectChange = ReturnType<typeof effectiveSheet>['changes'][number];
+export { originOf, type EffectChange };
 
 interface BookWeapon {
   properties: string[];
@@ -47,7 +48,7 @@ export interface ItemRules {
 }
 
 /** The library items a sheet has in a slot. */
-const wornLibraryItems = (sheet: Sheet) =>
+export const wornLibraryItems = (sheet: Sheet) =>
   Array.isArray(sheet?.inventory) ? sheet.inventory.filter((i) => i?.slot !== undefined && typeof i.campaignItemId === 'string') : [];
 
 /** The campaign's library items these sheets wear, by id, in one read; no query when they wear none. */
@@ -116,15 +117,16 @@ export async function effectiveFor(
 }
 
 /**
- * The sheet with its abilities as its items leave them and every other number
- * as stored: what a roll that adds only an ability needs, with no read of the
- * armour or the weapons. The same sheet when no ability changes.
+ * The sheet with its abilities, and the initiative that follows from them, as
+ * its items leave them and every other number as stored: what a roll that adds
+ * only an ability needs, with no read of the armour or the weapons. The same
+ * sheet when no ability changes.
  */
 export function statsWithItems(sheet: Sheet, library: Map<string, LibraryEffects>, token?: Token): Sheet {
   const active = collectEffects(wornLibraryItems(sheet), library);
   if (active.length === 0) return sheet;
-  const { stats } = applied(sheet, active, { armour: { body: undefined, shield: false }, weapons: new Map() }, token).sheet;
-  return stats === sheet.stats ? sheet : { ...sheet, stats };
+  const { stats, initiativeBonus } = applied(sheet, active, { armour: { body: undefined, shield: false }, weapons: new Map() }, token).sheet;
+  return stats === sheet.stats ? sheet : { ...sheet, stats, ...(initiativeBonus === undefined ? {} : { initiativeBonus }) };
 }
 
 /** A character's running states whose benefits count now; no query with none running. */
@@ -134,8 +136,7 @@ async function statesFor(campaignId: string, sheet: Sheet, db: Db): Promise<Acto
   if (!states.some((s) => s.action.unlessHeavyArmor)) return states;
   // An armour the books do not know is not taken for a heavy one.
   const { body } = await armourWorn(campaignId, Array.isArray(sheet.inventory) ? sheet.inventory : [], db);
-  const heavy = typeof body === 'object' && body.category === 'heavy';
-  return states.filter((s) => !(heavy && s.action.unlessHeavyArmor));
+  return statesInArmour(states, typeof body === 'object' && body.category === 'heavy');
 }
 
 /** holdSheets with the effects of each sheet's items and its running states, for what reads numbers off them; nothing is set on a sheet with none. */
@@ -185,12 +186,6 @@ export function factsOf(token: Token | undefined, sheet: Sheet | null): Creature
   };
 }
 
-/** A change the effective sheet made to one field, as a card names it: by its items, with their total. */
-export function originOf(changes: EffectChange[], field: string): CardModifier[] {
-  const change = changes.find((c) => c.field === field);
-  return change ? [{ label: [...new Set(change.sources.map((s) => s.itemName))].join(', '), value: change.to - change.from }] : [];
-}
-
 /** What items brought to a number that adds the best modifier of `abilities`: the items behind the one it now uses. */
 export function abilityOrigin(held: HeldSheet | null, token: Token | undefined, abilities: FifthEditionAbilityName[], on: CardModifier['on']): CardModifier[] {
   if (!held?.active || abilities.length === 0) return [];
@@ -236,23 +231,14 @@ export function characterSave(
   const { sheet, changes } = effectiveOf(held, token);
   const ctx = { self: factsOf(token, held.data), saveAbility, damageTypes };
   const active = held.active ?? [];
-  const itemModes = saveModifiers(active, ctx).modes;
-  const stateModes = (held.states ?? [])
-    .filter((s) => s.action.advantageOn?.includes(saveAbility))
-    .map((s) => ({ label: stateNameOf(s), mode: 'advantage' as const }));
-  const mode = combineModes(...modes, ...itemModes.map((m) => m.value), ...stateModes.map((m) => m.mode));
-  // A bonus may hang on the mode, so it is asked for once the mode is known.
-  const extra = saveModifiers(active, { ...ctx, rollMode: mode }).bonus;
-  return {
-    bonus: characterSaveBonus(sheet, saveAbility) + extra.reduce((sum, b) => sum + b.value, 0),
-    mode,
-    modifiers: [
-      ...originOf(changes, `savingThrows.${ABILITY_NAMES[saveAbility]}.bonus`),
-      ...extra.map((b) => ({ label: b.source.itemName, value: b.value })),
-      ...itemModes.map((m) => ({ label: m.source.itemName, mode: m.value })),
-      ...stateModes,
-    ],
-  };
+  return withModifiers({
+    ability: saveAbility,
+    bonus: characterSaveBonus(sheet, saveAbility),
+    included: originOf(changes, `savingThrows.${ABILITY_NAMES[saveAbility]}.bonus`),
+    modes,
+    states: held.states ?? [],
+    extra: (rollMode) => saveModifiers(active, { ...ctx, rollMode }),
+  });
 }
 
 /** Changes the uses spent of an item's effect by `delta`, never below none; false when the entry has left the inventory. */

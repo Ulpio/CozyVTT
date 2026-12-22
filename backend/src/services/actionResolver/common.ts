@@ -27,12 +27,14 @@ import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '.
 import { applyDefenses, damageDefenses } from '../../rules/effects/modifiers';
 import type { ActiveEffect, MomentContext } from '../../rules/effects/types';
 import type { ActionCard, ActionCardTarget, DamagePart, MaskedName, UndoRecord, Viewer } from '../../rules/actions/actionCard';
-import type { Rng, RollMode } from '../../rules/actions/types';
+import type { Rng } from '../../rules/actions/types';
 import { catalogueFor, featuresFor } from './catalogueFor';
 import { stateNameOf, type ActorFeature } from '../../rules/actions/features';
 import { effectiveFor, effectiveOf, factsOf, originOf, type EffectChange, type ItemRules } from './itemEffects';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
 import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
+
+export { combineModes } from '../../rules/actions/rollMode';
 
 export const NOT_YOUR_TOKEN = 'Not your token';
 export const INVALID_TARGET = 'Invalid target';
@@ -188,13 +190,6 @@ export function spellRef(id: string): { bookId: string; slug: string } | undefin
   const rest = id.slice('spell:'.length);
   const at = rest.indexOf('/');
   return at > 0 ? { bookId: rest.slice(0, at), slug: rest.slice(at + 1) } : undefined;
-}
-
-/** Roll modes together: any advantage and any disadvantage cancel, however many there are of each. */
-export function combineModes(...modes: RollMode[]): RollMode {
-  const advantage = modes.includes('advantage');
-  if (advantage === modes.includes('disadvantage')) return 'normal';
-  return advantage ? 'advantage' : 'disadvantage';
 }
 
 /** The members who are not the GM, each with the plane they see: whose sight a card's targets are checked against. */

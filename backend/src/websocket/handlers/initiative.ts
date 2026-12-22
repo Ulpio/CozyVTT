@@ -16,7 +16,6 @@ import { rollDice, parseDiceExpression, DiceParserError } from '../../utils/dice
 import {
   resolveStatBlockInitiative,
   DEFAULT_INITIATIVE_EXPRESSION,
-  type InitiativeResolution,
 } from '../../utils/rules/initiative';
 import logger from '../../utils/logger';
 import { readTokens, toJson } from '../../utils/prisma-json';
@@ -42,6 +41,7 @@ import {
   type CombatantSource,
   type CombatState,
 } from '../initiativeState';
+import { breakdownOf } from '../rollLog';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
 import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
 import { characterInitiative, readInitiativeSheets, type InitiativeSheets } from '../../services/itemInitiative';
@@ -300,7 +300,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     // dice expression cannot express. Deciding here also means the tracker's
     // die and the map menu produce the same number by construction rather
     // than by both remembering to compute it the same way.
-    let resolution: InitiativeResolution | null = null;
+    let resolution: ReturnType<typeof characterInitiative> = null;
     if (token.characterId) {
       const read = sheets?.characters.has(token.characterId) ? sheets : await readInitiativeSheets(campaignId, [token.characterId]);
       resolution = characterInitiative(read, token);
@@ -326,6 +326,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
     let rolledValue: number;
     let rollResult: ReturnType<typeof rollDice> | null = null;
     let usedExpression = '';
+    let modifiers = resolution?.modifiers;
 
     if (resolution && resolution.kind === 'fixed') {
       // No dice. The value *is* the answer.
@@ -341,6 +342,8 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
           usedExpression, campaignId,
         });
         usedExpression = DEFAULT_INITIATIVE_EXPRESSION;
+        // The plain d20 has none of them.
+        modifiers = undefined;
       }
       rollResult = rollDice(usedExpression);
       rolledValue = rollResult.total;
@@ -399,6 +402,9 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       // The server names the token; a name the client sends is not used.
       // An obscured token is stored and sent under the placeholder, except
       // to the player who rolled for it, who knows it.
+      // Its items are left out with its name: they would tell who it is.
+      const full = breakdownOf(roll, modifiers);
+      const shown = token.obscured === true ? roll : full;
       const publicName = token.obscured === true ? 'criatura desconhecida' : token.name;
       // A token some player is not sent makes a secret roll: the roller
       // and the GM see it, in the history too.
@@ -409,7 +415,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
           userId: socket.userId!,
           expression: usedExpression,
           result: rolledValue,
-          breakdown: toJson(roll),
+          breakdown: toJson(shown),
           characterName: publicName,
           purpose: `Iniciativa de ${publicName}`,
           secret,
@@ -422,12 +428,12 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         characterName: publicName,
         expression: usedExpression,
         result: rolledValue,
-        breakdown: roll,
+        breakdown: shown,
         purpose: `Iniciativa de ${publicName}`,
         timestamp: stored.rolledAt.toISOString(),
         secret,
       };
-      const named = { ...rollData, characterName: token.name, purpose: `Iniciativa de ${token.name}` };
+      const named = { ...rollData, breakdown: full, characterName: token.name, purpose: `Iniciativa de ${token.name}` };
       const recipients = await recipientsSentToken(io, campaignId, token, mapId);
       for (const r of recipients) {
         const isRoller = r.userId === socket.userId;
