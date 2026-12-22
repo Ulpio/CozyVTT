@@ -211,6 +211,7 @@ beforeEach(() => {
   for (const key of Object.keys(life.mounts)) delete life.mounts[key];
   for (const key of Object.keys(life.unmounts)) delete life.unmounts[key];
   sock.handlers.clear();
+  page.campaign.userRole = 'GM';
   sock.counts.on = 0;
   sock.counts.off = 0;
   screenWidth.state.compact = false;
@@ -362,6 +363,25 @@ describe('a change of arrangement', () => {
     expect(part('Map')).toBe(map);
     for (const name of PARTS) expect(life.mounts[name], name).toBe(1);
     expect(life.unmounts).toEqual({});
+    expect(sock.counts).toEqual(before);
+  });
+
+  // The cards' store used to be emptied as one arrangement went away, and a
+  // notice is raised only as it arrives, so turning a tablet lost it for good.
+  it("keeps the GM's notice the reader has not closed, and a player's listeners", async () => {
+    page.campaign.userRole = 'PLAYER';
+    await openPage();
+    const before = { ...sock.counts };
+    act(() => sock.handlers.get('onChatMessage')?.forEach((fn) => (fn as (data: ChatMessageBroadcast) => void)({
+      id: 'n1', userId: 'mara', userName: 'Mara', content: 'The floor gives way', type: MessageType.WHISPER,
+      timestamp: '2026-10-28T12:00:00.000Z', recipientId: 'dm', recipientName: 'GM', metadata: { kind: 'gmNotice', characterId: 'c1' },
+    })));
+    expect(screen.getByTestId('gm-notice-text').textContent).toBe('The floor gives way');
+
+    arrange(true);
+    expect(screen.getByTestId('gm-notice-text').textContent).toBe('The floor gives way');
+    arrange(false);
+    expect(screen.getByTestId('gm-notice-text').textContent).toBe('The floor gives way');
     expect(sock.counts).toEqual(before);
   });
 

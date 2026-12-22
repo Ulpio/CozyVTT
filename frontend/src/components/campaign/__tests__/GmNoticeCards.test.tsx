@@ -28,9 +28,16 @@ vi.mock('@/components/character-sheets/fifth-edition/components/ItemIcon', async
 });
 
 import GmNoticeCards from '../GmNoticeCards';
+import { useGmNoticeSync } from '@/hooks/useGmNoticeSync';
 import ChatMessage from '../ChatMessage';
 import { useGmNoticeStore } from '@/stores/gmNoticeStore';
 import { ItemIcon } from '@/components/character-sheets/fifth-edition/components/ItemIcon';
+
+/** The cards, with their store fed as the campaign page does it. */
+function OnThePage() {
+  useGmNoticeSync();
+  return <GmNoticeCards />;
+}
 
 const notice = (id: string, content: string, extra: Partial<ChatMessageBroadcast> = {}): ChatMessageBroadcast => ({
   id, userId: 'dm', userName: 'Dana', content, type: MessageType.WHISPER, timestamp: '2026-11-19T10:00:00.000Z',
@@ -46,7 +53,7 @@ beforeEach(() => {
 
 describe('the GM notice cards', () => {
   it('shows a notice for me and closes it', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     send(notice('n1', 'Meet me at the inn'));
     expect(screen.getByText('Meet me at the inn')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -54,7 +61,7 @@ describe('the GM notice cards', () => {
   });
 
   it('stacks two notices with the newest on top', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     send(notice('n1', 'First'));
     send(notice('n2', 'Second'));
     const texts = screen.getAllByTestId('gm-notice-text').map((e) => e.textContent);
@@ -64,7 +71,7 @@ describe('the GM notice cards', () => {
   });
 
   it('shows nothing for someone else, a plain whisper, or the GM who sent it', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     send(notice('n1', 'For Bruno', { recipientId: 'bruno' }));
     send(notice('n2', 'Just a whisper', { metadata: undefined }));
     send(notice('n3', 'Sent by me', { userId: 'me', recipientId: 'dm' }));
@@ -72,34 +79,34 @@ describe('the GM notice cards', () => {
   });
 
   it('shows the same notice once when it arrives twice', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     send(notice('n1', 'Once'));
     send(notice('n1', 'Once'));
     expect(screen.getAllByTestId('gm-notice-text')).toHaveLength(1);
   });
 
   it('shows an item notice with its icon', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     send(notice('n1', 'Você recebeu: Flechas ×20', { metadata: { kind: 'gmNotice', characterId: 'c1', item: { name: 'Flechas', quantity: 20 } } }));
     expect(screen.getByText('Você recebeu: Flechas ×20')).toBeInTheDocument();
     expect(screen.getByTestId('item-icon')).toBeInTheDocument();
   });
 
   it('hands the item icon the compendium reference, when the notice has one', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     const ref = { bookId: 'b1', slug: 'flechas-20' };
     send(notice('n1', 'Você recebeu: Flechas ×20', { metadata: { kind: 'gmNotice', characterId: 'c1', item: { name: 'Flechas', quantity: 20, compendiumRef: ref } } }));
     expect(vi.mocked(ItemIcon).mock.calls[vi.mocked(ItemIcon).mock.calls.length - 1]![0].item).toEqual({ name: 'Flechas', compendiumRef: ref });
   });
 
   it('gives the icon the name alone for a free item', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     send(notice('n1', 'x', { metadata: { kind: 'gmNotice', characterId: 'c1', item: { name: 'Mapa', quantity: 1 } } }));
     expect(vi.mocked(ItemIcon).mock.calls[vi.mocked(ItemIcon).mock.calls.length - 1]![0].item).toEqual({ name: 'Mapa' });
   });
 
   it('shows nothing when a history page is loaded (only the live stream raises cards)', () => {
-    render(<GmNoticeCards />);
+    render(<OnThePage />);
     expect(screen.queryAllByTestId('gm-notice-text')).toHaveLength(0);
   });
 });

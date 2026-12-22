@@ -26,7 +26,14 @@ const role = { value: 'PLAYER' };
 vi.mock('@/contexts/CampaignContext', () => ({ useCampaign: () => ({ userRole: role.value }) }));
 
 import SavePrompt from '../SavePrompt';
+import { usePendingSaveSync } from '@/hooks/usePendingSaveSync';
 import { usePendingSaveStore } from '@/stores/pendingSaveStore';
+
+/** The prompt, with the store kept in step as the campaign page does it. */
+function OnThePage() {
+  usePendingSaveSync();
+  return <SavePrompt />;
+}
 
 const card = (yourSave = true): PlayerActionCard => ({
   kind: 'action',
@@ -51,7 +58,7 @@ beforeEach(() => {
 describe('the save prompt', () => {
   it('asks for the pending saves on joining and shows one row with the three modes', async () => {
     pendingSaves.mockResolvedValue([{ messageId: 'm1', card: card() }]);
-    render(<SavePrompt />);
+    render(<OnThePage />);
     const row = await screen.findByRole('group', { name: "Merlin's Fireball — Dexterity saving throw DC 15" });
     expect(pendingSaves).toHaveBeenCalledTimes(1);
     expect(within(row).getByRole('button', { name: 'Normal' })).toBeInTheDocument();
@@ -62,7 +69,7 @@ describe('the save prompt', () => {
   it('sends action.save with the mode picked', async () => {
     pendingSaves.mockResolvedValue([{ messageId: 'm1', card: card() }]);
     save.mockResolvedValue({ ok: true });
-    render(<SavePrompt />);
+    render(<OnThePage />);
     const row = await screen.findByRole('group', { name: /Fireball/ });
     await act(async () => { fireEvent.click(within(row).getByRole('button', { name: 'Disadvantage' })); });
     expect(save).toHaveBeenCalledWith('m1', 'c1t', 'disadvantage');
@@ -71,14 +78,14 @@ describe('the save prompt', () => {
   it('says why a roll was refused', async () => {
     pendingSaves.mockResolvedValue([{ messageId: 'm1', card: card() }]);
     save.mockResolvedValue({ ok: false, error: 'Already rolled' });
-    render(<SavePrompt />);
+    render(<OnThePage />);
     fireEvent.click(within(await screen.findByRole('group', { name: /Fireball/ })).getByRole('button', { name: 'Normal' }));
     expect(await screen.findByText('That roll was already made.')).toBeInTheDocument();
   });
 
   it('shows a new card from the chat and leaves when its update says the save is rolled', async () => {
     pendingSaves.mockResolvedValue([]);
-    render(<SavePrompt />);
+    render(<OnThePage />);
     await act(async () => {});
     act(() => ws.handlers.get('chat.message')?.({ id: 'm2', type: 'CHARACTER_ACTION', metadata: card() }));
     expect(screen.getByRole('group', { name: /Fireball/ })).toBeInTheDocument();
@@ -88,17 +95,17 @@ describe('the save prompt', () => {
 
   it('asks again on rejoining', async () => {
     pendingSaves.mockResolvedValue([]);
-    const { rerender } = render(<SavePrompt />);
+    const { rerender } = render(<OnThePage />);
     await act(async () => {});
     ws.joinedEpoch = 2;
-    rerender(<SavePrompt />);
+    rerender(<OnThePage />);
     await act(async () => {});
     expect(pendingSaves).toHaveBeenCalledTimes(2);
   });
 
   it('asks nothing for a spectator', async () => {
     role.value = 'SPECTATOR';
-    render(<SavePrompt />);
+    render(<OnThePage />);
     await act(async () => {});
     expect(pendingSaves).not.toHaveBeenCalled();
   });
