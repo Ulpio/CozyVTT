@@ -4,6 +4,7 @@
 // ============================================
 
 import { useTranslation } from 'react-i18next';
+import { comparePt } from '@/utils/comparePt';
 import { SKILL_KEYS, type SkillKey } from '@/utils/guidedCreation/types';
 import { ChoiceList, Details, Facts, NamedTexts } from './parts';
 import type { StepProps } from './stepRules';
@@ -31,6 +32,7 @@ export default function ClassStep({ data, choices, update }: StepProps) {
           <Facts
             rows={[
               [t('guidedCreation.class.hitDie'), `d${cls.data.hitDie}`],
+              [t('guidedCreation.class.casting'), cls.data.spellcasting && t(`guidedCreation.ability.${cls.data.spellcasting.ability}`)],
               [t('guidedCreation.class.saves'), cls.data.savingThrows.map((k) => t(`guidedCreation.ability.${k}`)).join(', ')],
               [t('guidedCreation.class.armor'), cls.data.proficiencies.armor.join(', ') || undefined],
               [t('guidedCreation.class.weapons'), cls.data.proficiencies.weapons.join(', ') || undefined],
@@ -39,7 +41,7 @@ export default function ClassStep({ data, choices, update }: StepProps) {
                 t('guidedCreation.class.skills'),
                 t('guidedCreation.class.skillsChoose', {
                   count: cls.data.skills.choose,
-                  list: cls.data.skills.from.map(skillName).join(', '),
+                  list: cls.data.skills.from.map(skillName).sort(comparePt).join(', '),
                 }),
               ],
             ]}

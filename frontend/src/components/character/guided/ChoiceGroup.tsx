@@ -6,17 +6,18 @@
 
 import { useTranslation } from 'react-i18next';
 import type { Messages } from '@/i18n/locales/en';
+import { comparePt } from '@/utils/comparePt';
 import type { CreationData } from '@/utils/guidedCreation/buildSheet';
 import type { ChoiceState } from '@/utils/guidedCreation/collectEffects';
 import { LANGUAGES } from '@/utils/guidedCreation/languageRules';
 import { availableSpells } from '@/utils/guidedCreation/spellRules';
-import { SKILL_KEYS, type CreationChoices, type Effect, type SkillKey } from '@/utils/guidedCreation/types';
+import { SKILL_KEYS, type CreationChoices, type SkillKey } from '@/utils/guidedCreation/types';
+import { kindLabel, optionLabel } from './choiceLabels';
 import { optionTexts } from './optionText';
 import { PickGroup, type PickOption } from './parts';
 import { picksPatch } from './stepModels';
 import SpellPicker from './SpellPicker';
 
-type OptionId = keyof Messages['guidedCreation']['choices']['option'];
 type Source = keyof Messages['guidedCreation']['choices']['source'];
 
 const LEVEL = 3;
@@ -63,8 +64,6 @@ export default function ChoiceGroup({ state, states, data, choices, update, know
   const onChange = (next: string[]) => update(picksPatch(choices, states, state, next));
   const skillName = (id: string) =>
     (SKILL_KEYS as readonly string[]).includes(id) ? t(`guidedCreation.skill.${id as SkillKey}`) : undefined;
-  const optionLabel = (id: string) =>
-    i18n.exists(`guidedCreation.choices.option.${id}`) ? t(`guidedCreation.choices.option.${id as OptionId}`) : id;
 
   // Where the choice comes from: the race, the class... or the option it sits under.
   const { scope } = state;
@@ -72,31 +71,13 @@ export default function ChoiceGroup({ state, states, data, choices, update, know
     if (scope.includes('.')) {
       const [optionId, pick] = scope.split('.');
       const parent = states.find((s) => s.id === optionId);
-      return `${optionLabel(optionId)}: ${parent?.options?.find((o) => o.id === pick)?.name ?? pick}`;
+      return `${optionLabel(optionId, t, i18n)}: ${parent?.options?.find((o) => o.id === pick)?.name ?? pick}`;
     }
     return i18n.exists(`guidedCreation.choices.source.${scope}`) ? t(`guidedCreation.choices.source.${scope as Source}`) : scope;
   };
   const source = sourceOf();
 
-  const kindLabel = (e: Effect): string => {
-    switch (e.type) {
-      case 'option':
-        return optionLabel(e.id);
-      case 'skillChoice':
-        return t(e.orTool ? 'guidedCreation.choices.kind.skillOrTool' : 'guidedCreation.choices.kind.skillChoice');
-      case 'languageChoice':
-      case 'toolChoice':
-      case 'expertiseChoice':
-      case 'featChoice':
-      case 'weaponChoice':
-      case 'cantripChoice':
-      case 'spellChoice':
-        return t(`guidedCreation.choices.kind.${e.type}`);
-      default:
-        return e.type;
-    }
-  };
-  const legend = `${kindLabel(effect)} · ${source}`;
+  const legend = `${kindLabel(effect, t, i18n)} · ${source}`;
 
   if (effect.type === 'cantripChoice' || effect.type === 'spellChoice') {
     const level = effect.type === 'cantripChoice' ? 0 : effect.level;
@@ -139,5 +120,6 @@ export default function ChoiceGroup({ state, states, data, choices, update, know
     }));
   }
 
+  options.sort((a, b) => comparePt(a.label, b.label));
   return <PickGroup legend={legend} count={state.count} options={options} picks={state.picks} onChange={onChange} />;
 }

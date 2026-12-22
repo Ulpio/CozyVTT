@@ -6,8 +6,10 @@
 import type { AbilityRollDto, AbilityScoreMethod, Campaign, Character } from '@/types';
 import { ABILITY_KEYS } from '@/utils/rules/fifthEdition';
 import {
+  POINT_BUY_BUDGET,
   POINT_BUY_MIN,
   STANDARD_ARRAY,
+  pointBuySpent,
   validateBaseScores,
 } from '@/utils/guidedCreation/abilities';
 import type { CreationData } from '@/utils/guidedCreation/buildSheet';
@@ -78,6 +80,10 @@ export function abilitiesComplete({ data, choices, campaign, roll, rollKnown }: 
   // The race's +1s; a half-feat's are picked with the feat, in the class choices step.
   return abilityPickErrors(choices, data, false).length === 0;
 }
+
+/** The points a point buy has left to spend; 0 for the other methods, and none left for one over its budget. */
+export const pointsUnspent = ({ method, baseScores }: CreationChoices): number =>
+  (method === 'POINT_BUY' ? Math.max(0, POINT_BUY_BUDGET - pointBuySpent(baseScores)) : 0);
 
 /** The scores a method starts from: all 8 for point buy, the array or the roll in ability order. */
 export function defaultScores(method: AbilityScoreMethod, rollTotals?: number[]): Record<AbilityKey, number> {
