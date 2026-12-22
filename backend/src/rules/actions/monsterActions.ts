@@ -2,6 +2,7 @@ import type { AreaSpec } from '../../utils/areaGeometry';
 import { metresToFeet } from './rangeText';
 
 export interface MonsterAttack {
+  /** As its heading says. One with both a reach and a range is made either way, whatever the heading. */
   kind: 'melee' | 'ranged';
   bonus: number;
   reachFeet?: number;
@@ -37,9 +38,11 @@ export function parseMonsterAction(description: string): MonsterAttack | null {
 
   const attack: MonsterAttack = { kind: isMelee ? 'melee' : 'ranged', bonus, damage: [] };
 
-  const reach = reachPart.match(new RegExp(`alcance\\s+${NUM}\\s*m\\b`, 'i'));
+  const reach = reachPart.match(new RegExp(`alcance\\s+${NUM}\\s*m\\b(?!\\s*/)`, 'i'));
   if (reach) attack.reachFeet = metresToFeet(toNum(reach[1]));
-  const range = reachPart.match(new RegExp(`dist[âa]ncia\\s+${NUM}(?:\\s*/\\s*${NUM})?\\s*m\\b`, 'i'));
+  // The book sometimes leaves "distância" out of a pair of ranges, or gives the unit twice ("6 m/18 m").
+  const far = `\\s*(?:m\\s*)?/\\s*${NUM}`;
+  const range = reachPart.match(new RegExp(`dist[âa]ncia\\s+${NUM}(?:${far})?\\s*m\\b`, 'i')) ?? reachPart.match(new RegExp(`${NUM}${far}\\s*m\\b`, 'i'));
   if (range) {
     attack.normalFeet = metresToFeet(toNum(range[1]));
     if (range[2]) attack.longFeet = metresToFeet(toNum(range[2]));

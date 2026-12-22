@@ -58,6 +58,7 @@ const goblinStatBlock = {
   actions: [
     { name: 'Cimitarra', description: 'Ataque Corpo-a-Corpo com Arma: +4 para atingir, alcance 1,5 m, um alvo. Acerto: 5 (1d6 + 2) de dano cortante.' },
     { name: 'Arco Curto', description: 'Ataque à Distância com Arma: +4 para atingir, distância 24/96 m, um alvo. Acerto: 5 (1d6 + 2) de dano perfurante.' },
+    { name: 'Azagaia', description: 'Ataque Corpo-a-Corpo ou à Distância com Arma: +4 para atingir, alcance 1,5 m ou distância 9/36 m, um alvo. Acerto: 5 (1d6 + 2) de dano perfurante.' },
   ],
 };
 
@@ -358,6 +359,19 @@ describe('range', () => {
     expect(out.card.mode).toBe('disadvantage');
     expect(out.card.disadvantageReason).toBe('long-range');
     expect(out.card.targets[0].attack).toMatchObject({ d20s: [18, 6], natural: 6, total: 10, hit: false });
+  });
+
+  it('lets a monster use a javelin at reach, throw it, and throw it far with disadvantage', async () => {
+    const throwIt = (actorTokenId: string, actionId: string, rng: Rng) =>
+      resolveAction(campaignId, gm, { mapId, actorTokenId, actionId, targetTokenId: 'fighter', mode: 'normal' }, rng);
+    expect(ok(await throwIt('goblin', 'npc:actions:2', seq(15, 1))).card.mode).toBe('normal');
+    expect(await throwIt('bow', 'npc:actions:2', seq())).toEqual({ ok: false, error: 'Out of range' });
+    const near = ok(await throwIt('goblin', 'npc:actions:2:thrown', seq(15, 1))).card;
+    expect(near).toMatchObject({ mode: 'normal', actionName: 'Azagaia (arremesso)' });
+    expect(near).not.toHaveProperty('disadvantageReason');
+    const far = ok(await throwIt('bow', 'npc:actions:2:thrown', seq(18, 6))).card;
+    expect(far).toMatchObject({ mode: 'disadvantage', disadvantageReason: 'long-range', targets: [{ attack: { d20s: [18, 6], natural: 6 } }] });
+    expect(await throwIt('far', 'npc:actions:2:thrown', seq())).toEqual({ ok: false, error: 'Out of range' });
   });
 
   it('cancels advantage against long-range disadvantage', async () => {

@@ -7,6 +7,7 @@
 
 import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
+import { npcActions } from '../catalogue';
 import { parseMonsterAction, parseMonsterSaveAction } from '../monsterActions';
 
 const FILE = resolve(__dirname, '../../../../../materiais/.compendio/data/mm/monster.json');
@@ -88,4 +89,28 @@ interface RawMonsterAll {
   if (unread.length) console.log(unread.join('\n'));
   expect(unread).toEqual([]);
   expect(allowed.sort()).toEqual([...KNOWN_SAVE_DEFECTS].sort());
+});
+
+(present ? it : it.skip)('lists every attack made at reach or thrown both ways, and no other', () => {
+  const monsters: RawMonsterAll[] = JSON.parse(readFileSync(FILE, 'utf8'));
+  let both = 0;
+  for (const m of monsters) {
+    const listed = npcActions(m.statBlock as never);
+    for (const list of ['actions', 'bonusActions', 'reactions']) {
+      (m.statBlock?.[list] ?? []).forEach((a, i) => {
+        const d = (a.description ?? '').split('Acerto:')[0];
+        const melee = listed.find((s) => s.option.id === `npc:${list}:${i}`);
+        const thrown = listed.find((s) => s.option.id === `npc:${list}:${i}:thrown`);
+        if (melee?.option.resolution !== 'attack') return;
+        const twoRanges = !/^Arco/.test(a.name ?? '') && /alcance [\d,]+ m\b(?!\s*\/).*\d\s*m?\s*\/\s*\d+\s*m/.test(d);
+        expect([m.name, a.name, thrown !== undefined]).toEqual([m.name, a.name, twoRanges]);
+        if (!thrown) return;
+        both += 1;
+        expect(melee.option).toMatchObject({ meleeWeapon: true, reach: { normal: 5 } });
+        expect([[20, 60], [30, 120]]).toContainEqual([(thrown.option.reach as { normal: number }).normal, (thrown.option.reach as { long: number }).long]);
+      });
+    }
+  }
+  console.log(`monsterActions.db: ${both} attacks at reach or thrown`);
+  expect(both).toBeGreaterThan(30);
 });

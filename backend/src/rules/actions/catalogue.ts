@@ -643,6 +643,9 @@ const NPC_LISTS = ['actions', 'bonusActions', 'reactions'] as const;
 /** A stat block action named as the monster's Multiattack. */
 const MULTIATTACK = /multiata|ataques\s+m[uú]ltiplos|multiattack/i;
 
+/** A weapon that shoots: never made at reach, though one of the book's bows lists a reach beside its range. */
+const SHOOTS = /(^|\s)(arco|besta)(\s|$)/i;
+
 /**
  * What an NPC's stat block says it can do: its actions, bonus actions and
  * reactions. `rechargeSpent` lists the option ids whose recharge is spent on
@@ -694,9 +697,11 @@ export function npcActions(statBlock: NpcStatBlockInput, rechargeSpent: readonly
         post(id, entry.name, entry.description, listCost);
         return;
       }
-      const normal = parsed.kind === 'melee' ? (parsed.reachFeet ?? parsed.normalFeet ?? 5) : (parsed.normalFeet ?? parsed.reachFeet ?? 5);
-      const reach: Reach = { kind: 'feet', normal };
-      if (parsed.kind === 'ranged' && parsed.longFeet !== undefined) reach.long = parsed.longFeet;
+      const bothWays = parsed.reachFeet !== undefined && parsed.normalFeet !== undefined && !SHOOTS.test(entry.name);
+      const melee = parsed.kind === 'melee' || bothWays;
+      const ranged: Reach = { kind: 'feet', normal: parsed.normalFeet ?? parsed.reachFeet ?? 5 };
+      if (parsed.longFeet !== undefined) ranged.long = parsed.longFeet;
+      const reach: Reach = melee ? { kind: 'feet', normal: parsed.reachFeet ?? parsed.normalFeet ?? 5 } : ranged;
       const bonus = parsed.bonus >= 0 ? `+${parsed.bonus}` : `${parsed.bonus}`;
       const summary = [bonus, ...damage.map((d) => (d.type ? `${d.dice} ${d.type}` : d.dice))].join(', ');
       const spec: ResolvedActionSpec = {
@@ -707,10 +712,15 @@ export function npcActions(statBlock: NpcStatBlockInput, rechargeSpent: readonly
         source: 'monster',
       };
       // A melee attack can be the monster's opportunity attack off turn.
-      if (parsed.kind === 'melee') spec.option.meleeWeapon = true;
+      if (melee) spec.option.meleeWeapon = true;
       if (parsed.extraText) spec.extraText = parsed.extraText;
       if (parsed.onHitSave) spec.onHitSave = parsed.onHitSave;
       out.push(spec);
+      // A javelin is thrown too, as a character's is.
+      if (bothWays) {
+        const { meleeWeapon: _melee, ...option } = spec.option;
+        out.push({ ...spec, option: { ...option, id: `${id}:thrown`, name: `${entry.name} (arremesso)`, reach: ranged } });
+      }
     });
   }
   return [...out, ...commonActions()];

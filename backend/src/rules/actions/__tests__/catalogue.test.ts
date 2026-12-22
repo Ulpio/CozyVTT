@@ -265,6 +265,33 @@ describe('npcActions', () => {
     expect(npcActions({ reactions: [{ name: 'Aparar', description: 'Texto.' }] } as any)[0].option.id).toBe('npc:reactions:0');
   });
 
+  const bothWays = (range: string, header = 'Ataque Corpo-a-Corpo ou à Distância com Arma', name = 'Azagaia') =>
+    npcActions({ actions: [{ name, description: `${header}: +5 para atingir, ${range}, um alvo. Acerto: 6 (1d6 + 3) de dano perfurante.` }] } as never);
+
+  it.each([
+    ['alcance 1,5 m ou distância 9/36 m', undefined, 5, 30, 120],
+    ['alcance 1,5 m, distância 6/18 m', undefined, 5, 20, 60],
+    ['alcance 3 m e distância 6/18 m', undefined, 10, 20, 60],
+    // The book leaves out a word, or half of the heading, on some.
+    ['alcance 1,5 m ou 9/36 m', undefined, 5, 30, 120],
+    ['alcance 1,5 m ou 9/36 m', 'Ataque à Distância com Arma', 5, 30, 120],
+    ['alcance 1,5 m ou distância 6 m/18 m', 'Ataque Corpo-a-Corpo com Arma', 5, 20, 60],
+  ])('lists an attack made at reach or thrown as both: %s', (range, header, near, normal, long) => {
+    const [melee, thrown, ...more] = bothWays(range, header);
+    expect(more).toEqual([]);
+    expect(melee.option).toMatchObject({ id: 'npc:actions:0', name: 'Azagaia', reach: { kind: 'feet', normal: near }, meleeWeapon: true });
+    expect(melee.option.reach).not.toHaveProperty('long');
+    expect(thrown).toEqual({ ...melee, option: { ...melee.option, id: 'npc:actions:0:thrown', name: 'Azagaia (arremesso)', reach: { kind: 'feet', normal, long }, meleeWeapon: undefined } });
+  });
+
+  it('lists an attack of one kind once, with the range the text gives', () => {
+    expect(bothWays('alcance 3 m', 'Ataque Corpo-a-Corpo com Arma').map((s) => s.option.reach)).toEqual([{ kind: 'feet', normal: 10 }]);
+    expect(bothWays('distância 24/96 m', 'Ataque à Distância com Arma').map((s) => s.option.reach)).toEqual([{ kind: 'feet', normal: 80, long: 320 }]);
+    expect(bothWays('alcance 9 m/ 18 m', 'Ataque à Distância com Arma').map((s) => s.option.reach)).toEqual([{ kind: 'feet', normal: 30, long: 60 }]);
+    // A bow listed with a reach too is still only shot.
+    expect(bothWays('alcance 1,5 m ou distância 24/96 m', 'Ataque à Distância com Arma', 'Arco Curto').map((s) => s.option)).toMatchObject([{ id: 'npc:actions:0', reach: { normal: 80, long: 320 } }]);
+  });
+
   it('marks a Multiattack action as the one that starts the Attack action, and nothing else', () => {
     const out = npcActions({
       actions: [
