@@ -4,7 +4,8 @@
 // Mounted under /api/campaigns. Only the GM lists and edits the library; any
 // member may read a single item by id, since a player holding one needs its
 // effects. Items are archived rather than deleted, so a character carrying one
-// keeps it: archived items leave the list but stay readable by id.
+// keeps it: archived items leave the list but stay readable by id. The GM
+// lists them apart and may restore one.
 // ============================================
 
 import { Router, Response } from 'express';
@@ -63,16 +64,17 @@ function toData(input: ReturnType<typeof CampaignItemInputSchema.parse>) {
 }
 
 /**
- * GET /api/campaigns/:campaignId/items?q=&kind=&rarity=
- * The library, without archived items, by name. Requires: GM.
+ * GET /api/campaigns/:campaignId/items?q=&kind=&rarity=&archived=true
+ * The library by name, without archived items; `archived=true` lists those
+ * alone. Requires: GM.
  */
 router.get('/:campaignId/items', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { q, kind, rarity } = req.query;
+    const { q, kind, rarity, archived } = req.query;
     let items = await prisma.campaignItem.findMany({
       where: {
         campaignId: req.params.campaignId,
-        archivedAt: null,
+        archivedAt: archived === 'true' ? { not: null } : null,
         ...(typeof kind === 'string' && kind ? { kind } : {}),
         ...(typeof rarity === 'string' && rarity ? { rarity } : {}),
       },
@@ -184,6 +186,19 @@ router.delete('/:campaignId/items/:itemId', campaignGM, async (req: Authenticate
     return res.status(204).send();
   } catch (error) {
     return failure(res, 'archiving', error);
+  }
+});
+
+/** POST /api/campaigns/:campaignId/items/:itemId/restore: back in the library. Requires: GM. */
+router.post('/:campaignId/items/:itemId/restore', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const existing = await findInCampaign(req.params.campaignId, req.params.itemId);
+    if (!existing) return res.status(404).json(NOT_FOUND);
+
+    const item = await prisma.campaignItem.update({ where: { id: existing.id }, data: { archivedAt: null } });
+    return res.status(200).json({ item });
+  } catch (error) {
+    return failure(res, 'restoring', error);
   }
 });
 

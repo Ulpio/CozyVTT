@@ -63,6 +63,7 @@ const TESTED: Record<string, string> = {
   'PUT /api/campaigns/:campaignId/items/:itemId': 'routes/__tests__/campaignItems.e2e.test.ts',
   'POST /api/campaigns/:campaignId/items/:itemId/duplicate': 'routes/__tests__/campaignItems.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/items/:itemId': 'routes/__tests__/campaignItems.e2e.test.ts',
+  'POST /api/campaigns/:campaignId/items/:itemId/restore': 'routes/__tests__/campaignItems.e2e.test.ts',
   'DELETE /api/campaigns/:campaignId/members/:userId': 'routes/__tests__/campaignOwnerRemoval.e2e.test.ts',
   'POST /api/campaigns/:campaignId/leave': 'routes/__tests__/leaveCampaign.e2e.test.ts',
   'PUT /api/campaigns/:campaignId/members/:userId/role': 'websocket/__tests__/initiativeResend.integration.test.ts',

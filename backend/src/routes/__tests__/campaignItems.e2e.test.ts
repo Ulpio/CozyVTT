@@ -122,6 +122,40 @@ describe('/api/campaigns/:campaignId/items', () => {
     expect(one.body.item.archivedAt).toEqual(expect.any(String));
   });
 
+  it('lists the archived items for the GM and restores one', async () => {
+    const gm = await login(emails.gm);
+    const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;
+    const kept = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body({ name: 'Anel Simples' }))).body.item.id;
+    await gm.delete(`/api/campaigns/${campaignId}/items/${id}`);
+    const ids = async (query = '') =>
+      (await gm.get(`/api/campaigns/${campaignId}/items${query}`)).body.items.map((i: { id: string }) => i.id);
+
+    expect(await ids('?archived=true')).toEqual([id]);
+    expect(await ids('?archived=true&q=anel')).toEqual([]);
+    expect(await ids()).toEqual([kept]);
+
+    const restored = await gm.post(`/api/campaigns/${campaignId}/items/${id}/restore`);
+    expect(restored.status).toBe(200);
+    expect(restored.body.item).toMatchObject({ id, archivedAt: null, effects: body().effects });
+    expect(await ids('?archived=true')).toEqual([]);
+    expect((await ids()).sort()).toEqual([id, kept].sort());
+
+    // Restoring one that is not archived changes nothing.
+    expect((await gm.post(`/api/campaigns/${campaignId}/items/${id}/restore`)).status).toBe(200);
+  });
+
+  it('keeps players out of the archived items, and other campaigns out of a restore', async () => {
+    const gm = await login(emails.gm);
+    const player = await login(emails.player);
+    const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;
+    await gm.delete(`/api/campaigns/${campaignId}/items/${id}`);
+
+    expect((await player.get(`/api/campaigns/${campaignId}/items?archived=true`)).status).toBe(403);
+    expect((await player.post(`/api/campaigns/${campaignId}/items/${id}/restore`)).status).toBe(403);
+    expect((await gm.post(`/api/campaigns/${otherCampaignId}/items/${id}/restore`)).status).toBe(404);
+    expect((await prisma.campaignItem.findUnique({ where: { id } }))?.archivedAt).not.toBeNull();
+  });
+
   it('filters by name ignoring case and accents, by kind and by rarity', async () => {
     const gm = await login(emails.gm);
     await gm.post(`/api/campaigns/${campaignId}/items`).send(body());
