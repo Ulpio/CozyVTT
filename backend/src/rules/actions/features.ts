@@ -192,6 +192,27 @@ export function stateDamageBonus(features: ActorFeature[], spec: ResolvedActionS
   return bonus;
 }
 
+/** The condition a state feature shows on its token: its state name, else the feature's. */
+export function stateNameOf(feature: ActorFeature): string {
+  return feature.action.stateName ?? feature.name;
+}
+
+/** What a state resists whose data does not say: Rage, in books imported before `resists` existed. */
+const STATE_RESISTS: Record<string, NonNullable<FeatureAction['resists']>> = {
+  rage: { damageTypes: ['concussão', 'cortante', 'perfurante'], unlessHeavyArmor: true },
+};
+
+/** The resistances of the actor's running states (`sheet.activeStates`), each with the feature it is from. */
+export function stateResistances(features: ActorFeature[], sheet: FifthEditionCharacterData): { feature: ActorFeature; damageTypes: string[]; unlessHeavyArmor: boolean }[] {
+  const running = new Set(sheet?.activeStates ?? []);
+  return features.flatMap((feature) => {
+    const { kind, key, resists: own } = feature.action;
+    if (kind !== 'state' || !running.has(feature.id)) return [];
+    const resists = own ?? (Object.prototype.hasOwnProperty.call(STATE_RESISTS, key) ? STATE_RESISTS[key] : undefined);
+    return resists ? [{ feature, damageTypes: [...resists.damageTypes], unlessHeavyArmor: resists.unlessHeavyArmor === true }] : [];
+  });
+}
+
 /**
  * The dice an addDamage rider adds to a hit, before any critical: its `dice`
  * at the actor's level, or for one that spends a slot `slot.base` plus

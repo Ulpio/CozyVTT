@@ -57,6 +57,14 @@ const MONK = { features: [
   } } },
 ] };
 
+/** Two states of a barbarian's: Rage as books imported before `resists` write it, and one that declares its own. */
+const BARBARIAN = { features: [
+  { name: 'Ira', level: 1, description: 'Inventada.', mechanics: { action: { key: 'rage', kind: 'state', cost: 'bonus', stateName: 'Fúria' } } },
+  { name: 'Casca Quente', level: 1, description: 'Inventada.', mechanics: { action: { key: 'casca', kind: 'state', cost: 'bonus', resists: { damageTypes: ['fogo'] } } } },
+] };
+const RAGE = `feature:${BOOK}/barbaro/rage`;
+const BARK = `feature:${BOOK}/barbaro/casca`;
+
 /** One attack row, a sword of 1d8+2; INT 16 at level 5: spells hit with +6 and ask for DC 14. */
 function sheetWith(inventory: any[]): any {
   const stat = (score: number) => ({ score, modifier: Math.floor((score - 10) / 2) });
@@ -151,6 +159,9 @@ beforeAll(async () => {
   await prisma.compendiumEntry.createMany({
     data: [
       entry('class', 'monge', 'Monge', MONK),
+      entry('class', 'barbaro', 'Bárbaro', BARBARIAN),
+      entry('armor', 'placas', 'Placas', { category: 'heavy', baseAc: 11, addDex: false }),
+      entry('armor', 'peles', 'Peles', { category: 'medium', baseAc: 11, addDex: true, maxDex: 2 }),
       ...SPELLS.map(([slug, name, mechanics]) => entry('spell', slug, name, { level: 1, school: 'evocação', range: slug === 'dreno' ? 'Toque' : '36 metros', concentration: false, mechanics })),
     ],
   });
@@ -266,6 +277,50 @@ describe('defenses', () => {
     expect([(await hp(allyId)).current, (await hp(heroId)).current]).toEqual([40, 13]);
     ok(await undoAction(campaignId, gm, out.messageId));
     expect((await hp(heroId)).current).toBe(10);
+  });
+});
+
+describe('the resistance of a running state', () => {
+  const armour = (slug: string) => ({ id: slug, name: slug, quantity: 1, slot: 'armor', equipped: true, compendiumRef: { bookId: BOOK, slug } });
+  const rages = async (inventory: any[] = [], activeStates = [RAGE]) => { await setSheet(allyId, { ...sheetWith(inventory), class: 'Bárbaro', activeStates }); };
+  const clawed = async () => ok(await claw(seq(15, 6))).card.targets[0];
+
+  it('halves the claw of a raging character, named as an item is, for its player and the GM', async () => {
+    await rages();
+    const { card, messageId } = ok(await claw(seq(15, 6)));
+    expect(card.targets[0]).toMatchObject({ damage: [{ total: 9, taken: { total: 4, reason: 'resistance', label: 'Fúria' } }], hpAfter: 36 });
+    expect((projectActionCard(card, p2) as any).targets[0].damage[0].taken.label).toBe('Fúria');
+    expect(JSON.stringify(projectActionCard(card, p1))).not.toContain('Fúria');
+    ok(await undoAction(campaignId, gm, messageId));
+    expect((await hp(allyId)).current).toBe(40);
+    await rages([], []);
+    expect((await clawed()).damage![0].taken).toBeUndefined();
+  });
+
+  it('never halves twice beside an item, and a vulnerability cancels it', async () => {
+    await rages([await ring('Anel', effect('r', defends('resistance', 'slashing')))]);
+    expect(await clawed()).toMatchObject({ damage: [{ taken: { total: 4, label: 'Anel, Fúria' } }], hpAfter: 36 });
+    await rages([await ring('Anel', effect('v', defends('vulnerability', 'slashing')))]);
+    expect(await clawed()).toMatchObject({ hpAfter: 31 });
+  });
+
+  it('does not count in heavy armour, and does in medium', async () => {
+    await rages([armour('placas')]);
+    expect((await clawed()).damage![0].taken).toBeUndefined();
+    await rages([armour('peles')]);
+    expect((await clawed()).damage![0].taken).toMatchObject({ total: 4, label: 'Fúria' });
+  });
+
+  it('is of the types its data declares, as the state stands when the save is rolled', async () => {
+    const burn = async (atCast: string[], atSave: string[]) => {
+      await rages([armour('placas')], atCast);
+      const { messageId } = ok(await cast('onda', ['ally'], seq(5, 5)));
+      await rages([armour('placas')], atSave);
+      return ok(await rollPendingSave(campaignId, p2, { messageId, targetTokenId: 'ally', mode: 'normal' }, seq(2))).card.targets[0].damage![0].taken;
+    };
+    expect(await burn([], [BARK])).toEqual({ total: 5, reason: 'resistance', label: 'Casca Quente' });
+    expect(await burn([BARK], [])).toBeUndefined();
+    expect(await burn([RAGE], [RAGE])).toBeUndefined();
   });
 });
 

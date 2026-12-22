@@ -42,7 +42,7 @@ export interface DamagePart {
   label?: string;
   /** The label tells something of a target players do not see: only the GM reads it. */
   labelGmOnly?: true;
-  /** What the target took of it once its items' defenses counted. Players read it on their own target; on another's, `total` is what was taken. */
+  /** What the target took of it once the defenses of its items and running states (Rage) counted, named in `label`. Players read it on their own target; on another's, `total` is what was taken. */
   taken?: { total: number; reason: 'resistance' | 'immunity' | 'vulnerability'; label: string };
 }
 

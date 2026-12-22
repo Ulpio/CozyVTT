@@ -222,6 +222,13 @@ describe('curated starting data', () => {
       expect(validateEntries([subclass({ action })], known)).toEqual([]);
     });
 
+    it('accepts the damage a state resists, of known types only', () => {
+      const state = (resists: unknown) => validateEntries([subclass({ action: { key: 'furia', kind: 'state', cost: 'bonus', resists } })], known);
+      expect(state({ damageTypes: ['cortante', 'perfurante'], unlessHeavyArmor: true })).toEqual([]);
+      expect(state({ damageTypes: ['açoite'] })).not.toEqual([]);
+      expect(state({ damageTypes: [] })).not.toEqual([]);
+    });
+
     it('accepts every shape a pool maximum can take', () => {
       const resources = [
         { key: 'a', max: 2, recovers: 'short' },

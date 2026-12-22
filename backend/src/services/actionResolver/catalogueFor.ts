@@ -5,7 +5,7 @@
  * the client sends reaches this.
  */
 
-import type { Prisma } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { enabledBookIds } from '../../compendium/campaignBooks';
 import {
@@ -21,6 +21,7 @@ import { normalizedSheet } from '../inventory';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
 import type { Token } from '../../websocket/shared';
 
+type Db = PrismaClient | Prisma.TransactionClient;
 type Ref = { bookId?: unknown; slug?: unknown } | undefined | null;
 
 /** Every `bookId/slug` pointer a sheet's attacks, cantrips and spells hold. */
@@ -72,13 +73,13 @@ async function compendiumFor(campaignId: string, sheet: FifthEditionCharacterDat
  * The compendium class and subclass a sheet is of, from the campaign's books:
  * the ones its origin points at, else the class named as the sheet's class.
  */
-async function classEntriesFor(campaignId: string, sheet: FifthEditionCharacterData): Promise<{ classEntry: CompendiumClass | null; subclassEntry: CompendiumSubclass | null }> {
+async function classEntriesFor(campaignId: string, sheet: FifthEditionCharacterData, db: Db): Promise<{ classEntry: CompendiumClass | null; subclassEntry: CompendiumSubclass | null }> {
   const none = { classEntry: null, subclassEntry: null };
-  const enabled = await enabledBookIds(campaignId);
+  const enabled = await enabledBookIds(campaignId, db);
   if (enabled.length === 0) return none;
   const select = { bookId: true, slug: true, name: true, data: true } as const;
   const classRef = sheet?.origin?.class;
-  const classes = await prisma.compendiumEntry.findMany({
+  const classes = await db.compendiumEntry.findMany({
     where: classRef ? { type: 'class', bookId: classRef.bookId, slug: classRef.slug } : { type: 'class', bookId: { in: enabled } },
     select,
   });
@@ -86,14 +87,14 @@ async function classEntriesFor(campaignId: string, sheet: FifthEditionCharacterD
   if (!classEntry) return none;
   const subRef = sheet?.origin?.subclass;
   if (!subRef || !enabled.includes(subRef.bookId)) return { classEntry, subclassEntry: null };
-  const subclasses = await prisma.compendiumEntry.findMany({ where: { type: 'subclass', bookId: subRef.bookId, slug: subRef.slug }, select });
+  const subclasses = await db.compendiumEntry.findMany({ where: { type: 'subclass', bookId: subRef.bookId, slug: subRef.slug }, select });
   const subclassEntry = (subclasses.find((s) => s.bookId === subRef.bookId && s.slug === subRef.slug) ?? null) as unknown as CompendiumSubclass | null;
   return { classEntry, subclassEntry };
 }
 
 /** The class and subclass features a character has at its level, from the campaign's books. */
-export async function featuresFor(campaignId: string, sheet: FifthEditionCharacterData): Promise<ActorFeature[]> {
-  const { classEntry, subclassEntry } = await classEntriesFor(campaignId, sheet);
+export async function featuresFor(campaignId: string, sheet: FifthEditionCharacterData, db: Db = prisma): Promise<ActorFeature[]> {
+  const { classEntry, subclassEntry } = await classEntriesFor(campaignId, sheet, db);
   return actorFeatures(sheet, classEntry, subclassEntry);
 }
 

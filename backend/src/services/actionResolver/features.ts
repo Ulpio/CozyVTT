@@ -30,7 +30,7 @@ import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
 import { ABILITY_NAMES } from '../../rules/actions/savingThrow';
-import { atLevel, resourcePools, type ActorFeature } from '../../rules/actions/features';
+import { atLevel, resourcePools, stateNameOf, type ActorFeature } from '../../rules/actions/features';
 import type { ActionCard, ActionCardTarget, DamagePart, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
@@ -77,11 +77,6 @@ const TOUCH_FEET = 5;
 
 /** The damage type of an unarmed strike, as the sheets write it. */
 const UNARMED_DAMAGE_TYPE = 'contundente';
-
-/** The condition a state feature shows on its token: its state name, else the feature's. */
-export function stateNameOf(feature: ActorFeature): string {
-  return feature.action.stateName ?? feature.name;
-}
 
 /** Adds a feature id to a sheet's running states, or takes it out. */
 export function setActiveState(sheet: HeldSheet, featureId: string, on: boolean): void {

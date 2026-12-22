@@ -256,6 +256,8 @@ export interface HeldSheet {
   /** The item effects in force when it was held by holdSheetsWithItems; absent, like `itemRules`, when there are none. */
   active?: ActiveEffect[];
   itemRules?: ItemRules;
+  /** The resistances of its running states (Rage), read with the effects; absent when there are none. */
+  stateDefenses?: ReturnType<typeof damageDefenses>;
 }
 
 /** Locks the characters' rows in id order and reads them afresh. What rolls or compares numbers wants holdSheetsWithItems (itemEffects.ts). */
@@ -482,7 +484,7 @@ export type DealtBy = Pick<MomentContext, 'target' | 'distanceFeet'>;
 export const takenOf = (part: DamagePart): number => part.taken?.total ?? part.total;
 
 /**
- * Takes damage from a target, its items' defenses counted: each part they
+ * Takes damage from a target, its items' and running states' defenses counted: each part they
  * change is marked with what was taken and why. `by` is who deals it, for the
  * defenses that ask. Returns what was taken in all.
  */
@@ -495,13 +497,14 @@ export function takeDamage(
   undo: UndoRecord,
   by: DealtBy = {},
 ): number {
-  if (sheet?.active && parts.length > 0) {
+  if ((sheet?.active || sheet?.stateDefenses) && parts.length > 0) {
     const token = edits.tokens.find((t) => t?.id === target.id) ?? target;
     const damageTypes = parts.flatMap((p) => (p.type ? [p.type] : []));
     // A defense may ask for one type of damage, so each part is asked about on its own.
     const self = factsOf(token, sheet.data);
     for (const part of parts) {
-      const defenses = damageDefenses(sheet.active, { ...by, self, damageTypes: part.type ? [part.type] : damageTypes });
+      const items = damageDefenses(sheet.active ?? [], { ...by, self, damageTypes: part.type ? [part.type] : damageTypes });
+      const defenses = [...items, ...(sheet.stateDefenses ?? [])];
       const [{ total, sources }] = applyDefenses([part], defenses);
       if (sources.length === 0) continue;
       const reason = defenses.find((d) => d.source === sources[0])!.defense;
