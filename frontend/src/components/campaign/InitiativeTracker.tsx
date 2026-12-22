@@ -63,6 +63,7 @@ import { playedGameSystem } from '@/constants/game-systems';
 import { useTranslation } from 'react-i18next';
 import { feetToMetresLabel, type TurnSpend } from '@/utils/turnEconomy';
 import { actionErrorKey } from '@/utils/actionTargeting';
+import { advanceTurn } from '@/utils/advanceTurn';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -827,10 +828,9 @@ export default function InitiativeTracker() {
     socket.emitInitiativeStart();
   }, [socket]);
 
-  const handleNext = useCallback(() => {
-    if (!socket) return;
-    socket.emitInitiativeNext({ round: combatState.round, currentTokenId: combatState.currentTokenId });
-  }, [socket, combatState.round, combatState.currentTokenId]);
+  const handleNext = useCallback((e: React.MouseEvent) => {
+    if (socket) advanceTurn(e, socket);
+  }, [socket]);
 
   const handleEnd = useCallback(() => {
     if (!socket) return;

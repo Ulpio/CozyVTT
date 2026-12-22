@@ -6,12 +6,13 @@
  * active-turn banner printed the blank name raw, so it read "'s turn".
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, within, act } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, Token } from '@/types';
 import { TokenLayer, TokenType } from '@/types';
+import { resetAdvanceTurn } from '@/utils/advanceTurn';
 
 const seat = vi.hoisted(() => ({ role: 'PLAYER' }));
 const emitInitiativeReorder = vi.hoisted(() => vi.fn());
@@ -75,20 +76,39 @@ describe('the active-turn banner', () => {
 });
 
 describe('Next', () => {
-  it('says which turn it advances from, so a double click moves one', () => {
-    seat.role = 'GM';
-    useGameStore.getState().setCombatState({
-      spend: {}, active: true, round: 3, currentTokenId: 'h',
-      combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12)],
-    });
+  const turnOf = (currentTokenId: string) => useGameStore.getState().setCombatState({
+    spend: {}, active: true, round: 3, currentTokenId,
+    combatants: [entry('h', 'Hero', 18), entry('g', 'Goblin', 12)],
+  });
+  const next = () => screen.getByRole('button', { name: 'Next Turn' });
+  beforeEach(() => { vi.useFakeTimers(); resetAdvanceTurn(); seat.role = 'GM'; turnOf('h'); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('says which turn it advances from', () => {
     render(<InitiativeTracker />);
+    fireEvent.click(next());
+    expect(emitInitiativeNext.mock.calls).toEqual([[{ round: 3, currentTokenId: 'h' }]]);
+  });
 
-    const next = screen.getByRole('button', { name: 'Next Turn' });
-    fireEvent.click(next);
-    fireEvent.click(next);
+  it('sends one advance for a double click, though the new turn arrives between the two', () => {
+    render(<InitiativeTracker />);
+    fireEvent.click(next(), { detail: 1 });
+    act(() => turnOf('g'));
+    act(() => { vi.advanceTimersByTime(5000); });
+    // The browser counts the second click of a pair, however late the lock ends.
+    fireEvent.click(next(), { detail: 2 });
+    expect(emitInitiativeNext).toHaveBeenCalledTimes(1);
+  });
 
-    const from = { round: 3, currentTokenId: 'h' };
-    expect(emitInitiativeNext.mock.calls).toEqual([[from], [from]]);
+  it('takes no second tap for a moment, and then takes one', () => {
+    render(<InitiativeTracker />);
+    fireEvent.click(next(), { detail: 1 });
+    act(() => turnOf('g'));
+    fireEvent.click(next(), { detail: 1 });
+    expect(emitInitiativeNext).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(1000); });
+    fireEvent.click(next(), { detail: 1 });
+    expect(emitInitiativeNext.mock.calls[1]).toEqual([{ round: 3, currentTokenId: 'g' }]);
   });
 });
 
