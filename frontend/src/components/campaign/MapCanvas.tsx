@@ -4480,11 +4480,13 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // they look at and nothing else, so with none a lit map is black, Global
   // Illumination or not (drawDynamicLighting). In a preview, viewerOwn keeps
   // to the previewed player's plane and visible tokens, as the server sends them.
-  const noTokenNote = (currentMap?.lightingEnabled ?? false)
-    && (previewing ? previewViewer?.kind === 'player' : userRole === 'PLAYER')
-    && !tokens.some(viewerOwn)
-    ? i18n.t(NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material'])
-    : null;
+  const noTokenNote = !(currentMap?.lightingEnabled ?? false)
+    ? null
+    : !previewing && userRole === 'SPECTATOR'
+      ? i18n.t('mapView.spectatorSeesNothing')
+      : (previewing ? previewViewer?.kind === 'player' : userRole === 'PLAYER') && !tokens.some(viewerOwn)
+        ? i18n.t(NO_TOKEN_TO_SEE_THROUGH[viewerInSpiritRealm ? 'spirit' : 'material'])
+        : null;
 
   // The fog panel's switch and Reveal all, which the notice below offers too.
   const changeFogEnabled = async (enabled: boolean) => {
@@ -5154,7 +5156,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
         </div>
       )}
 
-      {/* Why a lit map is dark for a player with no token on it, and the
+      {/* Why a lit map is dark for a player with no token on it or for a
+          spectator, and the
           ruler's hint for one with no token, stacked up from the foot. In
           Player Preview they sit above Preview's controls (bottom-20). */}
       {(noTokenNote || unrevealedNote || rulerNeedsToken) && !compact && (

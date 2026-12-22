@@ -524,6 +524,7 @@ export default function EditMapModal({
                             {t('mapModal.enableLighting')}
                           </span>
                           <p className="text-xs text-stone-gray/50">{t('mapModal.lightingHint')}</p>
+                          <p className="text-xs text-stone-gray/50">{t('mapModal.lightingSpectators')}</p>
                         </div>
                       </label>
                     </div>

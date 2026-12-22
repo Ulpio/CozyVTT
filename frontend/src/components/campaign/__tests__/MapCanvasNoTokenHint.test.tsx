@@ -230,10 +230,32 @@ describe('the line is not shown', () => {
     expect(hint()).toBeNull();
   });
 
-  it('to a spectator', () => {
+  it('to a spectator, who has a line of their own', () => {
     h.set({ userRole: 'SPECTATOR' });
     render(<MapCanvas />);
     expect(hint()).toBeNull();
+  });
+});
+
+describe('a spectator', () => {
+  const TO_A_SPECTATOR = 'The lighting is on for this map, and spectators have no token to see through: it stays black for you.';
+  const line = () => screen.queryByText(TO_A_SPECTATOR);
+  beforeEach(() => { h.set({ userRole: 'SPECTATOR' }); });
+
+  it.each([false, true])('is told why a lit map is black for them (compact: %s)', (compact) => {
+    render(<MapCanvas compact={compact} />);
+    show(token('hero', { controlledBy: 'someone' }));
+    expect(line()).toBeInTheDocument();
+  });
+
+  it('is told nothing with the lighting off, and neither is anyone else', () => {
+    h.set({ currentMap: mapWith({ lightingEnabled: false }) });
+    const { unmount } = render(<MapCanvas />);
+    expect(line()).toBeNull();
+    unmount();
+    h.set({ userRole: 'PLAYER', currentMap: mapWith() });
+    render(<MapCanvas />);
+    expect(line()).toBeNull();
   });
 });
 
