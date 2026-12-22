@@ -669,32 +669,45 @@ export async function rollRemainingSaves(
   return { ok: true, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
-/** The most cards a pending-save listing reads back. */
+/** The most cards a listing of what waits reads back, of saves and of questions each. */
 const PENDING_LIMIT = 200;
 
 /**
- * Every card with a save still waiting on this requester (the GM: on anyone),
- * as the requester may read it. A page asks for it on joining, so a prompt
- * from a message older than the chat it loaded still shows.
+ * Every card with a save, or a question of an item that fired, still waiting on
+ * this requester (the GM: on anyone), as the requester may read it. A page asks
+ * for it on joining, so a prompt from a message older than the chat it loaded
+ * still shows. A question only the GM may read can be on the GM's own whisper.
  */
 export async function listPendingSaves(
   campaignId: string,
   requester: Viewer,
 ): Promise<{ messageId: string; card: PlayerActionCard | ActionCard }[]> {
   if (requester.role === 'SPECTATOR') return [];
-  const rows = await prisma.message.findMany({
-    where: { campaignId, type: 'CHARACTER_ACTION', metadata: { path: ['targets'], array_contains: [{ save: { status: 'pending' } }] } },
+  const isGm = requester.role === 'GM';
+  const read = (type: Prisma.MessageWhereInput, waiting: Prisma.MessageWhereInput) => prisma.message.findMany({
+    where: { campaignId, AND: [type, waiting] },
     orderBy: { createdAt: 'desc' },
     take: PENDING_LIMIT,
-    select: { id: true, metadata: true },
+    select: { id: true, metadata: true, createdAt: true },
   });
+  // Read apart, and a player's by who may answer, so neither the questions nor what waits on others fills the limit.
+  const [saves, questions] = await Promise.all([
+    read({ type: 'CHARACTER_ACTION' }, { metadata: { path: ['targets'], array_contains: [{ save: { status: 'pending' }, ...(isGm ? {} : { controllerUserIds: [requester.userId] }) }] } }),
+    read(
+      isGm ? { OR: [{ type: 'CHARACTER_ACTION' }, { type: 'WHISPER', recipientId: requester.userId }] } : { type: 'CHARACTER_ACTION' },
+      { metadata: { path: ['prompts'], array_contains: [{ status: 'open', ...(isGm ? {} : { asked: { controllerUserIds: [requester.userId] } }) }] } },
+    ),
+  ]);
+  const rows = [...new Map([...saves, ...questions].map((row) => [row.id, row])).values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const out: { messageId: string; card: PlayerActionCard | ActionCard }[] = [];
-  for (const row of rows.reverse()) {
+  for (const row of rows) {
     const card = row.metadata as unknown as ActionCard | null;
     if (!card || card.kind !== 'action' || card.undoneAt) continue;
     const waiting = card.targets.some((t) =>
       t.save?.status === 'pending' && !t.undoneAt && (requester.role === 'GM' || t.controllerUserIds?.includes(requester.userId)));
-    if (waiting) out.push({ messageId: row.id, card: projectActionCard(card, requester) });
+    const asked = card.prompts?.some((p) =>
+      p.status === 'open' && (requester.role === 'GM' || (!p.asked.gmOnly && p.asked.controllerUserIds.includes(requester.userId))));
+    if (waiting || asked) out.push({ messageId: row.id, card: projectActionCard(card, requester) });
   }
   return out;
 }

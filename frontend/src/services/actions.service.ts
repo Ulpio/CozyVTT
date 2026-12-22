@@ -2,11 +2,12 @@
 // Actions Service
 // The action bar's socket calls: list what a token can do, resolve one,
 // undo one (or one target of it), roll a target's concentration or save,
-// list the saves waiting, and roll or reset a monster's recharge.
+// list what waits on the user, answer an item's question, and roll or reset a
+// monster's recharge.
 // ============================================
 
 import socketClient from './socket';
-import type { ActionList, ActionRequest, ActionResolveAck, ActionRollMode, PendingSaveCard } from '@/types/actions';
+import type { ActionList, ActionRequest, ActionResolveAck, ActionRollMode, PendingSaveCard, PromptAnswerAck } from '@/types/actions';
 
 export const actionsService = {
   /** What the token can do and, in a fight, its turn; no options when the server refuses or does not answer. */
@@ -40,7 +41,12 @@ export const actionsService = {
     return socketClient.rollRemainingSaves(messageId);
   },
 
-  /** The cards with a save waiting on this user; null when the server refuses or does not answer. */
+  /** Uses, or declines, an item's effect a card asks about. */
+  answerEffect(messageId: string, promptId: string, use: boolean): Promise<PromptAnswerAck> {
+    return socketClient.answerEffect({ messageId, promptId, use });
+  },
+
+  /** The cards with a save or an item's question waiting on this user; null when the server refuses or does not answer. */
   async pendingSaves(): Promise<PendingSaveCard[] | null> {
     const answer = await socketClient.pendingSaves();
     return answer.ok ? answer.pending : null;

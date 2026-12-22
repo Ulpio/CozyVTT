@@ -4,7 +4,7 @@ import { socketTarget } from '@/utils/socketTarget';
 import type { InventorySlot } from '@/utils/inventory';
 import { api } from '@/services/api';
 import { apiErrorStatus, errorMessage } from '@/utils/errors';
-import type { ActionList, ActionRequest, ActionResolveAck, ActionRollMode, PendingSaveCard } from '@/types/actions';
+import type { ActionList, ActionRequest, ActionResolveAck, ActionRollMode, PendingSaveCard, PromptAnswerAck } from '@/types/actions';
 import type {
   CampaignMap,
   TokenMoveStartEvent,
@@ -640,7 +640,12 @@ class SocketClient {
     return this.askFor<{ ok: boolean; partial?: boolean }>('action.undoTarget', { messageId, targetTokenId }, ACTION_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }
 
-  /** The cards with a save still waiting on this user (the GM: on anyone) (`action.pendingSaves`). */
+  /** Uses, or declines, an item's effect a card asks about (`effect.answer`). */
+  answerEffect(data: { messageId: string; promptId: string; use: boolean }): Promise<PromptAnswerAck> {
+    return this.askFor<Extract<PromptAnswerAck, { ok: true }>>('effect.answer', data, ACTION_ANSWER_TIMEOUT_MS, 'No answer from the server');
+  }
+
+  /** The cards with a save or an item's question still waiting on this user (the GM: on anyone) (`action.pendingSaves`). */
   pendingSaves(): Promise<{ ok: true; pending: PendingSaveCard[] } | { ok: false; error: string }> {
     return this.askFor<{ ok: true; pending: PendingSaveCard[] }>('action.pendingSaves', undefined, ACTION_ANSWER_TIMEOUT_MS, 'No answer from the server');
   }

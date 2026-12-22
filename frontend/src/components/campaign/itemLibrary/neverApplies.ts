@@ -7,11 +7,11 @@
  * spent, and the effect does not count. Each number is also read at certain
  * moments only: an attack bonus when attacking, never "on a hit".
  *
- * Only pairs that are certain to do nothing are here. A moment the table
- * settles by hand for now (on taking damage, at the start of the turn…) is not.
+ * Only pairs that are certain to do nothing are here. The kind of item counts
+ * too: one no slot takes is never worn, so only its use and its spells work.
  */
 
-import type { BonusTarget, EffectAction, EffectTrigger, ItemEffect } from '@/utils/itemEffects';
+import { slotsForKind, type BonusTarget, type EffectAction, type EffectCondition, type EffectTrigger, type ItemEffect, type LibraryItemKind } from '@/utils/itemEffects';
 import { ACTIONS, BONUS_TARGETS, LIMITS, TRIGGERS, defaultAction } from './effectShapes';
 
 type Trigger = EffectTrigger['on'];
@@ -19,12 +19,15 @@ type RollOn = Extract<EffectAction, { do: 'rollMode' }>['on'];
 
 export const ROLL_ON = ['attack', 'save', 'skill'] as const satisfies readonly RollOn[];
 
+/** The moments of an attack or a cast that lands, where damage is dealt. */
+const ON_LANDING: readonly Trigger[] = ['always', 'attack', 'hit', 'crit', 'castSpell'];
+
 /** Any moment but a saving throw, which reads its own bonuses and roll modes and nothing else. */
 const BUT_SAVES: readonly Trigger[] = TRIGGERS.filter((on) => on !== 'save');
 
 /** The moments each bonus is read at. */
 const BONUS_AT: Record<BonusTarget, readonly Trigger[]> = {
-  damage: BUT_SAVES,
+  damage: ON_LANDING,
   attack: ['always', 'attack'],
   spellAttack: ['always', 'attack'],
   spellDc: ['always', 'castSpell'],
@@ -40,7 +43,7 @@ const ROLL_AT: Record<RollOn, readonly Trigger[]> = {
   skill: ['always'],
 };
 
-/** The moments the action is read at, or null when none is ruled out (a granted spell, which nothing reads yet). */
+/** The moments the action is read at, or null when none is ruled out (a granted spell, cast at any of them). */
 function readAt(action: EffectAction): readonly Trigger[] | null {
   switch (action.do) {
     case 'bonus':
@@ -54,11 +57,13 @@ function readAt(action: EffectAction): readonly Trigger[] | null {
     case 'ability':
     case 'speed':
       return ['always'];
-    case 'extraDamage':
     case 'heal':
     case 'note':
-    case 'applyCondition':
       return BUT_SAVES;
+    // They need another creature: the target, or who dealt the damage.
+    case 'extraDamage':
+    case 'applyCondition':
+      return [...ON_LANDING, 'takeDamage', 'use'];
     case 'grantSpell':
       return null;
   }
@@ -81,15 +86,37 @@ function isPassive(action: EffectAction): boolean {
   }
 }
 
-export type NeverApplies = 'limit' | 'trigger' | 'castCondition';
+/** Whether the moment has nothing to compare the condition with: a creature, an attack roll, a damage type. */
+function nothingToCompare(condition: EffectCondition, on: Trigger): boolean {
+  switch (condition.is) {
+    case 'targetConcentrating':
+    case 'targetHasCondition':
+    case 'targetCreatureType':
+    case 'targetWithin':
+      return on === 'turnStart' || on === 'rest';
+    case 'rollMode':
+      return on === 'takeDamage' || on === 'kill' || on === 'turnStart' || on === 'rest' || on === 'use';
+    case 'damageType':
+      return on === 'kill' || on === 'turnStart' || on === 'rest';
+    default:
+      return false;
+  }
+}
 
-/** Why the effect can never apply, or null when it can. */
-export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'>): NeverApplies | null {
-  if (effect.do.do === 'applyCondition' && effect.when.on === 'castSpell') return 'castCondition';
+export type NeverApplies = 'limit' | 'trigger' | 'castCondition' | 'notWorn' | 'chargeCost' | 'condition';
+
+/** Why the effect can never apply, or null when it can; `kind` is the item's, when known. */
+export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> & Partial<Pick<ItemEffect, 'if'>>, kind?: LibraryItemKind): NeverApplies | null {
+  const { when, limit } = effect;
+  if (effect.do.do === 'applyCondition' && when.on === 'castSpell') return 'castCondition';
   const moments = readAt(effect.do);
-  if (moments && !moments.includes(effect.when.on)) return 'trigger';
-  if (effect.limit.kind !== 'always' && isPassive(effect.do)) return 'limit';
-  return null;
+  if (moments && !moments.includes(when.on)) return 'trigger';
+  if (limit.kind !== 'always' && isPassive(effect.do)) return 'limit';
+  if (effect.do.do === 'grantSpell') {
+    return limit.kind === 'charges' && effect.do.chargeCost > limit.max && kind !== 'consumable' ? 'chargeCost' : null;
+  }
+  if (kind && when.on !== 'use' && slotsForKind(kind).length === 0) return 'notWorn';
+  return effect.if?.some((c) => nothingToCompare(c, when.on)) ? 'condition' : null;
 }
 
 const FREE = { kind: 'always' } as const;

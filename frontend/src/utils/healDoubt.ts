@@ -11,8 +11,12 @@ import type { CharacterHpInfo } from '@/utils/characterHp';
 
 export type HealDoubt = 'hostile' | 'full';
 
-/** A heal spell or potion, or a feature whose healing the player measures out (Lay on Hands). */
-export const isHeal = (option: ActionOption): boolean => option.resolution === 'heal' || option.chosenAmount === true;
+/** What an item heals whoever it is used on: one with a longer reach than a touch is aimed at whom it hurts, and heals its user. */
+const itemHeals = (option: ActionOption) =>
+  (option.resolution === 'item' && option.reach?.kind === 'touch' ? option.effects ?? [] : []).flatMap(({ effect }) => (effect.do.do === 'heal' ? [effect.do] : []));
+
+/** A heal spell or potion, a feature whose healing the player measures out (Lay on Hands), or an item that heals by touch. */
+const isHeal = (option: ActionOption): boolean => option.resolution === 'heal' || option.chosenAmount === true || itemHeals(option).length > 0;
 
 export function healDoubt(
   option: ActionOption, actor: Pick<Token, 'disposition'> | undefined, target: Pick<Token, 'disposition'>, seenHp: CharacterHpInfo | null,
@@ -20,5 +24,7 @@ export function healDoubt(
   if (!isHeal(option)) return null;
   // A hostile creature healing its own side is no mistake.
   if (target.disposition === TokenDisposition.HOSTILE && actor?.disposition !== TokenDisposition.HOSTILE) return 'hostile';
+  // Temporary hit points go over full ones.
+  if (itemHeals(option).some((heal) => heal.temporary)) return null;
   return seenHp && seenHp.current >= seenHp.max ? 'full' : null;
 }

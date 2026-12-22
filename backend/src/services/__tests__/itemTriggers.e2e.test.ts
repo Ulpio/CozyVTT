@@ -8,7 +8,7 @@
 
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
-import { resolveAction, rollPendingSave, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
+import { listPendingSaves, resolveAction, rollPendingSave, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
 import { answerPrompt } from '../actionResolver/prompts';
 import { runTriggers, turnStarted } from '../actionResolver/triggered';
 import type { TriggerEvent } from '../actionResolver/triggerEvents';
@@ -538,6 +538,50 @@ describe('the question', () => {
     expect(await answer(first.messageId, first.prompt.id, true)).toEqual({ ok: false, error: 'Essa pergunta já foi respondida.' });
     const second = await asking();
     expect(ok(await answer(second.messageId, second.prompt.id, true, gm, 1)).status).toBe('used');
+  });
+
+  it('is listed for who may answer while it is open, so a page loaded again asks it again', async () => {
+    const { messageId, prompt } = await asking();
+    const listed = async (viewer: Viewer) => (await listPendingSaves(campaignId, viewer)).map((p) => p.messageId);
+    expect([await listed(p1), await listed(gm), await listed(p2), await listed({ role: 'SPECTATOR', userId: p1Id })]).toEqual([[messageId], [messageId], [], []]);
+    const [{ card }] = await listPendingSaves(campaignId, p1);
+    expect(card).toEqual(projectActionCard(await cardOf(messageId), p1));
+    ok(await answer(messageId, prompt.id, false));
+    expect([await listed(p1), await listed(gm)]).toEqual([[], []]);
+    // Undone with its action, it is asked no more.
+    const again = await asking();
+    ok(await undoAction(campaignId, gm, again.messageId));
+    expect([await listed(p1), await listed(gm)]).toEqual([[], []]);
+  });
+
+  it('that only the GM may read is listed for the GM alone', async () => {
+    await gmRunsAlly(async () => {
+      await store(fighter([await ring([effect('c', 'turnStart', heal('5'), charges(1))])], { characterName: 'Vulto' }), allyId);
+      await setTokens(heroToken(), allyToken({ controlledBy: null }));
+      setState(campaignId, beginTurn({ active: true, round: 1, currentTokenId: null, combatants: [combatant('hero', 20, heroId), combatant('ally', 10, allyId)] }, 'hero'));
+      await moves(nextTurn);
+      const [asked] = await cards();
+      expect(asked).toMatchObject({ type: 'WHISPER' });
+      expect((await listPendingSaves(campaignId, gm)).map((p) => p.messageId)).toEqual([asked.id]);
+      expect([await listPendingSaves(campaignId, p1), await listPendingSaves(campaignId, p2)]).toEqual([[], []]);
+    });
+  });
+
+  it('however many are open, none pushes out a save or a question that waits on someone', async () => {
+    const { messageId } = await asking();
+    const question = await cardOf(messageId);
+    const older = await prisma.message.create({ data: {
+      campaignId, type: 'CHARACTER_ACTION', content: 'save', createdAt: new Date(Date.now() - 60_000),
+      metadata: { ...question, prompts: [], targets: [{ tokenId: 'ally', name: 'Ally', isCharacter: true, controllerUserIds: [p2Id], save: { ability: 'dex', dc: 15, status: 'pending' } }] } as any,
+    } });
+    const later = Date.now() + 60_000;
+    // The table's: another player's questions.
+    const others = { ...question, prompts: question.prompts!.map((p) => ({ ...p, asked: { ...p.asked, controllerUserIds: ['someone-else'] } })) } as any;
+    await prisma.message.createMany({ data: Array.from({ length: 201 }, (_, i) => ({ campaignId, type: 'CHARACTER_ACTION' as const, content: 'q', createdAt: new Date(later + i), metadata: others })) });
+    const listed = async (viewer: Viewer) => (await listPendingSaves(campaignId, viewer)).map((p) => p.messageId);
+    expect(await listed(p2)).toEqual([older.id]);
+    expect(await listed(p1)).toEqual([messageId]);
+    expect((await listed(gm))[0]).toBe(older.id);
   });
 
   it('two answers at once: one counts, one charge is spent', async () => {

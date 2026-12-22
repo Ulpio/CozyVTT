@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ resolve: vi.fn() }));
 vi.mock('@/services/actions.service', () => ({ actionsService: { resolve: h.resolve, list: vi.fn(), undo: vi.fn(), concentration: vi.fn() } }));
 
-import { useActionStore, targetsNeeded, PICK_EVERY_RAY } from '../actionStore';
+import { useActionStore, targetsNeeded, waitsForTarget, PICK_EVERY_RAY } from '../actionStore';
 import { useGameStore } from '../gameStore';
 import type { ActionOption } from '@/types/actions';
 
@@ -242,5 +242,20 @@ describe('actionStore: riders and amounts', () => {
     useActionStore.getState().pickTarget('t1');
     await useActionStore.getState().confirmPending();
     expect(h.resolve.mock.calls[0][0].targetTokenIds).toEqual(['t1', 't1']);
+  });
+
+  it('an item that is aimed at nobody is sent as it is picked; one with a reach waits for its target', async () => {
+    const lamp: ActionOption = { id: 'item-use:l:action', name: 'Lamp', group: 'items', resolution: 'item', cost: 'action' };
+    expect(waitsForTarget(lamp)).toBe(false);
+    useActionStore.getState().begin({ actorTokenId: 'a', option: lamp });
+    await vi.waitFor(() => expect(h.resolve).toHaveBeenCalledTimes(1));
+    expect(h.resolve.mock.calls[0][0]).toMatchObject({ actionId: 'item-use:l:action' });
+    expect(h.resolve.mock.calls[0][0]).not.toHaveProperty('targetTokenId');
+
+    const potion: ActionOption = { ...lamp, id: 'item-use:p:action', reach: { kind: 'touch' } };
+    expect(waitsForTarget(potion)).toBe(true);
+    useActionStore.getState().begin({ actorTokenId: 'a', option: potion });
+    expect(useActionStore.getState().pending?.option.id).toBe('item-use:p:action');
+    expect(h.resolve).toHaveBeenCalledTimes(1);
   });
 });

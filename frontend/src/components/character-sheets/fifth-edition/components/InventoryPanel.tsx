@@ -31,6 +31,8 @@ import { wornSlotsForSlug, type InventorySlot } from '@/utils/inventory';
 import { serverText } from '@/utils/serverText';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency } from '@/types/game-systems';
 import ItemIcon from './ItemIcon';
+import UseConsumable from './UseConsumable';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 
 interface InventoryPanelProps {
   characterId: string;
@@ -43,6 +45,10 @@ interface InventoryPanelProps {
   detailLevel?: 'FAITHFUL' | 'FLEXIBLE';
   /** The viewer is the character's owner or the GM: only they get the actions. */
   canAct?: boolean;
+  /** The character's hit points, for a consumable that heals. */
+  hp?: CharacterHpInfo | null;
+  /** A consumable was picked to use: whoever shows the sheet leaves it for the map. */
+  onUse?: () => void;
 }
 
 const DRAG_TYPE = 'text/plain';
@@ -80,7 +86,7 @@ type WornSlot = (typeof WORN_SLOTS)[number];
 
 const kg = (lb: number) => Math.round((lb / 2) * 100) / 100;
 
-export function InventoryPanel({ characterId, campaignId, inventory = [], currency, strengthScore, ammoToRecover, detailLevel, canAct = false }: InventoryPanelProps) {
+export function InventoryPanel({ characterId, campaignId, inventory = [], currency, strengthScore, ammoToRecover, detailLevel, canAct = false, hp, onUse }: InventoryPanelProps) {
   const { t, i18n } = useTranslation();
   const socket = useOptionalWebSocket()?.socket;
   const inFight = useCombatState().active;
@@ -320,6 +326,9 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
           {report?.inDetail && reportLine}
           {mayAct && (
             <div role="group" aria-label={t('inventoryPanel.itemActions')} className="flex flex-wrap gap-2">
+              {openedFromLibrary?.kind === 'consumable' && openedFromLibrary.effects.some((e) => e.when.on === 'use' || e.do.do === 'grantSpell') && (
+                <UseConsumable characterId={characterId} campaignId={campaignId} item={opened} hp={hp} onUse={onUse} />
+              )}
               {detailActions.map((slot) => (
                 <button key={slot} type="button" disabled={busy} onClick={() => void equip(opened.id as string, slot)} className="min-h-9 rounded-cozy border border-moss-green/30 px-3 text-sm text-ink hover:bg-moss-green/10">
                   {t(`inventoryPanel.actions.${slot}`)}

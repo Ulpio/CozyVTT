@@ -31,6 +31,22 @@ const read = (c: ActionCardView) => inPortuguese(() => {
 });
 
 describe('items on an action card', () => {
+  it('tells the temporary hit points a target was given', async () => {
+    expect(await read(card({ healing: 4, temporaryHealing: 6 }))).toEqual(expect.arrayContaining(['Cura 4', 'Ganha 6 PV temporários']));
+  });
+
+  it('says an effect of the item used had no uses left', async () => {
+    const lines = await read(card({}, { itemOptionsUnused: [{ key: 'item:e:f', itemName: 'Cajado', effect: fire, noUses: true }] }));
+    expect(lines.some((l) => l?.startsWith('Não usado, sem usos restantes: Cajado ('))).toBe(true);
+  });
+
+  it('tells the GM an undo left something of the items that fired, and nobody else', async () => {
+    const over = { undoneAt: 'x', undoPartial: true, undoPartialByItems: true, undo: {} };
+    h.role = 'GM';
+    expect(await read(card(gmTarget, over))).toContain('Desfeito, menos em parte o que um item fez em resposta: veja o cartão dele');
+    expect(await read(card(gmTarget, { ...over, undoPartialByItems: undefined }))).toContain('Desfeito em parte: algo mudou depois (PV, espaços ou usos)');
+  });
+
   it('gives each modifier a line with its number, its mode or its critical, and the item', async () => {
     const lines = await read(card({
       attack: hit(),

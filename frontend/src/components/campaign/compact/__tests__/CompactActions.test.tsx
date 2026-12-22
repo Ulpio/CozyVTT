@@ -239,3 +239,31 @@ describe('the sheet while an action waits', () => {
     expect(useActionStore.getState().pending).toBeNull();
   });
 });
+
+describe('an item that fired, or is used from a sheet', () => {
+  it('asks under the map, and steps aside while a target is picked', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    const { useEffectPromptStore } = await import('@/stores/effectPromptStore');
+    table();
+    const effect = { id: 'e', when: { on: 'turnStart' }, if: [], do: { do: 'heal', amount: '5', temporary: false }, limit: { kind: 'oncePerTurn' } };
+    act(() => { useEffectPromptStore.getState().apply('m1', { kind: 'action', targets: [], prompts: [{ id: 'p', characterId: 'c1', itemName: 'Ring', status: 'open', effect }] }); });
+    const notice = screen.getByRole('region', { name: 'Items that can act' });
+    // In the flow under the map, not over it.
+    expect(notice.closest('main')).toBeNull();
+    expect(notice.className).toContain('shrink-0');
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: longsword, picked: [], area: null } }); });
+    expect(screen.queryByRole('region', { name: 'Items that can act' })).toBeNull();
+    act(() => { useActionStore.setState({ pending: null }); useEffectPromptStore.getState().clear(); });
+  });
+
+  it('closes the sheet it was picked in, so the map can be touched', async () => {
+    const { useActionStore } = await import('@/stores/actionStore');
+    table();
+    const party = () => within(screen.getByRole('navigation', { name: 'Table' })).getByRole('button', { name: /^Party/ });
+    fireEvent.click(party());
+    expect(party()).toHaveAttribute('aria-expanded', 'true');
+    act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: longsword, picked: [], area: null } }); });
+    expect(party()).toHaveAttribute('aria-expanded', 'false');
+    act(() => { useActionStore.setState({ pending: null }); });
+  });
+});

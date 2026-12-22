@@ -43,6 +43,7 @@ import { RollName } from './components/RollName';
 import { SkillsList } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { ItemEffectMark } from './components/ItemEffectMark';
+import { extractCharacterHp } from '@/utils/characterHp';
 import { InventoryPanel } from './components/InventoryPanel';
 import { FeaturesList } from './components/FeaturesList';
 import { SpellcastingBlock } from './components/SpellcastingBlock';
@@ -75,6 +76,9 @@ interface FifthEditionCharacterViewProps {
   /** The sheet's Roll mode, for every d20 test a click rolls. Normal without one. */
   rollMode?: RollMode;
   /**
+  /** Called when an item was picked to use on the map, for the window the sheet is in to close. */
+  onLeaveForMap?: () => void;
+  /**
    * The detail level of the character's campaign. Without it, the campaign
    * shown around the sheet decides, when the character is in it; a Flexible
    * campaign leaves weight out of the inventory.
@@ -104,7 +108,7 @@ function abilityRank(key: string): number {
 /**
  * FifthEditionCharacterView - Read-only 5E character sheet
  */
-export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, campaignDetailLevel }) => {
+export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps> = ({ character, onEdit, onRoll, rollMode, campaignDetailLevel, onLeaveForMap }) => {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabId>('stats');
   const sheetTabsId = useId();
@@ -609,6 +613,8 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         ammoToRecover={data.ammoToRecover}
         detailLevel={detailLevel}
         canAct={canActOnInventory}
+        hp={extractCharacterHp('FIFTH_EDITION', { hp: data.hp })}
+        onUse={onLeaveForMap}
       />
     </div>
   );

@@ -137,7 +137,9 @@ function ChatMessageInner({ message, isCurrentUser = false, isPending = false, n
   // drawn from the metadata; the Portuguese content is for readers without it.
   // A recharge roll for a token players are not sent comes as the GM's own whisper.
   const kind = message.type === 'CHARACTER_ACTION' || message.type === 'WHISPER' ? (message.metadata?.kind as string | undefined) : undefined;
-  const actionCard = kind === 'action' && message.type === 'CHARACTER_ACTION' ? <ActionCardMessage messageId={message.id} card={message.metadata as unknown as ActionCardView} /> : null;
+  // So does the card of an item that fired and only the GM may read: the server whispers it from the GM to the GM, which nobody can do by hand.
+  const isCard = message.type === 'CHARACTER_ACTION' || (message.userId === message.recipientId && !!message.userId);
+  const actionCard = kind === 'action' && isCard ? <ActionCardMessage messageId={message.id} card={message.metadata as unknown as ActionCardView} /> : null;
   const concentrationLine = kind === 'concentration' && message.type === 'CHARACTER_ACTION' ? <ConcentrationLine card={message.metadata as unknown as ConcentrationCard} /> : null;
   const isNotice = kind === 'gmNotice' && message.type === 'WHISPER';
   const shownWhisperLabel = isNotice ? (isCurrentUser && whisperPeer ? t('gmNotice.labelTo', { name: whisperPeer }) : t('gmNotice.label')) : whisperLabel;

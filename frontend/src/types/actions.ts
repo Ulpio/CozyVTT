@@ -27,8 +27,8 @@ export type ActionTargeting =
 export interface ActionOption {
   id: string;
   name: string;
-  group: 'attack' | 'spell' | 'npc' | 'common' | 'feature';
-  resolution: 'attack' | 'heal' | 'cast' | 'post' | 'save' | 'feature';
+  group: 'attack' | 'spell' | 'npc' | 'common' | 'feature' | 'items';
+  resolution: 'attack' | 'heal' | 'cast' | 'post' | 'save' | 'feature' | 'item';
   targeting?: ActionTargeting;
   recharge?: { min: number; spent: boolean };
   saveAbility?: ActionAbility;
@@ -66,7 +66,18 @@ export interface ActionOption {
   riders?: ActionFeatureRider[];
   /** Attacks and spells: the limited effects of the actor's items that can be chosen for it, spent ones included. */
   itemOptions?: ActionItemOption[];
+  /** Item uses: what the use does, all at once; one with no uses left does not happen. A spell an item grants: the effect that grants it. */
+  effects?: { key: string; effect: ItemEffect; usesLeft: number | null }[];
+  /** Item uses and the spells items grant: why it cannot be used now. */
+  unavailable?: ActionUnavailable;
+  /** Spells an item grants: the inventory entry they are cast from. */
+  source?: { itemId: string; itemName: string };
+  /** Spells an item grants: the charges one cast takes. */
+  chargeCost?: number;
 }
+
+/** Why an item, or a spell it grants, cannot be used now. */
+export type ActionUnavailable = 'charges' | 'equip' | 'attune' | 'quantity' | 'conditions';
 
 /** A limited item effect offered for an action; `usesLeft` is null when it is once a turn, which the turn's spend counts. */
 export interface ActionItemOption {
@@ -201,7 +212,30 @@ export interface ActionUnusedItemOption {
   spent?: true;
   /** Beside `spent`: it was part of an item's use and did not come to apply. */
   unmet?: true;
+  /** It had no uses left. */
+  noUses?: true;
 }
+
+/** Why a question closed with nobody's answer; `unavailable` is all a player is told when the rest is not theirs to know. */
+export type ActionPromptReason = 'item' | 'charges' | 'once-per-turn' | 'gone' | 'target' | 'undone' | 'unavailable';
+
+/** A question on a card: whether to use an item's effect that fired and costs a use. A player is sent only those of their own characters. */
+export interface ActionCardPrompt {
+  id: string;
+  characterId: string;
+  itemName: string;
+  effect: ItemEffect;
+  status: 'open' | 'used' | 'declined' | 'closed';
+  /** Beside `closed`. */
+  reason?: ActionPromptReason;
+  /** GM-only: the players who may answer too. `gmOnly`: none is sent it. */
+  asked?: { controllerUserIds: string[]; gmOnly?: true };
+}
+
+/** What `effect.answer` says: how the question stands now, or why the answer was refused. */
+export type PromptAnswerAck =
+  | { ok: true; status: ActionCardPrompt['status']; reason?: ActionPromptReason }
+  | { ok: false; error: string };
 
 /** A target's saving throw on a card, as the GM reads it. */
 export interface ActionTargetSave {
@@ -291,6 +325,7 @@ export interface ActionCardTarget {
   attack?: ActionAttackResult;
   damage?: ActionDamagePart[];
   healing?: number;
+  temporaryHealing?: number;
   concentrationCheckDc?: number;
   concentrationRolledAt?: string;
   controllerUserIds?: string[];
@@ -330,9 +365,12 @@ export interface ActionCard {
   /** Those the actor's player was not told of. */
   gmNotes?: string[];
   extraText?: string;
+  prompts?: ActionCardPrompt[];
   undo: unknown;
   undoneAt?: string;
   undoPartial?: boolean;
+  /** What the undo left is all of items that fired. */
+  undoPartialByItems?: true;
 }
 
 export interface PlayerActionCardTarget {
@@ -344,6 +382,7 @@ export interface PlayerActionCardTarget {
   attack?: ActionAttackResult;
   damage?: ActionDamagePart[];
   healing?: number;
+  temporaryHealing?: number;
   concentrationCheckDc?: number;
   concentrationRolledAt?: string;
   hp?: { current: number; max: number; temp?: number };
@@ -380,6 +419,7 @@ export interface PlayerActionCard {
   itemOptionsUnused?: ActionUnusedItemOption[];
   notes?: string[];
   extraText?: string;
+  prompts?: ActionCardPrompt[];
   undoneAt?: string;
   undoPartial?: boolean;
 }
@@ -415,7 +455,7 @@ export interface RechargeCard {
   recharged: boolean;
 }
 
-/** One card with a save waiting on the requester, from `action.pendingSaves`. */
+/** One card with a save or a question waiting on the requester, from `action.pendingSaves`. */
 export interface PendingSaveCard {
   messageId: string;
   card: ActionCardView;

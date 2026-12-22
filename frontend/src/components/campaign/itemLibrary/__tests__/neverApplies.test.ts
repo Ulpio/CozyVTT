@@ -59,18 +59,19 @@ describe('neverApplies', () => {
 
   /**
    * What each moment reads, taken down by hand from the engine
-   * (backend/src/rules/effects/modifiers.ts):
-   *  - attackModifiers (always, attack): bonus attack and spellAttack, rollMode attack, critRange
-   *  - hitEffects (always, attack, hit, crit): bonus damage, extraDamage, heal, note, applyCondition
-   *  - spellEffects (always, castSpell): bonus spellDc and damage, extraDamage, heal, note
-   *  - saveModifiers (always, save): bonus save, rollMode save
+   * (backend/src/rules/effects):
+   *  - modifiers.ts attackModifiers (always, attack): bonus attack and spellAttack, rollMode attack, critRange
+   *  - modifiers.ts hitEffects (always, attack, hit, crit): bonus damage, extraDamage, heal, note, applyCondition
+   *  - modifiers.ts spellEffects (always, castSpell): bonus spellDc and damage, extraDamage, heal, note
+   *  - modifiers.ts saveModifiers (always, save): bonus save, rollMode save
+   *  - triggers.ts answersTo: heal and note at takeDamage, kill, turnStart and rest; extraDamage and applyCondition at takeDamage alone
+   *  - itemActions.ts ON_USE (use): heal, extraDamage, applyCondition, note
+   *  - itemActions.ts itemSpellOptions: a granted spell is cast at any moment
    *  - the sheet and the defences (always): everything else
-   * Nothing reads takeDamage, kill, turnStart, rest and use yet: the table
-   * settles those by hand, so what is not passive stays. grantSpell is read
-   * nowhere yet and stays at any moment.
    */
   const ON_A_HIT = { do: ['bonus', 'extraDamage', 'applyCondition', 'heal', 'grantSpell', 'note'], bonus: ['damage'], roll: [] };
-  const BY_HAND = ON_A_HIT;
+  const STRIKES = { do: ['extraDamage', 'applyCondition', 'heal', 'grantSpell', 'note'], bonus: [], roll: [] };
+  const OWN = { do: ['heal', 'grantSpell', 'note'], bonus: [], roll: [] };
   const ENGINE: Record<EffectTrigger['on'], { do: string[]; bonus: string[]; roll: string[] }> = {
     always: {
       do: ['bonus', 'extraDamage', 'damageDefense', 'conditionImmunity', 'rollMode', 'applyCondition', 'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'note'],
@@ -86,11 +87,11 @@ describe('neverApplies', () => {
     crit: ON_A_HIT,
     castSpell: { do: ['bonus', 'extraDamage', 'heal', 'grantSpell', 'note'], bonus: ['damage', 'spellDc'], roll: [] },
     save: { do: ['bonus', 'rollMode', 'grantSpell'], bonus: ['save'], roll: ['save'] },
-    takeDamage: BY_HAND,
-    kill: BY_HAND,
-    turnStart: BY_HAND,
-    rest: BY_HAND,
-    use: BY_HAND,
+    takeDamage: STRIKES,
+    kill: OWN,
+    turnStart: OWN,
+    rest: OWN,
+    use: STRIKES,
   };
 
   it.each(TRIGGERS)('the menus at "%s" offer what the engine reads there', (on) => {
@@ -117,5 +118,52 @@ describe('neverApplies', () => {
     for (const action of [bonus('damage'), defaultAction('extraDamage'), defaultAction('heal'), defaultAction('note'), defaultAction('applyCondition')]) {
       expect(neverApplies({ when: { on: 'save' }, do: action, limit: FREE })).toBe('trigger');
     }
+  });
+
+  it('warns on a stored effect no trigger applies', () => {
+    for (const on of ['kill', 'turnStart', 'rest'] as const) {
+      for (const kind of ['extraDamage', 'applyCondition'] as const) {
+        expect(neverApplies({ when: defaultTrigger(on), do: defaultAction(kind), limit: FREE }), `${kind} ${on}`).toBe('trigger');
+      }
+    }
+    for (const on of ['takeDamage', 'kill', 'turnStart', 'rest', 'use'] as const) {
+      expect(neverApplies({ when: defaultTrigger(on), do: bonus('damage'), limit: FREE }), on).toBe('trigger');
+    }
+  });
+
+  it('warns on an item no slot takes when the effect is not one of its use', () => {
+    for (const kind of ['consumable', 'other'] as const) {
+      expect(neverApplies({ when: { on: 'turnStart' }, do: defaultAction('heal'), limit: FREE }, kind)).toBe('notWorn');
+      expect(neverApplies({ when: ALWAYS, do: bonus('ac'), limit: FREE }, kind)).toBe('notWorn');
+      expect(neverApplies({ when: defaultTrigger('use'), do: defaultAction('heal'), limit: FREE }, kind)).toBeNull();
+      expect(neverApplies({ when: ALWAYS, do: defaultAction('grantSpell'), limit: FREE }, kind)).toBeNull();
+    }
+    expect(neverApplies({ when: { on: 'turnStart' }, do: defaultAction('heal'), limit: FREE }, 'ring')).toBeNull();
+  });
+
+  it('warns on a granted spell that costs more charges than the item holds', () => {
+    const spell = { ...defaultAction('grantSpell'), chargeCost: 5 } as EffectAction;
+    const three: EffectLimit = { kind: 'charges', max: 3, recharge: 'long' };
+    expect(neverApplies({ when: ALWAYS, do: spell, limit: three }, 'staff')).toBe('chargeCost');
+    expect(neverApplies({ when: ALWAYS, do: { ...spell, chargeCost: 3 } as EffectAction, limit: three }, 'staff')).toBeNull();
+    // The charges of a consumable are not counted.
+    expect(neverApplies({ when: ALWAYS, do: spell, limit: three }, 'consumable')).toBeNull();
+  });
+
+  it('warns on a condition the moment has nothing to compare with', () => {
+    const heal = defaultAction('heal');
+    const target = { is: 'targetConcentrating' } as const;
+    const mode = { is: 'rollMode', mode: 'advantage' } as const;
+    const fire = { is: 'damageType', damageType: 'fire' } as const;
+    const at = (on: EffectTrigger['on'], condition: typeof target | typeof mode | typeof fire) =>
+      neverApplies({ when: defaultTrigger(on), if: [condition], do: heal, limit: FREE });
+    for (const on of ['turnStart', 'rest'] as const) for (const c of [target, mode, fire]) expect(at(on, c), on).toBe('condition');
+    expect(at('kill', target)).toBeNull();
+    expect(at('kill', fire)).toBe('condition');
+    expect(at('takeDamage', fire)).toBeNull();
+    expect(at('use', mode)).toBe('condition');
+    expect(at('hit', mode)).toBeNull();
+    // A granted spell leaves out what it cannot ask.
+    expect(neverApplies({ when: { on: 'turnStart' }, if: [mode], do: defaultAction('grantSpell'), limit: FREE })).toBeNull();
   });
 });

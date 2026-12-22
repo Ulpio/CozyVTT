@@ -15,10 +15,12 @@
 // ============================================
 
 import { create } from 'zustand';
+import type { CharacterHpInfo } from '@/utils/characterHp';
+import type { Token } from '@/types';
 import { actionsService } from '@/services/actions.service';
 import { AIM_THE_AREA, PICK_A_TARGET, PICK_EVERY_RAY, centredOnCaster } from '@/utils/actionTargeting';
 import type { Pt } from '@/utils/aoeGeometry';
-import type { HealDoubt } from '@/utils/healDoubt';
+import { healDoubt, type HealDoubt } from '@/utils/healDoubt';
 import { useGameStore } from './gameStore';
 import type { ActionAreaPlacement, ActionOption, ActionRequest, ActionRiderChoice, ActionRollMode } from '@/types/actions';
 
@@ -104,8 +106,8 @@ export function choosesItems(option: ActionOption): boolean {
 /** Whether the action is aimed at nobody: a self action with no area and no target list (a draining touch reads "self" but attacks someone). */
 function aimedAtNobody(option: ActionOption): boolean {
   const kind = option.targeting?.kind;
-  // A feature that is aimed at no one (Rage, Second Wind, Action Surge) has no reach.
-  if (option.resolution === 'feature' && !option.reach) return true;
+  // A feature aimed at no one (Rage, Second Wind, Action Surge) has no reach, nor an item whose use only says something.
+  if ((option.resolution === 'feature' || option.resolution === 'item') && !option.reach) return true;
   return option.reach?.kind === 'self' && kind !== 'area' && kind !== 'multi' && option.resolution !== 'attack';
 }
 
@@ -130,6 +132,24 @@ export const sentWhenPicked = (option: ActionOption): boolean => castWithoutTarg
  */
 export function waitsForTarget(option: ActionOption): boolean {
   return !sentWhenPicked(option) && !resolvesAtOnce(option);
+}
+
+/**
+ * Picks an action for a token, sending at once the ones that name no target.
+ * A heal of oneself sent so has no step to back out of, so it asks first when
+ * it looks like a mistake; `hp` is the actor's as this viewer sees it.
+ */
+export function pickAction(
+  actor: Pick<Token, 'id' | 'name' | 'disposition'>, option: ActionOption, hp: CharacterHpInfo | null, extra: Partial<Pick<PendingAction, 'slotLevel' | 'grip' | 'amount'>> = {},
+): void {
+  const go = () => {
+    const store = useActionStore.getState();
+    store.begin({ actorTokenId: actor.id, option, ...extra });
+    if (sentWhenPicked(option)) void store.resolvePending();
+  };
+  const why = waitsForTarget(option) ? null : healDoubt(option, actor, actor, hp);
+  if (why) useActionStore.setState({ healAsk: { name: actor.name, why, go } });
+  else go();
 }
 
 let errorSeq = 0;
