@@ -11,6 +11,7 @@
 // shell lives one level up instead of behind `showSearch`-style flags.
 // ============================================
 
+import { assetNameLabel } from '@/utils/assetLabels';
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { assetDirectory } from '@/utils/assetUrl';
@@ -197,7 +198,7 @@ export default function AssetGrid({
             <button
               key={asset.id}
               type="button"
-              title={asset.name}
+              title={assetNameLabel(asset)}
               onClick={() => onSelect(isSelected ? null : asset)}
               className={`relative rounded-cozy overflow-hidden border-2 transition-all aspect-square ${
                 isSelected
@@ -212,12 +213,12 @@ export default function AssetGrid({
                   them, and React then failed to remove that overlay. */}
               {failed.has(asset.id) ? (
                 <span className="flex w-full h-full items-center justify-center bg-moss-green/10 text-xs text-stone-gray/50 p-1 text-center">
-                  {asset.name}
+                  {assetNameLabel(asset)}
                 </span>
               ) : (
                 <img
                   src={dir === 'maps' || dir === 'tokens' ? api.getAssetThumbnailUrl(asset.id, dir) : api.getAssetUrl(asset.id, dir)}
-                  alt={asset.name}
+                  alt={assetNameLabel(asset)}
                   className="w-full h-full object-cover"
                   onError={() => setFailed((prev) => new Set(prev).add(asset.id))}
                 />
@@ -229,7 +230,7 @@ export default function AssetGrid({
               )}
               {showNames && (
                 <div className="absolute bottom-0 inset-x-0 bg-forest-shadow/60 px-1 py-0.5">
-                  <p className="text-paper-white text-xs truncate">{asset.name}</p>
+                  <p className="text-paper-white text-xs truncate">{assetNameLabel(asset)}</p>
                 </div>
               )}
             </button>

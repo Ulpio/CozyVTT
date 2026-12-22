@@ -1,3 +1,4 @@
+import { assetNameLabel, assetTagLabel } from '@/utils/assetLabels';
 import { useTranslation } from 'react-i18next';
 import { memo, useState } from 'react';
 import { motion } from 'framer-motion';
@@ -117,7 +118,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
     <ConfirmDialog
       isOpen={confirmOpen}
       title={t('assets.deleteTitle')}
-      message={t('assets.deleteConfirm', { name: asset.name })}
+      message={t('assets.deleteConfirm', { name: assetNameLabel(asset) })}
       confirmLabel={t('assets.delete')}
       variant="danger"
       isLoading={isDeleting}
@@ -145,7 +146,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
             ) : (
               <img
                 src={getThumbnailUrl()}
-                alt={asset.name}
+                alt={assetNameLabel(asset)}
                 loading="lazy"
                 className="w-full h-full object-cover"
                 onError={() => setPictureFailed(true)}
@@ -156,7 +157,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
           {/* Info */}
           <div className="flex-1 min-w-0">
             <h3 className="text-lg font-semibold text-brand-ink truncate">
-              {asset.name}
+              {assetNameLabel(asset)}
             </h3>
             <div className="flex items-center gap-3 mt-1 text-sm text-stone-gray">
               <span className="flex items-center gap-1">
@@ -180,7 +181,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
                     className="inline-flex items-center gap-1 px-2 py-1 bg-warm-amber/15 text-accent-ink text-xs rounded-md"
                   >
                     <Tag className="w-3 h-3" />
-                    {tag}
+                    {assetTagLabel(tag)}
                   </span>
                 ))}
                 {asset.tags.length > 3 && (
@@ -199,7 +200,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
               onClick={onView}
               className="p-2 rounded-lg bg-moss-green/10 hover:bg-moss-green/15 text-brand-ink transition-colors"
               title={t('assets.viewDetails')}
-              aria-label={t('assets.viewOf', { name: asset.name })}
+              aria-label={t('assets.viewOf', { name: assetNameLabel(asset) })}
             >
               <Eye className="w-5 h-5" />
             </button>
@@ -208,7 +209,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
               onClick={handleDownload}
               className="p-2 rounded-lg bg-sunset-orange/10 hover:bg-sunset-orange/15 text-accent-ink transition-colors"
               title={t('assets.download')}
-              aria-label={t('assets.downloadOf', { name: asset.name })}
+              aria-label={t('assets.downloadOf', { name: assetNameLabel(asset) })}
             >
               <Download className="w-5 h-5" />
             </button>
@@ -218,7 +219,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
                 disabled={isDeleting}
                 className="p-2 rounded-lg bg-danger/10 hover:bg-danger/15 text-danger-ink transition-colors disabled:opacity-50"
                 title={t('assets.delete')}
-                aria-label={t('assets.deleteOf', { name: asset.name })}
+                aria-label={t('assets.deleteOf', { name: assetNameLabel(asset) })}
               >
                 <Trash2 className="w-5 h-5" />
               </button>
@@ -252,7 +253,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
         ) : (
           <img
             src={getThumbnailUrl()}
-            alt={asset.name}
+            alt={assetNameLabel(asset)}
             loading="lazy"
             className="w-full h-full object-cover transition-transform group-hover:scale-110"
             onError={() => setPictureFailed(true)}
@@ -283,7 +284,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
             onClick={onView}
             className="p-3 [@media(hover:none)]:p-2 [@media(hover:none)]:shadow-md bg-paper-white rounded-full hover:bg-white transition-colors"
             title={t('assets.viewDetails')}
-            aria-label={t('assets.viewOf', { name: asset.name })}
+            aria-label={t('assets.viewOf', { name: assetNameLabel(asset) })}
           >
             <Eye className="w-5 h-5 text-brand-ink" aria-hidden="true" />
           </button>
@@ -292,7 +293,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
             onClick={handleDownload}
             className="p-3 [@media(hover:none)]:p-2 [@media(hover:none)]:shadow-md bg-paper-white rounded-full hover:bg-white transition-colors"
             title={t('assets.download')}
-            aria-label={t('assets.downloadOf', { name: asset.name })}
+            aria-label={t('assets.downloadOf', { name: assetNameLabel(asset) })}
           >
             <Download className="w-5 h-5 text-accent-ink" aria-hidden="true" />
           </button>
@@ -303,7 +304,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
               disabled={isDeleting}
               className="p-3 [@media(hover:none)]:p-2 [@media(hover:none)]:shadow-md bg-danger/90 rounded-full hover:bg-danger transition-colors disabled:opacity-50"
               title={t('assets.delete')}
-              aria-label={t('assets.deleteOf', { name: asset.name })}
+              aria-label={t('assets.deleteOf', { name: assetNameLabel(asset) })}
             >
               <Trash2 className="w-5 h-5 text-white" aria-hidden="true" />
             </button>
@@ -314,7 +315,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
       {/* Content */}
       <div className="p-4">
         <h3 className="text-lg font-semibold text-brand-ink truncate mb-2">
-          {asset.name}
+          {assetNameLabel(asset)}
         </h3>
 
         <div className="flex items-center justify-between text-sm text-stone-gray mb-3">
@@ -331,7 +332,7 @@ function AssetCardInner({ asset, viewMode, onView, onDelete }: AssetCardProps) {
                 className="inline-flex items-center gap-1 px-2 py-1 bg-warm-amber/15 text-accent-ink text-xs rounded-md"
               >
                 <Tag className="w-3 h-3" />
-                {tag}
+                {assetTagLabel(tag)}
               </span>
             ))}
             {asset.tags.length > 2 && (

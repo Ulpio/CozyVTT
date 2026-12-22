@@ -125,8 +125,9 @@ export default function CharacterTemplatesPage() {
     <div className="min-h-page bg-linear-to-br/srgb from-soft-cream via-parchment to-warm-amber/20">
       <div className="bg-moss-green/10 border-b border-moss-green/20">
         <div className="max-w-7xl mx-auto px-6 py-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-4">
+          {/* The buttons go under the title where both do not fit. */}
+          <div data-page-header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-4">
               <Button
                 onClick={() => navigate('/dashboard')}
                 variant="secondary"
@@ -136,8 +137,8 @@ export default function CharacterTemplatesPage() {
                 <Home className="w-5 h-5" />
                 <span className="hidden sm:inline">{t('assets.dashboard')}</span>
               </Button>
-              <div>
-                <h1 className="text-3xl font-bold text-brand-ink mb-2">{t('characterTemplates.title')}</h1>
+              <div className="min-w-0">
+                <h1 className="text-2xl sm:text-3xl font-bold text-brand-ink mb-2">{t('characterTemplates.title')}</h1>
                 <p className="text-stone-gray">
                   {t('characterTemplates.subtitle')}
                 </p>
@@ -158,7 +159,7 @@ export default function CharacterTemplatesPage() {
               </Button>
               <Button onClick={() => setShowCreate(true)} className="flex items-center gap-2">
                 <Plus className="w-5 h-5" />
-                <span className="max-sm:sr-only">{t('characterTemplates.newTemplate')}</span>
+                <span>{t('characterTemplates.newTemplate')}</span>
               </Button>
             </div>
           </div>

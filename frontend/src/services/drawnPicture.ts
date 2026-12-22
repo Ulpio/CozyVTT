@@ -10,6 +10,7 @@ import i18n from '@/i18n';
 import { api } from './api';
 import { AssetScope, AssetType, type Asset } from '@/types';
 import { DRAWN_MAP_TAG } from '@/constants/assetLimits';
+import { DRAWN_PICTURE_NAME } from '@/utils/assetLabels';
 import { formatUploadLimit, getUploadLimit } from '@/utils/uploadLimits';
 import { apiErrorStatus } from '@/utils/errors';
 
@@ -18,7 +19,7 @@ import { apiErrorStatus } from '@/utils/errors';
  * picture is listed to whoever may list it, and a name could say what is
  * being prepared.
  */
-export const DRAWN_PICTURE_NAME = 'Drawn map';
+export { DRAWN_PICTURE_NAME };
 const DRAWN_PICTURE_FILE = 'drawn-map.png';
 
 /** Why a drawn picture was not uploaded, in words to show as they are. */
