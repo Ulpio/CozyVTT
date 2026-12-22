@@ -82,3 +82,12 @@ it('filters by the Monster Manual', async () => {
   fireEvent.change(select, { target: { value: 'mm' } });
   await waitFor(() => expect(api.listCreatures).toHaveBeenLastCalledWith('campaign-1', expect.objectContaining({ source: 'mm' })));
 });
+
+it('lists the creatures by name in the Portuguese order, accents and all', async () => {
+  const named = (id: string, name: string) => ({ ...goblin, id, name }) as CreatureTemplate;
+  api.listCreatures.mockResolvedValue({ creatures: [named('a', 'Aranha'), named('z', 'Zumbi'), named('g', 'Águia'), named('i', 'Íncubo')], total: 4 });
+  render(<CreatureLibrary isOpen onClose={() => {}} />);
+  await screen.findByText('Zumbi');
+  const shown = screen.getAllByText(/^(Aranha|Zumbi|Águia|Íncubo)$/).map((e) => e.textContent);
+  expect(shown).toEqual(['Águia', 'Aranha', 'Íncubo', 'Zumbi']);
+});

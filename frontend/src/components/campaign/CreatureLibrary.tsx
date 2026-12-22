@@ -30,6 +30,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore } from '@/stores/gameStore';
 import api from '@/services/api';
 import { useOptionalAuth } from '@/contexts/AuthContext';
+import { byNamePt } from '@/utils/comparePt';
 import { apiErrorMessage } from '@/utils/errors';
 import { STAT_BLOCK_LIMITS, statBlockNumberBounds } from '@/constants/statBlockLimits';
 import type { CompendiumBook, CreatureTemplate, NpcStatBlock } from '@/types';
@@ -211,10 +212,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         limit: LIMIT,
         offset: newOffset,
       });
+      // The server pages by name in its own collation, which sends accented
+      // names last; what has arrived is shown in the Portuguese order.
       if (resetOffset) {
-        setCreatures(result.creatures);
+        setCreatures([...result.creatures].sort(byNamePt));
       } else {
-        setCreatures((prev) => newOffset === 0 ? result.creatures : [...prev, ...result.creatures]);
+        setCreatures((prev) => (newOffset === 0 ? [...result.creatures] : [...prev, ...result.creatures]).sort(byNamePt));
       }
       setTotal(result.total);
     } catch {
@@ -237,7 +240,7 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
     api.listCreatureFavorites(campaign.id)
       .then((res) => {
         setFavoriteIds(new Set(res.favoriteIds));
-        setFavoriteCreatures(res.creatures);
+        setFavoriteCreatures([...res.creatures].sort(byNamePt));
       })
       .catch(() => {})
       .finally(() => setIsLoadingFavorites(false));
@@ -404,12 +407,12 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         // Add to favorites list — find from main list or fetch
         const creature = creatures.find((c) => c.id === creatureId);
         if (creature) {
-          setFavoriteCreatures((prev) => [...prev, creature].sort((a, b) => a.name.localeCompare(b.name)));
+          setFavoriteCreatures((prev) => [...prev, creature].sort(byNamePt));
         } else {
           // Creature might not be loaded yet — fetch it
           try {
             const fetched = await api.getCreature(campaign.id, creatureId);
-            setFavoriteCreatures((prev) => [...prev, fetched].sort((a, b) => a.name.localeCompare(b.name)));
+            setFavoriteCreatures((prev) => [...prev, fetched].sort(byNamePt));
           } catch { /* non-critical */ }
         }
       } else {

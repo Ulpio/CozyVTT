@@ -70,10 +70,10 @@ describe('SkillsStep', () => {
     const classTools = group(/Tools · Class/);
     expect(within(classTools).getAllByRole('radio').map((c) => c.getAttribute('value'))).toEqual([
       'alaude',
+      'ferramentas-de-ferreiro',
       'flauta',
       'lira',
       'tambor',
-      'ferramentas-de-ferreiro',
     ]);
     fireEvent.click(within(classTools).getByRole('radio', { name: 'Ferramentas de ferreiro' }));
     expect(harness.choices().optionPicks['class:toolChoice:0']).toEqual(['ferramentas-de-ferreiro']);
