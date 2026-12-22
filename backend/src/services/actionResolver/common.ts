@@ -212,6 +212,7 @@ export async function onlookersIn(campaignId: string, roles: Map<string, string>
  * every other reader's card, so an area cannot tell a player what is in the dark.
  */
 export function markSeenBy(targets: ActionCardTarget[], map: MapTokenSight, onlookers: Onlooker[]): void {
+  if (targets.length === 0) return;
   const sent = onlookers.map((o) => ({ userId: o.userId, ids: new Set(tokensSentTo(map, o.role, o.spiritVisible, o.userId).map((t) => t?.id)) }));
   for (const target of targets) {
     const seenBy = sent.filter((s) => s.ids.has(target.tokenId)).map((s) => s.userId);

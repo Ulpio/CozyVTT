@@ -30,6 +30,7 @@ import {
   projectActionCard,
   type ActionCard,
   type ActionCardTarget,
+  type CardCondition,
   type DamagePart,
   type PlayerActionCard,
   type TargetSave,
@@ -37,6 +38,7 @@ import {
   type Viewer,
 } from '../../rules/actions/actionCard';
 import type { Rng, RollMode } from '../../rules/actions/types';
+import type { EffectSource } from '../../rules/effects/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
 import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems, originOf, spellcastingOrigin } from './itemEffects';
 import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, type Aimed, type Marked } from './attackItems';
@@ -222,6 +224,9 @@ export function settleItems(
 ): void {
   for (const { entry, token, sheet } of targets) {
     let asked: Pick<SaveEffect, 'ability' | 'dc'> | undefined;
+    // The conditions behind that save, and those it kept from asking for their own.
+    const askedFor: CardCondition[] = [];
+    const refused: { condition: CardCondition; source: EffectSource }[] = [];
     for (const { condition: found } of use.conditions.filter((c) => c.entry === entry)) {
       const condition = cardCondition(found.value, use.named(found.source, entry));
       entry.conditions = [...(entry.conditions ?? []), condition];
@@ -238,14 +243,22 @@ export function settleItems(
       const { dc, modifiers } = conditionDc(use, save.dc);
       if (entry.save || (asked && (asked.ability !== save.ability || asked.dc !== dc))) {
         condition.status = 'other-save';
+        refused.push({ condition, source: found.source });
         continue;
       }
       use.spend([found.source]);
       asked = { ability: save.ability, dc };
+      askedFor.push(condition);
       card.save ??= { ...asked, halfOnSave: false, byItem: true, ...(modifiers.length > 0 ? { modifiers } : {}) };
     }
     if (asked) startSave(entry, token, sheet, { ...asked, damage: [], halfOnSave: false }, false, {}, card, edits, rng);
-    if (entry.save && asked && (entry.conditions ?? []).every((c) => c.status === 'other-save' || c.status === 'immune' || c.labelGmOnly)) entry.save.gmOnly = true;
+    // A save asked for only by what tells something of a masked target stays with the GM, and so does what it kept off.
+    if (!entry.save || askedFor.length === 0 || !askedFor.every((c) => c.labelGmOnly)) continue;
+    entry.save.gmOnly = true;
+    for (const { condition, source } of refused) {
+      condition.labelGmOnly = true;
+      use.keepFromPlayer(source);
+    }
   }
   use.healWearer(card, edits);
 }

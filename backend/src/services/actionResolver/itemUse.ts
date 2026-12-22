@@ -23,6 +23,8 @@ import { useEffect } from './itemEffects';
 /** The conditions that tell something of the target. */
 const ABOUT_TARGET = ['targetConcentrating', 'targetHasCondition', 'targetCreatureType'];
 const tellsOfTarget = (effect: ItemEffect | undefined): boolean => effect?.if.some((c) => ABOUT_TARGET.includes(c.is)) ?? false;
+/** Whether it hangs on the target at all, where it stands included: a player who is not sent the target may not know. */
+const dependsOnTarget = (effect: ItemEffect | undefined): boolean => tellsOfTarget(effect) || (effect?.if.some((c) => c.is === 'targetWithin') ?? false);
 
 /** A line of damage an item adds, by its name; its dice double on a critical. */
 export function itemDamage({ value }: Sourced<{ dice: string; damageType: string }>, { label, gmOnly }: Pick<CardModifier, 'label' | 'gmOnly'>, critical: boolean, rng: Rng): DamagePart {
@@ -44,6 +46,10 @@ export class ItemUse {
   private readonly left: Map<string, ActiveEffect>;
   /** The chosen effects spent with nothing to show for it. */
   private readonly spentInVain: ActiveEffect[] = [];
+  /** The chosen effects whose being unused tells something players may not know. */
+  private readonly unusedInSecret = new Set<string>();
+  /** What tells of an effect somewhere other than on its target's entry, with how to keep it from players. */
+  private readonly outside: { source: EffectSource; target: ActionCardTarget; hide: () => void }[] = [];
   /** The conditions the hits put on their targets, each once a target; saves.ts settleItems puts them on. */
   readonly conditions: { entry: ActionCardTarget; condition: Sourced<ApplyCondition> }[] = [];
   private readonly heals: { heal: CardHealing; target?: ActionCardTarget }[] = [];
@@ -82,10 +88,22 @@ export class ItemUse {
     this.spentInVain.push(...this.active.filter((a) => keys.has(effectKey(a.source))));
   }
 
+  private effectOf(source: EffectSource): ItemEffect | undefined {
+    return this.active.find((a) => effectKey(a.source) === effectKey(source))?.effect;
+  }
+
   /** The item's name on the card, the GM's alone when the effect tells something of a target players are shown masked. */
   named(source: EffectSource, target?: ActionCardTarget): Pick<CardModifier, 'label' | 'gmOnly'> {
-    const effect = this.active.find((a) => effectKey(a.source) === effectKey(source))?.effect;
-    return { label: source.itemName, ...(target?.maskedName && tellsOfTarget(effect) ? { gmOnly: true as const } : {}) };
+    return { label: source.itemName, ...(target?.maskedName && tellsOfTarget(this.effectOf(source)) ? { gmOnly: true as const } : {}) };
+  }
+
+  /** Notes a name put on the card itself, to be hidden with `hide` when it tells of a target the player is not sent. */
+  toldOutside(source: EffectSource, target: ActionCardTarget | undefined, hide: () => void): void {
+    if (target) this.outside.push({ source, target, hide });
+  }
+
+  keepFromPlayer(source: EffectSource): void {
+    this.unusedInSecret.add(effectKey(source));
   }
 
   note(notes: Sourced<string>[], target?: ActionCardTarget): void {
@@ -142,10 +160,13 @@ export class ItemUse {
     card.itemHealing?.forEach((heal, i) => {
       if (offCard(this.heals[i].target)) heal.gmOnly = true;
     });
+    for (const { source, target, hide } of this.outside) {
+      if (offCard(target) && dependsOnTarget(this.effectOf(source))) hide();
+    }
 
     const option = ({ source, effect }: ActiveEffect): UnusedItemOption => ({ key: effectKey(source), itemName: source.itemName, effect });
     const unused = [...[...this.left.values()].map(option), ...this.spentInVain.map((a) => ({ ...option(a), spent: true as const }))];
-    const hidden = ({ effect }: UnusedItemOption) => card.targets.some((t) => offCard(t) || (t.maskedName !== undefined && tellsOfTarget(effect)));
+    const hidden = ({ key, effect }: UnusedItemOption) => this.unusedInSecret.has(key) || card.targets.some((t) => offCard(t) || (t.maskedName !== undefined && tellsOfTarget(effect)));
     const [told, kept] = [unused.filter((o) => !hidden(o)), unused.filter(hidden)];
     if (told.length > 0) card.itemOptionsUnused = told;
     if (kept.length > 0) card.gmItemOptionsUnused = kept;

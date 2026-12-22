@@ -503,6 +503,24 @@ describe('what a player may be told', () => {
     });
   });
 
+  it('damage a cast adds because of a target out of the player\'s sight is not named to them', async () => {
+    const ifProne = { if: [{ is: 'targetHasCondition', condition: 'prone' }] };
+    await setTokens(beast('near', 11, { conditions: ['Prone'] }));
+    await wear(
+      { ...(await ring('Preso', effect('f', damage(3), { ...onCast(), ...ifProne }), effect('d', fire, { ...onCast(), ...ifProne }), effect('w', damage(1), { ...onCast(), if: [{ is: 'targetWithin', feet: 5 }] }))) },
+      { ...(await ring('Livre', effect('f', damage(2), onCast()))), slot: 'ring2' },
+    );
+    const wave = async () => projectActionCard(ok(await byGm(seq(1, 1, 2, 3), { actionId: `spell:${BOOK}/onda`, targetTokenId: undefined, targetTokenIds: ['near'] })).card, p1) as any;
+    const lit = await wave();
+    expect(lit.modifiers.map((m: any) => [m.label, m.value])).toEqual([['Preso', 3], ['Preso', 1], ['Livre', 2]]);
+    expect(lit.damageRoll[1].label).toBe('Preso');
+    await inTheDark(async () => {
+      const dark = await wave();
+      expect(dark.modifiers).toEqual([{ label: 'Livre', value: 2, on: 'damage' }]);
+      expect(JSON.stringify(dark)).not.toContain('Preso');
+    });
+  });
+
   it('a condition that tells something of a masked target stays with the GM, its save too', async () => {
     await setTokens(beast('near', 11, { obscured: true, conditions: ['Prone'] }));
     const ifProne = { ...onHit, if: [{ is: 'targetHasCondition', condition: 'prone' }] };
@@ -512,6 +530,46 @@ describe('what a player may be told', () => {
     const own = projectActionCard(card, p1) as any;
     expect(own.targets).toHaveLength(1);
     expect(JSON.stringify(own)).not.toMatch(/Anel|Poisoned|"dc"|"save"|itemHealing/);
+  });
+});
+
+describe('a save that tells something of a masked target', () => {
+  const ifProne = { ...onHit, if: [{ is: 'targetHasCondition', condition: 'prone' }] };
+  const con = condition('poisoned', { save: { ability: 'con', dc: 15 } });
+  const masked = (id: string, x: number) => beast(id, x, { obscured: true, conditions: ['Prone'] });
+  const readBy = (card: any) => projectActionCard(card, p1) as any;
+
+  it('stays hidden beside an ordinary condition that asked for none', async () => {
+    await setTokens(masked('near', 11));
+    await wear(await ring('Anel', effect('b', condition('blinded'), onHit), effect('p', con, ifProne)));
+    const { card } = ok(await swing(seq(15, 4, 3)));
+    expect(card.targets[0]).toMatchObject({ save: { gmOnly: true }, conditions: [{ status: 'applied' }, { status: 'applied' }] });
+    const own = readBy(card);
+    expect(own.targets[0].conditions).toEqual([{ name: 'Blinded', label: 'Anel', status: 'applied' }]);
+    expect(JSON.stringify(own)).not.toMatch(/Poisoned|"dc"|"save"|pendingSaves/);
+  });
+
+  it('is not given away by the ordinary condition it keeps off, but is told when an ordinary one shares it', async () => {
+    await setTokens(masked('near', 11));
+    const prone = effect('s', condition('stunned', { save: { ability: 'str', dc: 12 } }), { ...onHit, limit: charges(1) });
+    await wear(await ring('Anel', effect('p', con, ifProne), prone));
+    const { card } = ok(await swing(seq(15, 4, 3), { itemEffects: ['item:ring-Anel:s'] }));
+    expect(card.targets[0].conditions).toMatchObject([{ status: 'applied' }, { name: 'Stunned', status: 'other-save' }]);
+    expect(card.gmItemOptionsUnused).toMatchObject([{ key: 'item:ring-Anel:s' }]);
+    expect(JSON.stringify(readBy(card))).not.toMatch(/Poisoned|Stunned|other-save|Unused|"dc"/);
+    await wear(await ring('Anel', effect('p', con, ifProne), effect('b', condition('blinded', { save: { ability: 'con', dc: 15 } }), onHit)));
+    const own = readBy(ok(await swing(seq(15, 4, 3))).card);
+    expect(own).toMatchObject({ save: { dc: 15 }, targets: [{ save: { success: false }, conditions: [{ name: 'Blinded' }] }] });
+    expect(own.targets[0].conditions).toHaveLength(1);
+  });
+
+  it('is not the one a card tells beside another target\'s', async () => {
+    await setTokens(masked('near', 11), beast('far', 12, { conditions: ['Restrained'] }));
+    const ifNot = effect('s', condition('stunned', { save: { ability: 'str', dc: 12 } }), onHit);
+    await wear(await ring('Anel', effect('p', con, ifProne), ifNot));
+    const { card } = ok(await cast('raios', ['near', 'far'], seq(15, 1, 1, 15, 1, 1, 3, 3)));
+    expect(card.save).toMatchObject({ ability: 'con', dc: 15 });
+    expect(readBy(card).save).toMatchObject({ ability: 'str', dc: 12 });
   });
 });
 
