@@ -669,13 +669,14 @@ export async function rollRemainingSaves(
   return { ok: true, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
-/** The most cards a pending-save listing reads back. */
+/** The most cards a listing of what waits reads back. */
 const PENDING_LIMIT = 200;
 
 /**
- * Every card with a save still waiting on this requester (the GM: on anyone),
- * as the requester may read it. A page asks for it on joining, so a prompt
- * from a message older than the chat it loaded still shows.
+ * Every card with a save, or a question of an item that fired, still waiting on
+ * this requester (the GM: on anyone), as the requester may read it. A page asks
+ * for it on joining, so a prompt from a message older than the chat it loaded
+ * still shows. A question only the GM may read can be on the GM's own whisper.
  */
 export async function listPendingSaves(
   campaignId: string,
@@ -683,7 +684,18 @@ export async function listPendingSaves(
 ): Promise<{ messageId: string; card: PlayerActionCard | ActionCard }[]> {
   if (requester.role === 'SPECTATOR') return [];
   const rows = await prisma.message.findMany({
-    where: { campaignId, type: 'CHARACTER_ACTION', metadata: { path: ['targets'], array_contains: [{ save: { status: 'pending' } }] } },
+    where: {
+      campaignId,
+      AND: [
+        { OR: [{ type: 'CHARACTER_ACTION' }, ...(requester.role === 'GM' ? [{ type: 'WHISPER' as const, recipientId: requester.userId }] : [])] },
+        {
+          OR: [
+            { metadata: { path: ['targets'], array_contains: [{ save: { status: 'pending' } }] } },
+            { metadata: { path: ['prompts'], array_contains: [{ status: 'open' }] } },
+          ],
+        },
+      ],
+    },
     orderBy: { createdAt: 'desc' },
     take: PENDING_LIMIT,
     select: { id: true, metadata: true },
@@ -694,7 +706,9 @@ export async function listPendingSaves(
     if (!card || card.kind !== 'action' || card.undoneAt) continue;
     const waiting = card.targets.some((t) =>
       t.save?.status === 'pending' && !t.undoneAt && (requester.role === 'GM' || t.controllerUserIds?.includes(requester.userId)));
-    if (waiting) out.push({ messageId: row.id, card: projectActionCard(card, requester) });
+    const asked = card.prompts?.some((p) =>
+      p.status === 'open' && (requester.role === 'GM' || (!p.asked.gmOnly && p.asked.controllerUserIds.includes(requester.userId))));
+    if (waiting || asked) out.push({ messageId: row.id, card: projectActionCard(card, requester) });
   }
   return out;
 }

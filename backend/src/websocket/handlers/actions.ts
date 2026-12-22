@@ -192,7 +192,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
   });
 
   /**
-   * ACTION.PENDINGSAVES - the cards with a save still waiting on the
+   * ACTION.PENDINGSAVES - the cards with a save, or an item's question, still waiting on the
    * requester (the GM: on anyone), each as the requester may read it. A page
    * asks on joining and reconnecting, so a prompt older than the chat it
    * loaded still shows.
