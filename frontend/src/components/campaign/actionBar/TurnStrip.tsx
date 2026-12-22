@@ -23,11 +23,16 @@ function Pip({ label, free }: { label: string; free: boolean }) {
   );
 }
 
-export default function TurnStrip({ combat }: { combat: ActionCombatTurn }) {
+/** A creature with no sheet is given 100 attacks (the server's economy.ts), which is not a count to show. */
+const UNCOUNTED = 100;
+
+/** `multiattack`: the creature's stat block has a Multiattack. */
+export default function TurnStrip({ combat, multiattack = false }: { combat: ActionCombatTurn; multiattack?: boolean }) {
   const { t } = useTranslation();
   const { spend, yourTurn, attacksPerAction, budgetFeet } = combat;
   const left = Math.max(0, budgetFeet - spend.movedFeet);
   const nextAttack = attacksPerAction - spend.attacksLeft + 1;
+  const attack = attacksPerAction < UNCOUNTED ? t('actionBar.turn.attackOf', { n: nextAttack, max: attacksPerAction }) : multiattack ? t('actionBar.turn.multiattack') : null;
 
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="turn-strip">
@@ -35,10 +40,7 @@ export default function TurnStrip({ combat }: { combat: ActionCombatTurn }) {
       <Pip label={t('actionBar.turn.action')} free={!spend.action} />
       <Pip label={t('actionBar.turn.bonus')} free={!spend.bonus} />
       <Pip label={t('actionBar.turn.reaction')} free={!spend.reaction} />
-      {spend.attackActionTaken && spend.attacksLeft > 0 && (
-        // A monster's Multiattack is on the honour system: it is given 100 attacks, which is not a count to show.
-        <span className="tabular-nums">{attacksPerAction >= 100 ? t('actionBar.turn.multiattack') : t('actionBar.turn.attackOf', { n: nextAttack, max: attacksPerAction })}</span>
-      )}
+      {spend.attackActionTaken && spend.attacksLeft > 0 && attack && <span className="tabular-nums">{attack}</span>}
       <span className="tabular-nums text-ink-muted">{t('actionBar.turn.movement', { left: feetToMetresLabel(left), max: feetToMetresLabel(budgetFeet) })}</span>
       {yourTurn && <EndTurnButton />}
     </div>
