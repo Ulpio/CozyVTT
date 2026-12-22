@@ -284,7 +284,7 @@ export interface AfterCommit {
   hpCharacterIds: Set<string>;
   tokenIds: string[];
   mapId?: string;
-  /** Concentrating marks to change on other maps, each under its own lock once this change's are released. */
+  /** Conditions to change on other maps, each under its own lock once this change's are released. */
   elsewhere?: MarksElsewhere[];
 }
 
@@ -434,12 +434,24 @@ export interface TokenEdits {
   changed: boolean;
   /** Characters' concentrations ended by this change, whose marks on the campaign's other maps writeTokens looks for. */
   ended?: NonNullable<UndoRecord['concentrationEnded']>;
-  /** The marks to change on those maps after the commit. */
+  /** The marks, and conditions of tokens that moved, to change on other maps after the commit. */
   elsewhere?: MarksElsewhere[];
 }
 
 export function tokenEdits(tokens: Token[]): TokenEdits {
   return { tokens, changedTokenIds: [], changed: false };
+}
+
+/** Puts a condition on a token, or takes it off, once; marks the token changed when it did. */
+export function setCondition(edits: TokenEdits, tokenId: string, name: string, on: boolean): void {
+  const index = edits.tokens.findIndex((t) => t?.id === tokenId);
+  if (index < 0) return;
+  const now = Array.isArray(edits.tokens[index].conditions) ? edits.tokens[index].conditions : [];
+  const has = now.includes(name);
+  if (has === on) return;
+  edits.tokens[index] = { ...edits.tokens[index], conditions: on ? [...now, name] : now.filter((c) => c !== name) };
+  edits.changed = true;
+  if (!edits.changedTokenIds.includes(tokenId)) edits.changedTokenIds.push(tokenId);
 }
 
 type HitPointsNow = { current: number; temp: number };
@@ -463,6 +475,9 @@ export function raiseTemporaryHitPoints(entry: ActionCardTarget, target: Token, 
   return amount - before.temp;
 }
 
+/** Who deals damage and from how far, as a defense may ask. */
+export type DealtBy = Pick<MomentContext, 'target' | 'distanceFeet'>;
+
 /** What a part of damage took from its target. */
 export const takenOf = (part: DamagePart): number => part.taken?.total ?? part.total;
 
@@ -478,7 +493,7 @@ export function takeDamage(
   parts: DamagePart[],
   edits: TokenEdits,
   undo: UndoRecord,
-  by: Pick<MomentContext, 'target' | 'distanceFeet'> = {},
+  by: DealtBy = {},
 ): number {
   if (sheet?.active && parts.length > 0) {
     const token = edits.tokens.find((t) => t?.id === target.id) ?? target;

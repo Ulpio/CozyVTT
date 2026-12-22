@@ -19,10 +19,10 @@ import { characterInCampaign } from '../utils/characterCampaign';
 import { getState } from '../websocket/initiativeState';
 import { resourcePools, type ActorFeature } from '../rules/actions/features';
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
-import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet } from './actionResolver/common';
+import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
 import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
-import { setCondition, stateNameOf } from './actionResolver/features';
+import { stateNameOf } from './actionResolver/features';
 
 export const COMBAT_REFUSAL = 'Não dá para descansar durante o combate.';
 const NOT_FOUND_CHARACTER = 'Personagem não encontrado.';

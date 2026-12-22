@@ -6,19 +6,18 @@
  */
 
 import type { ActionCardTarget, CardModifier, DamagePart, RollNumbers, UndoRecord } from '../../rules/actions/actionCard';
-import { hitChance, rollDamage } from '../../rules/actions/attackRoll';
+import { hitChance } from '../../rules/actions/attackRoll';
 import type { ActionOption, ItemOption, ResolvedActionSpec } from '../../rules/actions/catalogue';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
-import { damageTypeLabel } from '../../rules/effects/conditions';
 import { armourModifiers, attackModifiers, attackTriggered, hitEffects, optionalEffects } from '../../rules/effects/modifiers';
-import type { ActiveEffect, MomentContext, Sourced } from '../../rules/effects/types';
+import type { ActiveEffect, MomentContext } from '../../rules/effects/types';
 import { MAX_ITEM_EFFECTS } from '../../validators/actions';
 import type { Token } from '../../websocket/shared';
 import { CANNOT_RESOLVE, NO_USES, armourClass, combineModes, sameJson, type HeldSheet } from './common';
 import { markOncePerTurn, type TurnAt } from './economy';
 import { addModifiers, effectiveOf, factsOf, originOf, spellcastingOrigin, type EffectChange } from './itemEffects';
-import type { ItemUse } from './itemUse';
+import { itemDamage, type ItemUse } from './itemUse';
 import { offeredForSpell, spellOf } from './spellItems';
 
 type AttackFacts = MomentContext['attack'];
@@ -169,7 +168,8 @@ export class AttackItems {
     bring([...(hasDamage ? this.origin('damage') : []), ...flat.map((f) => ({ ...use.named(f.source, entry), value: f.value, on: 'damage' as const }))]);
     use.note(found.notes, entry);
     use.condition(found.conditions, entry);
-    use.spend([...flat, ...found.dice, ...found.notes, ...found.conditions, ...found.heals].map((s) => s.source));
+    // A condition's use is spent when it is known whether it is put on (saves.ts settleItems).
+    use.spend([...flat, ...found.dice, ...found.notes, ...found.heals].map((s) => s.source));
     return {
       flat: flat.reduce((sum, f) => sum + f.value, 0),
       roll: (rng) => {
@@ -188,18 +188,6 @@ export class AttackItems {
       entry.attacks = entry.attacks.map((attack, i) => ({ ...attack, numbers: rolls[i] }));
     }
   }
-}
-
-/** A line of damage an item adds, by its name; its dice double on a critical. */
-export function itemDamage({ value }: Sourced<{ dice: string; damageType: string }>, { label, gmOnly }: Pick<CardModifier, 'label' | 'gmOnly'>, critical: boolean, rng: Rng): DamagePart {
-  const r = rollDamage(value.dice, critical, rng);
-  return {
-    total: Math.max(0, r.total),
-    type: damageTypeLabel(value.damageType),
-    breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}`,
-    label,
-    ...(gmOnly ? { labelGmOnly: true as const } : {}),
-  };
 }
 
 /** A target's armour class against one attack, with the items behind it: `ctx.self` is the target, `ctx.target` who attacks it. */

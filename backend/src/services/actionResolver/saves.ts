@@ -81,6 +81,7 @@ import {
   writeSheets,
   writeTokens,
   type Actor,
+  type DealtBy,
   type HeldSheet,
   type Refusal,
   type TokenEdits,
@@ -168,9 +169,9 @@ function rollSaveFor(
   const parts = partsTaken(card.damageRoll ?? [], success && !card.save?.fullOnSave, card.save?.halfOnSave ?? false);
   if (parts.length > 0) entry.damage = [...(entry.damage ?? []), ...parts];
   if (token) {
-    const attacker = edits.tokens.find((t) => t?.id === card.actor.tokenId);
-    takeDamage(entry, token, sheet, parts, edits, card.undo, attacker ? { target: factsOf(attacker, null) } : {});
+    takeDamage(entry, token, sheet, parts, edits, card.undo, save.dealtBy);
   }
+  delete save.dealtBy;
   // The conditions that waited for the save.
   for (const condition of entry.conditions ?? []) {
     if (condition.status !== 'pending') continue;
@@ -189,11 +190,13 @@ function startSave(
   sheet: HeldSheet | null,
   effect: SaveEffect,
   magicResistance: boolean,
+  by: DealtBy,
   card: ActionCard,
   edits: TokenEdits,
   rng: Rng,
 ): void {
   entry.save = { ability: effect.ability, dc: effect.dc, bonus: 0, status: 'pending' };
+  if (sheet?.active && (card.damageRoll?.length ?? 0) > 0) entry.save.dealtBy = by;
   if (magicResistance) entry.save.advantageReason = 'magic-resistance';
   if (sheet) readCharacterSave(entry.save, sheet, token, [], card, edits);
   else entry.save.bonus = monsterSaveBonus(token.statBlock, effect.ability);
@@ -224,19 +227,25 @@ export function settleItems(
       entry.conditions = [...(entry.conditions ?? []), condition];
       const { save } = found.value;
       if (!save) {
+        use.spend([found.source]);
         landCondition(condition, entry, sheet, edits, card.undo);
         continue;
       }
-      if (keptOff(condition, entry, sheet, edits)) continue;
+      if (keptOff(condition, entry, sheet, edits)) {
+        use.spend([found.source]);
+        continue;
+      }
       const { dc, modifiers } = conditionDc(use, save.dc);
       if (entry.save || (asked && (asked.ability !== save.ability || asked.dc !== dc))) {
         condition.status = 'other-save';
         continue;
       }
+      use.spend([found.source]);
       asked = { ability: save.ability, dc };
-      card.save ??= { ...asked, halfOnSave: false, ...(modifiers.length > 0 ? { modifiers } : {}) };
+      card.save ??= { ...asked, halfOnSave: false, byItem: true, ...(modifiers.length > 0 ? { modifiers } : {}) };
     }
-    if (asked) startSave(entry, token, sheet, { ...asked, damage: [], halfOnSave: false }, false, card, edits, rng);
+    if (asked) startSave(entry, token, sheet, { ...asked, damage: [], halfOnSave: false }, false, {}, card, edits, rng);
+    if (entry.save && asked && (entry.conditions ?? []).every((c) => c.status === 'other-save' || c.status === 'immune' || c.labelGmOnly)) entry.save.gmOnly = true;
   }
   use.healWearer(card, edits);
 }
@@ -388,6 +397,8 @@ export async function resolveTargetedAction(
     // The actor's sheet once the slot and the concentration are spent.
     const actorNow = actorSheet ? effectiveOf(actorSheet, actorToken).sheet : null;
     const tokenById = (id: string) => picked.find((p) => p.token.id === id)!.token;
+    const distanceOf = (id: string) => picked.find((p) => p.token.id === id)!.distanceFeet;
+    const attacker = factsOf(actorToken, actorSheet?.data ?? null);
     const magicResistance = (token: Token) => spec.source === 'spell' && actor.character !== null && !sheetOf(token) && hasMagicResistance(token.statBlock);
 
     if (option.resolution === 'save') {
@@ -414,7 +425,7 @@ export async function resolveTargetedAction(
         const own = cast.dcAgainst({ entry, facts: factsOf(token, sheetOf(token)?.data ?? null), distanceFeet });
         addModifiers(entry, own);
         const against = { ...effect, dc: dc + own.reduce((sum, m) => sum + (m.value ?? 0), 0) };
-        startSave(entry, token, sheetOf(token), against, magicResistance(token), card, edits, rng);
+        startSave(entry, token, sheetOf(token), against, magicResistance(token), { target: attacker, distanceFeet }, card, edits, rng);
       }
     } else if (option.resolution === 'heal') {
       castItems(use, spec, slotLevel, only(), rng);
@@ -479,10 +490,11 @@ export async function resolveTargetedAction(
         dealt.set(token.id, 0);
       }
       items.tellApart(entries.values());
+      if (!castDealt) cast.missed();
       // Each target's hits land together; one missed by every ray still shows its hit points.
       for (const entry of entries.values()) {
         const { token, distanceFeet } = picked.find((p) => p.token.id === entry.tokenId)!;
-        const taken = takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: factsOf(actorToken, actorSheet?.data ?? null), distanceFeet });
+        const taken = takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: attacker, distanceFeet });
         if (dealt.has(token.id)) dealt.set(token.id, taken);
       }
       // A hit that forces a save: the save's damage is rolled once, and each hit target saves.
@@ -492,7 +504,7 @@ export async function resolveTargetedAction(
         if (effect.damage.length > 0) card.damageRoll = rollLines(effect.damage, rng);
         for (const tokenId of dealt.keys()) {
           const token = tokenById(tokenId);
-          startSave(entries.get(tokenId)!, token, sheetOf(token), effect, magicResistance(token), card, edits, rng);
+          startSave(entries.get(tokenId)!, token, sheetOf(token), effect, magicResistance(token), { target: attacker, distanceFeet: distanceOf(tokenId) }, card, edits, rng);
         }
       }
       // A draining touch heals its caster by half the damage it dealt.

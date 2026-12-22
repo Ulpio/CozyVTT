@@ -10,9 +10,8 @@ import type { Rng } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
 import { optionalSpellEffects, spellEffects } from '../../rules/effects/modifiers';
 import type { ActiveEffect, CreatureFacts, MomentContext, Sourced } from '../../rules/effects/types';
-import { itemDamage } from './attackItems';
 import { factsOf } from './itemEffects';
-import type { ItemUse } from './itemUse';
+import { itemDamage, type ItemUse } from './itemUse';
 
 const MAX_SLOT = 9;
 
@@ -42,6 +41,8 @@ export interface CastItems {
   flatModifiers: CardModifier[];
   /** Lines of damage of their own, once. */
   roll(critical: boolean, rng: Rng): DamagePart[];
+  /** Tells the card that no attack of the cast hit: the chosen damage was spent for nothing. */
+  missed(): void;
   /** What the save DC gains against every target. */
   dc: Sourced<number>[];
   /** What it gains against this one besides. */
@@ -69,6 +70,7 @@ export function castItems(use: ItemUse, spec: ResolvedActionSpec, slotLevel: num
     flat: flat.reduce((sum, f) => sum + f.value, 0),
     flatModifiers: flat.map((f) => ({ ...use.named(f.source, only?.entry), value: f.value, on: 'damage' })),
     roll: (critical, roll) => dice.map((d) => itemDamage(d, use.named(d.source, only?.entry), critical, roll)),
+    missed: () => use.wasted([...flat, ...dice].map((s) => s.source).filter((source) => chosen.includes(effectKey(source)))),
     dc,
     dcAgainst: (target) => {
       const counted = new Set(dc.map((d) => effectKey(d.source)));

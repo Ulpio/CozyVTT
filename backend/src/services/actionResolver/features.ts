@@ -45,6 +45,7 @@ import {
   announce,
   boundCharacterTx,
   changeHitPoints,
+  setCondition,
   takeDamage,
   chatName,
   defaultRng,
@@ -63,7 +64,6 @@ import {
   type Actor,
   type HeldSheet,
   type Sheet,
-  type TokenEdits,
 } from './common';
 import { featuresFor } from './catalogueFor';
 import { abilityOrigin, addModifiers, effectiveOf, factsOf, holdSheetsWithItems } from './itemEffects';
@@ -81,18 +81,6 @@ const UNARMED_DAMAGE_TYPE = 'contundente';
 /** The condition a state feature shows on its token: its state name, else the feature's. */
 export function stateNameOf(feature: ActorFeature): string {
   return feature.action.stateName ?? feature.name;
-}
-
-/** Puts a condition on a token, or takes it off, once; marks the token changed when it did. */
-export function setCondition(edits: TokenEdits, tokenId: string, name: string, on: boolean): void {
-  const index = edits.tokens.findIndex((t) => t?.id === tokenId);
-  if (index < 0) return;
-  const now = Array.isArray(edits.tokens[index].conditions) ? edits.tokens[index].conditions : [];
-  const has = now.includes(name);
-  if (has === on) return;
-  edits.tokens[index] = { ...edits.tokens[index], conditions: on ? [...now, name] : now.filter((c) => c !== name) };
-  edits.changed = true;
-  if (!edits.changedTokenIds.includes(tokenId)) edits.changedTokenIds.push(tokenId);
 }
 
 /** Adds a feature id to a sheet's running states, or takes it out. */

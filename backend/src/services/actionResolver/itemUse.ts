@@ -7,8 +7,10 @@
  * spends nothing and is named on the card as unused.
  */
 
-import { sentTo, type ActionCard, type ActionCardTarget, type CardHealing, type CardModifier, type UndoRecord, type UnusedItemOption } from '../../rules/actions/actionCard';
+import { sentTo, type ActionCard, type ActionCardTarget, type CardHealing, type CardModifier, type DamagePart, type UndoRecord, type UnusedItemOption } from '../../rules/actions/actionCard';
+import { rollDamage } from '../../rules/actions/attackRoll';
 import { effectKey } from '../../rules/effects/collect';
+import { damageTypeLabel } from '../../rules/effects/conditions';
 import type { Rng } from '../../rules/actions/types';
 import type { ActiveEffect, EffectSource, Sourced } from '../../rules/effects/types';
 import { rollDice } from '../../utils/dice-parser';
@@ -22,15 +24,29 @@ import { useEffect } from './itemEffects';
 const ABOUT_TARGET = ['targetConcentrating', 'targetHasCondition', 'targetCreatureType'];
 const tellsOfTarget = (effect: ItemEffect | undefined): boolean => effect?.if.some((c) => ABOUT_TARGET.includes(c.is)) ?? false;
 
+/** A line of damage an item adds, by its name; its dice double on a critical. */
+export function itemDamage({ value }: Sourced<{ dice: string; damageType: string }>, { label, gmOnly }: Pick<CardModifier, 'label' | 'gmOnly'>, critical: boolean, rng: Rng): DamagePart {
+  const r = rollDamage(value.dice, critical, rng);
+  return {
+    total: Math.max(0, r.total),
+    type: damageTypeLabel(value.damageType),
+    breakdown: `${r.breakdown.expression}: ${r.breakdown.formula}`,
+    label,
+    ...(gmOnly ? { labelGmOnly: true as const } : {}),
+  };
+}
+
 export class ItemUse {
   /** Every effect in force as the sheet was held, before any use is spent: a charge the roll spends still counts on its hit. */
   readonly active: ActiveEffect[];
   /** Marks to make for the once-a-turn effects used. */
   readonly onceKeys: string[] = [];
   private readonly left: Map<string, ActiveEffect>;
+  /** The chosen effects spent with nothing to show for it. */
+  private readonly spentInVain: ActiveEffect[] = [];
   /** The conditions the hits put on their targets, each once a target; saves.ts settleItems puts them on. */
   readonly conditions: { entry: ActionCardTarget; condition: Sourced<ApplyCondition> }[] = [];
-  private readonly heals: (CardHealing & { gained: 0 })[] = [];
+  private readonly heals: { heal: CardHealing; target?: ActionCardTarget }[] = [];
   private readonly notes: { text: string; target?: ActionCardTarget; gmOnly?: true }[] = [];
 
   constructor(
@@ -60,6 +76,12 @@ export class ItemUse {
     }
   }
 
+  /** Notes chosen effects whose use was spent and did nothing, for the card to name. */
+  wasted(sources: EffectSource[]): void {
+    const keys = new Set(sources.map(effectKey));
+    this.spentInVain.push(...this.active.filter((a) => keys.has(effectKey(a.source))));
+  }
+
   /** The item's name on the card, the GM's alone when the effect tells something of a target players are shown masked. */
   named(source: EffectSource, target?: ActionCardTarget): Pick<CardModifier, 'label' | 'gmOnly'> {
     const effect = this.active.find((a) => effectKey(a.source) === effectKey(source))?.effect;
@@ -76,7 +98,8 @@ export class ItemUse {
   condition(found: Sourced<ApplyCondition>[], entry: ActionCardTarget): void {
     for (const condition of found) {
       const key = effectKey(condition.source);
-      if (this.conditions.some((c) => c.entry === entry && effectKey(c.condition.source) === key)) continue;
+      // A chosen one is not spent until it is put on, and goes to the first target hit alone.
+      if (this.conditions.some((c) => (c.entry === entry || this.left.has(key)) && effectKey(c.condition.source) === key)) continue;
       this.conditions.push({ entry, condition });
     }
   }
@@ -85,7 +108,7 @@ export class ItemUse {
   heal(found: Sourced<{ amount: string; temporary: boolean }>[], target: ActionCardTarget | undefined, rng: Rng): void {
     for (const { value, source } of found) {
       const amount = /^\d+$/.test(value.amount) ? Number(value.amount) : Math.max(0, rollDice(value.amount, rng).total);
-      this.heals.push({ ...this.named(source, target), amount, gained: 0, ...(value.temporary ? { temporary: true as const } : {}) });
+      this.heals.push({ heal: { ...this.named(source, target), amount, gained: 0, ...(value.temporary ? { temporary: true as const } : {}) }, target });
     }
   }
 
@@ -95,7 +118,7 @@ export class ItemUse {
     // An actor that is its own target reads the new hit points on its entry.
     const entry = card.targets.find((t) => t.tokenId === this.token.id) ?? ({ hpBefore: 0, hpAfter: 0, hpMax: 0 } as ActionCardTarget);
     const current = () => (this.held!.data.hp as { current?: number } | undefined)?.current ?? 0;
-    card.itemHealing = this.heals.map((heal): CardHealing => {
+    card.itemHealing = this.heals.map(({ heal }): CardHealing => {
       if (heal.temporary) return { ...heal, gained: raiseTemporaryHitPoints(entry, this.token, this.held!, heal.amount, this.undo) };
       const before = current();
       changeHitPoints(entry, this.token, this.held, heal.amount, edits, this.undo);
@@ -104,10 +127,10 @@ export class ItemUse {
   }
 
   /**
-   * Puts the notes, and the effects chosen that never applied, on the card: the
-   * GM's alone when they tell of a target off the player's card, or something
-   * of a masked one. Run it once the card names its player and who was sent
-   * each target.
+   * Puts the notes, and the effects chosen that never applied or did nothing, on
+   * the card. They and the healing are the GM's alone when they tell of a target
+   * off the player's card, or something of a masked one. Run it once the card
+   * names its player and who was sent each target.
    */
   finish(card: ActionCard): void {
     const { userId } = card.actor;
@@ -116,8 +139,12 @@ export class ItemUse {
     const secret = new Set(this.notes.map((n) => n.text).filter((text) => !open.has(text)));
     if (open.size > 0) card.notes = [...open];
     if (secret.size > 0) card.gmNotes = [...secret];
+    card.itemHealing?.forEach((heal, i) => {
+      if (offCard(this.heals[i].target)) heal.gmOnly = true;
+    });
 
-    const unused = [...this.left].map(([key, { source, effect }]): UnusedItemOption => ({ key, itemName: source.itemName, effect }));
+    const option = ({ source, effect }: ActiveEffect): UnusedItemOption => ({ key: effectKey(source), itemName: source.itemName, effect });
+    const unused = [...[...this.left.values()].map(option), ...this.spentInVain.map((a) => ({ ...option(a), spent: true as const }))];
     const hidden = ({ effect }: UnusedItemOption) => card.targets.some((t) => offCard(t) || (t.maskedName !== undefined && tellsOfTarget(effect)));
     const [told, kept] = [unused.filter((o) => !hidden(o)), unused.filter(hidden)];
     if (told.length > 0) card.itemOptionsUnused = told;

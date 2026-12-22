@@ -2,6 +2,7 @@ import { RollMode } from './types';
 import type { Ability } from './monsterActions';
 import type { AreaSpec } from '../../utils/areaGeometry';
 import type { ItemEffect } from '../../utils/itemEffects';
+import type { CreatureFacts } from '../effects/types';
 import type { ActionCost, TurnSpend } from '../../utils/turnEconomy';
 
 export type MaskedName = 'something' | 'something-invisible';
@@ -25,11 +26,12 @@ export interface RollNumbers {
   modifiers?: CardModifier[];
 }
 
-/** An item effect chosen and not used: the client describes `effect`. */
+/** An item effect chosen that did nothing: the client describes `effect`. `spent`: the cast took its use, and none of its attacks hit. */
 export interface UnusedItemOption {
   key: string;
   itemName: string;
   effect: ItemEffect;
+  spent?: true;
 }
 
 export interface DamagePart {
@@ -50,12 +52,12 @@ export interface CardCondition {
   name: string;
   /** The item it comes from. */
   label: string;
-  /** The label tells something of a target players do not see: only the GM reads it. */
+  /** The effect tells something of a target players are shown masked: only the GM reads of the condition, and its target's player without the label. */
   labelGmOnly?: true;
   /** For how many rounds, for the table to count. */
   rounds?: number;
-  /** `pending`: waiting for the target's save; `saved`: the save kept it off; `other-save`: not put on, since the hit already asked for a different save. */
-  status: 'applied' | 'pending' | 'saved' | 'immune' | 'other-save';
+  /** `pending`: waiting for the target's save; `saved`: the save kept it off; `other-save`: not put on, since the hit already asked for a different save; `gone`: the save failed with the token no longer on the map. */
+  status: 'applied' | 'pending' | 'saved' | 'immune' | 'other-save' | 'gone';
   /** The target's items that keep it off; players see it on their own target only. */
   immuneBy?: string;
 }
@@ -99,6 +101,10 @@ export interface TargetSave {
   success?: boolean;
   rolledBy?: 'auto' | 'owner' | 'gm';
   rolledAt?: string;
+  /** Only the GM and the target's player read of this save: that it was asked for tells something of a masked target. */
+  gmOnly?: true;
+  /** GM-only, while pending: who deals the damage and from how far, when the target's defenses may ask. */
+  dealtBy?: { target?: CreatureFacts; distanceFeet?: number };
 }
 
 export interface ActionCardTarget {
@@ -247,9 +253,10 @@ export interface ActionCard {
   targets: ActionCardTarget[];
   /**
    * `fullOnSave`: the damage is taken whole either way, the save decides only the rest of the effect.
+   * `byItem`: an item's condition asked for it, so it is told only to who reads of a target making it.
    * `modifiers`: the actor's items that changed `dc`, for the GM and the actor's player.
    */
-  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true; modifiers?: CardModifier[] };
+  save?: { ability: Ability; dc: number; halfOnSave: boolean; fullOnSave?: true; byItem?: true; modifiers?: CardModifier[] };
   /** The one damage roll shared by every target of a save effect. */
   damageRoll?: DamagePart[];
   /** What the actor's items brought to `damageRoll`, for the GM and the actor's player. */
@@ -393,6 +400,10 @@ export function sentTo(t: ActionCardTarget, viewer: Viewer): boolean {
   return viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
 }
 
+/** Whether this viewer reads of the target's save. */
+const saveSentTo = (t: ActionCardTarget, viewer: Viewer): boolean =>
+  t.save !== undefined && (!t.save.gmOnly || (viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false)));
+
 function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean, actorUserIds: string[]): PlayerActionCardTarget {
   const out: PlayerActionCardTarget = { tokenId: t.tokenId, isCharacter: t.isCharacter };
   const own = viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
@@ -400,8 +411,9 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   else out.name = t.name;
   if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds);
   if (t.damage) out.damage = t.damage.map((d) => projectDamage(d, own));
-  if (t.conditions) {
-    out.conditions = t.conditions.map(({ label, labelGmOnly, immuneBy, ...c }) => (
+  const conditions = (t.conditions ?? []).filter((c) => own || !c.labelGmOnly);
+  if (conditions.length > 0) {
+    out.conditions = conditions.map(({ label, labelGmOnly, immuneBy, ...c }) => (
       { ...c, ...(labelGmOnly ? {} : { label }), ...(immuneBy !== undefined && own ? { immuneBy } : {}) }));
   }
   if (t.healing !== undefined) out.healing = t.healing;
@@ -412,7 +424,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   if (t.rays !== undefined) out.rays = t.rays;
   if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds));
   if (t.undoneAt !== undefined) out.undoneAt = t.undoneAt;
-  if (t.save) {
+  if (t.save && saveSentTo(t, viewer)) {
     const s = t.save;
     const save: PlayerTargetSave = { ability: s.ability, dc: s.dc, status: s.status };
     // A monster's roll stays with the GM, its mode too: an advantage would tell a Magic Resistance.
@@ -461,11 +473,12 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
     mode: card.mode,
     targets: visible.map((t) => projectTarget(t, viewer, card.undoneAt !== undefined, actorUserIds)),
   };
-  if (card.save) {
-    const { modifiers: all, ...save } = card.save;
+  // A save an item's condition asked for is told only beside a target that makes it.
+  if (card.save && (!card.save.byItem || visible.some((t) => saveSentTo(t, viewer)))) {
+    const { modifiers: all, byItem: _byItem, ...save } = card.save;
     const modifiers = ownModifiers(all, actorUserIds, viewer);
     out.save = modifiers ? { ...save, modifiers } : save;
-    out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => t.save?.status === 'pending' && !t.undoneAt).length;
+    out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => saveSentTo(t, viewer) && t.save?.status === 'pending' && !t.undoneAt).length;
   }
   if (card.damageRoll) out.damageRoll = card.damageRoll.map((d) => projectDamage(d, false));
   const brought = ownModifiers(card.modifiers, actorUserIds, viewer);

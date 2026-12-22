@@ -223,9 +223,27 @@ describe('defenses', () => {
     expect(ok(await cast('dardos', ['ally', 'ally'], seq(2, 4))).card.targets[0]).toMatchObject({ damage: [{ total: 3, taken: { total: 1 } }, { total: 5, taken: { total: 2 } }], hpAfter: 37 });
   });
 
+  it('a defense that asks about the attacker knows it now and on a save rolled later', async () => {
+    const against = (id: string, ...asks: object[]) => effect(id, defends('resistance', 'fire'), { if: asks });
+    const near = { is: 'targetWithin', feet: 5 };
+    const claws = effect('c', defends('resistance', 'slashing'), { if: [{ is: 'targetHasCondition', condition: 'prone' }, near] });
+    await allyWears(await ring('Anel', against('f', { is: 'targetConcentrating' }, near), claws));
+    expect(ok(await claw(seq(15, 6))).card.targets[0].damage![0].taken).toBeUndefined();
+    await setTokens(beast('near', 11, { conditions: ['Prone'] }), allyToken());
+    expect(ok(await claw(seq(15, 6))).card.targets[0].damage![0].taken).toMatchObject({ total: 4 });
+    // The caster's concentration is on its sheet, and the reach that counts is the cast's.
+    for (const concentratingOn of [{ name: 'Teia' }, null]) {
+      await setSheet(heroId, { ...sheetWith([]), concentratingOn });
+      const { messageId } = ok(await cast('onda', ['ally'], seq(5, 5)));
+      const { card } = ok(await rollPendingSave(campaignId, p2, { messageId, targetTokenId: 'ally', mode: 'normal' }, seq(2)));
+      expect(card.targets[0].damage![0].taken?.total).toBe(concentratingOn ? 5 : undefined);
+      expect(JSON.stringify(projectActionCard(card, p2))).not.toContain('dealtBy');
+    }
+  });
+
   it('counts for a monk\'s strikes, which put conditions on and heal too', async () => {
     const worn = await ring('Anel', effect('p', condition('poisoned'), onHit), effect('h', heal('1'), onHit));
-    await setSheet(heroId, { ...sheetWith([worn]), class: 'Monge', classRef: { bookId: BOOK, slug: 'monge' }, hp: { current: 20, maximum: 40, temporary: 0 } });
+    await setSheet(heroId, { ...sheetWith([worn]), class: 'Monge', hp: { current: 20, maximum: 40, temporary: 0 } });
     await allyWears(await ring('Anel Macio', effect('res', defends('resistance', 'bludgeoning'))));
     const listed = await listActions(campaignId, p1, mapId, 'hero');
     if ('error' in listed) throw new Error(listed.error);
@@ -326,10 +344,119 @@ describe('conditions', () => {
     expect(card.targets[0].conditions!.map((c) => [c.name, c.status])).toEqual([['Poisoned', 'applied'], ['Blinded', 'applied'], ['Prone', 'other-save']]);
   });
 
+  it('a chosen one that ends as another save costs no charge, and the card says it was not used', async () => {
+    const limited = { ...onHit, limit: charges(1) };
+    await wear(await ring('Anel', effect('p', condition('poisoned', { save: { ability: 'con', dc: 15 } }), limited), effect('s', condition('prone', { save: { ability: 'str', dc: 12 } }), limited)));
+    const { card } = ok(await swing(seq(15, 4, 3), { itemEffects: ['item:ring-Anel:p', 'item:ring-Anel:s'] }));
+    expect(card.targets[0].conditions!.map((c) => c.status)).toEqual(['applied', 'other-save']);
+    expect(await uses('ring-Anel')).toEqual({ p: 1 });
+    expect(card.itemOptionsUnused).toMatchObject([{ key: 'item:ring-Anel:s' }]);
+  });
+
+  it('a chosen one goes to the first ray that hits, not to every target', async () => {
+    await wear(await ring('Anel', effect('p', condition('poisoned'), { ...onHit, limit: charges(2) })));
+    const { card } = ok(await cast('raios', ['near', 'far'], seq(15, 1, 1, 15, 1, 1), { itemEffects: ['item:ring-Anel:p'] }));
+    expect(card.targets.map((t) => t.conditions?.length ?? 0)).toEqual([1, 0]);
+    expect(await uses('ring-Anel')).toEqual({ p: 1 });
+  });
+
   it('a chosen one spends its charge on the hit', async () => {
     await wear(await ring('Anel', effect('p', condition('poisoned'), { ...onHit, limit: charges(1) })));
     const out = ok(await swing(seq(15, 4), { itemEffects: ['item:ring-Anel:p'] }));
     expect([await uses('ring-Anel'), await conditionsOf('near'), out.card.itemOptionsUnused]).toEqual([{ p: 1 }, ['Poisoned'], undefined]);
+  });
+});
+
+describe('a token that has left the map', () => {
+  const poison = async (over: object = {}) => { await wear(await ring('Anel', effect('p', condition('poisoned', over), onHit))); };
+  /** Moves the ally's token to another map, as the GM's move does: under its own id. */
+  const moveAway = async () => {
+    const tokens = (await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as any[];
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: tokens.filter((t) => t.id !== 'ally') } });
+    const { id } = await prisma.map.create({
+      data: {
+        campaignId, name: 'Porão', imageUrl: '', baseLayerUrl: '', width: 100, height: 100, gridSize: 50, feetPerSquare: 5, diagonalRule: 'flat', annotations: [],
+        tokens: tokens.filter((t) => t.id === 'ally'),
+      },
+    });
+    return async () => ((await prisma.map.findUniqueOrThrow({ where: { id } })).tokens as any[])[0].conditions;
+  };
+  afterEach(async () => { await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } }); });
+  const removeAlly = () => setTokens(beast('near', 11));
+
+  it('loses the condition on the map where it is now, with the whole card or alone', async () => {
+    await poison();
+    for (const alone of [false, true]) {
+      await prisma.map.deleteMany({ where: { campaignId, id: { not: mapId } } });
+      await setTokens(beast('near', 11), allyToken());
+      const { messageId } = ok(await swing(seq(15, 4), { targetTokenId: 'ally' }));
+      const there = await moveAway();
+      expect(await there()).toEqual(['Poisoned']);
+      const undone = ok(alone ? await undoTarget(campaignId, gm, { messageId, targetTokenId: 'ally' }) : await undoAction(campaignId, gm, messageId));
+      expect([await there(), undone.partial, (await hp(allyId)).current]).toEqual([[], false, 40]);
+    }
+  });
+
+  it('makes the undo partial when it was deleted', async () => {
+    await poison();
+    for (const alone of [false, true]) {
+      await setTokens(beast('near', 11), allyToken());
+      const { messageId } = ok(await swing(seq(15, 4), { targetTokenId: 'ally' }));
+      await removeAlly();
+      const undone = ok(alone ? await undoTarget(campaignId, gm, { messageId, targetTokenId: 'ally' }) : await undoAction(campaignId, gm, messageId));
+      expect(undone).toMatchObject({ partial: true, card: { undoPartial: true, targets: [{ undoSkipped: true }] } });
+    }
+  });
+
+  it('is told as gone when its save fails, not as poisoned', async () => {
+    await poison({ save: { ability: 'con', dc: 15 } });
+    const { messageId } = ok(await swing(seq(15, 4), { targetTokenId: 'ally' }));
+    await removeAlly();
+    const { card } = ok(await rollPendingSave(campaignId, gm, { messageId, targetTokenId: 'ally', mode: 'normal' }, seq(2)));
+    expect(card.targets[0].conditions).toMatchObject([{ status: 'gone' }]);
+    expect(card.undo.appliedConditions).toBeUndefined();
+  });
+});
+
+describe('what a player may be told', () => {
+  const inTheDark = async (run: () => Promise<void>) => {
+    await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: true, globalIllumination: false, lights: [] } });
+    try { await run(); } finally { await prisma.map.update({ where: { id: mapId }, data: { lightingEnabled: false, globalIllumination: true } }); }
+  };
+  const byGm = (rng: Rng, over: Partial<ActionRequest> = {}) =>
+    resolveAction(campaignId, gm, { mapId, actorTokenId: 'hero', actionId: 'attack:0', targetTokenId: 'near', mode: 'normal', ...over }, rng);
+  const con = { save: { ability: 'con', dc: 15 } };
+
+  it('a single attack on a target out of the player\'s sight tells of neither the target, its save nor the healing', async () => {
+    await wear(await ring('Anel', effect('p', condition('poisoned', con), onHit), effect('h', heal('2'), onHit), effect('n', { do: 'note', text: 'Brilha' }, onHit)));
+    const read = async (over: Partial<ActionRequest>, ...rolls: number[]) => {
+      const { card, messageId } = ok(await byGm(seq(...rolls), over));
+      const { content } = await prisma.message.findUniqueOrThrow({ where: { id: messageId } });
+      return { card, content, own: projectActionCard(card, p1) as any };
+    };
+    const lit = await read({}, 15, 4, 3);
+    expect([lit.own.targets.length, lit.own.save.dc, lit.own.itemHealing.length, lit.own.notes.length]).toEqual([1, 15, 1, 1]);
+    expect(lit.content).toContain('→');
+    await inTheDark(async () => {
+      const raios = { actionId: `spell:${BOOK}/raios`, targetTokenId: undefined, targetTokenIds: ['near', 'near'] };
+      for (const dark of [await read({}, 15, 4, 3), await read(raios, 15, 1, 1, 2, 3)]) {
+        expect(dark.card).toMatchObject({ save: { dc: 15 }, itemHealing: [{ gmOnly: true }], gmNotes: ['Anel: Brilha'] });
+        expect(dark.own.targets).toEqual([]);
+        expect(JSON.stringify(dark.own)).not.toMatch(/Anel|Brilha|"dc"|itemHealing|pendingSaves/);
+        expect(dark.content).not.toContain('→');
+      }
+    });
+  });
+
+  it('a condition that tells something of a masked target stays with the GM, its save too', async () => {
+    await setTokens(beast('near', 11, { obscured: true, conditions: ['Prone'] }));
+    const ifProne = { ...onHit, if: [{ is: 'targetHasCondition', condition: 'prone' }] };
+    await wear(await ring('Anel', effect('p', condition('poisoned', con), ifProne), effect('h', heal('2'), ifProne)));
+    const { card } = ok(await swing(seq(15, 4, 3)));
+    expect(card.targets[0]).toMatchObject({ save: { success: false }, conditions: [{ status: 'applied' }] });
+    const own = projectActionCard(card, p1) as any;
+    expect(own.targets).toHaveLength(1);
+    expect(JSON.stringify(own)).not.toMatch(/Anel|Poisoned|"dc"|"save"|itemHealing/);
   });
 });
 
@@ -382,6 +509,17 @@ describe('casting a spell', () => {
     expect(ok(await cast('dardos', ['near', 'far'], seq(1, 4, 1))).card.targets.map((t) => total(t))).toEqual([9, 2]);
     await wear(await ring('Anel', effect('flat', damage(3), onCast()), effect('n', { do: 'note', text: 'Brilha' }, onCast())));
     expect(ok(await cast('cura', ['ally'], seq(4))).card).toMatchObject({ targets: [{ healing: 4 }], notes: ['Anel: Brilha'] });
+  });
+
+  it('names chosen damage the cast spent when no attack hit', async () => {
+    await wear(await ring('Anel', effect('dmg', damage(3), { ...onCast(), limit: charges(3) })));
+    const chosen = { itemEffects: [key('dmg')] };
+    const spent = [{ key: key('dmg'), itemName: 'Anel', spent: true }];
+    const missed = ok(await cast('raios', ['near', 'far'], seq(2, 2), chosen)).card;
+    expect(missed.itemOptionsUnused).toMatchObject(spent);
+    expect((projectActionCard(missed, p1) as any).itemOptionsUnused).toMatchObject(spent);
+    expect(await uses('ring-Anel')).toEqual({ dmg: 1 });
+    expect(ok(await cast('raios', ['near', 'far'], seq(2, 15, 1, 1), chosen)).card.itemOptionsUnused).toBeUndefined();
   });
 
   it('a DC bonus that asks about the target counts on that target alone', async () => {

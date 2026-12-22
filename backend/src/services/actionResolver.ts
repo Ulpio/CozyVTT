@@ -70,6 +70,8 @@ import {
   newEntry,
   refuse,
   rolesIn,
+  markSeenBy,
+  onlookersIn,
   sameCreature,
   spendSlotAndConcentration,
   takeDamage,
@@ -216,6 +218,7 @@ export async function resolveAction(
 
   const roles = await rolesIn(campaignId);
   const spiritVisible = requester.role === 'GM' ? true : await getSpiritVisibility(campaignId, requester.userId);
+  const onlookers = await onlookersIn(campaignId, roles);
   const mapId = req.mapId;
 
   // What the action spends of the actor's turn, and the once-a-turn riders
@@ -357,6 +360,7 @@ export async function resolveAction(
           if (damage.length > 0) entry.damage = damage;
         } else {
           aimed.miss();
+          cast.missed();
           if (riders.length > 0) ridersUnused = riders.map((r) => r.feature.name);
         }
         // Hit points: the sheet's for a character, the token's for anything else.
@@ -374,7 +378,6 @@ export async function resolveAction(
     }
     // A spell with nothing to roll is a cast too.
     if (!cast) castItems(use, spec, slotLevel, undefined, rng);
-    marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...use.onceKeys], turn.at, undo);
 
     const card: ActionCard = {
       kind: 'action',
@@ -392,6 +395,9 @@ export async function resolveAction(
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     if (ridersUnused) card.ridersUnused = ridersUnused;
     settleItems(use, card, cardTargets.map((entry) => ({ entry, token: target!, sheet: targetSheet })), edits, rng);
+    marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...use.onceKeys], turn.at, undo);
+    // The target may be out of a player's sight, the actor's own player's too when the GM acts for it.
+    markSeenBy(cardTargets, map, onlookers);
     use.finish(card);
     const extra = option.resolution === 'post' || option.resolution === 'cast' ? spec.description : spec.extraText;
     if (extra) card.extraText = extra;
@@ -400,7 +406,7 @@ export async function resolveAction(
     const written = await writeSheets(tx, held);
     const actorLabel = chatName(actorToken.name, actorMask);
     // The line every reader receives as stored names no target players are not sent.
-    const content = cardTargets.length > 0 && !cardTargets[0].concealed
+    const content = cardTargets.length > 0 && !cardTargets[0].concealed && !cardTargets[0].seenBy
       ? `${actorLabel} → ${chatName(cardTargets[0].name, cardTargets[0].maskedName)}: ${option.name}`
       : `${actorLabel}: ${option.name}`;
     const message = await tx.message.create({
