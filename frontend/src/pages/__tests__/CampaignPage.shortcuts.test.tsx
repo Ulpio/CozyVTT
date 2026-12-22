@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { useState, type ReactNode } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 
 // The page subscribes to many socket events; each method is a harmless stub.
@@ -22,7 +23,11 @@ vi.mock('react-resizable-panels', () => {
   };
 });
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'p1', displayName: 'Mara' } }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+// One function for good, as the provider gives.
+vi.mock('@/contexts/ToastContext', () => {
+  const toast = { showToast: () => undefined };
+  return { useToast: () => toast };
+});
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: unknown }) => <>{children as never}</>,
   useCampaign: () => ({
@@ -65,12 +70,19 @@ vi.mock('@/components/campaign/MapCanvas', () => ({
 }));
 
 import CampaignPage from '../CampaignPage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+
+/** What App gives the page: a player's own characters are kept in the query cache. */
+function WithQueries({ children }: { children?: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 
 const shortcutsWindow = () => screen.queryByRole('dialog', { name: 'Keyboard shortcuts' });
 
 describe('the keyboard shortcuts window on the campaign page', () => {
   it("opens from the header's Keyboard shortcuts button, showing a player's shortcuts", () => {
-    render(<CampaignPage />);
+    render(<CampaignPage />, { wrapper: WithQueries });
     expect(shortcutsWindow()).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Keyboard shortcuts' }));
@@ -81,7 +93,7 @@ describe('the keyboard shortcuts window on the campaign page', () => {
   });
 
   it("opens when the map hears ?, and closes again", async () => {
-    render(<CampaignPage />);
+    render(<CampaignPage />, { wrapper: WithQueries });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Press ? on the map' }));
     expect(shortcutsWindow()).not.toBeNull();

@@ -18,7 +18,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, cleanup, waitFor, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { MessageType } from '@/types';
 import type { ChatMessageBroadcast, Token } from '@/types';
 
@@ -115,7 +115,11 @@ vi.mock('react-resizable-panels', () => ({
   usePanelRef: () => ({ current: null }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
-vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+// One function for good, as the provider gives.
+vi.mock('@/contexts/ToastContext', () => {
+  const toast = { showToast: () => undefined };
+  return { useToast: () => toast };
+});
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useCampaign: () => page.campaign,
@@ -173,8 +177,15 @@ vi.mock('@/components/documents/CampaignDocumentsModal', nothing);
 vi.mock('@/components/ConnectionStatus', nothing);
 
 import CampaignPage from '../CampaignPage';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useGameStore } from '@/stores/gameStore';
 import { COMPACT_LAYOUT_QUERY } from '@/constants/layout';
+
+/** What App gives the page: a player's own characters are kept in the query cache. */
+function WithQueries({ children }: { children?: ReactNode }) {
+  const [client] = useState(() => new QueryClient());
+  return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+}
 
 const PARTS = ['Map', 'Chat', 'Dice', 'Initiative', 'Notes', 'Vibe', 'Controls', 'History', 'Info', 'Roster', 'TokenRoster'];
 
@@ -197,7 +208,7 @@ const onSheetEntry = () => (window.history.state as Record<string, unknown> | nu
 
 /** The page, once the map's code has loaded. */
 async function openPage() {
-  render(<CampaignPage />);
+  render(<CampaignPage />, { wrapper: WithQueries });
   await screen.findByText(/^Map pressed/);
 }
 
