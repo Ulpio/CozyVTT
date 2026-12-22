@@ -19,6 +19,9 @@ export type TableRoll =
   | (DiceRollEvent & { check?: undefined })
   | { check: CharacterCheck; purpose?: string; secret?: boolean; expression?: undefined; characterName?: undefined };
 
+/** The server's one refusal of a character, or of a token a check is asked from, that is not there for the sender (NO_CHARACTER in backend/src/services/gmNotice.ts). */
+const NOT_THERE = 'Personagem não encontrado.';
+
 /** The roll for what a roll picker or a sheet gives: its check when it has one, else its dice. */
 export function tableRollOf(expression: string, purpose: string, characterName: string | undefined, check?: CharacterCheck): TableRoll {
   return check ? { check, purpose } : { expression, purpose, characterName };
@@ -45,8 +48,12 @@ export function useTableRoll(
     const answer = problem !== null
       ? { ok: false as const, error: problem }
       : socket ? await (roll.check ? socket.rollCheck({ ...roll.check, purpose: roll.purpose, ...(roll.secret ? { secret: true } : {}) }) : socket.rollDice(roll)) : { ok: false as const, error: i18n.t('mapView.notConnected') };
-    if (!answer.ok) showToast(i18n.t('mapView.rollNotMade', { error: serverText(answer.error) }), 'error');
-    else onMade?.(answer.id);
+    if (!answer.ok) {
+      // A sheet left open outlives its token, moved or removed. The server
+      // does not say it was the token, nor whether there is one.
+      const error = roll.check?.token && answer.error === NOT_THERE ? i18n.t('mapView.checkTokenGone') : serverText(answer.error);
+      showToast(i18n.t('mapView.rollNotMade', { error }), 'error');
+    } else onMade?.(answer.id);
     return answer.ok;
   }, [socket, showToast]);
 }

@@ -102,7 +102,8 @@ export default function SecretCheckPanel({ isOpen, onClose }: Props) {
 
   const read = roster.map((c) => sheets[c.id]).filter((s): s is Sheet => !!s);
   const ticked = read.filter((s) => !unticked.has(s.id));
-  const choices = useMemo(() => checkChoices(read), [read.map((s) => s.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps -- by the sheets read
+  const readIds = read.map((s) => s.id).join(',');
+  const choices = useMemo(() => checkChoices(read), [readIds]); // eslint-disable-line react-hooks/exhaustive-deps -- by the sheets read
   const current = choices.find((c) => keyOf(c) === chosen) ?? choices[0] ?? null;
   const showMode = ticked.some((s) => systemSupportsAdvantage(s.gameSystem));
   const memberRole = (userId: string) => campaign?.memberships?.find((m) => m.userId === userId)?.role;

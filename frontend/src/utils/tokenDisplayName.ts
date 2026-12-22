@@ -45,13 +45,16 @@ export function tokenPublicName(token: NamedToken): string {
 
 /**
  * The name a roll from a character's sheet goes under when it is made from
- * this token: none of its own (the character's name) unless the token may
- * not be named in front of everyone. The dice log already names whoever
- * rolled, so a roll by the token's own controller (a player who has crossed
+ * this token: the token's, as the server files its checks, so a renamed
+ * token's attack does not tell whose it is; or none, for a token that may not
+ * be named in front of everyone. The dice log already names whoever rolled,
+ * so a roll from such a token by its own controller (a player who has crossed
  * to the spirit plane, say) keeps the character's name: going unnamed would
- * hide nothing.
+ * hide nothing. Undefined is the character's name, as for a roll made from
+ * no token.
  */
 export function characterRollPublicName(token: NamedToken | undefined, rollerId: string | undefined): string | undefined {
-  if (!token || (rollerId !== undefined && token.controlledBy === rollerId)) return undefined;
-  return unnamedInPublic(token) ? unknownCreature() : undefined;
+  if (!token) return undefined;
+  const own = rollerId !== undefined && token.controlledBy === rollerId;
+  return own && unnamedInPublic(token) ? undefined : tokenPublicName(token);
 }

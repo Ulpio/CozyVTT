@@ -438,7 +438,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Character sheet viewer state
   // The sheet opened from a token's menu, with the token it was opened from.
-  const [viewingSheet, setViewingSheet] = useState<{ character: Character; tokenId: string; mapId: string | undefined } | null>(null);
+  const [viewingSheet, setViewingSheet] = useState<{ character: Character; token: Token; mapId: string | undefined } | null>(null);
 
   // Roll picker (right-click token → Roll...). Carries the token as well as the
   // character because initiative belongs to the token on the map, not to the
@@ -3817,7 +3817,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       const mapId = currentMap?.id;
       try {
         const { character } = await api.getCharacter(token.characterId);
-        setViewingSheet({ character, tokenId: token.id, mapId });
+        setViewingSheet({ character, token, mapId });
       } catch (err) {
         console.error('Failed to load character sheet:', errorSummary(err));
         showToast(apiErrorMessage(err) || i18n.t('mapView.sheetFailed'), 'error');
@@ -5594,6 +5594,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       {viewingSheet && campaign && (() => {
         const membership = campaign.memberships?.find((m) => m.userId === user?.id);
         if (!membership) return null;
+        // The sheet stays open while the map changes, and a token moved to
+        // another map keeps its id: on screen, it is on this map. The GM away
+        // from it still rolls for it as it was, on the map it was opened on. A
+        // player whose token has left the screen rolls as the character,
+        // whose sheet this then is.
+        const onScreen = tokens.find((t) => t.id === viewingSheet.token.id);
+        const rollsFor = onScreen ?? (isGM ? viewingSheet.token : undefined);
+        const onMap = onScreen ? currentMap?.id : viewingSheet.mapId;
         return (
           <CharacterSheetViewerModal
             character={viewingSheet.character}
@@ -5601,13 +5609,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             membership={membership}
             // Rolls from it reach the whole table, as from Roll... below,
             // or the GM alone from a map being prepared.
-            publicName={characterRollPublicName(tokens.find((t) => t.id === viewingSheet.tokenId), user?.id)}
-            // The map it was opened on, which the GM may have left with the
-            // sheet open. A player whose token has left the screen rolls as
-            // the character, whose sheet this then is.
-            token={viewingSheet.mapId && (isGM || tokens.some((t) => t.id === viewingSheet.tokenId))
-              ? { tokenId: viewingSheet.tokenId, mapId: viewingSheet.mapId }
-              : undefined}
+            publicName={characterRollPublicName(rollsFor, user?.id)}
+            token={rollsFor && onMap ? { tokenId: rollsFor.id, mapId: onMap } : undefined}
             secretRolls={isPreparing}
             onClose={() => setViewingSheet(null)}
           />

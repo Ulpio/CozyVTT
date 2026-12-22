@@ -37,12 +37,17 @@ describe('tokenPublicName on the spirit layer', () => {
 });
 
 
-// A roll from a token bound to a character is filed under the character's
-// name. From a token players are not sent, or may not name, it must be filed
-// under no name at all, as the stat-block roll already was.
+// A roll from a token bound to a character is filed under the token's name,
+// as the server files its checks: a renamed token's attack told who it was.
+// From a token players are not sent, or may not name, it must be filed under
+// no name at all, as the stat-block roll already was.
 describe('characterRollPublicName', () => {
-  it('keeps the character name for a token the table can see and name', () => {
-    expect(characterRollPublicName({ name: 'Shadow Assassin', visible: true, layer: 'token' }, 'dm')).toBeUndefined();
+  it('is the name of a token the table can see and name, whoever rolls', () => {
+    expect(characterRollPublicName({ name: 'Guarda', visible: true, layer: 'token' }, 'dm')).toBe('Guarda');
+    expect(characterRollPublicName({ name: 'Guarda', visible: true, layer: 'token', controlledBy: 'alice' }, 'alice')).toBe('Guarda');
+  });
+
+  it('is none for a roll made from no token', () => {
     expect(characterRollPublicName(undefined, 'dm')).toBeUndefined();
   });
 
@@ -55,7 +60,7 @@ describe('characterRollPublicName', () => {
   // The dice log already says who rolled, so a player's own token hides
   // nothing by going unnamed; a player who has crossed to the spirit plane
   // still rolls as their character.
-  it('keeps the character name when the roller controls the token', () => {
+  it('keeps the character name when the roller controls an unnamed token', () => {
     expect(characterRollPublicName({ name: 'Alice', layer: 'spirit', controlledBy: 'alice' }, 'alice')).toBeUndefined();
     expect(characterRollPublicName({ name: 'Alice', obscured: true, controlledBy: 'alice' }, 'alice')).toBeUndefined();
     expect(characterRollPublicName({ name: 'Alice', layer: 'spirit', controlledBy: 'alice' }, 'dm')).toBe('Unknown creature');

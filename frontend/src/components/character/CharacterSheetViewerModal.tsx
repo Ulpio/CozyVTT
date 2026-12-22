@@ -44,8 +44,7 @@ interface CharacterSheetViewerModalProps {
   campaign?: Campaign | null;
   /**
    * The name rolls go under in the dice log, when the sheet was opened from a
-   * token that may not be named in front of everyone. The character's name
-   * otherwise.
+   * token (characterRollPublicName). The character's name otherwise.
    */
   publicName?: string;
   /** The token the sheet was opened from: the server names, and hides, its checks by it. */

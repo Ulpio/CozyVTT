@@ -27,6 +27,7 @@ const h = vi.hoisted(() => {
   const state = {
     tableMap: null as unknown,
     viewedMap: null as unknown,
+    role: 'GM',
   };
   const handlers = new Map<string, Set<(data: never) => void>>();
   const sent: Array<[string, unknown]> = [];
@@ -79,7 +80,7 @@ vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => 
 vi.mock('@/contexts/CampaignContext', async () => {
   const { useSyncExternalStore } = await import('react');
   const noop = () => undefined;
-  const campaign = { id: 'campaign-1', name: 'Test', status: 'ACTIVE', spiritLayerEnabled: false, memberships: [], characters: [{ id: 'char-own', userId: 'me' }], gameSystem: 'FIFTH_EDITION' };
+  const campaign = { id: 'campaign-1', name: 'Test', status: 'ACTIVE', spiritLayerEnabled: false, memberships: [{ userId: 'me', role: 'GM' }], characters: [{ id: 'char-own', userId: 'me' }], gameSystem: 'FIFTH_EDITION' };
   return {
     useCampaign: () => {
       useSyncExternalStore(h.subscribe, h.snapshot);
@@ -91,7 +92,7 @@ vi.mock('@/contexts/CampaignContext', async () => {
         receiveTableMap: h.receiveTableMap,
         updateMap: h.updateMap,
         registerViewedMapGuard: () => () => undefined,
-        userRole: 'GM',
+        userRole: h.state.role,
         campaign,
         updateCampaignSpiritLayer: noop,
         gmViewBothPlanes: false,
@@ -147,6 +148,10 @@ vi.mock('@/services/map.service', () => ({
   default: { updateMap: h.updateMapRequest, getMaps: vi.fn().mockResolvedValue([]), getMap: vi.fn() },
 }));
 
+// The sheet says how its rolls would go out.
+vi.mock('@/components/character/CharacterSheetViewerModal', () => ({
+  default: ({ publicName, token }: { publicName?: string; token?: unknown }) => <div data-testid="sheet">{JSON.stringify({ publicName, token })}</div>,
+}));
 vi.mock('../CharacterRollPicker', () => ({
   default: ({ characterId, onRoll, token }: { characterId: string; token?: unknown; onRoll: (expression: string, purpose: string, name?: string, check?: unknown) => void }) =>
     <button onClick={() => onRoll('1d20+3', 'Stealth Check', 'Ash', { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'normal', token })}>Stealth</button>,
@@ -227,7 +232,7 @@ beforeEach(() => {
   h.addToken.mockReset().mockImplementation((_c: string, _m: string, body: Partial<Token>) =>
     Promise.resolve({ token: { ...token('tok-new', 0, 0), ...body, id: 'tok-new' } }));
   act(() => { useGameStore.getState().clearGameState(); });
-  h.set({ tableMap: TABLE, viewedMap: PREPARED });
+  h.set({ tableMap: TABLE, viewedMap: PREPARED, role: 'GM' });
 });
 
 /** What the GM does on the map, and the event it sends. */
@@ -441,6 +446,45 @@ describe("on the table's map", () => {
     await act(async () => { fireEvent.click(screen.getByTitle('Roll')); });
     const [roll] = sentOf('dice.roll') as Array<{ secret?: boolean }>;
     expect(roll.secret).toBeUndefined();
+  });
+
+  describe('a character sheet left open while the map changes', () => {
+    // No fog or darkness between the player and the token.
+    const clear = { fogEnabled: false, lightingEnabled: false };
+    const HERE = mapOf('map-table', clear);
+    const NEXT = mapOf('map-next', clear);
+    const hero = (extra: Partial<Token> = {}) => token('tok-hero', 0, 19, { name: 'Guarda', characterId: 'char-own', controlledBy: 'me', ...extra });
+    const rollsAs = () => JSON.parse(screen.getByTestId('sheet').textContent!) as unknown;
+    async function openSheet(role: string, extra: Partial<Token> = {}) {
+      h.set({ role, tableMap: HERE, viewedMap: HERE });
+      render(<MapCanvas />);
+      show(hero(extra));
+      fireEvent.contextMenu(surface(), square(0, 19));
+      await act(async () => { fireEvent.click(screen.getByText('View Character Sheet')); });
+      expect(rollsAs()).toMatchObject({ token: { tokenId: 'tok-hero', mapId: 'map-table' } });
+    }
+    const tableMovesTo = (map: CampaignMap, ...tokens: Token[]) => {
+      act(() => { h.set({ tableMap: map, viewedMap: map }); });
+      show(...tokens);
+    };
+
+    it.each(['PLAYER', 'GM'])('asks from the map its token was moved to, for a %s', async (role) => {
+      await openSheet(role);
+      tableMovesTo(NEXT, hero());
+      expect(rollsAs()).toEqual({ publicName: 'Guarda', token: { tokenId: 'tok-hero', mapId: 'map-next' } });
+    });
+
+    it('asks as the character for a player whose token is not on the new map', async () => {
+      await openSheet('PLAYER');
+      tableMovesTo(NEXT);
+      expect(rollsAs()).toEqual({});
+    });
+
+    it.each([['Guarda', {}], ['Unknown creature', { obscured: true, controlledBy: 'ana' }]])('keeps the map it was opened on and the name %s for the GM away from the token', async (publicName, extra) => {
+      await openSheet('GM', extra);
+      tableMovesTo(NEXT);
+      expect(rollsAs()).toEqual({ publicName, token: { tokenId: 'tok-hero', mapId: 'map-table' } });
+    });
   });
 
   it('offers Player Preview', () => {

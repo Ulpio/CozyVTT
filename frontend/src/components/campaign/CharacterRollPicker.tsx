@@ -61,8 +61,8 @@ interface CharacterRollPickerProps {
   onRoll: (expression: string, purpose: string, characterName?: string, check?: CharacterCheck) => void | Promise<boolean>;
   /**
    * The name to file rolls under in place of the character's. The dice log
-   * goes to the whole table, so a picker opened from an obscured token passes
-   * the name everyone may see; opened for the character, leave it out.
+   * goes to the whole table, so a picker opened from a token passes the name
+   * everyone may see (characterRollPublicName); opened for the character, leave it out.
    */
   publicName?: string;
   /** The token this was opened from: the server names, and hides, its checks by it. */

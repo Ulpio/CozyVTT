@@ -9,7 +9,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act } from '@testing-library/react';
-import type { DiceRollAck, DiceRollEvent } from '@/types';
+import { inPortuguese } from '@/test/inPortuguese';
+import type { CharacterCheck, DiceRollAck, DiceRollEvent } from '@/types';
 
 const showToast = vi.fn();
 const rollDice = vi.fn<(roll: DiceRollEvent) => Promise<DiceRollAck>>();
@@ -77,7 +78,7 @@ it('sends nothing the dice cannot roll, and says why as the server would', async
 describe('a check of a 5e sheet', () => {
   const rollCheck = vi.fn();
   const check = { characterId: 'c1', check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage' } as const;
-  const make = async (roll: { check: typeof check; secret?: boolean }, onMade?: (id: string) => void) => {
+  const make = async (roll: { check: CharacterCheck; secret?: boolean }, onMade?: (id: string) => void) => {
     const { result } = renderHook(() => useTableRoll(socket && { rollDice, rollCheck } as never));
     let made: boolean | undefined;
     await act(async () => { made = await result.current({ purpose: 'Stealth Check', ...roll }, onMade); });
@@ -104,6 +105,20 @@ describe('a check of a 5e sheet', () => {
     rollCheck.mockResolvedValueOnce({ ok: false, error: 'Personagem não encontrado.' });
     expect(await make({ check })).toBe(false);
     expect(showToast).toHaveBeenLastCalledWith('Roll not made: Personagem não encontrado.', 'error');
+    // The same words whether the token is gone, hidden or another's: the server does not say which.
+    const token = { tokenId: 't1', mapId: 'm1' };
+    rollCheck.mockResolvedValueOnce({ ok: false, error: 'Personagem não encontrado.' });
+    expect(await make({ check: { ...check, token } })).toBe(false);
+    expect(showToast).toHaveBeenLastCalledWith('Roll not made: That token is no longer there. Close the sheet and open it again.', 'error');
+    await inPortuguese(async () => {
+      rollCheck.mockResolvedValueOnce({ ok: false, error: 'Personagem não encontrado.' });
+      await make({ check: { ...check, token } });
+      expect(showToast).toHaveBeenLastCalledWith('Rolagem não feita: Esse token não está mais lá. Feche a ficha e abra de novo.', 'error');
+    });
+    // Any other refusal keeps its own words.
+    rollCheck.mockResolvedValueOnce({ ok: false, error: 'Essa ficha não tem esse teste.' });
+    await make({ check: { ...check, token } });
+    expect(showToast).toHaveBeenLastCalledWith('Roll not made: Essa ficha não tem esse teste.', 'error');
     socket = null;
     expect(await make({ check })).toBe(false);
     expect(showToast).toHaveBeenLastCalledWith('Roll not made: Not connected to server', 'error');

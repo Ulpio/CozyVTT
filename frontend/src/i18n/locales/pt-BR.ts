@@ -2185,6 +2185,7 @@ const ptBR: Messages = {
     tooManyWalls: 'No máximo {{max}} segmentos de parede por mapa',
     tooManyLights: 'No máximo {{max}} fontes de luz por mapa',
     rollNotMade: 'Rolagem não feita: {{error}}',
+    checkTokenGone: 'Esse token não está mais lá. Feche a ficha e abra de novo.',
     notConnected: 'Sem conexão com o servidor',
     rollSecret: '(secreta)',
     unsavedKept: 'Suas alterações não salvas continuam abertas: salve-as antes de sair desta página.',

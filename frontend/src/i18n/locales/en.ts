@@ -2184,6 +2184,7 @@ const en = {
     tooManyWalls: 'Maximum {{max}} wall segments per map',
     tooManyLights: 'Maximum {{max}} light sources per map',
     rollNotMade: 'Roll not made: {{error}}',
+    checkTokenGone: 'That token is no longer there. Close the sheet and open it again.',
     notConnected: 'Not connected to server',
     rollSecret: '(secret)',
     unsavedKept: 'Your unsaved changes are still open: save them before you leave this page.',

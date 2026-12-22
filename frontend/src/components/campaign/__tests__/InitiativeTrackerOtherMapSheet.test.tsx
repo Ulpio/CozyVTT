@@ -90,7 +90,7 @@ describe("a combatant whose token is on the table's map, while the GM prepares a
     expect(menuItem('Roll...')).not.toBeInTheDocument();
     fireEvent.click(menuItem('View Character Sheet')!);
 
-    expect(await screen.findByRole('dialog', { name: 'Sheet of char-aldra' })).toHaveTextContent('named by the sheet, to the table');
+    expect(await screen.findByRole('dialog', { name: 'Sheet of char-aldra' })).toHaveTextContent('named Aldra, to the table');
     expect(getCharacter).toHaveBeenCalledWith('char-aldra');
   });
 
