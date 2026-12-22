@@ -24,6 +24,12 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
         return;
       }
 
+      // null clears the effect; a payload that names none asks for nothing.
+      if (data.effect === undefined) {
+        socket.emit('error', { message: 'Informe o efeito.' });
+        return;
+      }
+
       const VALID_EFFECTS = ['rain', 'mist', 'leaves', 'sparkles', 'snow', 'wind'];
       const effect = data.effect === null || VALID_EFFECTS.includes(data.effect)
         ? data.effect
@@ -65,7 +71,13 @@ export function registerAtmosphereHandlers(io: Server, socket: AuthenticatedSock
         return;
       }
 
-      const result = await setCampaignAmbientAudio(io, socket.campaignId, socket.userId, data.assetId ?? null, {
+      // null stops the audio; a payload that names none asks for nothing.
+      if (data.assetId === undefined) {
+        socket.emit('error', { message: 'Informe o áudio.' });
+        return;
+      }
+
+      const result = await setCampaignAmbientAudio(io, socket.campaignId, socket.userId, data.assetId, {
         volume: data.volume,
         loop: data.loop,
       });

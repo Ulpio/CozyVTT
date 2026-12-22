@@ -106,7 +106,7 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
   it('refuses a controller who is not a player of the campaign', async () => {
     const res = await create({ characterId, controlledBy: gmId });
     expect(res.status).toBe(400);
-    expect(res.body.message).toMatch(/controlledBy/);
+    expect(res.body.message).toBe('O controlador do token deve ser um jogador desta campanha.');
   });
 
   // The client names no controller when it places a character, so these two
@@ -138,7 +138,7 @@ describe('POST /api/campaigns/:campaignId/maps/:id/tokens with a characterId', (
   it('refuses a character that belongs to another campaign', async () => {
     const res = await create({ characterId: strayCharacterId });
     expect(res.status).toBe(400);
-    expect(res.body.message).toMatch(/character/i);
+    expect(res.body.message).toBe('O personagem do token deve ser um personagem desta campanha.');
   });
 
   it('gives an unbound token no controller unless one is named', async () => {

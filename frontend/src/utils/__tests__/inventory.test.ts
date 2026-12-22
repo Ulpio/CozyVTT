@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ammoBundleSize, itemsInHands, normalizeInventory as normalize, type AttackLike, type InventoryHints, type Item, type SheetLike } from '../inventory';
+import { ammoBundleSize, itemsInHands, normalizeInventory as normalize, wornSlotsForSlug, type AttackLike, type InventoryHints, type Item, type SheetLike } from '../inventory';
 
 const normalizeInventory = (sheet: SheetLike, h?: InventoryHints) =>
   normalize(sheet, h) as { inventory: Item[]; attacks: AttackLike[] };
@@ -103,6 +103,13 @@ describe('normalizeInventory', () => {
     const out = normalizeInventory(sheet, hints);
     expect(out.inventory[0]).toMatchObject({ id: 'inv-0', equipped: true });
     expect(out.inventory[0].slot).toBeUndefined();
+  });
+
+  it('marks a magic item that needs attunement, and keeps what the sheet already says', () => {
+    const withMagic: InventoryHints = { ...hints, needsAttunement: (item) => item.compendiumRef?.slug === 'anel-de-evasao' };
+    const ring = { name: 'Anel de Evasão', compendiumRef: ref('anel-de-evasao') };
+    const out = normalizeInventory({ inventory: [ring, { ...ring, requiresAttunement: false }, { name: 'Corda' }] }, withMagic);
+    expect(out.inventory.map((i) => i.requiresAttunement)).toEqual([true, false, undefined]);
   });
 
   it('works without hints', () => {
@@ -248,5 +255,28 @@ describe('slots narrowed by the caller', () => {
   it('null leaves the slot alone', () => {
     const [cup] = stored([{ id: 'c', name: 'Caneca', slot: 'main' }]);
     expect(cup.slot).toBe('main');
+  });
+});
+
+describe('wornSlotsForSlug', () => {
+  it.each([
+    ['anel-de-protecao', ['ring1', 'ring2']],
+    ['amuleto-de-saude', ['neck']], ['colar-de-adaptacao', ['neck']], ['medalhao-de-pensamentos', ['neck']], ['periapto-de-saude', ['neck']],
+    ['capa-do-saltimbanco', ['cloak']], ['manto-elfico', ['cloak']],
+    ['botas-aladas', ['feet']], ['sandalias-de-patas-de-aranha', ['feet']],
+    ['luvas-do-ladrao', ['hands']], ['manoplas-de-forca-do-ogro', ['hands']], ['braceletes-de-defesa', ['hands']], ['bracadeiras-de-arquearia', ['hands']],
+    ['elmo-de-telepatia', ['head']], ['chapeu-de-disfarce', ['head']], ['diadema-da-destruicao', ['head']], ['tiara-do-intelecto', ['head']],
+    ['cinto-dos-anoes', ['waist']], ['cinturao-de-forca-do-gigante', ['waist']],
+  ])('%s goes in %j', (slug, slots) => {
+    expect(wornSlotsForSlug(slug)).toEqual(slots);
+  });
+
+  it.each([
+    'pedra-da-boa-sorte', 'robe-das-estrelas', 'broche-do-escudo', 'oculos-noturnos', 'olhos-de-aguia', 'talisma-da-esfera', 'ferraduras-do-zefiro',
+    'escudo-1', 'varinha-de-medo', 'mochila-de-carga', 'faixas-de-ferro-de-bilarro', 'lanterna-de-revelacao', '',
+    // The word is the name's first, whole: not one inside it, nor the start of another.
+    'baralho-do-manto', 'capacete-comum', 'anelar', undefined,
+  ])('%s says no slot', (slug) => {
+    expect(wornSlotsForSlug(slug)).toEqual([]);
   });
 });

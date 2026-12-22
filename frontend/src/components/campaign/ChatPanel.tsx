@@ -995,8 +995,9 @@ export default function ChatPanel() {
                   isCurrentUser={message.userId === user?.id}
                   isPending={isPending(message) && !(message.id in notSent)}
                   notSentReason={notSent[message.id]}
-                  onRetry={retry}
-                  onDiscard={discard}
+                  // New on every render: handed to every row, they would draw the whole log again each time.
+                  onRetry={message.id in notSent ? retry : undefined}
+                  onDiscard={message.id in notSent ? discard : undefined}
                   whisperLabel={whisper?.label}
                   whisperPeer={whisper?.peer}
                   sentByGM={!!gmUserId && message.userId === gmUserId}

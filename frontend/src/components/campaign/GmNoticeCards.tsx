@@ -1,37 +1,17 @@
 // ============================================
 // The GM's notices over the map: one card each, newest on top, closed with
-// "Close". Fed by the live chat stream only (not by history), so a notice
-// is seen once, when it is sent.
+// "Close". Fed by the live chat stream only (useGmNoticeSync, on the campaign
+// page), not by history, so a notice is raised once, when it is sent.
 // ============================================
 
-import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
-import { useWebSocket } from '@/contexts/WebSocketContext';
-import { useAuth } from '@/contexts/AuthContext';
-import { useGmNoticeStore, gmNoticeFor } from '@/stores/gmNoticeStore';
+import { useGmNoticeStore } from '@/stores/gmNoticeStore';
 import { ItemIcon } from '@/components/character-sheets/fifth-edition/components/ItemIcon';
-import type { ChatMessageBroadcast } from '@/types';
 
 export default function GmNoticeCards({ className = '' }: { className?: string }) {
   const { t } = useTranslation();
-  const { socket } = useWebSocket();
-  const { user } = useAuth();
   const notices = useGmNoticeStore((s) => s.notices);
-
-  useEffect(() => {
-    if (!socket) return;
-    const onMessage = (data: ChatMessageBroadcast) => {
-      const notice = gmNoticeFor(data, user?.id);
-      if (notice) useGmNoticeStore.getState().add(notice);
-    };
-    socket.onChatMessage(onMessage);
-    return () => {
-      socket.off('chat.message', onMessage);
-    };
-  }, [socket, user?.id]);
-
-  useEffect(() => () => useGmNoticeStore.getState().clear(), []);
 
   if (notices.length === 0) return null;
   return (

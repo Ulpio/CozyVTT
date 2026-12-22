@@ -89,7 +89,7 @@ describe('chat.message with an acknowledgement', () => {
   });
 
   it.each([
-    ['an empty message', { content: '   ' }, /content required/i],
+    ['an empty message', { content: '   ' }, /^Escreva uma mensagem\.$/],
     ['a message over 2000 characters', { content: 'x'.repeat(2001) }, /2000/],
     ['a clientId that is not a short id', { content: 'Hi', clientId: 'x'.repeat(65) }, /clientId/],
     ['a clientId that is not text', { content: 'Hi', clientId: { id: 1 } }, /clientId/],
@@ -149,7 +149,7 @@ describe('chat.message without an acknowledgement', () => {
 
     player.emit('chat.message', { content: '' });
 
-    expect((await refused).message).toMatch(/content required/i);
+    expect((await refused).message).toBe('Escreva uma mensagem.');
   });
 
   it('still delivers to everyone', async () => {

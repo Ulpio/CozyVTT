@@ -375,6 +375,7 @@ export const SOCKET_CEILINGS = {
   'initiative.remove': initiative,
   'initiative.set': initiative,
   'initiative.reorder': initiative,
+  'initiative.roll_missing': initiative,
   'initiative.start': initiative,
   'initiative.next': initiative,
   'initiative.end': initiative,
@@ -404,6 +405,17 @@ export const SOCKET_CEILINGS = {
 } satisfies Record<string, SocketCeiling>;
 
 export type CeilingEvent = keyof typeof SOCKET_CEILINGS;
+
+/**
+ * A player's initiative.next, which ends their own turn: one click a turn,
+ * and a turn takes a player longer than a second. Below the GM's, whose
+ * bridge runs through a whole fight, because each reads the map to see whose
+ * the turn is.
+ */
+export const PLAYER_NEXT_CEILING: SocketCeiling = {
+  windows: [{ limit: 20, windowMs: SECOND }, { limit: 120, windowMs: MINUTE }],
+  refusal: 'Muitos pedidos de encerrar o turno de uma vez. Espere um momento e tente de novo.',
+};
 
 /**
  * How many sockets one user may hold open at once, in every campaign
@@ -470,11 +482,12 @@ const refusalNotices = new RateLimiter();
  * is told once in REFUSAL_NOTICE_MS, not once per event, and nothing is
  * logged, so a flood fills neither the socket nor the log. A request that
  * came with an acknowledgement is answered through it every time instead:
- * the client asked for an answer to that request.
+ * the client asked for an answer to that request. `own` is a ceiling a
+ * player has instead of the GM's, counted apart from it.
  */
-export function withinCeiling(socket: AuthenticatedSocket, event: CeilingEvent, ack: SocketAck | null = null): boolean {
-  const ceiling: SocketCeiling = SOCKET_CEILINGS[event];
-  if (ceilingLimiter.checkAll(`${limiterKey(socket)}:${event}`, ceiling.windows)) return true;
+export function withinCeiling(socket: AuthenticatedSocket, event: CeilingEvent, ack: SocketAck | null = null, own?: SocketCeiling): boolean {
+  const ceiling: SocketCeiling = own ?? SOCKET_CEILINGS[event];
+  if (ceilingLimiter.checkAll(`${limiterKey(socket)}:${event}${own ? ':player' : ''}`, ceiling.windows)) return true;
   refuseOncePerNotice(socket, ack, event, ceiling.refusal);
   return false;
 }

@@ -326,6 +326,18 @@ describe('attuning', () => {
     expect(await attuneItem(campaignId, player, characterId, 'b', true)).toEqual({ ok: true });
   });
 
+  it('a copy whose item no longer needs attunement stops counting toward the three', async () => {
+    const amulet = await libraryItem('amulet', { requiresAttunement: true });
+    await setInventory([needs('amu', { campaignItemId: amulet, attuned: true }), needs('b', { attuned: true }), needs('c', { attuned: true }), needs('boots'), needs('fifth')]);
+    expect(await attuneItem(campaignId, player, characterId, 'boots', true)).toEqual({ ok: false, error: ATTUNE_LIMIT });
+    const put = await (await gmAgent()).put(`/api/campaigns/${campaignId}/items/${amulet}`).send(itemBody({ kind: 'amulet', requiresAttunement: false }));
+    expect(put.status).toBe(200);
+    expect(await attuneItem(campaignId, player, characterId, 'boots', true)).toEqual({ ok: true });
+    // The attunement it no longer needs ends, so asking for it again later leaves three, not four.
+    expect(item(await data(), 'amu').attuned).toBe(false);
+    expect(await attuneItem(campaignId, player, characterId, 'fifth', true)).toEqual({ ok: false, error: ATTUNE_LIMIT });
+  });
+
   it('another player is refused, and the GM may attune anyone\'s item', async () => {
     await setInventory([needs('ring')]);
     const other: Viewer = { role: 'PLAYER', userId: randomUUID() };
@@ -381,6 +393,31 @@ describe('saving the sheet', () => {
     expect(res.status).toBe(400);
     expect(res.body.message).toBe(ATTUNE_LIMIT);
     expect(item(await data(), 'd').attuned).toBeFalsy();
+  });
+
+  it('a copy whose item no longer needs attunement does not count toward the three on a save', async () => {
+    const amulet = await libraryItem('amulet', { requiresAttunement: false });
+    const freed = needs('amu', { campaignItemId: amulet, attuned: true });
+    await setInventory([freed, needs('b', { attuned: true }), needs('c', { attuned: true }), needs('d')]);
+    for (const who of ['player', 'gm'] as const) {
+      expect((await save(who, [freed, ...['b', 'c', 'd'].map((id) => needs(id, { attuned: true }))])).status).toBe(200);
+      // Its attunement ends with the save: three are stored attuned, never four.
+      expect(((await data()).inventory as any[]).filter((i) => i.attuned).map((i) => i.id)).toEqual(['b', 'c', 'd']);
+      expect((await save(who, [freed, ...['b', 'c', 'd', 'e'].map((id) => needs(id, { attuned: true }))])).status).toBe(400);
+    }
+  });
+
+  it('a sheet saved while an item needed no attunement can still be saved when it needs it again', async () => {
+    for (const who of ['player', 'gm'] as const) {
+      const amulet = await libraryItem('amulet', { requiresAttunement: true });
+      await setInventory([needs('amu', { campaignItemId: amulet, attuned: true }), ...['b', 'c'].map((id) => needs(id, { attuned: true })), needs('d')]);
+      const setNeeds = (requiresAttunement: boolean) => prisma.campaignItem.update({ where: { id: amulet }, data: { requiresAttunement } });
+      await setNeeds(false);
+      expect((await save(who, ((await data()).inventory as any[]).map((i) => (i.id === 'd' ? { ...i, attuned: true } : i)))).status).toBe(200);
+      await setNeeds(true);
+      expect((await save(who, (await data()).inventory)).status).toBe(200);
+      expect(((await data()).inventory as any[]).filter((i) => i.attuned)).toHaveLength(3);
+    }
   });
 
   it('the GM may change the library fields, but not leave four items attuned', async () => {

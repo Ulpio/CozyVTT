@@ -1,4 +1,4 @@
-import { keepLibraryFields, tooManyAttuned, MAX_ATTUNED } from '../libraryFields';
+import { endFreedAttunements, keepLibraryFields, tooManyAttuned, MAX_ATTUNED } from '../libraryFields';
 import type { Item } from '../../../utils/inventory';
 
 const ring = (over: Partial<Item> = {}): Item => ({
@@ -53,5 +53,15 @@ describe('tooManyAttuned', () => {
     expect(tooManyAttuned([...attuned(3), { id: 'b', name: 'y', attuned: false }])).toBe(false);
     expect(tooManyAttuned(attuned(4))).toBe(true);
     expect(tooManyAttuned(undefined)).toBe(false);
+  });
+
+});
+
+describe('endFreedAttunements', () => {
+  it('ends the attunement of the copies of the library items named, and of nothing else', () => {
+    const other: Item = { id: 'o', name: 'x', attuned: true };
+    expect(endFreedAttunements([ring(), other], new Set(['ci-ring']))).toEqual([ring({ attuned: false }), other]);
+    expect(endFreedAttunements([ring(), other], new Set())).toEqual([ring(), other]);
+    expect(endFreedAttunements(undefined, new Set(['ci-ring']))).toBeUndefined();
   });
 });

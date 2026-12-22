@@ -92,7 +92,7 @@ describe('Guided creation in New Character, in Portuguese', () => {
     await act(() => i18n.changeLanguage('pt-BR'));
     render(<NewCharacterModal isOpen onClose={vi.fn()} onSuccess={vi.fn()} />);
     await screen.findByRole('option', { name: /Lantern Road/ });
-    fireEvent.change(screen.getByLabelText(/^Game System/), { target: { value: 'FIFTH_EDITION' } });
+    fireEvent.change(screen.getByLabelText(/^Sistema de jogo/), { target: { value: 'FIFTH_EDITION' } });
     fireEvent.click(screen.getByRole('radio', { name: /Criação guiada/ }));
     expect(screen.getByRole('button', { name: /Iniciar criação guiada/ })).toBeInTheDocument();
   });

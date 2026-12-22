@@ -24,6 +24,8 @@ import { LayoutProvider, useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useInitiativeSync } from '@/hooks/useInitiativeSync';
 import { usePresenceSync } from '@/hooks/usePresenceSync';
+import { useGmNoticeSync } from '@/hooks/useGmNoticeSync';
+import { usePendingSaveSync } from '@/hooks/usePendingSaveSync';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 
 // Campaign components
@@ -89,6 +91,9 @@ function CampaignPageContent() {
   useInitiativeSync();
   // Who is online, for the roster's dots and the chat's To list, the same way.
   usePresenceSync(campaign?.id);
+  // The GM's notices and the saves waiting on this player, drawn over the map by either arrangement.
+  useGmNoticeSync();
+  usePendingSaveSync();
 
   // After a WebSocket reconnect, catch up via REST. The real-time stream
   // only pushes deltas; moves, wall edits and fog ops, a pause or an end, a

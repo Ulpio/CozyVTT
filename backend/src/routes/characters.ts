@@ -39,13 +39,13 @@ import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templa
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } from '../legacy/sheetConversion';
 import { NO_CAMPAIGN } from './abilityRolls';
-import { ATTUNE_LIMIT, normalizedSheet } from '../services/inventory';
+import { ATTUNE_LIMIT, freedFromAttunement, normalizedSheet } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
 import { effectiveFor } from '../services/actionResolver/itemEffects';
 import type { Sheet } from '../services/actionResolver/common';
 import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, hasSpellcasting } from '../utils/rules/fifthEdition';
 import { clearConcentrationMarks, sheetAtZero } from '../services/actionResolver/concentration';
-import { keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
+import { endFreedAttunements, keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
 const router = Router();
 
@@ -724,6 +724,10 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A Horror d100 sheet in the shape before 1.7.0, from a tab opened
     // before the upgrade or a script, is converted to the rebuilt sheet first.
     let sheetData: unknown = data;
+    // The library items that no longer need attunement: a copy left attuned to one is stored without it.
+    let freed: Set<string> = new Set();
+    const withFreedEnded = (sheet: unknown): unknown =>
+      freed.size === 0 ? sheet : { ...(sheet as SheetLike), inventory: endFreedAttunements((sheet as SheetLike).inventory, freed) };
     const sent = sheetAsSent(sheetSystem, data);
     if (sheetSystem && data !== undefined) {
       const validationResult = validateCharacterData(
@@ -745,6 +749,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       if (sheetSystem === 'FIFTH_EDITION') {
         // Before normalising, which reads the library item an entry names.
         sheetData = withLibraryFieldsKept(sheetData, character.data);
+        freed = await freedFromAttunement(character.campaignId, (sheetData as SheetLike).inventory);
+        sheetData = withFreedEnded(sheetData);
         if (tooManyAttuned((sheetData as SheetLike).inventory)) {
           return res.status(400).json({ error: 'Validation Error', message: ATTUNE_LIMIT });
         }
@@ -780,7 +786,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
       const kept = keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
       // Again against the sheet stored at the write, for an attunement landing in between.
-      const withLibrary = withLibraryFieldsKept(kept, storedData);
+      const withLibrary = withFreedEnded(withLibraryFieldsKept(kept, storedData));
       if (keepsLibraryFields && tooManyAttuned((withLibrary as SheetLike).inventory)) throw new TooManyAttuned();
       // A 5e character saved at 0 hit points concentrates on nothing.
       return sheetAtZero(character.gameSystem, withLibrary);

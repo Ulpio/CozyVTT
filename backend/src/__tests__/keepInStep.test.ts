@@ -209,7 +209,7 @@ import fs from 'fs';
 import path from 'path';
 import { RESTORE_TRAILER } from '../utils/pgRestore';
 import { sessionSecretProblem } from '../config/sessionSecret';
-import { SOCKET_CEILINGS, SOCKET_EVENTS_PER_SECOND, type CeilingWindow } from '../websocket/shared';
+import { PLAYER_NEXT_CEILING, SOCKET_CEILINGS, SOCKET_EVENTS_PER_SECOND, type CeilingWindow } from '../websocket/shared';
 import { MAX_QUEUED_PACKETS, MAX_QUEUED_BYTES, MAX_QUEUED_BYTES_PER_USER } from '../websocket/outgoingQueue';
 import { REVEALS_PER_SECOND } from '../websocket/handlers/exploration';
 import { THEME_IDS, FONT_IDS } from '../validators/appearance';
@@ -847,6 +847,11 @@ describe('the socket flood ceilings in the WebSocket guide', () => {
 
   it.each(Object.entries(SOCKET_CEILINGS))('%s is stated as the server applies it', (event, ceiling) => {
     expect(stated(event)).toBe(inWords(ceiling.windows));
+  });
+
+  it("a player's initiative.next is stated as the server applies it", () => {
+    const row = rows.find((cells) => cells[0] === "A player's `initiative.next`");
+    expect(row?.[1].split(/[;,]/)[0].trim()).toBe(inWords(PLAYER_NEXT_CEILING.windows));
   });
 
   it('exploration:reveal is stated as the server applies it', () => {

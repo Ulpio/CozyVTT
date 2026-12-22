@@ -106,7 +106,7 @@ describe('a library item on the sheet', () => {
 
   it('ends attunement', async () => {
     show([entry({ id: 'staff', name: 'Cajado do Trovão', campaignItemId: 'ci-staff', requiresAttunement: true, attuned: true })]);
-    fireEvent.click(screen.getByRole('button', { name: 'Cajado do Trovão' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cajado do Trovão, sintonizado' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Desfazer sintonia' }));
     expect(h.socket.attuneItem).toHaveBeenCalledWith({ characterId: 'char-1', itemId: 'staff', attuned: false });
   });
@@ -128,7 +128,7 @@ describe('a library item on the sheet', () => {
 
   it('still offers to end attunement on an attuned copy the library no longer requires it for', async () => {
     show([entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring', requiresAttunement: true, attuned: true })]);
-    fireEvent.click(screen.getByRole('button', { name: 'Anel de Proteção' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Anel de Proteção' }));
     await screen.findByText('incomum');
     expect(screen.getByRole('button', { name: 'Desfazer sintonia' })).toBeInTheDocument();
   });
@@ -136,17 +136,17 @@ describe('a library item on the sheet', () => {
   it('offers exactly the slots of its kind and equips in one', async () => {
     show([entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring' })]);
     fireEvent.click(screen.getByRole('button', { name: 'Anel de Proteção' }));
-    await screen.findByRole('button', { name: 'Anel 1' });
+    await screen.findByRole('button', { name: 'Equipar no Anel 1' });
     const actions = screen.getByRole('group', { name: 'Ações do item' });
-    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Anel 1', 'Anel 2']);
-    fireEvent.click(screen.getByRole('button', { name: 'Anel 2' }));
+    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Equipar no Anel 1', 'Equipar no Anel 2']);
+    fireEvent.click(screen.getByRole('button', { name: 'Equipar no Anel 2' }));
     expect(h.socket.equipItem).toHaveBeenCalledWith({ characterId: 'char-1', itemId: 'ring', slot: 'ring2' });
   });
 
   it('labels every body slot', async () => {
     const kinds: Array<[CampaignItem['kind'], string[]]> = [
-      ['helmet', ['Cabeça']], ['amulet', ['Pescoço']], ['cloak', ['Capa']], ['gloves', ['Mãos']],
-      ['boots', ['Pés']], ['belt', ['Cintura']], ['ring', ['Anel 1', 'Anel 2']],
+      ['helmet', ['Equipar na cabeça']], ['amulet', ['Equipar no pescoço']], ['cloak', ['Equipar como capa']], ['gloves', ['Equipar nas mãos']],
+      ['boots', ['Equipar nos pés']], ['belt', ['Equipar na cintura']], ['ring', ['Equipar no Anel 1', 'Equipar no Anel 2']],
     ];
     for (const [kind] of kinds) library[`ci-${kind}`] = libraryItem({ id: `ci-${kind}`, name: `Item ${kind}`, kind });
     show(kinds.map(([kind]) => entry({ id: kind, name: `Item ${kind}`, campaignItemId: `ci-${kind}` })));
@@ -176,7 +176,7 @@ describe('a library item on the sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fechar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cajado Antigo' }));
     expect(await screen.findByText('Item removido da biblioteca')).toBeInTheDocument();
-    expect(screen.getByText(/Cajado Antigo/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Cajado Antigo/)).toHaveLength(2);
     expect(screen.queryByText('Novo nome')).toBeNull();
     expect(screen.queryByText('Dispara um raio.')).toBeNull();
   });
@@ -186,5 +186,93 @@ describe('a library item on the sheet', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Anel de Proteção' }));
     expect(h.getCampaignItem).not.toHaveBeenCalled();
     expect(screen.queryByText('Item removido da biblioteca')).toBeNull();
+  });
+});
+
+describe('a compendium magic item on the sheet', () => {
+  const magic = (id: string, name: string, slug: string, over: Partial<FifthEditionInventoryItem> = {}) =>
+    entry({ id, name, compendiumRef: { bookId: 'dmg', slug }, ...over });
+
+  it('offers a ring its two fingers and attunement, and shows the body slots', () => {
+    show([magic('ring', 'Anel de Evasão', 'anel-de-evasao', { requiresAttunement: true })]);
+    expect(screen.getByRole('group', { name: 'Anel 1' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Anel de Evasão' }));
+    const actions = screen.getByRole('group', { name: 'Ações do item' });
+    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Equipar no Anel 1', 'Equipar no Anel 2', 'Sintonizar']);
+    fireEvent.click(within(actions).getByRole('button', { name: 'Equipar no Anel 1' }));
+    expect(h.socket.equipItem).toHaveBeenCalledWith({ characterId: 'char-1', itemId: 'ring', slot: 'ring1' });
+  });
+
+  it('offers no slot to one whose name says none, and no body slots for it', () => {
+    show([magic('stone', 'Pedra da Boa Sorte', 'pedra-da-boa-sorte', { requiresAttunement: true })]);
+    expect(screen.queryByRole('group', { name: 'Anel 1' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pedra da Boa Sorte' }));
+    const actions = screen.getByRole('group', { name: 'Ações do item' });
+    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['Sintonizar']);
+  });
+});
+
+describe('attunement on the sheet', () => {
+  const loose = { id: 'staff', name: 'Cajado do Trovão', campaignItemId: 'ci-staff', requiresAttunement: true };
+
+  it('after equipping an item that needs it, says so and keeps the item open to attune', async () => {
+    show([entry(loose)]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cajado do Trovão' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Equipar na mão principal' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Este item só funciona por inteiro depois de sintonizar.');
+    expect(screen.getByRole('button', { name: 'Sintonizar' })).toBeInTheDocument();
+  });
+
+  it('says it when the item was dragged to the slot too', async () => {
+    show([entry(loose)]);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cajado do Trovão' }).querySelector('img')).not.toBeNull());
+    fireEvent.drop(screen.getByRole('group', { name: 'Mão principal' }), { dataTransfer: { getData: () => 'staff' } });
+    expect(await screen.findByRole('status')).toHaveTextContent('depois de sintonizar');
+    expect(screen.getByRole('button', { name: 'Sintonizar' })).toBeInTheDocument();
+  });
+
+  it('says nothing of it for an item attuned already, or one that is put away', async () => {
+    show([entry({ ...loose, attuned: true })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Cajado do Trovão, sintonizado' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Equipar na mão principal' }));
+    await waitFor(() => expect(screen.queryByRole('group', { name: 'Ações do item' })).toBeNull());
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('marks what is attuned, and what is worn and still needs it', async () => {
+    show([
+      entry({ ...loose, attuned: true }),
+      entry({ id: 'own', name: 'Amuleto caseiro', requiresAttunement: true, slot: 'neck', equipped: true }),
+      entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring', slot: 'ring1', equipped: true }),
+      entry({ id: 'rope', name: 'Corda' }),
+    ]);
+    await waitFor(() => expect(screen.getAllByText('Sintonizado')).toHaveLength(1));
+    expect(within(screen.getByRole('group', { name: 'Mochila' })).getByText('Sintonizado')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Pescoço' })).getByText('Falta sintonizar')).toBeInTheDocument();
+    expect(screen.getAllByText('Falta sintonizar')).toHaveLength(1);
+  });
+});
+
+describe('the count of attuned items', () => {
+  it('leaves out a copy the library no longer requires attunement for', async () => {
+    show([
+      entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring', requiresAttunement: true, attuned: true }),
+      entry({ id: 'staff', name: 'Cajado do Trovão', campaignItemId: 'ci-staff', requiresAttunement: true, attuned: true }),
+      entry({ id: 'own', name: 'Amuleto caseiro', requiresAttunement: true, attuned: true }),
+    ]);
+    expect(await screen.findByText('Espaços de sintonia: 2 de 3')).toBeInTheDocument();
+  });
+
+  it('follows an edit of the library the next time the sheet opens', async () => {
+    const RELIC = libraryItem({ id: 'ci-relic', name: 'Relíquia', kind: 'amulet', requiresAttunement: true });
+    library['ci-relic'] = RELIC;
+    const sheet = [entry({ id: 'relic', name: 'Relíquia', campaignItemId: 'ci-relic', requiresAttunement: true, attuned: true })];
+    const { unmount } = render(<InventoryPanel characterId="char-1" campaignId="camp-1" inventory={sheet} canAct />);
+    await waitFor(() => expect(h.getCampaignItem).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Espaços de sintonia: 1 de 3')).toBeInTheDocument();
+    unmount();
+    library['ci-relic'] = { ...RELIC, requiresAttunement: false };
+    show(sheet);
+    await waitFor(() => expect(screen.queryByText(/Espaços de sintonia/)).toBeNull());
   });
 });

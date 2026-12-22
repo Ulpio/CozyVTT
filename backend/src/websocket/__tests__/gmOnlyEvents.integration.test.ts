@@ -31,6 +31,8 @@ const runId = randomUUID().slice(0, 8);
 let server: WsTestServer;
 let campaignId: string;
 let mapId: string;
+/** The player's own character, for what the GM does to one. */
+let characterId: string;
 const userIds: string[] = [];
 const cookies: Record<'GM' | 'PLAYER' | 'SPECTATOR', string> = { GM: '', PLAYER: '', SPECTATOR: '' };
 
@@ -79,12 +81,15 @@ const PAYLOADS: Record<string, () => unknown> = {
   'drawing:clear': () => ({ mapId, layer: 'MARKUP' }),
   'exploration:reset': () => ({ mapId }),
   'fog:operation': () => ({ mapId, operation: { op: 'reveal_all' } }),
+  'gm.notice': () => ({ characterId, text: 'O chão range sob os seus pés.' }),
+  'gm.secretCheck': () => ({ rolls: [{ characterId, expression: '1d20+2', purpose: 'Percepção', characterName: 'Aldra' }] }),
   'initiative.add': () => ({ tokenId: tokenC, mapId }),
+  'character.item.give': () => ({ characterId, name: 'Mapa rasgado', quantity: 1 }),
   'combat.restore': () => ({ tokenId: tokenA, what: 'interaction' }),
   'initiative.end': () => undefined,
-  'initiative.next': () => undefined,
   'initiative.remove': () => ({ tokenId: tokenA }),
   'initiative.reorder': () => ({ orderedTokenIds: [tokenB, tokenA] }),
+  'initiative.roll_missing': () => undefined,
   'initiative.set': () => ({ tokenId: tokenA, mapId, value: 20 }),
   'initiative.start': () => undefined,
   'light:add': () => ({ mapId, light: { ...light, id: randomUUID() } }),
@@ -102,8 +107,9 @@ const PAYLOADS: Record<string, () => unknown> = {
 };
 
 /**
- * What a player hears when the GM sends each payload. Every GM-only event is
- * here, so a payload that the handler refuses from the GM too fails below.
+ * What a player hears when the GM sends each payload: the owner of the
+ * character, for what is done to one. Every GM-only event is here or in
+ * REACHES_GM_ALONE_AS, so a payload that the handler refuses from the GM too fails below.
  */
 const REACHES_TABLE_AS: Record<string, string> = {
   'action.recharge': 'chat.message',
@@ -117,12 +123,14 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'drawing:clear': 'drawings:cleared',
   'exploration:reset': 'exploration:state',
   'fog:operation': 'fog:cells',
+  'character.item.give': 'character.updated',
+  'gm.notice': 'chat.message',
   'combat.restore': 'initiative.state',
   'initiative.add': 'initiative.state',
   'initiative.end': 'initiative.state',
-  'initiative.next': 'initiative.state',
   'initiative.remove': 'initiative.state',
   'initiative.reorder': 'initiative.state',
+  'initiative.roll_missing': 'initiative.state',
   'initiative.set': 'initiative.state',
   'initiative.start': 'initiative.state',
   'light:add': 'light:added',
@@ -139,6 +147,11 @@ const REACHES_TABLE_AS: Record<string, string> = {
   'walls:replace': 'walls:replaced',
 };
 
+/** What only the GM hears of: a player is told nothing of a secret check, not even that it was made. */
+const REACHES_GM_ALONE_AS: Record<string, string> = {
+  'gm.secretCheck': 'dice.rolled',
+};
+
 /** What the guide's event table marks "GM only". */
 function gmOnlyInGuide(): string[] {
   const guide = fs.readFileSync(path.resolve(__dirname, '../../../docs/WEBSOCKET_DOCUMENTATION.md'), 'utf8');
@@ -147,13 +160,15 @@ function gmOnlyInGuide(): string[] {
 
 /** Everything the refusals could have changed, as stored. */
 async function snapshot(): Promise<string> {
-  const [campaign, map, rolls, drawings] = await Promise.all([
+  const [campaign, map, rolls, drawings, messages, character] = await Promise.all([
     prisma.campaign.findUniqueOrThrow({ where: { id: campaignId } }),
     prisma.map.findUniqueOrThrow({ where: { id: mapId } }),
     prisma.diceRoll.count({ where: { campaignId } }),
     prisma.mapDrawing.count({ where: { mapId } }),
+    prisma.message.count({ where: { campaignId } }),
+    prisma.character.findUniqueOrThrow({ where: { id: characterId } }),
   ]);
-  return JSON.stringify({ campaign, map, rolls, drawings, combat: getState(campaignId) });
+  return JSON.stringify({ campaign, map, rolls, drawings, messages, character, combat: getState(campaignId) });
 }
 
 /** Who is at the table, sent as sockets join; not anyone's action. */
@@ -180,6 +195,9 @@ beforeAll(async () => {
   await prisma.campaignMembership.createMany({
     data: roles.map((role, i) => ({ userId: users[i].id, campaignId, role, characterIds: [] })),
   });
+  characterId = (await prisma.character.create({
+    data: { userId: users[1].id, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Aldra', data: { inventory: [] } },
+  })).id;
   mapId = (await prisma.map.create({
     data: {
       campaignId, name: 'GM only', imageUrl: '/api/assets/maps/x', baseLayerUrl: '/api/assets/maps/x',
@@ -219,6 +237,11 @@ beforeEach(async () => {
   setState(campaignId, { active: true, round: 1, currentTokenId: tokenA, combatants: [entry(tokenA, 15), entry(tokenB, 10)] });
 });
 
+/** What an event needs in place first: only a fight that is not running can be started. */
+const BEFORE: Record<string, () => void> = {
+  'initiative.start': () => setState(campaignId, { ...getState(campaignId), active: false }),
+};
+
 afterAll(async () => {
   await server.close();
   clearState(campaignId);
@@ -235,8 +258,8 @@ it('has a payload for every event the guide marks GM only, and none for any othe
   expect(Object.keys(PAYLOADS).sort()).toEqual(gmOnlyInGuide().sort());
 });
 
-it('knows what the table hears from the GM for every one of those events', () => {
-  expect(Object.keys(REACHES_TABLE_AS).sort()).toEqual(Object.keys(PAYLOADS).sort());
+it('knows who hears of it from the GM for every one of those events', () => {
+  expect(Object.keys({ ...REACHES_TABLE_AS, ...REACHES_GM_ALONE_AS }).sort()).toEqual(Object.keys(PAYLOADS).sort());
 });
 
 describe.each(['PLAYER', 'SPECTATOR'] as const)('a %s', (role) => {
@@ -288,8 +311,18 @@ describe('the GM, sending the same payloads', () => {
       player.once(broadcast, () => { clearTimeout(timer); resolve(broadcast); });
       gm.once('error', (e: { message?: unknown }) => { clearTimeout(timer); resolve(`error: ${String(e?.message)}`); });
     });
+    BEFORE[event]?.();
     gm.emit(event, PAYLOADS[event]());
     expect(await outcome).toBe(broadcast);
+  });
+
+  it.each(Object.entries(REACHES_GM_ALONE_AS))('%s reaches the GM as %s, and no player hears of it', async (event, answer) => {
+    const heardByPlayer = record(player);
+    const told = waitForEvent(gm, answer);
+    gm.emit(event, PAYLOADS[event]());
+    await told;
+    await expectNoEvent(player, answer, 400);
+    expect(heardByPlayer).toEqual([]);
   });
 
   it('combat.restore with what: interaction gives back the object interactions', async () => {

@@ -9,6 +9,7 @@ import { whyNotAMember } from './memberDepartures';
 import logger from '../utils/logger';
 import { holdsNulCharacter, NUL_REFUSAL } from '../validators/nulCharacter';
 import { ackFrom } from './ack';
+import { givePayload } from './payloadGuard';
 import {
   stateRequestAllowed, withinCeiling, refuseOncePerNotice, MAX_SOCKETS_PER_USER, TOO_MANY_SOCKETS,
   withinSocketBudget, TOO_MANY_SOCKET_EVENTS, REJOIN_EVENTS, type EventBudget,
@@ -98,13 +99,17 @@ export function registerEventHandlers(io: Server): void {
     // The join and the requests that load the map (REJOIN_EVENTS) are
     // neither counted nor dropped: socket.io sends them after whatever the
     // page queued while the connection was down.
+    //
+    // One that came without a payload is given an empty one (payloadGuard.ts).
     const budget: EventBudget = { windowStart: 0, sent: 0 };
-    socket.use(([event, ...args], next) => {
+    socket.use((packet, next) => {
+      const [event, ...args] = packet;
       if (!REJOIN_EVENTS.has(event) && !withinSocketBudget(budget)) {
         refuseOncePerNotice(socket, null, 'events', TOO_MANY_SOCKET_EVENTS);
         return;
       }
       if (event === 'error' || !holdsNulCharacter(args)) {
+        if (event !== 'error') givePayload(packet);
         next();
         return;
       }

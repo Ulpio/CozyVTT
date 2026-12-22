@@ -3,14 +3,17 @@
  *
  * A sheet entry given from the library carries `campaignItemId`; its icon,
  * rarity and effects live in the library. Each distinct id is asked for once
- * (`getCampaignItem`, which players may call) and kept for the page's life.
+ * each time a sheet opens (`getCampaignItem`, which players may call), so a
+ * GM's edit shows on the next opening; what was read before shows meanwhile.
  * An item the server no longer has (404) or has archived is `'removed'`: the
  * sheet shows the entry's stored name and nothing from the library. Any other
  * failure leaves the id out, so the entry shows as a plain item and the next
- * change of ids asks again. Without a campaign nothing is fetched.
+ * change of ids, or the connection coming back to the campaign, asks again.
+ * Without a campaign nothing is fetched.
  */
 
-import { useEffect, useReducer } from 'react';
+import { useEffect, useReducer, useRef } from 'react';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import { apiErrorStatus } from '@/utils/errors';
 import type { CampaignItem } from '@/types/campaignItems';
@@ -18,11 +21,12 @@ import type { CampaignItem } from '@/types/campaignItems';
 export type CampaignItemLookup = CampaignItem | 'removed';
 
 const cache = new Map<string, CampaignItemLookup>();
-const inflight = new Map<string, Promise<void>>();
+const inflight = new Map<string, Promise<boolean>>();
 
 const keyOf = (campaignId: string, id: string) => `${campaignId}/${id}`;
 
-function fetchOnce(campaignId: string, id: string): Promise<void> {
+/** Fetch one item into the cache; the answer is false when it could not be read. */
+function fetchOnce(campaignId: string, id: string): Promise<boolean> {
   const key = keyOf(campaignId, id);
   let pending = inflight.get(key);
   if (!pending) {
@@ -30,9 +34,12 @@ function fetchOnce(campaignId: string, id: string): Promise<void> {
       .getCampaignItem(campaignId, id)
       .then(({ item }) => {
         cache.set(key, item.archivedAt ? 'removed' : item);
+        return true;
       })
       .catch((err: unknown) => {
-        if (apiErrorStatus(err) === 404) cache.set(key, 'removed');
+        if (apiErrorStatus(err) !== 404) return false;
+        cache.set(key, 'removed');
+        return true;
       })
       .finally(() => {
         inflight.delete(key);
@@ -47,19 +54,24 @@ export function useCampaignItems(campaignId: string | null | undefined, ids: Arr
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const wanted = [...new Set(ids.filter((id): id is string => !!id))].sort().join(',');
 
+  // A read that failed because the network did is made again once it is back.
+  const joinedEpoch = useOptionalWebSocket()?.joinedEpoch;
+
+  const asked = useRef(new Set<string>());
+
   useEffect(() => {
     if (!campaignId || !wanted) return;
-    let alive = true;
     for (const id of wanted.split(',')) {
-      if (cache.has(keyOf(campaignId, id))) continue;
-      void fetchOnce(campaignId, id).then(() => {
-        if (alive) refresh();
+      const key = keyOf(campaignId, id);
+      if (asked.current.has(key)) continue;
+      asked.current.add(key);
+      void fetchOnce(campaignId, id).then((read) => {
+        if (!read) asked.current.delete(key);
+        // Also after the ids have changed: a key asked for once is not asked for again.
+        refresh();
       });
     }
-    return () => {
-      alive = false;
-    };
-  }, [campaignId, wanted]);
+  }, [campaignId, wanted, joinedEpoch]);
 
   const found: Record<string, CampaignItemLookup> = {};
   if (campaignId && wanted) {

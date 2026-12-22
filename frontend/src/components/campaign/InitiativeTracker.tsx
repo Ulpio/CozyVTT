@@ -46,6 +46,7 @@ import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import CharacterContextMenu from '@/components/campaign/CharacterContextMenu';
 import type { FlatMenuItem } from '@/components/ui/menu';
@@ -63,6 +64,8 @@ import { playedGameSystem } from '@/constants/game-systems';
 import { useTranslation } from 'react-i18next';
 import { feetToMetresLabel, type TurnSpend } from '@/utils/turnEconomy';
 import { actionErrorKey } from '@/utils/actionTargeting';
+import { advanceTurn } from '@/utils/advanceTurn';
+import EndTurnButton from '@/components/campaign/EndTurnButton';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -162,6 +165,8 @@ type MoveControl = 'grip' | 'up' | 'down';
 interface CombatantRowProps {
   entry: CombatantEntry;
   isActive: boolean;
+  /** Above the current combatant without having acted in this round: it is up before the round ends. */
+  stillToAct: boolean;
   /** This token is being pointed at — from this list, or from the map. */
   isPeeked: boolean;
   isGM: boolean;
@@ -322,7 +327,7 @@ function GiveBackMenu({ tokenId, name, onRestore }: { tokenId: string; name: str
 }
 
 function CombatantRow({
-  entry, isActive, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
+  entry, isActive, stillToAct, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onRemove,
   onDragStart, onDragOver, onDrop, onDragEnd, onMove, isFirst, isLast,
   hasMenu, hasSheet, onOpenMenu, onOpenSheet, spend, onRestore,
@@ -397,12 +402,12 @@ function CombatantRow({
         if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
         onOpenSheet(entry.tokenId);
       } : undefined}
-      // On a touch screen the die and bin are 44 pixels each, too wide to
-      // sit beside everything else in a narrow rail: they go to a line of
-      // their own, on the right.
+      // The buttons do not fit beside everything else in a narrow rail, least
+      // of all on a touch screen, where each is 44 pixels: when they do not,
+      // they go to a line of their own, on the right.
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
-      className={`group/combatant flex items-center gap-2 p-2 rounded-lg transition-colors pointer-coarse:flex-wrap select-none [-webkit-touch-callout:none] [&_input]:select-text ${
+      className={`group/combatant flex items-center gap-2 p-2 rounded-lg transition-colors flex-wrap select-none [-webkit-touch-callout:none] [&_input]:select-text ${
         isDragOver
           ? 'border-t-2 border-moss-green'
           : isActive
@@ -484,9 +489,9 @@ function CombatantRow({
         )}
       </div>
 
-      {/* Name + disposition. On a touch screen the name keeps 80 pixels
-          before the die and bin go to a line of their own. */}
-      <div className="flex-1 min-w-0 pointer-coarse:basis-20">
+      {/* Name + disposition. The name keeps 96 pixels (80 on a touch screen)
+          before the buttons go to a line of their own. */}
+      <div className="flex-1 min-w-0 basis-24 pointer-coarse:basis-20">
         {hasMenu ? (
           // A button, so the menu opens from a click, a tap or the keyboard,
           // under the name. From the keyboard (a click with no mouse button
@@ -511,11 +516,12 @@ function CombatantRow({
           </div>
         )}
         {entry.hp && (
-          <div className="text-xs text-stone-gray">
+          <div className="text-xs text-stone-gray whitespace-nowrap">
             {t('initiative.hp', { current: entry.hp.current, max: entry.hp.max })}
           </div>
         )}
         {spend && <TurnPips spend={spend} />}
+        {stillToAct && <div className="text-xs font-medium text-accent-ink">{t('initiative.stillToAct')}</div>}
       </div>
 
       {/* Disposition icon */}
@@ -560,7 +566,7 @@ function CombatantRow({
       {/* Actions. Rolling and removing are gated separately: a player may roll
           for their own combatant, but only the GM decides who is in the fight. */}
       {(canRoll || isGM) && (
-        <div className="flex items-center gap-1 shrink-0 pointer-coarse:ml-auto">
+        <div className="flex items-center gap-1 shrink-0 ml-auto">
           {/* The grip's Up and Down arrow keys, as buttons, where a finger is
               the pointer: a drag by touch may not work in every browser. */}
           {isGM && coarsePointer && (
@@ -626,6 +632,7 @@ export default function InitiativeTracker() {
   const compact = useCompactLayout();
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  const [askUnrolled, setAskUnrolled] = useState(false);
 
   // Drag-to-reorder state (GM only)
   const dragTokenId = useRef<string | null>(null);
@@ -733,10 +740,9 @@ export default function InitiativeTracker() {
    */
   const canRollFor = useCallback((tokenId: string) => {
     if (isGM) return true;
-    // Only before the fight starts: re-rolling re-sorts the order, and the turn
-    // pointer walks it by position, so a mid-combat change can skip someone's
-    // turn. The server enforces the same rule, and that a spectator controls
-    // no token.
+    // Only before the fight starts: the order is not renegotiated during it.
+    // The server enforces the same rule, and that a spectator controls no
+    // token.
     if (combatState.active) return false;
     return tokens.some((t) => t.id === tokenId && controlsToken(t, user?.id, userRole));
   }, [isGM, user, userRole, combatState.active, tokens]);
@@ -816,20 +822,39 @@ export default function InitiativeTracker() {
   })();
 
   const [partyMenu, setPartyMenu] = useState(false);
+  const [askLongRest, setAskLongRest] = useState(false);
+  const [resting, setResting] = useState(false);
   const restTheParty = async (kind: 'short' | 'long') => {
     setPartyMenu(false);
-    const answer = await socket?.takeRest({ characterIds: partyCharacterIds, kind });
-    if (answer && !answer.ok) showToast(t(actionErrorKey(answer.error)), 'error');
+    if (!socket) return;
+    setResting(true);
+    const answer = await socket.takeRest({ characterIds: partyCharacterIds, kind });
+    setResting(false);
+    setAskLongRest(false);
+    if (answer.ok) showToast(t(kind === 'short' ? 'initiative.partyRest.shortDone' : 'initiative.partyRest.longDone'), 'success');
+    else showToast(t(actionErrorKey(answer.error)), 'error');
+  };
+  const pickPartyRest = (kind: 'short' | 'long') => {
+    if (kind === 'short') { void restTheParty(kind); return; }
+    setPartyMenu(false);
+    setAskLongRest(true);
   };
 
-  const handleStart = useCallback(() => {
-    if (!socket) return;
-    socket.emitInitiativeStart();
-  }, [socket]);
+  /** The combatants with no initiative yet, for the GM's one-click roll and the question a start asks. */
+  const unrolled = combatState.combatants.filter((c) => c.initiative === null);
 
-  const handleNext = useCallback(() => {
-    if (!socket) return;
-    socket.emitInitiativeNext();
+  const startFight = () => {
+    setAskUnrolled(false);
+    socket?.emitInitiativeStart();
+  };
+  const handleStart = () => (unrolled.length > 0 ? setAskUnrolled(true) : startFight());
+  const rollMissing = (start: boolean) => {
+    setAskUnrolled(false);
+    socket?.emitInitiativeRollMissing({ start });
+  };
+
+  const handleNext = useCallback((e: React.MouseEvent) => {
+    if (socket) advanceTurn(e, socket);
   }, [socket]);
 
   const handleEnd = useCallback(() => {
@@ -914,7 +939,11 @@ export default function InitiativeTracker() {
   // ── Derived ──────────────────────────────────────────────────────────────
 
   const combatantIds = new Set(combatState.combatants.map((c) => c.tokenId));
-  const currentCombatant = combatState.combatants.find((c) => c.tokenId === combatState.currentTokenId);
+  const currentIndex = combatState.active ? combatState.combatants.findIndex((c) => c.tokenId === combatState.currentTokenId) : -1;
+  const currentCombatant = combatState.combatants[currentIndex];
+  /** Who has acted is only said by a server that keeps it. */
+  const isStillToAct = (tokenId: string, index: number) =>
+    index < currentIndex && combatState.acted !== undefined && !combatState.acted.includes(tokenId);
 
   // ── Render ───────────────────────────────────────────────────────────────
 
@@ -985,6 +1014,9 @@ export default function InitiativeTracker() {
               </div>
             )}
 
+            {/* A player's own turn: they end it themselves. */}
+            <EndTurnButton className="w-full" />
+
             {/* Combatant list */}
             {hasCombatants ? (
               <div ref={listRef} className="space-y-1">
@@ -995,6 +1027,7 @@ export default function InitiativeTracker() {
                     isLast={index === combatState.combatants.length - 1}
                     entry={entry}
                     isActive={combatState.active && entry.tokenId === combatState.currentTokenId}
+                    stillToAct={isStillToAct(entry.tokenId, index)}
                     isPeeked={entry.tokenId === peekTokenId}
                     isGM={isGM}
                     coarsePointer={coarsePointer}
@@ -1067,13 +1100,24 @@ export default function InitiativeTracker() {
                     {partyMenu && (
                       <div role="menu" className="absolute inset-x-0 z-20 mt-1 rounded-lg border border-moss-green/30 bg-soft-cream p-1 shadow-md">
                         {(['short', 'long'] as const).map((kind) => (
-                          <button key={kind} type="button" role="menuitem" onClick={() => void restTheParty(kind)} className="block w-full rounded-sm px-2 py-1 text-left text-xs text-brand-ink hover:bg-moss-green/10">
+                          <button key={kind} type="button" role="menuitem" onClick={() => pickPartyRest(kind)} className="block w-full rounded-sm px-2 py-1 text-left text-xs text-brand-ink hover:bg-moss-green/10">
                             {t(`actionBar.rest.${kind}`)}
                           </button>
                         ))}
                       </div>
                     )}
                   </div>
+                )}
+
+                {unrolled.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => rollMissing(false)}
+                    className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors"
+                  >
+                    <Dices className="w-3.5 h-3.5" aria-hidden="true" />
+                    {t('initiative.rollMissing')}
+                  </button>
                 )}
 
                 {/* Start / Next / End */}
@@ -1195,6 +1239,33 @@ export default function InitiativeTracker() {
           />
         );
       })()}
+
+      {/* A start with someone unrolled */}
+      <Modal
+        open={askUnrolled}
+        onClose={() => setAskUnrolled(false)}
+        title={t('initiative.unrolledTitle')}
+        size="sm"
+      >
+        <div className="space-y-4">
+          <p className="text-sm text-ink">{t('initiative.unrolledBody', { names: unrolled.map((c) => tokenDisplayName(c)).join(', ') })}</p>
+          <div className="flex flex-col gap-2">
+            <Button onClick={() => rollMissing(true)}>{t('initiative.rollMissingAndStart')}</Button>
+            <Button variant="secondary" onClick={startFight}>{t('initiative.startAnyway')}</Button>
+          </div>
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={askLongRest}
+        title={t('initiative.partyRest.longTitle')}
+        message={t('initiative.partyRest.longBody', { count: partyCharacterIds.length })}
+        confirmLabel={t('initiative.partyRest.takeLong')}
+        variant="info"
+        isLoading={resting}
+        onConfirm={() => void restTheParty('long')}
+        onCancel={() => setAskLongRest(false)}
+      />
 
       {/* End combat confirmation */}
       <ConfirmDialog

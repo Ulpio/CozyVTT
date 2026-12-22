@@ -115,6 +115,7 @@ describe('Rest for the party', () => {
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByRole('button', { name: 'Rest for the party' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Long rest' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Take the long rest' }));
     expect(takeRest).toHaveBeenCalledWith({ characterIds: ['c-bob', 'c-ann'], kind: 'long' });
   });
 

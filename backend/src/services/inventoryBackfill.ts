@@ -8,7 +8,8 @@
  * that shape to every 5e character whose stored sheet differs from it, so the
  * equip events always find ids. It runs at server start, before anyone
  * connects (server.ts), and is idempotent: a normalised sheet normalises to
- * itself and is not written again. The armour class is not touched: the
+ * itself and is not written again. `updatedAt` is kept, so a sheet open since
+ * before the start can still be saved (a save is checked against it). The armour class is not touched: the
  * stored number already counts the armour that was equipped.
  */
 
@@ -45,10 +46,10 @@ export async function backfillInventory(): Promise<InventoryBackfillResult> {
     // Read afresh under the row's lock, so a save landing meanwhile is not undone.
     const wrote = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Character" WHERE id = ${character.id} FOR UPDATE`;
-      const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true, campaignId: true } });
+      const fresh = await tx.character.findUnique({ where: { id: character.id }, select: { data: true, campaignId: true, updatedAt: true } });
       const next = fresh ? await normalised(fresh.campaignId, fresh.data) : null;
-      if (next === null) return false;
-      await tx.character.update({ where: { id: character.id }, data: { data: toJson(next) } });
+      if (!fresh || next === null) return false;
+      await tx.character.update({ where: { id: character.id }, data: { data: toJson(next), updatedAt: fresh.updatedAt } });
       return true;
     });
     if (wrote) result.changed += 1;

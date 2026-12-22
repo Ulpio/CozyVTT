@@ -49,6 +49,7 @@ import type {
   InitiativeSetEvent,
   InitiativeRollEvent,
   InitiativeReorderEvent,
+  InitiativeNextEvent,
   MapPingEvent,
   MapPingedBroadcast,
   AccessRevoked,
@@ -859,12 +860,18 @@ class SocketClient {
     this.socket?.emit('initiative.reorder', data);
   }
 
+  /** The GM rolls for every combatant without a value; with `start` the fight begins once they all have one. */
+  emitInitiativeRollMissing(data: { start: boolean }) {
+    this.socket?.emit('initiative.roll_missing', data);
+  }
+
   emitInitiativeStart() {
     this.socket?.emit('initiative.start');
   }
 
-  emitInitiativeNext() {
-    this.socket?.emit('initiative.next');
+  /** Advance the turn from the one shown; the server ignores it if that turn is over already. */
+  emitInitiativeNext(from: InitiativeNextEvent) {
+    this.socket?.emit('initiative.next', from);
   }
 
   emitInitiativeEnd() {
@@ -881,9 +888,9 @@ class SocketClient {
     return this.askFor<{ ok: boolean; messageId?: string }>('character.rest', data, ACTION_ANSWER_TIMEOUT_MS, "The rest didn't come back. Check your connection and try again.");
   }
 
-  /** Put an item in a body slot, or back in the backpack with `slot: null` (`character.equip`); the server checks the hand rules. */
-  equipItem(data: { characterId: string; itemId: string; slot: InventorySlot | null }): Promise<{ ok: boolean; ac?: number; acUnknown?: boolean; error?: string }> {
-    return this.askFor<{ ok: boolean; ac?: number; acUnknown?: boolean }>('character.equip', data, ACTION_ANSWER_TIMEOUT_MS, "The change didn't come back. Check your connection and try again.");
+  /** Put an item in a body slot, or back in the backpack with `slot: null` (`character.equip`); the server checks the hand rules and names what it put away to make room (`stowed`). */
+  equipItem(data: { characterId: string; itemId: string; slot: InventorySlot | null }): Promise<{ ok: boolean; ac?: number; acUnknown?: boolean; stowed?: string[]; error?: string }> {
+    return this.askFor<{ ok: boolean; ac?: number; acUnknown?: boolean; stowed?: string[] }>('character.equip', data, ACTION_ANSWER_TIMEOUT_MS, "The change didn't come back. Check your connection and try again.");
   }
 
   /** Attune to an item that needs it, or end it (`character.attune`); three at most. */

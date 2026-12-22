@@ -27,6 +27,7 @@ vi.mock('@/hooks/queries', async (importOriginal) => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => auth,
+  useOptionalAuth: () => auth,
 }));
 vi.mock('@/contexts/ToastContext', () => ({
   useToast: () => ({ showToast }),

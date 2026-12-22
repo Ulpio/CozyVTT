@@ -234,6 +234,7 @@
           "damageType": "damageType 3101"
         }
       ],
+      "itemId": "itemId 3220",
       "compendiumRef": {
         "bookId": "bookId 3200",
         "slug": "slug 3201"
@@ -249,6 +250,8 @@
   },
   "inventory": [
     {
+      "id": "id 3221",
+      "slot": "cloak",
       "name": "name 3107",
       "quantity": 105,
       "weight": 106,
@@ -261,9 +264,16 @@
       "compendiumRef": {
         "bookId": "bookId 3202",
         "slug": "slug 3203"
+      },
+      "campaignItemId": "campaignItemId 3222",
+      "effectUses": {
+        "effect 3223": 7
       }
     }
   ],
+  "ammoToRecover": {
+    "slug 3224": 8
+  },
   "proficiencies": {
     "armor": "armor 3112",
     "weapons": "weapons 3113",
@@ -351,6 +361,19 @@
       }
     ]
   },
+  "concentratingOn": {
+    "name": "name 3225",
+    "compendiumRef": {
+      "bookId": "bookId 3226",
+      "slug": "slug 3227"
+    }
+  },
+  "featureUses": {
+    "resource 3228": 2
+  },
+  "activeStates": [
+    "activeStates 3229"
+  ],
   "origin": {
     "race": {
       "bookId": "bookId 3210",

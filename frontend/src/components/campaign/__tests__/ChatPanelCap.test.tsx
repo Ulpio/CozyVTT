@@ -41,6 +41,10 @@ const getMessages = vi.fn<(campaignId: string, limit: number, cursor?: string) =
 vi.mock('@/services/message.service', () => ({ getMessages: (campaignId: string, limit: number, cursor?: string) => getMessages(campaignId, limit, cursor) }));
 vi.mock('@/services/api', () => ({ api: {}, default: {} }));
 
+/** How many times a message's row has been drawn: each reads the clock once. */
+let rowsDrawn = 0;
+vi.mock('@/hooks/useMinuteClock', () => ({ useMinuteClock: () => { rowsDrawn += 1; return Date.UTC(2026, 9, 28, 19); } }));
+
 import ChatPanel, { MAX_HELD_MESSAGES } from '../ChatPanel';
 
 // ============================================
@@ -134,6 +138,21 @@ beforeEach(() => {
 
 it('holds 400 messages', () => {
   expect(MAX_HELD_MESSAGES).toBe(400);
+});
+
+// Each row used to be handed a new function on every render of the panel, so a
+// key typed in the box, or one message more, drew every message held again.
+it('draws only the messages that are new when one arrives, and none when the reader types', async () => {
+  stored = range('Old', 1, 50).map(said);
+  await openPanel();
+  await screen.findByText('Old 50');
+
+  rowsDrawn = 0;
+  fireEvent.change(screen.getByRole('textbox', { name: 'Chat message' }), { target: { value: 'Hello' } });
+  expect(rowsDrawn).toBe(0);
+  arrive(['Live 1']);
+  expect(shown()).toHaveLength(51);
+  expect(rowsDrawn).toBe(1);
 });
 
 it('lets the oldest go as new ones arrive, and Load More brings them back, then older ones, none twice', async () => {

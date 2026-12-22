@@ -21,7 +21,10 @@ const rollDice = vi.fn().mockResolvedValue({ ok: true, id: 'r' });
 
 vi.mock('@/hooks/queries', () => ({ useServerConfigQuery: () => ({ data: undefined }) }));
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
+  useOptionalAuth: () => ({ user: { id: 'owner', platformRole: 'USER' } }),
+}));
 vi.mock('@/contexts/WebSocketContext', () => ({
   useOptionalWebSocket: () => ({ socket: { rollDice, emitHitDiceSpend: vi.fn(), on: vi.fn(), off: vi.fn() } }),
 }));

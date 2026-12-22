@@ -1,22 +1,19 @@
 // ============================================
 // The saves waiting on this player, over the map: one row per save
 // ("Merlin's Fireball — Dexterity saving throw DC 15") with Normal,
-// Advantage and Disadvantage. The rows come from pendingSaveStore, which this
-// component keeps up to date: it asks the server on every join of the
-// campaign (a reload, a reconnect) and hands it each card the chat receives.
+// Advantage and Disadvantage. The rows come from pendingSaveStore, which the
+// campaign page keeps up to date (usePendingSaveSync).
 // The card in the chat has the same buttons (SaveModeButtons).
 // ============================================
 
-import { useEffect, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { useWebSocket } from '@/contexts/WebSocketContext';
 import { usePendingSaveStore, pendingSaveRows, rollKey, type PendingSaveRow } from '@/stores/pendingSaveStore';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { ROLL_MODES } from '@/utils/rollModes';
 import Toast, { useToast } from '@/components/Toast';
 import type { ActionMaskedName, ActionRollMode } from '@/types/actions';
-import type { ChatMessageBroadcast, ChatMessageUpdated } from '@/types';
 
 const BUTTON = 'min-h-8 rounded-sm border border-brand/40 bg-brand/10 px-2.5 text-xs font-medium text-brand-ink hover:bg-brand/20 disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand';
 
@@ -48,36 +45,11 @@ export function useRollSave() {
   return { roll, isRolling, toastElement };
 }
 
-/** Keeps the store in step with the server: read back on each join, then each card the chat receives. */
-function usePendingSaveSync(enabled: boolean) {
-  const { socket, joinedEpoch } = useWebSocket();
-
-  useEffect(() => {
-    if (!enabled || joinedEpoch < 1) return;
-    void usePendingSaveStore.getState().load();
-  }, [enabled, joinedEpoch]);
-
-  useEffect(() => {
-    if (!enabled || !socket) return;
-    const onMessage = (data: ChatMessageBroadcast) => usePendingSaveStore.getState().apply(data.id, data.metadata);
-    const onUpdated = (data: ChatMessageUpdated) => usePendingSaveStore.getState().apply(data.id, data.metadata);
-    socket.onChatMessage(onMessage);
-    socket.onChatMessageUpdated(onUpdated);
-    return () => {
-      socket.off('chat.message', onMessage);
-      socket.off('chat.message.updated', onUpdated);
-    };
-  }, [enabled, socket]);
-
-  useEffect(() => () => usePendingSaveStore.getState().clear(), []);
-}
-
 export default function SavePrompt({ className = '' }: { className?: string }) {
   const { t } = useTranslation();
   const { userRole } = useCampaign();
   // The GM rolls through the card's Roll the rest; a spectator rolls nothing.
   const enabled = userRole === 'PLAYER';
-  usePendingSaveSync(enabled);
   const entries = usePendingSaveStore((s) => s.entries);
   const rows = useMemo(() => pendingSaveRows(entries), [entries]);
   const { roll, isRolling, toastElement } = useRollSave();

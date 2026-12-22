@@ -15,6 +15,8 @@ export const ITEM_INPUT_INVALID = 'Item inválido.';
 const MAX_EFFECTS = 40;
 const MAX_NOTE = 1000;
 const MAX_TEXT = 120;
+/** The longest name an item may have. */
+export const ITEM_NAME_MAX = MAX_TEXT;
 
 const text = z.string().trim().min(1).max(MAX_TEXT);
 /** A picture of the table's icon folder (a plain file name) or one of the editor's lucide glyphs. */
