@@ -303,6 +303,14 @@ describe('undoing a rest', () => {
     expect(await data('barb')).toMatchObject({ hitDice: [{ remaining: 0 }], featureUses: { rage: 3 } });
   });
 
+  it('ends a concentration taken up since when it leaves the character at 0 hit points', async () => {
+    await setSheet('fighter', (s) => { s.hp.current = 0; });
+    const out = ok(await takeRest(campaignId, gm, [ids.fighter], 'long'));
+    await setSheet('fighter', (s) => { s.concentratingOn = { name: 'Teia inventada' }; });
+    ok(await undoAction(campaignId, gm, out.messageId));
+    expect(await data('fighter')).toMatchObject({ hp: { current: 0 }, concentratingOn: null });
+  });
+
   it('leaves alone what the rest did not give', async () => {
     await setSheet('barb', (s) => { s.spellcasting = undefined; s.featureUses = { rage: 1 }; s.hitDice[0].remaining = 2; });
     const out = ok(await takeRest(campaignId, gm, [ids.barb], 'short'));

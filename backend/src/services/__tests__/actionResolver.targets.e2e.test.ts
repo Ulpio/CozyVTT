@@ -153,6 +153,14 @@ afterAll(async () => {
 describe('a spell of range "Pessoal" that attacks or tests someone', () => {
   it('attacks another creature in melee within 5 feet, never the caster', async () => {
     expect(await cast('lamina-inventada', 'hero')).toEqual({ ok: false, error: 'Invalid target' });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: [
+      token({ id: 'hero', name: 'Heroína', position: { x: 10, y: 10 }, characterId: heroId, controlledBy: p1Id, type: 'player' }),
+      token({ id: 'twin', name: 'Heroína', position: { x: 11, y: 11 }, characterId: heroId, controlledBy: p1Id, type: 'player' }),
+      beast('near', 11), beast('ten', 12), beast('far', 15),
+    ] } });
+    expect(await cast('lamina-inventada', 'twin')).toEqual({ ok: false, error: 'Invalid target' });
+    expect(await cast('golpe-inventado', 'twin')).toEqual({ ok: false, error: 'Invalid target' });
+    expect(await cast('dreno-inventado', 'twin')).toEqual({ ok: false, error: 'Invalid target' });
     expect(await cast('lamina-inventada', undefined)).toEqual({ ok: false, error: 'Invalid target' });
     expect(await cast('lamina-inventada', 'ten')).toEqual({ ok: false, error: 'Out of range' });
     expect((await hero()).spellcasting.slots['1'].expended).toBe(0);
@@ -406,6 +414,73 @@ describe('concentration ended by an action', () => {
       await undo(spell);
       await undo(fog);
       expect(await on()).toBeNull();
+    });
+  });
+
+  it('ends when undoing a heal leaves it at 0 hit points', async () => {
+    await setHero((s) => { s.hp.current = 0; s.concentratingOn = null; });
+    const heal = ok(await cast('cura-propria', undefined, seq(5)));
+    await setHero((s) => { s.concentratingOn = WEB; });
+    expect(ok(await undoAction(campaignId, gm, heal.messageId)).partial).toBe(false);
+    expect(await hero()).toMatchObject({ hp: { current: 0 }, concentratingOn: null });
+    expect((await mapToken('hero')).conditions).toEqual(['Blessed']);
+  });
+
+  it('ends when undoing the heal of a creature with no sheet leaves it at 0', async () => {
+    await setToken('near', (t) => { t.hp.current = 0; });
+    const heal = ok(await cast('cura-lenta', 'near', seq(5), { slotLevel: 2 }));
+    await setToken('near', (t) => { t.conditions = ['Concentrating']; });
+    ok(await undoAction(campaignId, gm, heal.messageId));
+    expect(await mapToken('near')).toMatchObject({ hp: { current: 0 }, conditions: [] });
+  });
+
+  it('keeps a check open while nothing is held, and counts it once the later damage is undone', async () => {
+    const first = ok(await hurt());
+    const second = ok(await toZero());
+    expect(await rollConcentration(campaignId, p1, first.messageId, 'hero', seq())).toEqual({ ok: false, error: 'Não há concentração para manter agora.' });
+    ok(await undoAction(campaignId, gm, second.messageId));
+    expect((await hero()).concentratingOn).toEqual(WEB);
+    expect(ok(await rollConcentration(campaignId, p1, first.messageId, 'hero', seq(1))).kept).toBe(false);
+    expect((await hero()).concentratingOn).toBeNull();
+  });
+
+  describe('with a token on another map of the campaign', () => {
+    let otherId: string;
+    const elsewhere = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: otherId } })).tokens as any[]).map((t) => t.conditions);
+    beforeEach(async () => {
+      otherId = (await prisma.map.create({
+        data: {
+          campaignId, name: 'Outro', imageUrl: '', baseLayerUrl: '', width: 100, height: 100, gridSize: 50, feetPerSquare: 5, diagonalRule: 'flat', annotations: [],
+          tokens: [
+            token({ id: 'away', name: 'Heroína', position: { x: 1, y: 1 }, characterId: heroId, type: 'player', conditions: ['Concentrating', 'Prone'] }),
+            token({ id: 'unmarked', name: 'Heroína', position: { x: 2, y: 1 }, characterId: heroId, type: 'player' }),
+            token({ id: 'other', name: 'Outra', position: { x: 3, y: 1 }, type: 'npc', conditions: ['Concentrating'] }),
+          ],
+        },
+      })).id;
+    });
+    afterEach(async () => { await prisma.map.delete({ where: { id: otherId } }); });
+
+    it('takes its mark off at 0 hit points, and the undo puts back just that one', async () => {
+      const out = ok(await toZero());
+      expect(await elsewhere()).toEqual([['Prone'], [], ['Concentrating']]);
+      ok(await undoAction(campaignId, gm, out.messageId));
+      expect((await elsewhere()).map((c) => c.sort())).toEqual([['Concentrating', 'Prone'], [], ['Concentrating']]);
+    });
+
+    it('takes its mark off on a failed save, and the undo of the target puts it back', async () => {
+      const out = ok(await hurt());
+      ok(await rollConcentration(campaignId, p1, out.messageId, 'hero', seq(1)));
+      expect(await elsewhere()).toEqual([['Prone'], [], ['Concentrating']]);
+      ok(await undoTarget(campaignId, gm, { messageId: out.messageId, targetTokenId: 'hero' }));
+      expect((await elsewhere()).map((c) => c.sort())).toEqual([['Concentrating', 'Prone'], [], ['Concentrating']]);
+    });
+
+    it('takes its mark off when undoing a heal leaves the character at 0', async () => {
+      await setHero((s) => { s.hp.current = 0; });
+      const heal = ok(await cast('cura-propria', undefined, seq(5)));
+      ok(await undoAction(campaignId, gm, heal.messageId));
+      expect(await elsewhere()).toEqual([['Prone'], [], ['Concentrating']]);
     });
   });
 

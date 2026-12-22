@@ -46,6 +46,7 @@ import { withLongRange } from './actionResolver/dice';
 import {
   ALREADY_ROLLED,
   ALREADY_UNDONE,
+  NOTHING_HELD,
   CANNOT_RESOLVE,
   INVALID_TARGET,
   NOT_FOUND,
@@ -70,6 +71,7 @@ import {
   newEntry,
   refuse,
   rolesIn,
+  sameCreature,
   spendSlotAndConcentration,
   tokenEdits,
   writeSheets,
@@ -236,7 +238,7 @@ export async function resolveAction(
         const sent = requester.role === 'GM' ? tokens : tokensSentTo(map, requester.role, spiritVisible, requester.userId);
         if (!sent.some((t) => t?.id === req.targetTokenId)) return refuse(INVALID_TARGET);
         target = tokens.find((t) => t?.id === req.targetTokenId) ?? null;
-        if (!target || (spec.othersOnly && target.id === actorToken.id)) return refuse(INVALID_TARGET);
+        if (!target || (spec.othersOnly && sameCreature(target, actorToken))) return refuse(INVALID_TARGET);
         const feet = tokenDistanceFeet(footprint(actorToken), footprint(target), map);
         if (reach?.kind === 'touch') {
           if (feet > 5) return refuse(OUT_OF_RANGE);
@@ -363,7 +365,7 @@ export async function resolveAction(
     const extra = option.resolution === 'post' || option.resolution === 'cast' ? spec.description : spec.extraText;
     if (extra) card.extraText = extra;
 
-    if (edits.changed) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(edits.tokens) } });
+    await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
     const actorLabel = chatName(actorToken.name, actorMask);
     // The line every reader receives as stored names no target players are not sent.
@@ -374,7 +376,7 @@ export async function resolveAction(
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId) };
+    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy);
     if (marked) await markOncePerTurn(campaignId, req.actorTokenId, marked.keys, marked.at, false);
@@ -450,6 +452,8 @@ export async function rollConcentration(
     const held = await holdSheets(tx, [characterId]);
     const sheet = held.get(characterId);
     if (!sheet) return refuse(INVALID_TARGET);
+    // Ended already: the check stays open, for when the undo of what ended it brings the spell back.
+    if (!sheet.data.concentratingOn) return refuse(NOTHING_HELD);
     const bonus = constitutionSave(sheet.data);
     const d20 = rng(20);
     const total = d20 + bonus;
@@ -476,7 +480,7 @@ export async function rollConcentration(
       },
       select: { id: true },
     });
-    return { ok: true as const, total, dc, kept, messageId: created.id, card: small, actionCard: action, after: afterCommit(written, held, edits.changedTokenIds, mapId) };
+    return { ok: true as const, total, dc, kept, messageId: created.id, card: small, actionCard: action, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   });
 
   if (!outcome.ok) return outcome;

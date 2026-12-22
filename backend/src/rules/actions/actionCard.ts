@@ -89,9 +89,10 @@ export interface UndoRecord {
   /**
    * The concentrations the action's damage ended (0 hit points, or the save it
    * asked for failed): whose, what it was on (null for a mark with no spell
-   * behind it), the tokens of `mapId` that lost their Concentrating mark, and when.
+   * behind it), the tokens of `mapId` that lost their Concentrating mark, when,
+   * and the character's tokens that lost it on the campaign's other maps.
    */
-  concentrationEnded?: { tokenId: string; characterId?: string; before: unknown; marked: string[]; at?: string }[];
+  concentrationEnded?: { tokenId: string; characterId?: string; before: unknown; marked: string[]; at?: string; elsewhere?: { mapId: string; tokenIds: string[] }[] }[];
   recharge?: { mapId: string; tokenId: string; optionId: string };
   /**
    * What the action itself spent of its actor's turn in a fight. Given back

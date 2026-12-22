@@ -124,7 +124,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     const partial = left.size > 0 || restLeft;
     if (partial) updated.undoPartial = true;
     await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(updated) } });
-    return { ok: true as const, card: updated, partial, after: afterCommit(written, held, edits.changedTokenIds, undo.mapId) };
+    return { ok: true as const, card: updated, partial, after: afterCommit(written, held, edits.changedTokenIds, undo.mapId, edits.elsewhere) };
   });
 
   if (!outcome.ok) return outcome;
@@ -250,7 +250,7 @@ export async function undoTarget(
     if (skipped) target.undoSkipped = true;
     if (partial) card.undoPartial = true;
     await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(card) } });
-    return { ok: true as const, card, partial, after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId) };
+    return { ok: true as const, card, partial, after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId, edits.elsewhere) };
   });
 
   if (!outcome.ok) return outcome;

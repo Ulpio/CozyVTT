@@ -68,6 +68,7 @@ import {
   onlookersIn,
   refuse,
   rolesIn,
+  sameCreature,
   spendSlotAndConcentration,
   tokenEdits,
   withCardLocked,
@@ -243,7 +244,7 @@ export async function resolveTargetedAction(
       picked = [];
       for (const id of ids) {
         const token = id === actorToken.id ? actorToken : sent.some((t) => t?.id === id) ? tokens.find((t) => t?.id === id) : undefined;
-        if (!token || (spec.othersOnly && token.id === actorToken.id)) return refuse(INVALID_TARGET);
+        if (!token || (spec.othersOnly && sameCreature(token, actorToken))) return refuse(INVALID_TARGET);
         const feet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
         let longRange = false;
         if (reach?.kind === 'touch' && feet > 5) return refuse(OUT_OF_RANGE);
@@ -398,7 +399,7 @@ export async function resolveTargetedAction(
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${option.name}`, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId) };
+    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   }).catch(async (error: unknown) => {
     if (economy) await giveBack(economy);
     throw error;
@@ -442,7 +443,7 @@ async function rollOnCard(
   await writeTokens(tx, mapId, edits);
   const written = await writeSheets(tx, held);
   await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(card) } });
-  return { ok: true as const, card, after: afterCommit(written, held, edits.changedTokenIds, mapId) };
+  return { ok: true as const, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
 }
 
 /** A target's player (or the GM) rolls its pending save; its damage enters with the result. */

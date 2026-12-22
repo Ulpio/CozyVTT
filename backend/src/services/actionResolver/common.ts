@@ -29,7 +29,7 @@ import type { Rng, RollMode } from '../../rules/actions/types';
 import { catalogueFor, featuresFor } from './catalogueFor';
 import type { ActorFeature } from '../../rules/actions/features';
 import { cantripTier, multiplyDice, repeatDice } from './dice';
-import { endConcentration } from './concentration';
+import { endConcentration, findMarksElsewhere, setMarksElsewhere, type MarksElsewhere } from './concentration';
 
 export const NOT_YOUR_TOKEN = 'Not your token';
 export const INVALID_TARGET = 'Invalid target';
@@ -40,6 +40,7 @@ export const ALREADY_UNDONE = 'Already undone';
 export const GM_ONLY = 'GM only';
 export const NEEDS_CONCENTRATION_CONFIRM = 'Você já está concentrado em outra magia.';
 export const ALREADY_ROLLED = 'Already rolled';
+export const NOTHING_HELD = 'Não há concentração para manter agora.';
 export const RECHARGE_SPENT = 'This action is spent until it recharges';
 export const NOT_SPENT = 'This action is not spent';
 export const NOT_FOUND = 'Ação não encontrada.';
@@ -267,14 +268,17 @@ export interface AfterCommit {
   hpCharacterIds: Set<string>;
   tokenIds: string[];
   mapId?: string;
+  /** Concentrating marks to change on other maps, each under its own lock once this change's are released. */
+  elsewhere?: MarksElsewhere[];
 }
 
-export function afterCommit(written: Character[], held: Map<string, HeldSheet>, tokenIds: string[], mapId?: string): AfterCommit {
+export function afterCommit(written: Character[], held: Map<string, HeldSheet>, tokenIds: string[], mapId?: string, elsewhere?: MarksElsewhere[]): AfterCommit {
   return {
     characters: written,
     hpCharacterIds: new Set([...held.values()].filter((h) => h.hpChanged).map((h) => h.character.id)),
     tokenIds,
     mapId,
+    elsewhere,
   };
 }
 
@@ -299,6 +303,7 @@ export async function announce(campaignId: string, requester: Viewer, after: Aft
       logger.warn('Bar action: token change not broadcast; the change stands', { err, mapId: after.mapId });
     }
   }
+  if (after.elsewhere) await setMarksElsewhere(campaignId, requester, after.elsewhere);
 }
 
 // ---------------------------------------------------------------------------
@@ -340,6 +345,10 @@ export function healingDice(spec: ResolvedActionSpec, slotLevel: number | undefi
   const extra = slotLevel !== undefined ? repeatDice(spec.scaling?.perSlot, slotSteps(spec, slotLevel)) : null;
   return extra ? `${spec.healing.dice}+${extra}` : spec.healing.dice;
 }
+
+/** Whether two tokens are the same creature: the same token, or two of one character. */
+export const sameCreature = (a: { id: string; characterId?: string | null }, b: { id: string; characterId?: string | null }): boolean =>
+  a.id === b.id || (!!a.characterId && a.characterId === b.characterId);
 
 /** A target's armour class from its sheet or stat block. */
 export function armourClass(token: Token, sheet: Sheet | null): number {
@@ -407,6 +416,10 @@ export interface TokenEdits {
   tokens: Token[];
   changedTokenIds: string[];
   changed: boolean;
+  /** Characters' concentrations ended by this change, whose marks on the campaign's other maps writeTokens looks for. */
+  ended?: NonNullable<UndoRecord['concentrationEnded']>;
+  /** The marks to change on those maps after the commit. */
+  elsewhere?: MarksElsewhere[];
 }
 
 export function tokenEdits(tokens: Token[]): TokenEdits {
@@ -480,7 +493,8 @@ export function changeHitPoints(
 
 /**
  * Puts one undo entry's hit points back when they are still what the action
- * left; returns false (and changes nothing) when something has changed them since.
+ * left; returns false (and changes nothing) when something has changed them
+ * since. A creature this leaves at 0 stops concentrating.
  */
 export function restoreHitPoints(
   h: UndoRecord['hp'][number],
@@ -497,6 +511,7 @@ export function restoreHitPoints(
     (sheet.data as { hp: Record<string, unknown> }).hp = next;
     sheet.changed = true;
     sheet.hpChanged = true;
+    if (h.before.current <= 0 && h.after.current > 0) endConcentration(h.tokenId, sheet, edits, { hp: [] });
     return true;
   }
   const index = edits.tokens.findIndex((t) => t?.id === h.tokenId);
@@ -505,6 +520,7 @@ export function restoreHitPoints(
   edits.tokens[index] = { ...edits.tokens[index], hp: { ...hp, current: h.before.current, temp: h.before.temp } };
   edits.changed = true;
   if (!edits.changedTokenIds.includes(h.tokenId)) edits.changedTokenIds.push(h.tokenId);
+  if (h.before.current <= 0 && h.after.current > 0) endConcentration(h.tokenId, null, edits, { hp: [] });
   return true;
 }
 
@@ -563,6 +579,8 @@ export async function mapTokensTx(tx: Prisma.TransactionClient, mapId: string | 
   return tokenEdits(map ? readTokens(map.tokens) : []);
 }
 
+/** Writes the map's tokens. Run it before the card is stored: it completes what the undo records of concentrations ended. */
 export async function writeTokens(tx: Prisma.TransactionClient, mapId: string | undefined, edits: TokenEdits): Promise<void> {
+  if (mapId && edits.ended) await findMarksElsewhere(tx, mapId, edits);
   if (mapId && edits.changed) await tx.map.update({ where: { id: mapId }, data: { tokens: toJson(edits.tokens) } });
 }

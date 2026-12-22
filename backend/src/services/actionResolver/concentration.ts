@@ -15,6 +15,7 @@ import { readTokens } from '../../utils/prisma-json';
 import { extractCharacterHp } from '../../utils/characterHp';
 import type { ActionCard, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Sheet, HeldSheet, TokenEdits } from './common';
+import logger from '../../utils/logger';
 import { announce, mapTokensTx, sameJson, writeTokens } from './common';
 import { setCondition } from './features';
 
@@ -47,8 +48,55 @@ export function endConcentration(tokenId: string, sheet: HeldSheet | null, edits
   }
   for (const id of marked) setCondition(edits, id, MARK, false);
   const ended: NonNullable<UndoRecord['concentrationEnded']>[number] = { tokenId, before, marked, at: new Date().toISOString() };
-  if (sheet) ended.characterId = sheet.character.id;
+  if (sheet) {
+    ended.characterId = sheet.character.id;
+    (edits.ended ??= []).push(ended);
+  }
   undo.concentrationEnded = [...(undo.concentrationEnded ?? []), ended];
+}
+
+/** Marks of one other map to put on or take off, by token id. */
+export interface MarksElsewhere {
+  mapId: string;
+  tokenIds: string[];
+  on: boolean;
+}
+
+/**
+ * Notes, on the records of the concentrations a change to `mapId` ended, the
+ * characters' marked tokens on the campaign's other maps, and leaves them on
+ * `edits` to be cleared after the commit. Those maps are only read here: their
+ * locks are never taken while this one's is held.
+ */
+export async function findMarksElsewhere(tx: Prisma.TransactionClient, mapId: string, edits: TokenEdits): Promise<void> {
+  const { campaignId } = await tx.map.findUniqueOrThrow({ where: { id: mapId }, select: { campaignId: true } });
+  const maps = await tx.map.findMany({ where: { campaignId, id: { not: mapId } }, select: { id: true, tokens: true } });
+  for (const ended of edits.ended ?? []) {
+    const elsewhere = maps
+      .map((map) => ({ mapId: map.id, tokenIds: readTokens(map.tokens).filter((t) => t?.characterId === ended.characterId && isMarked(t)).map((t) => t.id) }))
+      .filter((m) => m.tokenIds.length > 0);
+    if (elsewhere.length === 0) continue;
+    ended.elsewhere = elsewhere;
+    (edits.elsewhere ??= []).push(...elsewhere.map((m) => ({ ...m, on: false })));
+  }
+  delete edits.ended;
+}
+
+/** Puts on or takes off the marks a committed change left to other maps, each under its own lock. A failure leaves the change standing. */
+export async function setMarksElsewhere(campaignId: string, by: Viewer, marks: MarksElsewhere[]): Promise<void> {
+  for (const { mapId, tokenIds, on } of marks) {
+    try {
+      const changed = await withMapsLocked([mapId], async (tx) => {
+        const edits = await mapTokensTx(tx, mapId);
+        for (const id of tokenIds) setCondition(edits, id, MARK, on);
+        await writeTokens(tx, mapId, edits);
+        return edits.changedTokenIds;
+      });
+      await announce(campaignId, by, { characters: [], hpCharacterIds: new Set(), tokenIds: changed, mapId });
+    } catch (err) {
+      logger.warn('Concentration mark not changed on another map; the change stands', { err, mapId });
+    }
+  }
 }
 
 /**
@@ -91,7 +139,7 @@ export async function restoreConcentration(
   edits: TokenEdits,
   include: (tokenId: string) => boolean,
 ): Promise<void> {
-  for (const { tokenId, characterId, before, marked, at } of undo.concentrationEnded ?? []) {
+  for (const { tokenId, characterId, before, marked, at, elsewhere } of undo.concentrationEnded ?? []) {
     if (!include(tokenId)) continue;
     if (characterId) {
       const sheet = held.get(characterId);
@@ -108,6 +156,7 @@ export async function restoreConcentration(
       if (hp && hp.current <= 0) continue;
     }
     for (const id of marked) setCondition(edits, id, MARK, true);
+    if (elsewhere) (edits.elsewhere ??= []).push(...elsewhere.map((m) => ({ ...m, on: true })));
   }
 }
 

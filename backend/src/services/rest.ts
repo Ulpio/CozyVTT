@@ -247,7 +247,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(names, undefined)}: ${card.actionName}`, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, hungry, after: afterCommit(written, held, edits.changedTokenIds, mapId) };
+    return { ok: true as const, messageId: message.id, card, hungry, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   });
 
   if (!outcome.ok) return outcome;

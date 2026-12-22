@@ -266,6 +266,8 @@ describe('action.undo', () => {
 
 describe('action.concentration', () => {
   it('posts the small card to everyone and re-sends the original card per reader', async () => {
+    const cleric = (await prisma.character.findUniqueOrThrow({ where: { id: clericId } })).data as object;
+    await prisma.character.update({ where: { id: clericId }, data: { data: { ...cleric, concentratingOn: { name: 'Magia inventada' } } } });
     const card = {
       kind: 'action',
       actor: { tokenId: 'goblin', name: 'Goblin' },
