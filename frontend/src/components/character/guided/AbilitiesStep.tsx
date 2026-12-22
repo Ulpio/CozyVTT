@@ -13,6 +13,7 @@ import type { AbilityScoreMethod } from '@/types';
 import { ABILITY_KEYS, abilityModifier, formatModifier } from '@/utils/rules/fifthEdition';
 import {
   POINT_BUY_BUDGET,
+  POINT_BUY_COST,
   POINT_BUY_MAX,
   POINT_BUY_MIN,
   pointBuySpent,
@@ -123,48 +124,50 @@ export default function AbilitiesStep({ data, choices, update, campaign, roll }:
         )}
 
         {showTable && (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="text-left text-stone-gray">
-                <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.ability')}</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.base')}</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.racial')}</th>
-                <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.total')}</th>
-                <th scope="col" className="py-1 font-semibold">{t('guidedCreation.abilities.modifier')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {ABILITY_KEYS.map((k) => {
-                const bonus = scores[k] - baseScores[k];
-                return (
-                  <tr key={k} className="border-t border-ink/10">
-                    <th scope="row" className="py-1 pr-2 text-left font-normal text-ink">{t(`guidedCreation.ability.${k}`)}</th>
-                    <td className="py-1 pr-2">
-                      <select
-                        aria-label={`${t(`guidedCreation.ability.${k}`)} ${t('guidedCreation.abilities.base')}`}
-                        value={baseScores[k]}
-                        onChange={(e) =>
-                          method === 'POINT_BUY'
-                            ? update({ baseScores: { ...baseScores, [k]: Number(e.target.value) } })
-                            : assign(k, Number(e.target.value))
-                        }
-                        className="input-cozy py-1"
-                      >
-                        {options.map((v) => (
-                          <option key={v} value={v}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="py-1 pr-2 text-brand-ink">{bonus > 0 ? `+${bonus}` : t('guidedCreation.none')}</td>
-                    <td className="py-1 pr-2 font-semibold text-ink">{scores[k]}</td>
-                    <td className="py-1 text-ink">{formatModifier(abilityModifier(scores[k]))}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-stone-gray">
+                  <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.ability')}</th>
+                  <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.base')}</th>
+                  <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.racial')}</th>
+                  <th scope="col" className="py-1 pr-2 font-semibold">{t('guidedCreation.abilities.total')}</th>
+                  <th scope="col" className="py-1 font-semibold">{t('guidedCreation.abilities.modifier')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {ABILITY_KEYS.map((k) => {
+                  const bonus = scores[k] - baseScores[k];
+                  return (
+                    <tr key={k} className="border-t border-ink/10">
+                      <th scope="row" className="py-1 pr-2 text-left font-normal text-ink">{t(`guidedCreation.ability.${k}`)}</th>
+                      <td className="py-1 pr-2">
+                        <select
+                          aria-label={`${t(`guidedCreation.ability.${k}`)} ${t('guidedCreation.abilities.base')}`}
+                          value={baseScores[k]}
+                          onChange={(e) =>
+                            method === 'POINT_BUY'
+                              ? update({ baseScores: { ...baseScores, [k]: Number(e.target.value) } })
+                              : assign(k, Number(e.target.value))
+                          }
+                          className="input-cozy py-1 max-sm:px-2"
+                        >
+                          {options.map((v) => (
+                            <option key={v} value={v}>
+                              {method === 'POINT_BUY' ? t('guidedCreation.abilities.scoreCost', { score: v, count: POINT_BUY_COST[v] }) : v}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-1 pr-2 text-brand-ink">{bonus > 0 ? `+${bonus}` : t('guidedCreation.none')}</td>
+                      <td className="py-1 pr-2 font-semibold text-ink">{scores[k]}</td>
+                      <td className="py-1 text-ink">{formatModifier(abilityModifier(scores[k]))}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

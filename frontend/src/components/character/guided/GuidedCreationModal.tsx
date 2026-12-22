@@ -173,17 +173,17 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
     headingRef.current?.focus();
   }, [current]);
 
-  // Points left unspent are asked about once on the way past the ability
-  // scores, and again only if another number is left.
+  // Points left unspent are asked about on every way past the ability scores,
+  // from their own step or over it from an earlier one.
   const unspent = pointsUnspent(choices);
-  const acceptedUnspent = useRef(0);
   const [askingUnspent, setAskingUnspent] = useState<StepId | null>(null);
   const open = (id: StepId) => {
     setCurrentId(id);
     dispatch({ type: 'dismissCleared' });
   };
   const go = (i: number) => {
-    if (step.id === 'abilities' && i > current && unspent > 0 && acceptedUnspent.current !== unspent) setAskingUnspent(steps[i].id);
+    const abilities = steps.findIndex((s) => s.id === 'abilities');
+    if (unspent > 0 && current <= abilities && i > abilities) setAskingUnspent(steps[i].id);
     else open(steps[i].id);
   };
   // What holds Next: this step's own lack, or an earlier step left undone.
@@ -272,11 +272,13 @@ function Steps({ data, campaign, roll, onCreated, onChosenChange }: StepsProps) 
         cancelLabel={t('guidedCreation.unspent.cancel')}
         variant="warning"
         onConfirm={() => {
-          acceptedUnspent.current = unspent;
           if (askingUnspent) open(askingUnspent);
           setAskingUnspent(null);
         }}
-        onCancel={() => setAskingUnspent(null)}
+        onCancel={() => {
+          setAskingUnspent(null);
+          open('abilities');
+        }}
       />
     </div>
   );

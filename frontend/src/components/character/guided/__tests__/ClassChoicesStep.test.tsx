@@ -139,6 +139,7 @@ describe('the wizard, steps 6 and 7', () => {
     goTo('Subclass');
     pick('Sub campeao');
     goTo('Class choices');
+    fireEvent.click(screen.getByRole('button', { name: 'Go on anyway' })); // The points are still unspent.
     expect(screen.getByRole('heading', { name: 'Class choices' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Defesa' })).not.toBeChecked();
   });

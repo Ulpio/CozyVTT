@@ -97,11 +97,36 @@ describe('what the guided creation says on the way', () => {
     // Counts what is left to pick.
     expect(next()).toHaveAccessibleDescription(/Still to choose: .*Skills \(2\)/);
 
-    // Told once: the same points do not ask again.
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Unspent points' })).not.toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    fireEvent.click(next());
+  });
+
+  it('asks on every way past the ability scores, a jump from an earlier step included', async () => {
+    await toAbilities();
+    const jump = (name: string) => fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name }));
+    const gone = () => waitFor(() => expect(screen.queryByRole('dialog', { name: 'Unspent points' })).not.toBeInTheDocument());
+    // Going back does not ask; jumping over the scores does.
+    jump('Race');
     expect(screen.queryByRole('dialog', { name: 'Unspent points' })).not.toBeInTheDocument();
+    jump('Skills, languages and tools');
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Unspent points' })).getByRole('button', { name: 'Go back and spend' }));
+    expect(screen.getByRole('heading', { name: 'Ability scores' })).toBeInTheDocument();
+    await gone();
+
+    fireEvent.click(next());
+    fireEvent.click(screen.getByRole('button', { name: 'Go on anyway' }));
+    await gone();
+    jump('Race');
+    jump('Skills, languages and tools');
+    expect(screen.getByRole('dialog', { name: 'Unspent points' })).toBeInTheDocument();
+  });
+
+  it('shows what each score costs in point buy, and only there', async () => {
+    await toAbilities();
+    const strength = screen.getByRole('combobox', { name: /Strength/ });
+    expect(within(strength).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      '15 (9 pts)', '14 (7 pts)', '13 (5 pts)', '12 (4 pts)', '11 (3 pts)', '10 (2 pts)', '9 (1 pt)', '8 (0 pts)',
+    ]);
+    pick('Standard array');
+    expect(within(strength).getAllByRole('option').map((o) => o.textContent)).toEqual(['15', '14', '13', '12', '10', '8']);
   });
 
   it('shows what a caster casts with, where the scores are set', async () => {
