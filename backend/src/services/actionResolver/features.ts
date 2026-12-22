@@ -83,6 +83,7 @@ const TOUCH_FEET = 5;
 
 /** The damage type of an unarmed strike, as the sheets write it. */
 const UNARMED_DAMAGE_TYPE = 'contundente';
+const STRIKE = { kind: 'melee' as const, spell: false };
 
 /** Changes what a sheet has spent of a pool by `delta`, never below nothing. */
 export function changeUses(sheet: HeldSheet, key: string, delta: number): void {
@@ -294,7 +295,7 @@ export async function resolveFeature(
         card.mode = mode;
         const strike = unarmedStrike(effectiveOf(actorSheet, actorToken).sheet, atLevel(action.attacks!.unarmedDice, level) ?? '1');
         const origin = (on: 'attack' | 'damage') => abilityOrigin(actorSheet, actorToken, BEST_STR_DEX, on);
-        const items = new AttackItems(use, { kind: 'melee', spell: false }, origin);
+        const items = new AttackItems(use, STRIKE, origin);
         for (const token of picked) {
           const entry = entryFor(token);
           const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
@@ -331,7 +332,7 @@ export async function resolveFeature(
     if (actorMask) card.actor.maskedName = actorMask;
     const player = actingPlayer(actorToken, actor.character, roles);
     if (player) card.actor.userId = player;
-    use.finish(card);
+    use.finish(card, action.kind === 'attacks' ? { attack: STRIKE } : {});
 
     await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);

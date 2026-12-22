@@ -2,6 +2,7 @@ import { RollMode } from './types';
 import type { Ability } from './monsterActions';
 import type { AreaSpec } from '../../utils/areaGeometry';
 import type { ItemEffect } from '../../utils/itemEffects';
+import type { TellingPart } from '../effects/aboutTarget';
 import type { CreatureFacts } from '../effects/types';
 import type { ActionCost, TurnSpend } from '../../utils/turnEconomy';
 
@@ -134,6 +135,8 @@ export interface ActionCardTarget {
   concentrationRolledAt?: string;
   /** GM-only: the owner and controlledBy users of the token, set at resolve time. */
   controllerUserIds?: string[];
+  /** GM-only: on a masked target, what an item of the actor's that asks about it could change, applied or not; players read no detail of these. */
+  keptFromPlayers?: TellingPart[];
   /** GM-only: true when the token was masked as 'something-invisible' at resolve time. */
   concealed?: boolean;
   /**
@@ -292,7 +295,8 @@ export interface ActionCard {
 
 export type Viewer = { role: 'GM' | 'PLAYER' | 'SPECTATOR'; userId: string };
 
-export type PlayerAttackResult = Omit<AttackResult, 'numbers'> & { numbers?: Pick<RollNumbers, 'modifiers'> };
+/** `d20s` is empty and `natural` absent when they would tell something of a masked target. */
+export type PlayerAttackResult = Omit<AttackResult, 'numbers' | 'natural'> & { natural?: number; numbers?: Pick<RollNumbers, 'modifiers'> };
 
 /** What a non-GM reader receives: no AC, hit chance, undo record or hidden HP. */
 export interface PlayerActionCardTarget {
@@ -393,8 +397,19 @@ function projectDamage({ label, labelGmOnly, taken, ...part }: DamagePart, own: 
   return out;
 }
 
+/** Damage as its total alone, with no line, type or dice. */
+const totalOf = (parts: DamagePart[]): DamagePart[] =>
+  (parts.length === 0 ? [] : [{ total: parts.reduce((sum, d) => sum + (d.taken?.total ?? d.total), 0), breakdown: '' }]);
+
+/** What players read no detail of on this target; its own player knows what it is. */
+const keptFrom = (t: ActionCardTarget, viewer: Viewer): TellingPart[] =>
+  (viewer.role === 'PLAYER' && t.controllerUserIds?.includes(viewer.userId) ? [] : t.keptFromPlayers ?? []);
+
 /** An attack as players read it: of the numbers it was made with, only the actor's own player's modifiers. */
-function projectAttack({ numbers, ...attack }: AttackResult, viewer: Viewer, actorUserIds: string[]): PlayerAttackResult {
+function projectAttack({ numbers, ...attack }: AttackResult, viewer: Viewer, actorUserIds: string[], kept: TellingPart[]): PlayerAttackResult {
+  if (kept.includes('roll')) return { d20s: [], total: attack.total, hit: attack.hit, critical: attack.critical };
+  // Numbers of its own would tell that the effect applied to one attack and not to another.
+  if (kept.length > 0) return { ...attack, d20s: [...attack.d20s] };
   const modifiers = ownModifiers(numbers?.modifiers, actorUserIds, viewer);
   return { ...attack, d20s: [...attack.d20s], ...(modifiers ? { numbers: { modifiers } } : {}) };
 }
@@ -410,13 +425,14 @@ export function sentTo(t: ActionCardTarget, viewer: Viewer): boolean {
 const saveSentTo = (t: ActionCardTarget, viewer: Viewer): boolean =>
   t.save !== undefined && (!t.save.gmOnly || (viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false)));
 
-function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean, actorUserIds: string[]): PlayerActionCardTarget {
+function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean, actorUserIds: string[], cardDc: number | undefined): PlayerActionCardTarget {
   const out: PlayerActionCardTarget = { tokenId: t.tokenId, isCharacter: t.isCharacter };
   const own = viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
   if (t.maskedName) out.maskedName = t.maskedName;
   else out.name = t.name;
-  if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds);
-  if (t.damage) out.damage = t.damage.map((d) => projectDamage(d, own));
+  const kept = keptFrom(t, viewer);
+  if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds, kept);
+  if (t.damage) out.damage = kept.length > 0 ? totalOf(t.damage) : t.damage.map((d) => projectDamage(d, own));
   const conditions = (t.conditions ?? []).filter((c) => own || !c.labelGmOnly);
   if (conditions.length > 0) {
     out.conditions = conditions.map(({ label, labelGmOnly, immuneBy, ...c }) => (
@@ -428,11 +444,11 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   if (t.concentrationCheckDc !== undefined) out.concentrationCheckDc = t.concentrationCheckDc;
   if (t.concentrationRolledAt !== undefined) out.concentrationRolledAt = t.concentrationRolledAt;
   if (t.rays !== undefined) out.rays = t.rays;
-  if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds));
+  if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds, kept));
   if (t.undoneAt !== undefined) out.undoneAt = t.undoneAt;
   if (t.save && saveSentTo(t, viewer)) {
     const s = t.save;
-    const save: PlayerTargetSave = { ability: s.ability, dc: s.dc, status: s.status };
+    const save: PlayerTargetSave = { ability: s.ability, dc: kept.includes('dc') ? cardDc ?? s.dc : s.dc, status: s.status };
     // A monster's roll stays with the GM, its mode too: an advantage would tell a Magic Resistance.
     const publicRoll = t.isCharacter || (t.controllerUserIds?.length ?? 0) > 0;
     if (publicRoll && s.mode !== undefined) save.mode = s.mode;
@@ -472,12 +488,15 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
 
   // Whose items the actor's modifiers tell of.
   const actorUserIds = card.actor.userId ? [card.actor.userId] : [];
+  // Aimed at one creature, the whole card is about it.
+  const only = card.targets.length === 1 ? keptFrom(card.targets[0], viewer) : [];
+  const cardDc = card.save && !card.save.byItem ? card.save.dc : undefined;
   const out: PlayerActionCard = {
     kind: 'action',
     actor,
     actionName: card.actionName,
-    mode: card.mode,
-    targets: visible.map((t) => projectTarget(t, viewer, card.undoneAt !== undefined, actorUserIds)),
+    mode: only.includes('roll') ? 'normal' : card.mode,
+    targets: visible.map((t) => projectTarget(t, viewer, card.undoneAt !== undefined, actorUserIds, cardDc)),
   };
   // A save an item's condition asked for is told only beside a target that makes it.
   if (card.save && (!card.save.byItem || visible.some((t) => saveSentTo(t, viewer)))) {
@@ -490,11 +509,11 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
     out.save = modifiers ? { ...save, modifiers } : save;
     out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => saveSentTo(t, viewer) && t.save?.status === 'pending' && !t.undoneAt).length;
   }
-  if (card.damageRoll) out.damageRoll = card.damageRoll.map((d) => projectDamage(d, false));
+  if (card.damageRoll) out.damageRoll = only.length > 0 ? totalOf(card.damageRoll) : card.damageRoll.map((d) => projectDamage(d, false));
   const brought = ownModifiers(card.modifiers, actorUserIds, viewer);
   if (brought) out.modifiers = brought;
   if (card.area) out.area = JSON.parse(JSON.stringify(card.area));
-  if (card.disadvantageReason) out.disadvantageReason = card.disadvantageReason;
+  if (card.disadvantageReason && !only.includes('roll')) out.disadvantageReason = card.disadvantageReason;
   if (card.slotLevel !== undefined) out.slotLevel = card.slotLevel;
   // A GM NPC's extra text is GM-only; a player character's is public.
   if (card.extraText !== undefined && card.actor.userId !== undefined) out.extraText = card.extraText;

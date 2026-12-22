@@ -86,7 +86,7 @@ import { isTargetedAction, resolveTargetedAction, settleItems } from './actionRe
 import { resolveFeature } from './actionResolver/features';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
 import { ItemUse } from './actionResolver/itemUse';
-import { castItems, type CastItems } from './actionResolver/spellItems';
+import { castItems, spellOf, type CastItems } from './actionResolver/spellItems';
 import { attacksPerActionFor, checkAndSpend, combatFor, giveBack, markOncePerTurn, type CombatTurn, type EconomyUndo } from './actionResolver/economy';
 import { spendAmmunition } from './actionResolver/ammunition';
 import { normalizedSheet } from './inventory';
@@ -400,7 +400,7 @@ export async function resolveAction(
     marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...use.onceKeys], turn.at, undo);
     // The target may be out of a player's sight, the actor's own player's too when the GM acts for it.
     markSeenBy(cardTargets, map, onlookers);
-    use.finish(card);
+    use.finish(card, { attack: spec.attack, spell: spellOf(spec, slotLevel) });
     const extra = option.resolution === 'post' || option.resolution === 'cast' ? spec.description : spec.extraText;
     if (extra) card.extraText = extra;
 

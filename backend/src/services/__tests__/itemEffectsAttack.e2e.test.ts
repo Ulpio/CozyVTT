@@ -212,7 +212,66 @@ describe('what hangs on the target', () => {
     expect(card.targets[0].modifiers).toMatchObject([{ label: 'Lâmina da Vigília', gmOnly: true }]);
     expect(card.gmNotes).toEqual(['Lâmina da Vigília: O morto-vivo brilha']);
     expect(JSON.stringify(projectActionCard(card, p1))).not.toMatch(/Vigília|brilha|[gG]mOnly/);
-    expect((projectActionCard(card, p1) as any).targets[0].damage.map((d: any) => d.total)).toEqual([8, 3]);
+    expect((projectActionCard(card, p1) as any).targets[0].damage).toEqual([{ total: 11, breakdown: '' }]);
+  });
+});
+
+describe('the shape of a masked target\'s line', () => {
+  const ifUndead = [{ is: 'targetCreatureType', creatureType: 'undead' }];
+  const human = { ...statBlock, creatureType: 'Humanoide Médio' };
+  /** A card with every number blanked. */
+  const shape = (card: any) => JSON.stringify(card).replace(/-?\d+/g, 'n');
+  const against = async (over: Record<string, unknown>, rng: Rng, request: Partial<ActionRequest> = {}) => {
+    await setTokens(beast('near', 11, { obscured: true, ...over }));
+    return ok(await swing(rng, request)).card;
+  };
+
+  it('is the same whether the damage it could take applied or not, for the player and for bystanders', async () => {
+    await wear(await sword(effect('plus', damage(2), { if: ifUndead }), effect('burn', fire, { if: ifUndead })));
+    const yes = await against({}, seq(15, 4, 3));
+    const no = await against({ statBlock: human }, seq(15, 4));
+    expect([total(yes.targets[0]), total(no.targets[0])]).toEqual([11, 6]);
+    for (const viewer of [p1, p2]) {
+      const read = projectActionCard(no, viewer) as any;
+      expect(read.targets[0].damage).toEqual([{ total: 6, breakdown: '' }]);
+      expect(shape(projectActionCard(yes, viewer))).toBe(shape(read));
+      // The effects do not touch the roll, so its dice stay.
+      expect(read.targets[0].attack.d20s).toEqual([15]);
+    }
+    expect(projectActionCard(yes, gm)).toBe(yes);
+    expect(yes.targets[0].damage).toHaveLength(2);
+  });
+
+  it('tells no dice, mode or natural roll when the effect could change the roll', async () => {
+    const adv = { do: 'rollMode', on: 'attack', mode: 'advantage' };
+    await wear(await sword(effect('adv', adv, { if: ifUndead }), effect('aim', { do: 'bonus', to: 'attack', amount: 3 }, { if: ifUndead })));
+    const yes = await against({}, seq(15, 9, 4));
+    const no = await against({ statBlock: human }, seq(15, 4));
+    expect([yes.mode, no.mode]).toEqual(['advantage', 'normal']);
+    for (const viewer of [p1, p2]) {
+      const read = projectActionCard(yes, viewer) as any;
+      expect(read.mode).toBe('normal');
+      expect(read.targets[0].attack).toEqual({ d20s: [], total: yes.targets[0].attack!.total, hit: true, critical: false });
+      expect(shape(read)).toBe(shape(projectActionCard(no, viewer)));
+    }
+  });
+
+  it('is whole when no effect could act on this attack, or the target is not masked', async () => {
+    await wear(await sword(effect('far', damage(2), { when: { on: 'hit', scope: 'ranged' }, if: ifUndead })));
+    const other = projectActionCard(await against({}, seq(15, 4)), p1) as any;
+    expect(other.targets[0].damage[0].breakdown).not.toBe('');
+    await wear(await sword(effect('plus', damage(2), { if: ifUndead })));
+    const open = projectActionCard(await against({ obscured: false }, seq(15, 4)), p1) as any;
+    expect(open.targets[0].damage[0].breakdown).not.toBe('');
+  });
+
+  it('counts a limited effect that was not chosen, or has no use left', async () => {
+    await wear(await sword(effect('burst', fire, { when: { on: 'hit', scope: 'any' }, if: ifUndead, limit: charges(1) })));
+    const chosen = { itemEffects: ['item:sword:burst'] };
+    const used = projectActionCard(await against({}, seq(15, 4, 3), chosen), p1) as any;
+    const spent = projectActionCard(await against({}, seq(15, 4)), p1) as any;
+    expect(used.targets[0].damage).toEqual([{ total: 9, breakdown: '' }]);
+    expect(shape(spent)).toBe(shape(used));
   });
 });
 

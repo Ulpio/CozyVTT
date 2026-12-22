@@ -44,7 +44,7 @@ import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems,
 import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withFlat, type Aimed, type Marked } from './attackItems';
 import { cardCondition, conditionDc, keptOff, landCondition } from './itemConditions';
 import { ItemUse } from './itemUse';
-import { castItems } from './spellItems';
+import { castItems, spellOf } from './spellItems';
 import { cantripTier } from './dice';
 import { areaTargets } from './areaTargets';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
@@ -542,7 +542,7 @@ export async function resolveTargetedAction(
     if (actorMask) card.actor.maskedName = actorMask;
     const player = actingPlayer(actorToken, actor.character, roles);
     if (player) card.actor.userId = player;
-    use.finish(card);
+    use.finish(card, { attack: spec.autoHit ? undefined : spec.attack, spell: spellOf(spec, slotLevel) });
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     const extra = spec.save?.extraText ?? spec.onHitSave?.extraText ?? spec.extraText;
     if (extra) card.extraText = extra;

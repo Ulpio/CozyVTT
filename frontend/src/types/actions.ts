@@ -247,7 +247,8 @@ export type ActionMonsterState = 'unharmed' | 'wounded' | 'badly-wounded' | 'dow
 
 export interface ActionAttackResult {
   d20s: number[];
-  natural: number;
+  /** Absent, with no `d20s`, when it would tell something of a masked target. */
+  natural?: number;
   total: number;
   hit: boolean;
   critical: boolean;

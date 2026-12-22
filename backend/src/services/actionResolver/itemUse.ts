@@ -9,10 +9,11 @@
 
 import { sentTo, type ActionCard, type ActionCardTarget, type CardHealing, type CardModifier, type DamagePart, type UndoRecord, type UnusedItemOption } from '../../rules/actions/actionCard';
 import { rollDamage } from '../../rules/actions/attackRoll';
+import { tellingParts, tellsOfTarget } from '../../rules/effects/aboutTarget';
 import { effectKey } from '../../rules/effects/collect';
 import { damageTypeLabel } from '../../rules/effects/conditions';
 import type { Rng } from '../../rules/actions/types';
-import type { ActiveEffect, EffectSource, Sourced } from '../../rules/effects/types';
+import type { ActiveEffect, EffectSource, MomentContext, Sourced } from '../../rules/effects/types';
 import { rollDice } from '../../utils/dice-parser';
 import type { ItemEffect } from '../../utils/itemEffects';
 import type { Token } from '../../websocket/shared';
@@ -20,9 +21,6 @@ import { changeHitPoints, raiseTemporaryHitPoints, type HeldSheet, type TokenEdi
 import type { ApplyCondition } from './itemConditions';
 import { useEffect } from './itemEffects';
 
-/** The conditions that tell something of the target. */
-const ABOUT_TARGET = ['targetConcentrating', 'targetHasCondition', 'targetCreatureType'];
-const tellsOfTarget = (effect: ItemEffect | undefined): boolean => effect?.if.some((c) => ABOUT_TARGET.includes(c.is)) ?? false;
 /** Whether it hangs on the target at all, where it stands included: a player who is not sent the target may not know. */
 const dependsOnTarget = (effect: ItemEffect | undefined): boolean => tellsOfTarget(effect) || (effect?.if.some((c) => c.is === 'targetWithin') ?? false);
 
@@ -148,9 +146,14 @@ export class ItemUse {
    * Puts the notes, and the effects chosen that never applied or did nothing, on
    * the card. They and the healing are the GM's alone when they tell of a target
    * off the player's card, or something of a masked one. Run it once the card
-   * names its player and who was sent each target.
+   * names its player and who was sent each target. `at` is the attack or the
+   * cast the effects could act on.
    */
-  finish(card: ActionCard): void {
+  finish(card: ActionCard, at: Pick<MomentContext, 'attack' | 'spell'>): void {
+    const parts = tellingParts(this.active, at);
+    if (parts.length > 0) {
+      for (const target of card.targets) if (target.maskedName) target.keptFromPlayers = parts;
+    }
     const { userId } = card.actor;
     const offCard = (t: ActionCardTarget | undefined) => t !== undefined && userId !== undefined && !sentTo(t, { role: 'PLAYER', userId });
     const open = new Set(this.notes.filter((n) => !n.gmOnly && !offCard(n.target)).map((n) => n.text));
