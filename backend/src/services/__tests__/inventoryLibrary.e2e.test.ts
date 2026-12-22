@@ -532,12 +532,12 @@ describe('the range of a library weapon', () => {
     const sheet = await data();
     expect(sheet.attacks[0].range).toBe(150);
     ok(await equipItem(campaignId, player, characterId, sheet.inventory[0].id, 'both'));
-    expect(await reachOf()).toMatchObject({ kind: 'feet', normal: 150 });
+    expect(await reachOf()).toEqual({ kind: 'feet', normal: 150, long: 600 });
   });
 
   it('is read right on a row saved in metres, and stored in feet when the sheet is next saved', async () => {
     await held(await libraryItem('weapon', bowBase), { range: 45 });
-    expect(await reachOf()).toMatchObject({ kind: 'feet', normal: 150 });
+    expect(await reachOf()).toEqual({ kind: 'feet', normal: 150, long: 600 });
     const saved = await normalizedSheet(campaignId, await data());
     expect(saved.attacks[0].range).toBe(150);
     expect((await normalizedSheet(campaignId, saved)).attacks[0].range).toBe(150);
@@ -547,7 +547,7 @@ describe('the range of a library weapon', () => {
     // 60 typed in feet; 30 typed in metres is kept as 100.
     for (const range of [60, 100]) {
       await held(await libraryItem('weapon', bowBase), { range });
-      expect(await reachOf()).toMatchObject({ kind: 'feet', normal: range });
+      expect(await reachOf()).toEqual({ kind: 'feet', normal: range });
     }
   });
 

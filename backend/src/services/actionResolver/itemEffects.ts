@@ -52,20 +52,21 @@ export interface ItemRules {
 export const wornLibraryItems = (sheet: Sheet) =>
   Array.isArray(sheet?.inventory) ? sheet.inventory.filter((i) => i?.slot !== undefined && typeof i.campaignItemId === 'string') : [];
 
-type KnownItem = LibraryEffects & { kind: LibraryItemKind };
+type KnownItem = LibraryEffects & { kind: LibraryItemKind; baseWeaponRef: unknown };
 
 /** The campaign's library items these entries are, by id, in one read; no query for none. */
 async function readLibrary(campaignId: string, entries: Item[], db: Db): Promise<Map<string, KnownItem>> {
   if (entries.length === 0) return new Map();
   const rows = await db.campaignItem.findMany({
     where: { campaignId, id: { in: [...new Set(entries.map((i) => i.campaignItemId as string))] } },
-    select: { id: true, name: true, kind: true, requiresAttunement: true, effects: true },
+    select: { id: true, name: true, kind: true, requiresAttunement: true, effects: true, baseWeaponRef: true },
   });
   return new Map<string, KnownItem>(
     rows.map((row) => [row.id, {
       name: row.name,
       kind: row.kind as LibraryItemKind,
       requiresAttunement: row.requiresAttunement,
+      baseWeaponRef: row.baseWeaponRef,
       effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[],
     }]),
   );

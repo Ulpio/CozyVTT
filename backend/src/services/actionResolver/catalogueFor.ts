@@ -42,6 +42,16 @@ function sheetRefs(sheet: FifthEditionCharacterData): { bookId: string; slug: st
   return refs.filter((r): r is { bookId: string; slug: string } => typeof r?.bookId === 'string' && typeof r?.slug === 'string');
 }
 
+/** The book weapon each carried copy of a library item is built on, by inventory id. */
+function baseWeapons(sheet: FifthEditionCharacterData, library: Awaited<ReturnType<typeof carriedLibrary>>): Map<string, { bookId: string; slug: string }> {
+  const bases = new Map<string, { bookId: string; slug: string }>();
+  for (const { id, campaignItemId } of sheet.inventory ?? []) {
+    const ref = campaignItemId ? (library.get(campaignItemId)?.baseWeaponRef as Ref) : undefined;
+    if (id && typeof ref?.bookId === 'string' && typeof ref.slug === 'string') bases.set(id, { bookId: ref.bookId, slug: ref.slug });
+  }
+  return bases;
+}
+
 /** The spells and weapons a sheet points at, and those of `others`, from the books the campaign uses, keyed `bookId/slug`. */
 async function compendiumFor(campaignId: string, sheet: FifthEditionCharacterData, others: { bookId: string; slug: string }[]) {
   const spells = new Map<string, CompendiumSpell>();
@@ -122,13 +132,14 @@ export async function catalogueFor(
     const stored = await normalizedSheet(campaignId, sheet);
     const library = await carriedLibrary(campaignId, stored);
     const [uses, granted] = library.size > 0 ? [itemUseOptions(stored.inventory ?? [], library), itemSpellOptions(stored.inventory ?? [], library)] : [[], []];
+    const bases = baseWeapons(stored, library);
     const on = stored.concentratingOn;
     const held = on?.fromItem ? on.compendiumRef : undefined;
     const [{ spells, weapons, gear }, features] = await Promise.all([
-      compendiumFor(campaignId, stored, [...granted.map((g) => g.grant.spell), ...(held ? [held] : [])]), known ?? featuresFor(campaignId, stored),
+      compendiumFor(campaignId, stored, [...granted.map((g) => g.grant.spell), ...(held ? [held] : []), ...bases.values()]), known ?? featuresFor(campaignId, stored),
     ]);
     const entryOf = (ref: { bookId: string; slug: string }) => spells.get(`${ref.bookId}/${ref.slug}`);
-    const specs = characterActions(stored, spells, weapons, gear);
+    const specs = characterActions(stored, spells, weapons, gear, bases);
     // A spell held from an item goes on though the item is put away or used up.
     const heldEntry = held && entryOf(held);
     if (held && heldEntry && !specs.some((s) => s.option.id === `spell:${held.bookId}/${held.slug}`)) specs.push(heldSpellAction(held, heldEntry, stored));

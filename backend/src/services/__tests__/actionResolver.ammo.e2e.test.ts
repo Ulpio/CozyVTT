@@ -217,6 +217,65 @@ describe('a shot in a Faithful campaign', () => {
   });
 });
 
+describe('a library weapon, whose row points at no book', () => {
+  /** The bow or the dagger in hand as a copy of a library item built on it; `row` is laid over the attack row, as saved. */
+  const holdLibrary = async (slug: 'arco-longo' | 'adaga', row: Record<string, unknown> = {}) => {
+    const base = await prisma.campaignItem.create({
+      data: { campaignId, createdById: gmId, name: 'Arma élfica', kind: 'weapon', rarity: 'rare', baseWeaponRef: ref(slug) },
+    });
+    const bow = slug === 'arco-longo';
+    await patch((s) => {
+      const arrows = s.inventory.find((i: any) => i.id === 'arrows');
+      s.inventory = [{ id: 'lib', name: 'Arma élfica', quantity: 1, slot: bow ? 'both' : 'main', equipped: true, campaignItemId: base.id }, arrows];
+      s.attacks = [{
+        name: 'Arma élfica', itemId: 'lib', attackBonus: 20, damageRoll: bow ? '1d8' : '1d4', damageType: 'perfurante',
+        range: bow ? 150 : 20, properties: bow ? ['munição', 'pesada', 'duas mãos'] : ['leve', 'acuidade', 'arremesso'], ...row,
+      }];
+    });
+  };
+  const goblinAt = (x: number) => prisma.map.update({
+    where: { id: mapId },
+    data: { tokens: tokens().map((t) => (t.id === 'goblin' ? { ...t, position: { x, y: 10 } } : t)) },
+  });
+  const listed = async (id: string) => {
+    const list = await listActions(campaignId, p1, mapId, 'ranger');
+    if ('error' in list) throw new Error(list.error);
+    return list.options.find((o) => o.id === id);
+  };
+
+  // 45 is a row saved in the book's metres; 150 is feet.
+  it.each([[150], [45]])('fires arrows, and shoots past its normal range with disadvantage (range saved as %s)', async (range) => {
+    await holdLibrary('arco-longo', { range });
+    expect(await listed('attack:0')).toMatchObject({ reach: { kind: 'feet', normal: 150, long: 600 }, ammunition: { slug: 'flechas-20', label: 'flechas' } });
+    await goblinAt(60);
+    const out = ok(await shoot());
+    expect(out.card).toMatchObject({ mode: 'disadvantage', disadvantageReason: 'long-range' });
+    expect(await count('arrows')).toBe(19);
+    expect((await data()).ammoToRecover).toEqual({ 'flechas-20': 1 });
+    await patch((s) => { s.inventory.find((i: any) => i.id === 'arrows').quantity = 0; });
+    expect(await shoot()).toEqual({ ok: false, error: 'Sem flechas.' });
+  });
+
+  it('keeps the range typed on the row as its limit, and what else was typed', async () => {
+    await holdLibrary('arco-longo', { range: 100, damageRoll: '2d8+3' });
+    expect((await listed('attack:0'))?.reach).toEqual({ kind: 'feet', normal: 100 });
+    await goblinAt(60);
+    expect((await shoot()).ok).toBe(false);
+    await goblinAt(20);
+    ok(await shoot());
+    expect(await count('arrows')).toBe(19);
+    expect((await data()).attacks[0]).toMatchObject({ range: 100, damageRoll: '2d8+3' });
+  });
+
+  it('throws a dagger past its normal range too, and spends nothing', async () => {
+    await holdLibrary('adaga');
+    expect((await listed('attack:0'))?.reach).toEqual({ kind: 'feet', normal: 5 });
+    expect((await listed('attack:0:thrown'))?.reach).toEqual({ kind: 'feet', normal: 20, long: 60 });
+    ok(await shoot({ actionId: 'attack:0:thrown' }));
+    expect(await count('arrows')).toBe(20);
+  });
+});
+
 describe('listing a weapon that fires ammunition', () => {
   it('tells the bar which gear it fires, and lists nothing of the kind for a thrown dagger', async () => {
     const bow = await listActions(campaignId, p1, mapId, 'ranger');

@@ -421,6 +421,8 @@ export function characterActions(
   weapons: Map<string, CompendiumWeapon>,
   /** Gear names keyed `bookId/slug`, for the ammunition weapons fire. */
   gear: Map<string, string> = new Map(),
+  /** The book weapon each library item in the inventory is built on, by inventory id. */
+  bases: Map<string, { bookId: string; slug: string }> = new Map(),
 ): ResolvedActionSpec[] {
   const out: ResolvedActionSpec[] = [];
   const itemSlots = new Map((sheet?.inventory ?? []).map((i) => [i.id, i.slot] as const));
@@ -471,11 +473,16 @@ export function characterActions(
     }
     const wpn = atk.compendiumRef ? weapons.get(key(atk.compendiumRef)) : undefined;
     const props = new Set([...(atk.properties ?? []), ...(wpn?.data.properties ?? [])].map((p) => p.trim().toLowerCase()));
+    // A library weapon's row points at no book: its ammunition is its base's,
+    // and so are its ranges while the row still has the range it was given.
+    const bookRef = atk.compendiumRef ?? (atk.itemId ? bases.get(atk.itemId) : undefined);
+    const built = !atk.compendiumRef && bookRef ? weapons.get(key(bookRef)) : undefined;
+    const ranges = wpn ?? (typeof built?.data.normalRange === 'number' && atk.range === metresToFeet(built.data.normalRange) ? built : undefined);
     const thrownWeapon = props.has('arremesso') || props.has('thrown');
     const reachWeapon = props.has('alcance') || props.has('reach');
     const finesse = props.has('acuidade') || props.has('finesse');
     // The sheet's own range (feet), for a weapon the book gives none.
-    const sheetRange = typeof atk.range === 'number' && atk.range > 5 && typeof wpn?.data.normalRange !== 'number' ? atk.range : undefined;
+    const sheetRange = typeof atk.range === 'number' && atk.range > 5 && typeof ranges?.data.normalRange !== 'number' ? atk.range : undefined;
 
     const damage: Damage[] = [];
     const base = damageOf(atk.damageRoll, atk.damageType);
@@ -490,9 +497,9 @@ export function characterActions(
     }
 
     let reach: Reach;
-    if (wpn?.data.range === 'ranged' && typeof wpn.data.normalRange === 'number') {
-      reach = { kind: 'feet', normal: metresToFeet(wpn.data.normalRange) };
-      if (typeof wpn.data.longRange === 'number') reach.long = metresToFeet(wpn.data.longRange);
+    if (ranges?.data.range === 'ranged' && typeof ranges.data.normalRange === 'number') {
+      reach = { kind: 'feet', normal: metresToFeet(ranges.data.normalRange) };
+      if (typeof ranges.data.longRange === 'number') reach.long = metresToFeet(ranges.data.longRange);
     } else if (sheetRange !== undefined && !thrownWeapon) {
       reach = { kind: 'feet', normal: sheetRange };
     } else {
@@ -500,7 +507,7 @@ export function characterActions(
     }
 
     const option: ActionOption = { id: `attack:${i}`, name: atk.name, group: 'attack', resolution: 'attack', reach, cost: 'attack' };
-    if (wpn ? wpn.data.range !== 'ranged' : sheetRange === undefined || thrownWeapon) option.meleeWeapon = true;
+    if (ranges ? ranges.data.range !== 'ranged' : sheetRange === undefined || thrownWeapon) option.meleeWeapon = true;
     // An item in hand is held one way or the other: no grip to choose.
     if (versatile && !grip) option.grips = ['one', 'two'];
     const spec: ResolvedActionSpec = { option, attackBonus: atk.attackBonus, damage, source: 'weapon', row: i };
@@ -512,18 +519,18 @@ export function characterActions(
     const written = [atk.damageRoll, ...(atk.additionalDamage ?? []).map((d) => d.damageRoll)];
     if (written.every((d) => typeof d !== 'string' || d.trim() === '')) spec.noDamage = true;
     if (grip) spec.grip = grip;
-    const fires = wpn?.data.ammunition;
-    if (atk.compendiumRef && typeof fires === 'string' && fires) {
-      spec.ammunition = { slug: fires, label: ammunitionLabel(gear.get(`${atk.compendiumRef.bookId}/${fires}`), fires) };
+    const fires = (wpn ?? built)?.data.ammunition;
+    if (bookRef && typeof fires === 'string' && fires) {
+      spec.ammunition = { slug: fires, label: ammunitionLabel(gear.get(`${bookRef.bookId}/${fires}`), fires) };
     }
     if (finesse) spec.finesse = true;
     out.push(spec);
 
     let thrown: Reach | undefined;
-    if (thrownWeapon && typeof wpn?.data.normalRange === 'number' && wpn.data.range === 'melee') {
-      thrown = { kind: 'feet', normal: metresToFeet(wpn.data.normalRange) };
-      if (typeof wpn.data.longRange === 'number') thrown.long = metresToFeet(wpn.data.longRange);
-    } else if (thrownWeapon && sheetRange !== undefined && wpn?.data.range !== 'ranged') {
+    if (thrownWeapon && typeof ranges?.data.normalRange === 'number' && ranges.data.range === 'melee') {
+      thrown = { kind: 'feet', normal: metresToFeet(ranges.data.normalRange) };
+      if (typeof ranges.data.longRange === 'number') thrown.long = metresToFeet(ranges.data.longRange);
+    } else if (thrownWeapon && sheetRange !== undefined && ranges?.data.range !== 'ranged') {
       thrown = { kind: 'feet', normal: sheetRange };
     }
     if (thrown) {
