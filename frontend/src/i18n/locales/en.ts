@@ -108,6 +108,7 @@ const en = {
   gmNotice: {
     label: 'GM notice',
     several: 'GM notice ({{count}})',
+    received: '{{name}} received: {{item}}',
     labelTo: 'GM notice to {{name}}',
     close: 'Close',
   },
@@ -167,8 +168,8 @@ const en = {
     giving: 'Giving…',
     cancel: 'Cancel',
     noConnection: 'Not connected to the server.',
-    delivered: 'Item delivered',
-    deliveredNoNotice: 'Item delivered, no notice: nobody plays this character',
+    delivered: 'Item delivered to {{name}}',
+    deliveredNoNotice: 'Item delivered to {{name}}, no notice: nobody plays this character',
   },
 
   gmToolRefusal: {
@@ -495,6 +496,8 @@ const en = {
     attuned: 'Attuned',
     attunedItem: '{{name}}, attuned',
     notAttuned: 'Not attuned yet',
+    needsAttunement: 'Needs attunement',
+    whereUsed: 'To use it on the map: action bar, under Items.',
     attuneToo: 'This item only works in full once you attune to it.',
     stowed: 'Put away in the backpack: {{names}}.',
     empty: 'Empty',
@@ -1737,6 +1740,7 @@ const en = {
     loadMoreFailed: 'Failed to load more messages',
     empty: 'No messages yet',
     emptyHint: 'Start a conversation with your party',
+    onlyYou: 'Only you can see this.',
     onlyYouAnd: 'Only you and {{name}} can see this.',
     noLongerInCampaign: '{{name}} is no longer in the campaign.',
     isTheGM: '{{name}} is the GM.',

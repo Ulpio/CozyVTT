@@ -482,7 +482,7 @@ export default function CampaignRoster() {
             campaignId={campaign.id}
             characterId={giveItemTo}
             characterName={name}
-            onGiven={(noticeSent) => showToast(t(noticeSent ? 'giveItem.delivered' : 'giveItem.deliveredNoNotice'), 'success')}
+            onGiven={(noticeSent) => showToast(t(noticeSent ? 'giveItem.delivered' : 'giveItem.deliveredNoNotice', { name }), 'success')}
             onClose={() => setGiveItemTo(null)}
           />
         );

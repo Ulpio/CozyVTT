@@ -14,6 +14,8 @@ vi.mock('@/contexts/WebSocketContext', () => ({
   }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'me', displayName: 'Ash' } }) }));
+const table = vi.hoisted(() => ({ campaign: null as { characters: { id: string; name: string }[] } | null }));
+vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => table }));
 vi.mock('@/utils/localItemIcons', () => ({
   loadLocalItemIcons: () => Promise.resolve(),
   localItemIconUrl: () => null,
@@ -34,6 +36,11 @@ import { useGmNoticeStore } from '@/stores/gmNoticeStore';
 import { useActionStore } from '@/stores/actionStore';
 import { ItemIcon } from '@/components/character-sheets/fifth-edition/components/ItemIcon';
 
+const noticeRow: Message = {
+  id: 'n1', campaignId: 'c', userId: 'dm', user: { id: 'dm', displayName: 'Dana' }, type: MessageType.WHISPER,
+  content: 'Meet me at the inn', metadata: null, createdAt: new Date().toISOString(), recipientId: 'me', recipient: null,
+};
+
 /** The cards, with their store fed as the campaign page does it. */
 function OnThePage() {
   useGmNoticeSync();
@@ -50,6 +57,7 @@ beforeEach(() => {
   cleanup();
   ws.handlers.clear();
   useGmNoticeStore.getState().clear();
+  table.campaign = null;
   useActionStore.setState({ pending: null });
 });
 
@@ -135,6 +143,24 @@ describe('the GM notice cards', () => {
     send(notice('n1', 'Você recebeu: Flechas ×20', { metadata: { kind: 'gmNotice', characterId: 'c1', item: { name: 'Flechas', quantity: 20 } } }));
     expect(screen.getByText('Você recebeu: Flechas ×20')).toBeInTheDocument();
     expect(screen.getByTestId('item-icon')).toBeInTheDocument();
+  });
+
+  it('names the character that got the item, on the card and in the chat', () => {
+    table.campaign = { characters: [{ id: 'c1', name: 'Zilda' }, { id: 'c2', name: 'Bento' }] };
+    const given = { kind: 'gmNotice', characterId: 'c1', item: { name: 'Flechas', quantity: 20 } };
+    render(<OnThePage />);
+    send(notice('n1', 'Você recebeu: Flechas ×20', { metadata: given }));
+    send(notice('n2', 'Meet me at the inn'));
+    expect(screen.getAllByTestId('gm-notice-text').map((e) => e.textContent)).toEqual(['Meet me at the inn', 'Zilda received: Flechas ×20']);
+    cleanup();
+    render(<ChatMessage message={{ ...noticeRow, content: 'Você recebeu: Flechas ×20', metadata: given }} whisperLabel="Whisper from Dana" whisperPeer="Dana" sentByGM />);
+    expect(screen.getByText('Zilda received: Flechas ×20')).toBeInTheDocument();
+  });
+
+  it('says a whisper to oneself is for oneself alone', () => {
+    render(<ChatMessage message={{ ...noticeRow, userId: 'me', recipientId: 'me' }} isCurrentUser whisperLabel="Whisper to Ash" whisperPeer="Ash" />);
+    expect(screen.getByText('Only you can see this.')).toBeInTheDocument();
+    expect(screen.queryByText(/Only you and/)).not.toBeInTheDocument();
   });
 
   it('hands the item icon the compendium reference, when the notice has one', () => {

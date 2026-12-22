@@ -112,6 +112,7 @@ const ptBR: Messages = {
     label: 'Aviso do mestre',
     several: 'Avisos do mestre ({{count}})',
     labelTo: 'Aviso do mestre para {{name}}',
+    received: '{{name}} recebeu: {{item}}',
     close: 'Fechar',
   },
 
@@ -170,8 +171,8 @@ const ptBR: Messages = {
     giving: 'Dando…',
     cancel: 'Cancelar',
     noConnection: 'Sem conexão com o servidor.',
-    delivered: 'Item entregue',
-    deliveredNoNotice: 'Item entregue, sem aviso: ninguém joga com esse personagem',
+    delivered: 'Item entregue a {{name}}',
+    deliveredNoNotice: 'Item entregue a {{name}}, sem aviso: ninguém joga com esse personagem',
   },
 
   gmToolRefusal: {
@@ -498,6 +499,8 @@ const ptBR: Messages = {
     attuned: 'Sintonizado',
     attunedItem: '{{name}}, sintonizado',
     notAttuned: 'Falta sintonizar',
+    needsAttunement: 'Exige sintonização',
+    whereUsed: 'Para usar no mapa: barra de ações, em Itens.',
     attuneToo: 'Este item só funciona por inteiro depois de sintonizar.',
     stowed: 'Foi para a mochila: {{names}}.',
     empty: 'Vazio',
@@ -1738,6 +1741,7 @@ const ptBR: Messages = {
     loadMoreFailed: 'Não foi possível carregar mais mensagens',
     empty: 'Nenhuma mensagem ainda',
     emptyHint: 'Comece uma conversa com o seu grupo',
+    onlyYou: 'Só você pode ver isto.',
     onlyYouAnd: 'Só você e {{name}} podem ver isto.',
     noLongerInCampaign: '{{name}} não está mais na campanha.',
     isTheGM: '{{name}} é o mestre.',

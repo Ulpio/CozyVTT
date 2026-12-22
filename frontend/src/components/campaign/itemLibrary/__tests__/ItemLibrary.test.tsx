@@ -226,7 +226,7 @@ describe('giving and restoring', () => {
 
     giveItem.mockResolvedValueOnce({ ok: true, noticeSent: true });
     await user.click(give);
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item entregue', 'success'));
+    await waitFor(() => expect(showToast).toHaveBeenCalledWith('Item entregue a Átila', 'success'));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Dar Lâmina da Vigília' })).not.toBeInTheDocument());
   });
 

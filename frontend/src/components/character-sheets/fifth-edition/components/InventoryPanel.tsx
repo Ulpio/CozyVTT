@@ -197,6 +197,9 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
   // A library item goes where its kind is worn; the server checks it again.
   const offered = opened ? (openedFromLibrary ? (slotsForKind(openedFromLibrary.kind) as InventorySlot[]) : slotsFor(opened)) : [];
   const detailActions = opened && mayAct ? offered.filter((s) => s !== opened.slot) : [];
+  // What is worn is used from the action bar; a consumable has its button here.
+  const usedFromBar = !!opened && opened.slot !== undefined && !lacksAttunement(opened)
+    && !!openedFromLibrary && openedFromLibrary.kind !== 'consumable' && openedFromLibrary.effects.some((e) => e.when.on === 'use' || e.do.do === 'grantSpell');
   // An attuned item can always end it.
   const needsAttunement = !!opened && (!!opened.attuned || lacksAttunement(opened));
 
@@ -271,6 +274,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
                 </span>
                 <span className="line-clamp-2 w-full text-xs text-ink wrap-break-word">{item.name}</span>
                 {attunedMark(item)}
+                {lacksAttunement(item) && <span className="text-xs text-ink-secondary">{t('inventoryPanel.needsAttunement')}</span>}
               </button>
             ))}
           </div>
@@ -322,6 +326,8 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
             </div>
           )}
           {opened.notes && <p className="text-sm text-ink-muted">{opened.notes}</p>}
+          {opened.slot === undefined && lacksAttunement(opened) && <p className="text-sm text-ink-secondary">{t('inventoryPanel.attuneToo')}</p>}
+          {mayAct && usedFromBar && <p className="text-sm text-ink-secondary">{t('inventoryPanel.whereUsed')}</p>}
           {report?.inDetail && reportLine}
           {mayAct && (
             <div role="group" aria-label={t('inventoryPanel.itemActions')} className="flex flex-wrap gap-2">

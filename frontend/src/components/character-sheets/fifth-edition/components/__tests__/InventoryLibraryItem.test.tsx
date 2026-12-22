@@ -212,9 +212,9 @@ describe('a compendium magic item on the sheet', () => {
   });
 });
 
-describe('attunement on the sheet', () => {
-  const loose = { id: 'staff', name: 'Cajado do Trovão', campaignItemId: 'ci-staff', requiresAttunement: true };
+const loose = { id: 'staff', name: 'Cajado do Trovão', campaignItemId: 'ci-staff', requiresAttunement: true };
 
+describe('attunement on the sheet', () => {
   it('after equipping an item that needs it, says so and keeps the item open to attune', async () => {
     show([entry(loose)]);
     fireEvent.click(screen.getByRole('button', { name: 'Cajado do Trovão' }));
@@ -250,6 +250,32 @@ describe('attunement on the sheet', () => {
     expect(within(screen.getByRole('group', { name: 'Mochila' })).getByText('Sintonizado')).toBeInTheDocument();
     expect(within(screen.getByRole('group', { name: 'Pescoço' })).getByText('Falta sintonizar')).toBeInTheDocument();
     expect(screen.getAllByText('Falta sintonizar')).toHaveLength(1);
+  });
+});
+
+describe('what the sheet says of an item before it is asked', () => {
+  it('says in the backpack that an item needs attunement', async () => {
+    show([entry(loose), entry({ id: 'rope', name: 'Corda' })]);
+    const inBackpack = within(screen.getByRole('group', { name: 'Mochila' }));
+    expect(await inBackpack.findAllByText('Exige sintonização')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Cajado do Trovão' }));
+    expect(screen.getByText('Este item só funciona por inteiro depois de sintonizar.')).toBeInTheDocument();
+  });
+
+  it('says where an equipped item is used, once it can be', async () => {
+    const where = 'Para usar no mapa: barra de ações, em Itens.';
+    show([entry({ ...loose, slot: 'main', equipped: true, attuned: true }), entry({ id: 'ring', name: 'Anel de Proteção', campaignItemId: 'ci-ring', slot: 'ring1', equipped: true })]);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mão principal' })).getByRole('button'));
+    expect(await screen.findByText(where)).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Anel 1' })).getByRole('button'));
+    expect(screen.queryByText(where)).toBeNull();
+  });
+
+  it('does not send anyone to the bar for an item still to be attuned to', async () => {
+    show([entry({ ...loose, slot: 'main', equipped: true })]);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Mão principal' })).getByRole('button'));
+    expect(await screen.findByText('Dispara um raio.')).toBeInTheDocument();
+    expect(screen.queryByText(/barra de ações/)).toBeNull();
   });
 });
 
