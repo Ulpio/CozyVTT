@@ -49,3 +49,27 @@ it("ticks the system's books but the English SRD, and creates the campaign with 
   await userEvent.click(screen.getByRole('button', { name: 'Create Campaign' }));
   await waitFor(() => expect(createCampaign).toHaveBeenCalledWith(expect.objectContaining({ gameSystem: 'FIFTH_EDITION', bookIds: ['phb', 'srd'] })));
 });
+
+it('forgets the book choices when it is cancelled, and after a campaign is made', async () => {
+  const shown = (isOpen: boolean) => <CreateCampaignModal isOpen={isOpen} onClose={() => {}} onSuccess={() => {}} />;
+  const view = render(shown(true));
+  const phb = () => screen.getByRole('checkbox', { name: 'Livro do Jogador' });
+  const reopen = async () => {
+    view.rerender(shown(false));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    view.rerender(shown(true));
+  };
+  await waitFor(() => expect(phb()).toBeChecked());
+  await userEvent.click(phb());
+  await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  await reopen();
+  expect(phb()).toBeChecked();
+  expect(screen.getByRole('checkbox', { name: 'SRD 5.1' })).not.toBeChecked();
+
+  await userEvent.click(phb());
+  await userEvent.type(screen.getByPlaceholderText('The Lantern Road'), 'Mesa');
+  await userEvent.click(screen.getByRole('button', { name: 'Create Campaign' }));
+  await waitFor(() => expect(createCampaign).toHaveBeenCalled());
+  await reopen();
+  expect(phb()).toBeChecked();
+});

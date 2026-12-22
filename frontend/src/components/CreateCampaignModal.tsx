@@ -18,6 +18,10 @@ import { CAMPAIGN_LIMITS } from '@/constants/campaignLimits';
 /** The system a new campaign starts on: the one the compendium and the guided creation are for. */
 const FIRST_SYSTEM = GameSystem.FIFTH_EDITION;
 
+/** The books a new campaign starts with: its system's, but the English SRD. */
+const firstBooks = (books: CompendiumBook[] | null, system: GameSystem | null): string[] =>
+  (books ?? []).filter((b) => system && b.gameSystem === system && b.id !== 'srd').map((b) => b.id);
+
 interface CreateCampaignModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -55,20 +59,25 @@ export default function CreateCampaignModal({
 
   const systemBooks = allBooks?.filter((b) => gameSystem && b.gameSystem === gameSystem) ?? [];
 
-  // A new campaign starts with its system's books but the English SRD.
   useEffect(() => {
-    setBookIds((allBooks ?? []).filter((b) => gameSystem && b.gameSystem === gameSystem && b.id !== 'srd').map((b) => b.id));
+    setBookIds(firstBooks(allBooks, gameSystem));
   }, [allBooks, gameSystem]);
 
+  // The books are set here too: the system may be the first one already, and
+  // then the effect above has nothing to follow.
+  const reset = useCallback(() => {
+    setName('');
+    setGameSystem(FIRST_SYSTEM);
+    setBookIds(firstBooks(allBooks, FIRST_SYSTEM));
+    setDescription('');
+    setError('');
+  }, [allBooks]);
+
   const handleClose = useCallback(() => {
-    if (!loading) {
-      setName('');
-      setGameSystem(FIRST_SYSTEM);
-      setDescription('');
-      setError('');
-      onClose();
-    }
-  }, [loading, onClose]);
+    if (loading) return;
+    reset();
+    onClose();
+  }, [loading, onClose, reset]);
 
   const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -90,10 +99,7 @@ export default function CreateCampaignModal({
         ...(allBooks && gameSystem ? { bookIds } : {}),
       });
 
-      // Reset form
-      setName('');
-      setGameSystem(FIRST_SYSTEM);
-      setDescription('');
+      reset();
 
       // Notify parent
       onSuccess(campaign);
