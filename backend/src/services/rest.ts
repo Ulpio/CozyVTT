@@ -6,7 +6,8 @@
  * its roll plus Constitution. A long rest gives back hit points up to the
  * maximum, zeroes temporary hit points, every slot and pool, half the hit dice
  * (at least one) of each pool, and ends every running state with its condition
- * on the character's tokens on the current map. Either gives back the uses of
+ * on the character's tokens on the current map, and concentration with its
+ * mark on every map. Either gives back the uses of
  * library items' effects that recharge on it. Neither is possible while a
  * fight is on. One card is posted per rest, listing for each character what
  * came back, and it records the sheets as they were so the GM can undo it.
@@ -32,6 +33,7 @@ import { resourcePools, stateNameOf, type ActorFeature } from '../rules/actions/
 import type { ActionCard, Viewer } from '../rules/actions/actionCard';
 import { NOT_YOUR_TOKEN, afterCommit, announce, chatName, inMapLock, mapTokensTx, refuse, writeSheets, writeTokens, type HeldSheet, type Refusal, type Sheet, setCondition } from './actionResolver/common';
 import { featuresFor } from './actionResolver/catalogueFor';
+import { endConcentration } from './actionResolver/concentration';
 import { effectiveOf, holdSheetsWithItems } from './actionResolver/itemEffects';
 import { spentItemUses } from './actionResolver/restUndo';
 
@@ -268,6 +270,11 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
+      if (kind === 'long') {
+        const on = sheet.data.concentratingOn?.name;
+        endConcentration(edits.tokens.find((t) => t?.characterId === id)?.id ?? '', sheet, edits, undo);
+        if (on) came.push(`fim da concentração em ${on}`);
+      }
       const spends = hitDice.filter((h) => h.characterId === id);
       if (spends.length > 0) {
         const spent = spendHitDice(sheet, spends, rng);

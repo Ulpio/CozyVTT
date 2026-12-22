@@ -233,6 +233,28 @@ describe('a long rest', () => {
     expect(after.find((t) => t.id === 'barb').conditions).toEqual([]);
   });
 
+  it('ends concentration, with its mark on every map, and the undo brings both back; a short rest does not', async () => {
+    const on = { name: 'Teia inventada' };
+    const other = await prisma.map.create({
+      data: { campaignId, name: 'Outro', imageUrl: '', baseLayerUrl: '', width: 100, height: 100, gridSize: 50, annotations: [], tokens: [token({ id: 'f2', name: 'f2', position: { x: 1, y: 1 }, characterId: ids.fighter, type: 'player', conditions: ['Concentrating'] })] },
+    });
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: (map.tokens as any[]).map((t) => (t.id === 'fighter' ? { ...t, conditions: ['Concentrating'] } : t)) } });
+    const marks = async () => Promise.all([[mapId, 'fighter'], [other.id, 'f2']].map(async ([id, tokenId]) =>
+      ((await prisma.map.findUniqueOrThrow({ where: { id } })).tokens as any[]).find((t) => t.id === tokenId).conditions));
+    await setSheet('fighter', (s) => { s.concentratingOn = on; });
+
+    ok(await takeRest(campaignId, p1, [ids.fighter], 'short'));
+    expect((await data('fighter')).concentratingOn).toEqual(on);
+    const out = ok(await takeRest(campaignId, p1, [ids.fighter], 'long'));
+    expect((await data('fighter')).concentratingOn).toBeNull();
+    expect(await marks()).toEqual([[], []]);
+    expect(out.card.extraText).toContain('fim da concentração em Teia inventada');
+    ok(await undoAction(campaignId, gm, out.messageId));
+    expect((await data('fighter')).concentratingOn).toEqual(on);
+    expect(await marks()).toEqual([['Concentrating'], ['Concentrating']]);
+  });
+
   it('never gives back more hit dice than the pool holds', async () => {
     await setSheet('fighter', (s) => { s.hitDice[0].remaining = 3; });
     ok(await takeRest(campaignId, p1, [ids.fighter], 'long'));
