@@ -3241,7 +3241,7 @@ const ptBR: Messages = {
       noResults: 'Nada encontrado.',
       chosen: 'Escolhida: {{name}}',
       clearChoice: 'Remover',
-      weight: 'Peso (lb)',
+      weight: 'Peso (kg)',
       value: 'Valor (po)',
       icon: 'Ícone',
       noIcon: 'Nenhum',

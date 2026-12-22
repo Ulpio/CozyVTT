@@ -12,6 +12,7 @@ import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
 import { ITEM_KINDS, RARITIES, type ItemEffect, type LibraryItemKind, type Rarity } from '@/utils/itemEffects';
+import { poundsToShown, shownToPounds } from '@/utils/weightUnit';
 import { kindLabel, rarityLabel } from '@/utils/itemEffectText';
 import type { BookRef, CampaignItem, CampaignItemInput } from '@/types/campaignItems';
 import EffectRow from './EffectRow';
@@ -54,7 +55,7 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirt
   const [requiresAttunement, setRequiresAttunement] = useState(item?.requiresAttunement ?? false);
   const [baseWeapon, setBaseWeapon] = useState<PickedEntry | null>(item?.baseWeaponRef ?? null);
   const [baseArmor, setBaseArmor] = useState<PickedEntry | null>(item?.baseArmorRef ?? null);
-  const [weight, setWeight] = useState(item?.weight != null ? String(item.weight) : '');
+  const [weight, setWeight] = useState(item?.weight != null ? poundsToShown(item.weight) : '');
   const [value, setValue] = useState(item?.value != null ? String(item.value) : '');
   const [icon, setIcon] = useState(item?.icon ?? '');
   const [description, setDescription] = useState(item?.description ?? '');
@@ -96,7 +97,7 @@ export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirt
       rarity,
       requiresAttunement,
       ...(icon ? { icon } : {}),
-      ...(weightValue !== undefined ? { weight: weightValue } : {}),
+      ...(weightValue !== undefined ? { weight: shownToPounds(weightValue) } : {}),
       ...(valueValue !== undefined ? { value: valueValue } : {}),
       ...(baseWeaponRef ? { baseWeaponRef } : {}),
       ...(baseArmorRef ? { baseArmorRef } : {}),

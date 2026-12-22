@@ -29,6 +29,7 @@ import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { itemCategory } from '@/utils/itemIcons';
 import { wornSlotsForSlug, type InventorySlot } from '@/utils/inventory';
 import { serverText } from '@/utils/serverText';
+import { kilograms } from '@/utils/weightUnit';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency } from '@/types/game-systems';
 import ItemIcon from './ItemIcon';
 import UseConsumable from './UseConsumable';
@@ -83,8 +84,6 @@ function slotsFor(item: InventoryItem): InventorySlot[] {
 type HandSlot = 'main' | 'off' | 'armor' | 'ammo';
 const WORN_SLOTS = ['head', 'neck', 'cloak', 'hands', 'feet', 'waist', 'ring1', 'ring2'] as const;
 type WornSlot = (typeof WORN_SLOTS)[number];
-
-const kg = (lb: number) => Math.round((lb / 2) * 100) / 100;
 
 export function InventoryPanel({ characterId, campaignId, inventory = [], currency, strengthScore, ammoToRecover, detailLevel, canAct = false, hp, onUse }: InventoryPanelProps) {
   const { t, i18n } = useTranslation();
@@ -279,7 +278,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
         {faithful && strengthScore != null && (
           <div className="mt-3">
             <p className="text-xs text-ink-secondary">
-              {t('inventoryPanel.load', { total: number(kg(totalLb)), capacity: number(kg(carryingCapacity(strengthScore).carry)) })}
+              {t('inventoryPanel.load', { total: number(kilograms(totalLb)), capacity: number(kilograms(carryingCapacity(strengthScore).carry)) })}
             </p>
             <div className="mt-1 h-2 overflow-hidden rounded-full bg-ink/15">
               <div className="h-full bg-moss-green" style={{ width: `${Math.min(100, (totalLb / Math.max(1, carryingCapacity(strengthScore).carry)) * 100)}%` }} />
@@ -298,7 +297,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
             <span className="font-semibold text-ink">{t('inventoryPanel.quantity', { count: opened.quantity ?? 1, name: opened.name })}</span>
             <button type="button" onClick={() => { setReport(null); setOpenId(null); }} className="ml-auto text-sm text-ink-muted hover:text-ink">{t('inventoryPanel.close')}</button>
           </div>
-          {faithful && opened.weight != null && <p className="text-sm text-ink-secondary">{t('inventoryPanel.weight', { kg: number(kg(opened.weight * (opened.quantity ?? 1))) })}</p>}
+          {faithful && opened.weight != null && <p className="text-sm text-ink-secondary">{t('inventoryPanel.weight', { kg: number(kilograms(opened.weight * (opened.quantity ?? 1))) })}</p>}
           {openedLibrary === 'removed' && <p className="text-sm italic text-ink-muted">{t('inventoryPanel.libraryRemoved')}</p>}
           {openedFromLibrary && (
             <div className="space-y-1">

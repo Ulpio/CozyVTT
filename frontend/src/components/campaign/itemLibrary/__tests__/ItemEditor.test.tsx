@@ -151,9 +151,9 @@ describe('ItemEditor', () => {
     const save = screen.getByRole('button', { name: 'Salvar' });
     expect(save).toHaveAccessibleDescription(/Dê um nome ao item/);
     await user.type(screen.getByLabelText('Nome'), 'Anel');
-    await user.type(screen.getByLabelText('Peso (lb)'), 'muito');
+    await user.type(screen.getByLabelText('Peso (kg)'), 'muito');
     expect(save).toHaveAccessibleDescription(/O peso precisa ser um número/);
-    await user.clear(screen.getByLabelText('Peso (lb)'));
+    await user.clear(screen.getByLabelText('Peso (kg)'));
     expect(save).not.toHaveAccessibleDescription();
 
     await user.click(screen.getByRole('button', { name: '+ efeito' }));
@@ -236,6 +236,21 @@ describe('ItemEditor', () => {
     await user.selectOptions(within(row).getByLabelText('Faz'), 'extraDamage');
     await user.selectOptions(within(row).getByLabelText('Quando'), 'castSpell');
     expect(values('Faz')).not.toContain('applyCondition');
+  });
+
+  it('takes the weight in kg and stores pounds, as the books and the backpack convert them', async () => {
+    const user = userEvent.setup();
+    const first = editor(stored({ weight: 3 }));
+    const weight = screen.getByLabelText('Peso (kg)');
+    expect(weight).toHaveValue('1,5');
+    await user.clear(weight);
+    await user.type(weight, '2,25');
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-1', expect.objectContaining({ weight: 4.5 })));
+    first.unmount();
+    await i18n.changeLanguage('en');
+    editor(stored({ weight: 3 }));
+    expect(screen.getByLabelText('Weight (lb)')).toHaveValue('3');
   });
 
   it('opens an item with such a pair, warns on that effect and lets it be saved', async () => {
