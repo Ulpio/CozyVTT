@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { turnKeyOf, useGameStore } from '@/stores/gameStore';
+import { useGameStore } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
 import { api } from '@/services/api';
 import socketClient from '@/services/socket';
@@ -55,7 +55,7 @@ export function useBarActorChoice(): { actor: BarActor | null; candidates: Token
   const fifthEdition = campaign?.gameSystem === 'FIFTH_EDITION';
   const [lastUsed, setLastUsed] = useState<string | null>(() => (campaignId ? optionalStorage.getItem(storageKey(campaignId)) : null));
 
-  const byHand = useGameStore((s) => (s.barPick && s.barPick.campaignId === campaignId && s.barPick.turn === turnKeyOf(s.combat) ? s.barPick.tokenId : null));
+  const byHand = useGameStore((s) => (s.barPick?.campaignId === campaignId ? s.barPick?.tokenId ?? null : null));
   const onTurn = useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
   const waiting = useActionStore((s) => s.pending?.actorTokenId ?? null);
 

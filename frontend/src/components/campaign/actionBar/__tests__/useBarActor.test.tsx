@@ -15,7 +15,7 @@ vi.mock('@/contexts/CampaignContext', () => ({
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: h.userId } }) }));
 
-import { chooseBarActor, useBarActor, useBarActorChoice } from '../useBarActor';
+import { chooseBarActor, useBarActor, useBarActorChoice, useDropForeignPending } from '../useBarActor';
 
 beforeEach(() => {
   h.role = 'PLAYER';
@@ -104,6 +104,47 @@ describe('useBarActor', () => {
       expect(bar.current.actor?.token.id).toBe('t1');
       act(() => { useActionStore.getState().cancel(); });
       expect(bar.current.actor?.token.id).toBe('t2');
+    });
+
+    it('does not bring back a pick from before a fight when the fight ends', () => {
+      const bar = barOf();
+      act(() => bar.current.choose('t2'));
+      turnOf('t1');
+      expect(bar.current.actor?.token.id).toBe('t1');
+      act(() => { useGameStore.getState().selectToken('t1'); });
+      turnOf(null);
+      expect(bar.current.actor?.token.id).toBe('t1');
+    });
+
+    it('nor one from a turn the GM steps back to', () => {
+      const bar = barOf();
+      turnOf('t2');
+      act(() => bar.current.choose('t1'));
+      turnOf('t3');
+      turnOf('t2');
+      expect(bar.current.actor?.token.id).toBe('t2');
+    });
+
+    it('keeps an action waiting for its target when the fight ends, over an old pick', () => {
+      const { result: bar } = renderHook(() => {
+        const choice = useBarActorChoice();
+        useDropForeignPending(choice.actor ? [choice.actor.token.id] : []);
+        return choice;
+      });
+      act(() => bar.current.choose('t2'));
+      turnOf('t1');
+      act(() => { useActionStore.setState({ pending: { actorTokenId: 't1', option: longsword, picked: [], area: null } }); });
+      turnOf(null);
+      expect(bar.current.actor?.token.id).toBe('t1');
+      expect(useActionStore.getState().pending?.actorTokenId).toBe('t1');
+    });
+
+    it('keeps the pick while the same turn is sent again', () => {
+      const bar = barOf();
+      turnOf('t2');
+      act(() => bar.current.choose('t1'));
+      turnOf('t2');
+      expect(bar.current.actor?.token.id).toBe('t1');
     });
 
     it('goes back to the last one used once the turn is over', () => {

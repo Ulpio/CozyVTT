@@ -212,8 +212,8 @@ interface GameState {
   /** The last ask to centre the map on a token (initiative column rows); the nonce moves on every ask so the same token can be asked twice. */
   centreRequest: { tokenId: string; nonce: number } | null;
   requestCentreOn: (tokenId: string) => void;
-  /** The character token a player picked by hand for the action bar, and the turn (turnKeyOf) it was picked in: it holds until that turn passes. */
-  barPick: { campaignId: string; tokenId: string; turn: string } | null;
+  /** The character token a player picked by hand for the action bar: dropped when the turn changes, or a fight starts or ends (turnKeyOf). */
+  barPick: { campaignId: string; tokenId: string } | null;
   pickForBar: (campaignId: string, tokenId: string) => void;
   /** `character.hp.updated`: one character's hit points. */
   setCharacterHp: (characterId: string, hp: CharacterHpInfo) => void;
@@ -363,7 +363,7 @@ export const useGameStore = create<GameState>((set, get) => ({
     set({ tokens: { ...get().tokens, [token.id]: token } });
   },
 
-  setCombatState: (combat) => set({ combat }),
+  setCombatState: (combat) => set((s) => (turnKeyOf(combat) === turnKeyOf(s.combat) ? { combat } : { combat, barPick: null })),
 
   setPeekToken: (tokenId, source) => {
     const s = get();
@@ -425,7 +425,7 @@ export const useGameStore = create<GameState>((set, get) => ({
   requestCentreOn: (tokenId) =>
     set((s) => ({ centreRequest: { tokenId, nonce: (s.centreRequest?.nonce ?? 0) + 1 } })),
 
-  pickForBar: (campaignId, tokenId) => set((s) => ({ barPick: { campaignId, tokenId, turn: turnKeyOf(s.combat) } })),
+  pickForBar: (campaignId, tokenId) => set({ barPick: { campaignId, tokenId } }),
 
   clearGameState: () =>
     set({
