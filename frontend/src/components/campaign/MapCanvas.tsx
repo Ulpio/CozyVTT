@@ -1208,15 +1208,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     // eslint-disable-next-line react-hooks/exhaustive-deps -- mapControls is a new object each render; lastFittedMapIdRef keeps the fit to once per map
   }, [mapShown, currentMap?.id, canvasSize.width, canvasSize.height]);
 
-  // Another arrangement of the page, a phone turned or a panel opened gives
-  // the map another width: what was in its middle stays there. A row coming or
-  // going under the map changes its height alone, and moves nothing.
+  // Another arrangement of the page, a phone turned, a panel opened or a row
+  // under the map gives the map another size (useMapControls, resizeCanvas).
   useEffect(() => {
     if (canvasSize.width === 0 || canvasSize.height === 0) return;
     const before = seenSizeRef.current;
     seenSizeRef.current = canvasSize;
-    if (!before || before.width === canvasSize.width) return;
-    mapControls.panBy((canvasSize.width - before.width) / 2, (canvasSize.height - before.height) / 2);
+    if (!before || (before.width === canvasSize.width && before.height === canvasSize.height)) return;
+    mapControls.resizeCanvas(before, canvasSize);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per size
   }, [canvasSize]);
 
