@@ -20,6 +20,6 @@ export async function effectiveView(campaignId: string, stored: Sheet): Promise<
 async function withAttackRows(campaignId: string, sheet: Sheet, active: ActiveEffect[], changes: EffectChange[]): Promise<EffectChange[]> {
   if (!changesAttackRows(active)) return changes;
   // The bar's own reading of the rows says what each attack is: its weapon, melee or ranged, a spell or not.
-  const specs = await catalogueFor(campaignId, {} as Token, sheet, []);
+  const specs = await catalogueFor(campaignId, {} as Token, sheet, [], active);
   return shownAttackChanges(sheet, specs, active, changes, factsOf(undefined, sheet));
 }

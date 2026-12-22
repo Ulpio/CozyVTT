@@ -99,6 +99,10 @@ function abilityScore(score: number, ability: AbilityKey, passive: ActiveEffect[
   return { score: result, sources };
 }
 
+/** The effects the sheet settles that hold for the wearer now. */
+const passiveOf = (active: ActiveEffect[], self: CreatureFacts): ActiveEffect[] =>
+  active.filter(({ effect }) => inEffectiveSheet(effect) && conditionsHold(effect.if, { self }));
+
 /** What the passive effects add to one number; `ability` narrows the saves. */
 function sumOf(passive: ActiveEffect[], to: SumTarget, ability?: AbilityKey): Sum {
   const sum: Sum = { amount: 0, sources: [] };
@@ -111,6 +115,12 @@ function sumOf(passive: ActiveEffect[], to: SumTarget, ability?: AbilityKey): Su
     sum.sources.push(source);
   }
   return sum;
+}
+
+/** What the always-on effects add to the spell save DC and the spell attack bonus of a wearer whose sheet, with no casting ability, has neither number. */
+export function wornSpellBonuses(active: ActiveEffect[], self: CreatureFacts): { dc: Sum; attack: Sum } {
+  const passive = passiveOf(active, self);
+  return { dc: sumOf(passive, 'spellDc'), attack: sumOf(passive, 'spellAttack') };
 }
 
 /** A save or skill with its ability's modifier moved by `modifier` and an item's `bonus` added. */
@@ -185,7 +195,7 @@ export function effectiveSheet<T extends EffectiveSheetInput>(
   armour: ArmourFacts,
   self: CreatureFacts,
 ): { sheet: T; changes: EffectChange[] } {
-  const passive = active.filter(({ effect }) => inEffectiveSheet(effect) && conditionsHold(effect.if, { self }));
+  const passive = passiveOf(active, self);
   const changes: EffectChange[] = [];
   const next: EffectiveSheetInput = { ...sheet };
   const note = (field: string, from: number, to: number, sources: EffectSource[]) => {

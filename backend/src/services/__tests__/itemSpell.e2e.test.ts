@@ -37,6 +37,9 @@ const SPELLS: [slug: string, name: string, data: Record<string, unknown>][] = [
   ['raio', 'Raio', { mechanics: { attack: 'ranged', damage: [{ dice: '2d8', type: 'frio' }] } }],
   ['faisca', 'Faísca', { level: 0, mechanics: { attack: 'ranged', damage: [{ dice: '1d10', type: 'fogo' }], scaling: { cantrip: true } } }],
   ['cura', 'Cura', { range: 'Toque', castingTime: '1 minuto', mechanics: { healing: '1d8' } }],
+  ['raios', 'Raios', { mechanics: { attack: 'ranged', damage: [{ dice: '2d6', type: 'fogo' }], rays: { count: 2 } } }],
+  ['nuvem', 'Nuvem', { mechanics: { save: 'dex', halfOnSave: true, damage: [{ dice: '2d6', type: 'fogo' }], area: { shape: 'esfera', size: '3 metros' } } }],
+  ['dreno', 'Dreno', { range: 'Toque', mechanics: { attack: 'melee', damage: [{ dice: '3d6', type: 'necrótico' }], selfHeal: 'half-damage' } }],
   ['elo', 'Elo', { level: 2, range: 'Toque', castingTime: '1 ação bônus', concentration: true }],
   ['favor', 'Favor', { range: 'Pessoal', concentration: true, mechanics: { damage: [{ dice: '1d4', type: 'radiante' }], weaponHit: { dice: '1d4', type: 'radiante' } } }],
 ];
@@ -173,11 +176,21 @@ describe('what the list offers', () => {
     });
   });
 
-  it('no spell of a book the campaign does not use, nor one the book does not have', async () => {
-    for (const spell of [{ bookId: CLOSED, slug: 'dardos', name: 'Dardos' }, { bookId: BOOK, slug: 'nenhuma', name: 'Nenhuma' }]) {
-      await store(fighter([await wand(grants('dardos', {}, { spell }))]));
-      expect(await spellListed()).toBeUndefined();
-      expect(await cast(WAND, ['near', 'near', 'near'], seq())).toEqual({ ok: false, error: 'This action cannot be resolved' });
+  it('no spell of a book the campaign does not use until it does, nor one the book does not have', async () => {
+    const refused = { ok: false, error: 'This action cannot be resolved' };
+    const darts = ['near', 'near', 'near'];
+    await store(fighter([await wand(grants('dardos', {}, { spell: { bookId: BOOK, slug: 'nenhuma', name: 'Nenhuma' } }))]));
+    expect(await spellListed()).toBeUndefined();
+    expect(await cast(WAND, darts, seq())).toEqual(refused);
+    await store(fighter([await wand(grants('dardos', {}, { spell: { bookId: CLOSED, slug: 'dardos', name: 'Dardos' } }))]));
+    expect(await spellListed()).toBeUndefined();
+    expect(await cast(WAND, darts, seq())).toEqual(refused);
+    await prisma.campaignBook.create({ data: { campaignId, bookId: CLOSED } });
+    try {
+      expect(await spellListed()).toMatchObject({ id: WAND, name: 'Dardos' });
+      ok(await cast(WAND, darts, seq(1, 1, 1)));
+    } finally {
+      await prisma.campaignBook.deleteMany({ where: { campaignId, bookId: CLOSED } });
     }
   });
 
@@ -248,6 +261,45 @@ describe('what a cast spends', () => {
     expect(await entryOf('scroll')).toBeUndefined();
   });
 
+  it('two casts at once of three charges each, with five left: one goes', async () => {
+    await store(fighter([await wand(grants('raio', charges(5), { chargeCost: 3 }))]));
+    const outs = await Promise.all([cast(WAND, ['near'], () => 2), cast(WAND, ['near'], () => 2)]);
+    expect(outs.filter((o) => !o.ok)).toEqual([{ ok: false, error: 'Sem usos restantes.' }]);
+    expect((await entryOf('wand')).effectUses).toEqual({ g: 3 });
+  });
+
+  it('an item taken away, put away or edited while the cast waits its turn casts nothing', async () => {
+    const effect = grants('raio', charges(5));
+    const item = await wand(effect);
+    const cannot = 'This action cannot be resolved';
+    for (const [change, error] of [
+      [(db: any) => db.character.update({ where: { id: heroId }, data: { data: fighter([]) } }), cannot],
+      [(db: any) => db.character.update({ where: { id: heroId }, data: { data: fighter([{ ...item, slot: undefined, equipped: false }]) } }), 'Equipe o item antes de usar.'],
+      [(db: any) => db.campaignItem.update({ where: { id: item.campaignItemId }, data: { effects: [grants('raio', charges(5), { attackBonus: 9 })] as any } }), cannot],
+      [(db: any) => db.campaignItem.update({ where: { id: item.campaignItemId }, data: { effects: [] } }), cannot],
+    ] as const) {
+      await prisma.campaignItem.update({ where: { id: item.campaignItemId }, data: { effects: [effect] as any } });
+      await store(fighter([item]));
+      let waiting: ReturnType<typeof cast> | undefined;
+      // The map is held until the cast, its option already read, waits for it.
+      await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${mapId}))`;
+        waiting = cast(WAND, ['near'], seq());
+        for (let i = 0; ; i++) {
+          const [{ n }] = await prisma.$queryRaw<{ n: number }[]>`
+            SELECT count(*)::int AS n FROM pg_locks l JOIN pg_database d ON d.oid = l.database
+            WHERE l.locktype = 'advisory' AND NOT l.granted AND d.datname = current_database()`;
+          if (n > 0) break;
+          if (i > 100) throw new Error('the cast never came to wait');
+          await new Promise((r) => setTimeout(r, 20));
+        }
+        await change(tx);
+      });
+      expect(await waiting).toEqual({ ok: false, error });
+      expect(await hpOf('near')).toBe(90);
+    }
+  });
+
   it('an item no slot takes casts from the backpack and stays there', async () => {
     const orb = { id: 'wand', name: 'Orbe', quantity: 1, campaignItemId: await libraryItem('Orbe', [grants('raio', charges(2))], 'other') };
     await store(fighter([orb]));
@@ -292,6 +344,27 @@ describe('the numbers', () => {
     expect(shot).toMatchObject({ attack: { total: 13, hit: true }, modifiers: [{ label: 'Anel de Seiva', value: 2, on: 'attack' }] });
   });
 
+  it("what someone who does not cast wears for spells counts for the wearer's numbers, not for fixed ones, and is named", async () => {
+    const worn = await ring(
+      { do: { do: 'bonus', to: 'spellDc', amount: 1 } },
+      { do: { do: 'bonus', to: 'spellAttack', amount: 2 } },
+      { if: [{ is: 'selfHp', band: 'full' }], do: { do: 'bonus', to: 'spellDc', amount: 5 } },
+    );
+    await store(fighter([await wand(grants('onda')), worn]));
+    expect((await spellListed())!.saveDc).toBe(14);
+    const { card } = ok(await cast(WAND, ['near'], seq(3, 3, 13)));
+    expect(card.save).toEqual({ ability: 'dex', dc: 14, halfOnSave: true, modifiers: [{ label: 'Anel de Seiva', value: 1 }] });
+    await store(fighter([await wand(grants('raio')), worn]));
+    expect(ok(await cast(WAND, ['near'], seq(6, 1, 1))).card.targets[0]).toMatchObject({
+      attack: { total: 13, hit: true }, modifiers: [{ label: 'Anel de Seiva', value: 2, on: 'attack' }],
+    });
+    await store(fighter([await wand(grants('onda', {}, { dc: 15 })), worn]));
+    expect(ok(await cast(WAND, ['near'], seq(3, 3, 13))).card.save).toEqual({ ability: 'dex', dc: 15, halfOnSave: true });
+    // Cantrips written down, but no ability: still no caster, and nothing counted twice.
+    await store(fighter([await wand(grants('onda')), worn], { spellcasting: { cantrips: ['Luz'], slots: {}, spells: [] } }));
+    expect((await spellListed())!.saveDc).toBe(14);
+  });
+
   it('a cantrip grows with the level of who casts it', async () => {
     await store(fighter([await wand(grants('faisca'))]));
     expect(ok(await cast(WAND, ['near'], seq(15, 4, 6))).card.targets[0].damage).toMatchObject([{ total: 10, type: 'fogo' }]);
@@ -312,6 +385,35 @@ describe('the numbers', () => {
     expect(card.save).toMatchObject({ dc: 16, modifiers: [{ label: 'Anel de Seiva', value: 1 }] });
     expect(card.damageRoll![0].total).toBe(8);
     expect((await entryOf('ring')).effectUses).toEqual({ r1: 1 });
+  });
+});
+
+describe('other shapes of spell', () => {
+  it('an area from an item catches who is in it, and only those the effect is for', async () => {
+    await setTokens(beast('near', 15), beast('far', 16, {}, 'Humanoide Médio'), beast('out', 30));
+    await store(fighter([await wand(grants('nuvem', { ...undead, ...charges(3) }, { dc: 15 }))]));
+    const { card, messageId } = ok(await cast(WAND, [], seq(3, 3, 2), { area: { anchor: { x: 800, y: 4475 } } }));
+    expect(card.targets.map((t) => [t.tokenId, t.hpAfter])).toEqual([['near', 84], ['far', 90]]);
+    expect(card.targets[1]).not.toHaveProperty('save');
+    expect((await entryOf('wand')).effectUses).toEqual({ g: 1 });
+    await undo(messageId);
+    expect(await hpOf('near')).toBe(90);
+    expect(await entryOf('wand')).not.toHaveProperty('effectUses');
+  });
+
+  it('a draining touch heals its caster by half, and a masked target that may not be drained keeps that off the card', async () => {
+    await store(fighter([await wand(grants('dreno', charges(3)))]));
+    const { card, messageId } = ok(await cast(WAND, ['near'], seq(15, 4, 4, 4)));
+    expect(card).toMatchObject({ selfHealing: 6, targets: [{ hpAfter: 78 }] });
+    expect((await sheetOf()).hp.current).toBe(26);
+    await undo(messageId);
+    expect((await sheetOf()).hp.current).toBe(20);
+    expect(await entryOf('wand')).not.toHaveProperty('effectUses');
+    await setTokens(beast('near', 11, { obscured: true }));
+    await store(fighter([await wand(grants('dreno', undead))]));
+    const masked = ok(await cast(WAND, ['near'], seq(15, 4, 4, 4))).card;
+    expect(masked.selfHealing).toBe(6);
+    expect(projectActionCard(masked, p1)).not.toHaveProperty('selfHealing');
   });
 });
 
@@ -422,6 +524,80 @@ describe('what the effect asks of the target', () => {
       if (!creatureType.startsWith('Morto')) expect(card.gmItemOptionsUnused).toEqual(expect.arrayContaining([expect.objectContaining({ key: 'item:wand:g', unmet: true })]));
     }
     expect(told[0]).toEqual(told[1]);
+  });
+
+  it('a spell that names no target is cast all the same, and its text stands', async () => {
+    for (const asked of [{ is: 'targetWithin', feet: 30 }, undead.if[0]]) {
+      await store(fighter([await wand(grants('elo', { if: [asked], ...charges(3) }))]));
+      expect(await spellListed()).not.toHaveProperty('unavailable');
+      const { card } = ok(await cast(WAND, [], seq()));
+      expect(card).toMatchObject({ extraText: 'Inventada.', targets: [] });
+      expect(card).not.toHaveProperty('itemOptionsUnused');
+      expect((await entryOf('wand')).effectUses).toEqual({ g: 1 });
+    }
+    // What it asks of the wearer still counts.
+    await store(fighter([await wand(grants('elo', { if: [{ is: 'targetWithin', feet: 30 }, { is: 'selfHp', band: 'full' }] }))]));
+    expect((await spellListed())!.unavailable).toBe('conditions');
+  });
+
+  it('the roll mode is asked when the attack is rolled, items counted; a spell with no roll does not ask', async () => {
+    const lucky = { if: [{ is: 'rollMode', mode: 'advantage' }], ...charges(5) };
+    await store(fighter([await wand(grants('raio', lucky))]));
+    expect(await spellListed()).not.toHaveProperty('unavailable');
+    expect(ok(await cast(WAND, ['near'], seq(15, 4, 1, 1), { mode: 'advantage' })).card.targets[0]).toMatchObject({ attack: { hit: true }, hpAfter: 88 });
+    const flat = ok(await cast(WAND, ['near'], seq())).card;
+    expect(flat.targets[0]).not.toHaveProperty('attack');
+    expect(flat.itemOptionsUnused).toMatchObject([{ key: 'item:wand:g', spent: true, unmet: true }]);
+    await store(fighter([await wand(grants('raio', lucky)), await ring({ do: { do: 'rollMode', mode: 'advantage', on: 'attack' } })]));
+    expect(ok(await cast(WAND, ['near'], seq(15, 4, 1, 1))).card.targets[0].attack).toMatchObject({ hit: true });
+    for (const [slug, targets, rng] of [['onda', ['near'], seq(3, 3, 2)], ['dardos', ['near', 'near', 'near'], seq(1, 1, 1)]] as const) {
+      await store(fighter([await wand(grants(slug, lucky))]));
+      expect(ok(await cast(WAND, [...targets], rng)).card.targets[0].hpAfter).toBeLessThan(90);
+    }
+  });
+
+  it('a roll mode an item gives by asking about a masked target tells nothing on the card', async () => {
+    const told: unknown[] = [];
+    for (const [creatureType, rng] of [['Morto-vivo Médio', seq(15, 4, 3, 3)], ['Humanoide Médio', seq()]] as const) {
+      await setTokens(beast('near', 11, { obscured: true }, creatureType));
+      await store(fighter([
+        await wand(grants('raio', { if: [{ is: 'rollMode', mode: 'advantage' }] })),
+        await ring({ ...undead, do: { do: 'rollMode', mode: 'advantage', on: 'attack' } }),
+      ]));
+      const { card } = ok(await cast(WAND, ['near'], rng));
+      expect(card.targets[0].hpAfter < 90).toBe(creatureType.startsWith('Morto'));
+      told.push(projectActionCard(card, p1));
+    }
+    expect(told[0]).toEqual(told[1]);
+  });
+
+  it.each([
+    ['darts', 'dardos', [1, 1, 1], [1, 1]],
+    ['rays', 'raios', [15, 1, 1, 15, 1, 1], [15, 1, 1]],
+  ] as const)('%s at a masked target and then a visible one: what comes once goes to the visible one, met or not', async (_what, slug, met, unmet) => {
+    const told: unknown[] = [];
+    for (const [creatureType, rolls] of [['Morto-vivo Médio', met], ['Humanoide Médio', unmet]] as const) {
+      await setTokens(beast('near', 11, { obscured: true }, creatureType), beast('far', 20));
+      await store(fighter([
+        await wand(grants(slug, { ...undead, ...charges(3) })),
+        await ring({ when: { on: 'castSpell' }, do: { do: 'bonus', to: 'damage', amount: 2 } }, { when: { on: 'attack', scope: 'any' }, ...charges(3), do: { do: 'bonus', to: 'damage', amount: 4 } }),
+      ]));
+      const options = (await spellListed())!.itemOptions?.map((o) => o.key);
+      const targets = slug === 'dardos' ? ['near', 'far', 'far'] : ['near', 'far'];
+      const { card } = ok(await cast(WAND, targets, seq(...rolls), options ? { itemEffects: options } : {}));
+      expect(card.targets.map((t) => t.tokenId)).toEqual(['near', 'far']);
+      expect(card.targets[0].hpAfter < 90).toBe(creatureType.startsWith('Morto'));
+      expect(card.targets[1].hpAfter).toBe(slug === 'dardos' ? 84 : 82);
+      told.push({ seen: projectActionCard(card, p1), uses: (await sheetOf()).inventory.map((i: any) => i.effectUses ?? null) });
+    }
+    expect(told[0]).toEqual(told[1]);
+  });
+
+  it('with every target masked, what comes once still lands on the one the spell reaches', async () => {
+    await setTokens(beast('near', 11, { obscured: true }, 'Humanoide Médio'), beast('far', 20, { obscured: true }));
+    await store(fighter([await wand(grants('dardos', undead)), await ring({ when: { on: 'castSpell' }, do: { do: 'bonus', to: 'damage', amount: 2 } })]));
+    const { card } = ok(await cast(WAND, ['near', 'far', 'far'], seq(1, 1)));
+    expect(card.targets.map((t) => t.hpAfter)).toEqual([90, 84]);
   });
 
   it('of a masked one, a partial undo tells nothing either', async () => {

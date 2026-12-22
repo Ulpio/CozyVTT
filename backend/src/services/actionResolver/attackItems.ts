@@ -7,7 +7,7 @@
 
 import type { ActionCardTarget, CardModifier, DamagePart, RollNumbers, UndoRecord } from '../../rules/actions/actionCard';
 import { hitChance } from '../../rules/actions/attackRoll';
-import type { ActionOption, ItemOption, ResolvedActionSpec } from '../../rules/actions/catalogue';
+import type { ActionOption, ItemOption, NumberOrigin, ResolvedActionSpec } from '../../rules/actions/catalogue';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
 import { armourModifiers, attackModifiers, attackTriggered, hitEffects, optionalEffects } from '../../rules/effects/modifiers';
@@ -50,6 +50,9 @@ export function chosenItemEffects(keys: string[] | undefined, held: HeldSheet | 
 /** The marks of the once-a-turn effects among these. */
 export const onceKeysOf = (chosen: ActiveEffect[]): string[] => chosen.filter((a) => a.effect.limit.kind === 'oncePerTurn').map((a) => effectKey(a.source));
 
+/** What the items worn add to a granted spell's number beside the sheet's own. */
+export const wornOrigin = (origin: NumberOrigin | undefined): { label: string; value: number }[] => (origin?.worn ? originOf([origin.worn], origin.worn.field) : []);
+
 /** What items had already changed on the option's attack bonus or damage: `changes` are those of the sheet the spec was made from. */
 export function specOrigin(
   spec: ResolvedActionSpec,
@@ -60,9 +63,9 @@ export function specOrigin(
 ): (on: 'attack' | 'damage') => CardModifier[] {
   const row = `attacks.${spec.row}`;
   const twoHanded = spec.versatileLine !== undefined && (grip === 'two' || spec.damage.length === 0);
-  const attackField = spec.granted ? spec.granted.attackField : spec.source === 'spell' ? 'spellcasting.spellAttackBonus' : `${row}.attackBonus`;
+  const attackField = spec.granted ? spec.granted.attack.field : spec.source === 'spell' ? 'spellcasting.spellAttackBonus' : `${row}.attackBonus`;
   return (on) => {
-    if (on === 'attack') return attackField === undefined ? [] : originOf(changes, attackField).map((m) => ({ ...m, on }));
+    if (on === 'attack') return [...(attackField === undefined ? [] : originOf(changes, attackField)), ...wornOrigin(spec.granted?.attack)].map((m) => ({ ...m, on }));
     return [
       ...originOf(changes, twoHanded ? `${row}.additionalDamage.${spec.versatileLine}.damageRoll` : `${row}.damageRoll`).map((m) => ({ ...m, on })),
       ...(spec.damageAddsModifier ? spellcastingOrigin(held, token, on) : []),
@@ -86,6 +89,8 @@ interface Aim {
   bonus: number;
   critMin?: number;
   damageTypes: string[];
+  /** Keeps the chosen effects for a later roll. */
+  withhold?: boolean;
 }
 
 /** The numbers to roll with, and what to call once the roll is known. */
@@ -111,14 +116,26 @@ export class AttackItems {
     private readonly origin: (on: 'attack' | 'damage') => CardModifier[],
   ) {}
 
-  /** Puts the target's armour class, the chance to hit and what the items bring to the roll on its entry, and spends what the roll spends. */
-  aim(entry: ActionCardTarget, { target, targetSheet, distanceFeet, modes, bonus, critMin = 20, damageTypes }: Aim): Aimed {
+  /** What the attacker's items know before the roll, and the mode they and the reach make of it. */
+  private modeOf({ target, targetSheet, distanceFeet, modes, damageTypes, withhold }: Aim) {
     const { use } = this;
-    const chosen = use.chosen();
+    const chosen = withhold ? [] : use.chosen();
     const self = factsOf(use.token, use.held?.data ?? null);
     const before: MomentContext = { self, target: factsOf(target, targetSheet?.data ?? null), distanceFeet, attack: this.attack, damageTypes };
     const itemModes = attackModifiers(use.active, before, chosen).modes;
-    const mode = combineModes(...modes, ...itemModes.map((m) => m.value));
+    return { chosen, self, before, itemModes, mode: combineModes(...modes, ...itemModes.map((m) => m.value)) };
+  }
+
+  /** The mode `aim` would roll with, spending nothing. */
+  modeAgainst(at: Aim): RollMode {
+    return this.modeOf(at).mode;
+  }
+
+  /** Puts the target's armour class, the chance to hit and what the items bring to the roll on its entry, and spends what the roll spends. */
+  aim(entry: ActionCardTarget, at: Aim): Aimed {
+    const { use } = this;
+    const { target, targetSheet, distanceFeet, bonus, critMin = 20, damageTypes } = at;
+    const { chosen, self, before, itemModes, mode } = this.modeOf(at);
     // A bonus may hang on the mode, so it is asked for once the mode is known.
     const ctx: MomentContext = { ...before, rollMode: mode };
     const found = attackModifiers(use.active, ctx, chosen);

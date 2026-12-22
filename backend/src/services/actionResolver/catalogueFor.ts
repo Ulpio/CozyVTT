@@ -25,6 +25,7 @@ import { itemSpellOptions, itemUseOptions } from '../../rules/effects/itemAction
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { normalizedSheet } from '../inventory';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
+import type { ActiveEffect } from '../../rules/effects/types';
 import type { Token } from '../../websocket/shared';
 import { carriedLibrary, factsOf } from './itemEffects';
 
@@ -107,13 +108,14 @@ export async function featuresFor(campaignId: string, sheet: FifthEditionCharact
 
 /**
  * A character's actions when `sheet` is given (with its `features`, read here
- * when the caller has not), else the token's stat block's, else none.
+ * when the caller has not, and the item effects `active` on it), else the token's stat block's, else none.
  */
 export async function catalogueFor(
   campaignId: string,
   token: Token,
   sheet: FifthEditionCharacterData | null,
   known?: ActorFeature[],
+  active: ActiveEffect[] = [],
 ): Promise<ResolvedActionSpec[]> {
   if (sheet) {
     // A sheet an older client saved has no slots yet: the bar reads it as the server stores it.
@@ -136,7 +138,7 @@ export async function catalogueFor(
       ...uses.map(itemUseAction),
       ...granted.flatMap((g) => {
         const entry = entryOf(g.grant.spell);
-        return entry ? [itemSpellAction(g, entry, stored, self)] : [];
+        return entry ? [itemSpellAction(g, entry, stored, self, active)] : [];
       }),
     ];
   }

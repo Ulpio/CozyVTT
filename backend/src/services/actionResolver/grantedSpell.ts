@@ -4,9 +4,10 @@
  * the locked sheet; the cast spends its charges, or the consumable, in place
  * of a slot.
  *
- * What the effect asks of a target is asked of each: the spell is cast all the
- * same, and does nothing to one that does not meet it. Beside a masked target
- * the players' card tells nothing of what became of it, met or not.
+ * What the effect asks of a target, or of the attack roll, is asked of each: the
+ * spell is cast all the same, and does nothing to one that does not meet it.
+ * Beside a masked target the players' card tells nothing of what became of it,
+ * met or not, and what the caster's items bring once goes to a target they see.
  */
 
 import type { Prisma } from '@prisma/client';
@@ -16,6 +17,7 @@ import { asksOfTarget, tellsOfTarget } from '../../rules/effects/aboutTarget';
 import { effectKey } from '../../rules/effects/collect';
 import { conditionsHold } from '../../rules/effects/conditions';
 import { itemSpellOptions, mayCast } from '../../rules/effects/itemActions';
+import type { RollMode } from '../../rules/actions/types';
 import type { CreatureFacts } from '../../rules/effects/types';
 import type { Token } from '../../websocket/shared';
 import { CANNOT_RESOLVE, refuse, sameJson, type HeldSheet, type Refusal } from './common';
@@ -28,8 +30,10 @@ export const ITEM_CONDITIONS = 'As condições do item não valem agora.';
 export interface HeldGrant {
   /** The mark of an effect that casts once a turn, to refuse a second. */
   onceKeys: string[];
-  /** Whether the spell does anything to this target. */
-  affects(target: CreatureFacts, distanceFeet: number): boolean;
+  /** Whether the spell does anything to this target; `rollMode` works out how the attack on it would be rolled, for a spell that rolls one. */
+  affects(target: CreatureFacts, distanceFeet: number, rollMode?: () => RollMode): boolean;
+  /** Whether what became of a target tells something of it that players may not know of a masked one. */
+  tells: boolean;
   /** Spends what the cast takes of the item, and tells the card what the effect did not reach. Run it before the marks are made and the card is finished. */
   settle(card: ActionCard, use: ItemUse): void;
 }
@@ -54,21 +58,25 @@ export async function holdGrant(
   const { source, effect } = now.effect;
   const self = factsOf(token, held.data);
   const damageTypes = spec.damage.flatMap((d) => (d.type ? [d.type] : []));
-  if (!mayCast(now.effect, self, damageTypes, spec.option.resolution !== 'cast')) return refuse(ITEM_CONDITIONS);
+  if (!mayCast(now.effect, self, damageTypes)) return refuse(ITEM_CONDITIONS);
 
-  const asked = effect.if.filter(asksOfTarget);
+  const asksRoll = spec.attack !== undefined && effect.if.some((c) => c.is === 'rollMode');
+  const asked = effect.if.filter((c) => asksOfTarget(c) || (asksRoll && c.is === 'rollMode'));
+  // A roll mode an item gives by asking about the target tells as much.
+  const tells = tellsOfTarget(effect) || (asksRoll && (held.active ?? []).some((a) => a.effect.do.do === 'rollMode' && a.effect.do.on === 'attack' && tellsOfTarget(a.effect)));
   const onceKeys = effect.limit.kind === 'oncePerTurn' ? [effectKey(source)] : [];
   let reached = false;
   return {
     onceKeys,
-    affects: (target, distanceFeet) => {
-      const met = conditionsHold(asked, { self, target, distanceFeet });
+    tells,
+    affects: (target, distanceFeet, rollMode) => {
+      const met = conditionsHold(asked, { self, target, distanceFeet, ...(asksRoll && rollMode ? { rollMode: rollMode() } : {}) });
       reached ||= met;
       return met;
     },
     settle: (card, use) => {
       if (asked.length > 0 && card.targets.length > 0 && !reached) use.unmet(now.effect);
-      const masked = tellsOfTarget(effect) ? card.targets.filter((t) => t.maskedName) : [];
+      const masked = tells ? card.targets.filter((t) => t.maskedName) : [];
       for (const target of masked) target.castKept = true;
       // The uses left of an effect chosen for the cast would tell whether there was a roll or a hit.
       if (masked.length > 0) use.spendUnmet(use.active.map((a) => a.source));

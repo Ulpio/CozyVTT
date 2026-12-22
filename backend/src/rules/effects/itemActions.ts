@@ -126,8 +126,9 @@ export function itemSpellOptions(inventory: Item[], library: Map<string, KnownIt
 
 /**
  * Whether what a granted spell asks of its wearer and of the spell holds. What
- * it asks of a target waits for one; a spell `aimed` at none never meets it.
+ * it asks of a target or of the roll waits for one, and is left out of a spell
+ * that has none.
  */
-export function mayCast({ effect }: ActiveEffect, self: CreatureFacts, damageTypes: string[], aimed: boolean): boolean {
-  return conditionsHold(effect.if.filter((c) => !aimed || !asksOfTarget(c)), { self, damageTypes });
+export function mayCast({ effect }: ActiveEffect, self: CreatureFacts, damageTypes: string[]): boolean {
+  return conditionsHold(effect.if.filter((c) => !asksOfTarget(c) && c.is !== 'rollMode'), { self, damageTypes });
 }

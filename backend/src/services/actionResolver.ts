@@ -339,20 +339,21 @@ export async function resolveAction(
       const targetFacts = factsOf(target, targetSheet?.data ?? null);
       cast = castItems(use, spec, slotLevel, { entry, facts: targetFacts, distanceFeet }, rng);
 
-      if (grant && !grant.affects(targetFacts, distanceFeet)) {
+      const base = damageLines(spec, grip, actorNow, slotLevel);
+      const aim = {
+        target,
+        targetSheet,
+        distanceFeet,
+        modes: [mode, longRange ? 'disadvantage' : 'normal'] as RollMode[],
+        bonus: spec.attackBonus as number,
+        critMin: critMin(actor.features),
+        damageTypes: base.flatMap((l) => (l.type ? [l.type] : [])),
+      };
+      if (grant && !grant.affects(targetFacts, distanceFeet, () => items.modeAgainst(aim))) {
         cast.missed();
         changeHitPoints(entry, target, targetSheet, 0, edits, undo);
       } else if (option.resolution === 'attack') {
-        const base = damageLines(spec, grip, actorNow, slotLevel);
-        const aimed = items.aim(entry, {
-          target,
-          targetSheet,
-          distanceFeet,
-          modes: [mode, longRange ? 'disadvantage' : 'normal'],
-          bonus: spec.attackBonus as number,
-          critMin: critMin(actor.features),
-          damageTypes: base.flatMap((l) => (l.type ? [l.type] : [])),
-        });
+        const aimed = items.aim(entry, aim);
         effectiveMode = aimed.mode;
         const roll = rollAttack(aimed.bonus, aimed.mode, rng);
         const { hit, critical } = attackHits(roll, aimed.ac, aimed.critMin);

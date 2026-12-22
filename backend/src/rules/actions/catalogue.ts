@@ -19,9 +19,9 @@ import { cantripTier } from '../../services/actionResolver/dice';
 import type { ItemEffect } from '../../utils/itemEffects';
 import type { ActionCost } from '../../utils/turnEconomy';
 import { effectKey } from '../effects/collect';
-import { isSpellRow } from '../effects/effectiveSheet';
+import { isSpellRow, wornSpellBonuses, type EffectChange } from '../effects/effectiveSheet';
 import { mayCast, type ItemSpellOption, type ItemUseOption } from '../effects/itemActions';
-import type { CreatureFacts } from '../effects/types';
+import type { ActiveEffect, CreatureFacts } from '../effects/types';
 import type { ActorFeature } from './features';
 
 /** The abilities as a pt-BR sheet shortens them, for the GM's line under a save button (its damage types are pt-BR too). */
@@ -152,10 +152,16 @@ export interface ResolvedActionSpec {
   feature?: ActorFeature;
   /** Item uses: the item and what of it is used. */
   use?: ItemUseOption;
-  /** Spells an item grants: what the cast takes of the item, and the fields of the sheet its numbers were read from (none for a fixed one). */
-  granted?: { option: ItemSpellOption; attackField?: string; dcField?: string };
+  /** Spells an item grants: what the cast takes of the item, and what its numbers were read from (nothing for a fixed one). */
+  granted?: { option: ItemSpellOption; attack: NumberOrigin; dc: NumberOrigin };
   /** The spell from an item the character concentrates on, here for what it adds to weapon hits: neither listed nor cast. */
   heldOnly?: true;
+}
+
+/** The field of the sheet a number was read from, and what items added to it that no field of the sheet has. */
+export interface NumberOrigin {
+  field?: string;
+  worn?: EffectChange;
 }
 
 /** The parts of a compendium spell entry the catalogue reads. */
@@ -537,24 +543,37 @@ export function characterActions(
   return [...out, ...spellSpecs, ...commonActions()];
 }
 
-/** The number a granted spell uses: the item's own, or the wearer's, who with no casting ability uses Charisma. */
-function grantedNumber(fixed: number | 'wearer' | undefined, sheet: FifthEditionCharacterData, own: { value: number; field: string }, base: number): { value: number; field?: string } {
-  if (typeof fixed === 'number') return { value: fixed };
-  if (spellcastingAbilityKey(sheet.spellcasting?.ability)) return own;
-  return { value: base + sheetProficiencyBonus(sheet) + sheetAbilityModifier(sheet, 'charisma'), field: 'stats.charisma.modifier' };
+/**
+ * The number a granted spell uses: the item's own, or the wearer's. One with no
+ * casting ability uses Charisma, and `worn` is what its items add to it.
+ */
+function grantedNumber(
+  fixed: number | 'wearer' | undefined,
+  sheet: FifthEditionCharacterData,
+  own: { value: number; field: string },
+  base: number,
+  worn: { amount: number; sources: EffectChange['sources'] },
+): { value: number; origin: NumberOrigin } {
+  if (typeof fixed === 'number') return { value: fixed, origin: {} };
+  if (spellcastingAbilityKey(sheet.spellcasting?.ability)) return { value: own.value, origin: { field: own.field } };
+  const from = base + sheetProficiencyBonus(sheet) + sheetAbilityModifier(sheet, 'charisma');
+  const value = from + worn.amount;
+  return { value, origin: { field: 'stats.charisma.modifier', ...(worn.amount !== 0 ? { worn: { field: own.field, from, to: value, sources: worn.sources } } : {}) } };
 }
 
 /**
  * The option of casting a spell an item grants, at the spell's own level and
  * with no slot; its id is made of the inventory entry and the effect. An effect
  * of use gives what it costs in the turn, any other the spell's casting time.
- * `self` is the wearer, for the conditions of the effect.
+ * `self` is the wearer, for the conditions of the effect, and `active` the
+ * effects in force on `sheet`, which already has what they change.
  */
-export function itemSpellAction(from: ItemSpellOption, entry: CompendiumSpell, sheet: FifthEditionCharacterData, self: CreatureFacts): ResolvedActionSpec {
+export function itemSpellAction(from: ItemSpellOption, entry: CompendiumSpell, sheet: FifthEditionCharacterData, self: CreatureFacts, active: ActiveEffect[]): ResolvedActionSpec {
   const { entryId, itemName, grant } = from;
   const { source, effect, usesLeft } = from.effect;
-  const attack = grantedNumber(grant.attackBonus, sheet, { value: fifthEditionSpellAttackBonus(sheet), field: 'spellcasting.spellAttackBonus' }, 0);
-  const dc = grantedNumber(grant.dc, sheet, { value: fifthEditionSpellSaveDC(sheet), field: 'spellcasting.spellSaveDC' }, SPELL_SAVE_DC_BASE);
+  const worn = wornSpellBonuses(active, self);
+  const attack = grantedNumber(grant.attackBonus, sheet, { value: fifthEditionSpellAttackBonus(sheet), field: 'spellcasting.spellAttackBonus' }, 0, worn.attack);
+  const dc = grantedNumber(grant.dc, sheet, { value: fifthEditionSpellSaveDC(sheet), field: 'spellcasting.spellSaveDC' }, SPELL_SAVE_DC_BASE, worn.dc);
   const spec = spellSpec(`item-spell:${entryId}:${effect.id}`, grant.spell.name, undefined, undefined, entry, attack.value, sheet);
   const { option } = spec;
   Object.assign(option, {
@@ -572,9 +591,9 @@ export function itemSpellAction(from: ItemSpellOption, entry: CompendiumSpell, s
   const within = Math.min(...effect.if.flatMap((c) => (c.is === 'targetWithin' ? [c.feet] : [])));
   if (Number.isFinite(within)) reachWithin(option, within);
   const damageTypes = spec.damage.flatMap((d) => (d.type ? [d.type] : []));
-  const unavailable = from.unavailable ?? (mayCast(from.effect, self, damageTypes, option.resolution !== 'cast') ? undefined : 'conditions');
+  const unavailable = from.unavailable ?? (mayCast(from.effect, self, damageTypes) ? undefined : 'conditions');
   if (unavailable) option.unavailable = unavailable;
-  spec.granted = { option: from, attackField: attack.field, dcField: dc.field };
+  spec.granted = { option: from, attack: attack.origin, dc: dc.origin };
   return spec;
 }
 

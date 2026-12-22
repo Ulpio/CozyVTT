@@ -150,7 +150,7 @@ export async function loadActor(campaignId: string, requester: Viewer, mapId: st
   const { sheet, changes, active } = character ? await effectiveFor(campaignId, character.data as unknown as Sheet, token) : { sheet: null, changes: [], active: [] };
   const features = sheet ? await featuresFor(campaignId, sheet) : [];
   // Built before any seeded roll is drawn: the catalogue checks dice by rolling them.
-  const spec = await catalogueFor(campaignId, token, sheet, features);
+  const spec = await catalogueFor(campaignId, token, sheet, features, active);
   return { map, token, character, sheet, changes, active, spec, features };
 }
 
