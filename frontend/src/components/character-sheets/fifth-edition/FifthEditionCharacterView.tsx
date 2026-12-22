@@ -38,10 +38,12 @@ import type {
   FifthEditionSavingThrow,
 } from '../../../types/game-systems';
 import { StatBlock } from './components/StatBlock';
+import { RollName } from './components/RollName';
 import { SkillsList } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { ItemEffectMark } from './components/ItemEffectMark';
 import { InventoryPanel } from './components/InventoryPanel';
+import { FeaturesList } from './components/FeaturesList';
 import { SpellcastingBlock } from './components/SpellcastingBlock';
 import {
   passiveScore,
@@ -55,7 +57,6 @@ import {
   sheetAbilityModifier,
 } from '../../../utils/rules/fifthEdition';
 import { fifthEditionInitiativeAdvantage, fifthEditionInitiativeModifier } from '../../../utils/rules/initiative';
-import { collectSheetFeatures } from '../../../utils/featureEntries';
 import { readProficiencyGroups } from '../../../utils/proficiencies';
 import { isHexColor } from '@/utils/styleAllowlists';
 import { COLOR_PRESETS } from './colorPresets';
@@ -306,7 +307,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
                 >
                   <div className="flex items-center gap-1">
                     {onRoll && <Dices className="w-3 h-3 text-accent-ink opacity-0 group-hover:opacity-60 [@media(hover:none)]:opacity-60 transition-opacity" />}
-                    <span className="text-sm capitalize">{sheetWord(i18n, 'saveNames', key)}</span>
+                    <RollName label={onRoll && `${t('sheet5e.savingThrows')}, ${sheetWord(i18n, 'saveNames', key)} ${formatModifier(bonus)}`} className="text-sm capitalize">{sheetWord(i18n, 'saveNames', key)}</RollName>
                   </div>
                   <span className="flex items-center gap-1">
                     <span className={`text-sm font-semibold ${save.proficient ? 'text-accent-ink' : 'text-ink-secondary'}`}>
@@ -629,7 +630,6 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
     // Druidic, anything homebrew — was shown under Weapons.
     const proficiencies = readProficiencyGroups(data);
     const hasProficiencies = Object.values(proficiencies).some((group) => group.trim().length > 0);
-    const features = collectSheetFeatures(data);
 
     return (
       <div className="space-y-6">
@@ -698,28 +698,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
           or the separate field the built-in templates used to write, displays
           the same as a migrated one. Most entries are a bare name — a
           description only appears when there is one. */}
-      {features.length > 0 && (
-        <div className="bg-ink/5 border border-ink/10 rounded-lg p-4">
-          <h3 className="text-lg font-semibold text-ink mb-3">{t('sheet5e.featuresAndTraits')}</h3>
-          <ul className="space-y-2">
-            {features.map((feature, idx) => (
-              <li key={idx} className="flex items-start space-x-2">
-                <span className="text-accent-ink mt-1">•</span>
-                <div className="text-ink-secondary">
-                  <span className={feature.description ? 'font-semibold' : undefined}>
-                    {feature.name}
-                  </span>
-                  {feature.description && (
-                    <p className="text-sm text-ink-secondary whitespace-pre-wrap mt-0.5">
-                      {feature.description}
-                    </p>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+      <FeaturesList data={data} />
 
       {/* Additional Features */}
       {data.additionalFeaturesAndTraits && (

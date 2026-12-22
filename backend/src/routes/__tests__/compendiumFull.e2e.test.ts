@@ -64,3 +64,12 @@ it('still filters by the campaign books with full=true', async () => {
   expect(res.body.items.map((i: { slug: string }) => i.slug)).toEqual(['p4f-um']);
   expect(res.body.items[0].data).toBeDefined();
 });
+
+it('returns only the entries named in slugs', async () => {
+  const res = await agent.get('/api/compendium/entries').query({ type: 'gear', slugs: 'p4f-dois,p4f-nenhum', full: 'true' });
+  expect(res.status).toBe(200);
+  expect(res.body.items.map((i: { slug: string }) => i.slug)).toEqual(['p4f-dois']);
+  expect(res.body.items[0].text).toBe('Texto p4f-dois.');
+  // An empty list names nothing, and is no search for everything.
+  expect((await agent.get('/api/compendium/entries').query({ type: 'gear', slugs: '' })).body.items).toEqual([]);
+});
