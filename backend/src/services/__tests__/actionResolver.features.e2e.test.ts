@@ -19,6 +19,7 @@ import { holdWeapons } from '../../__tests__/helpers/holdWeapons';
 import { resolveAction, listActions, undoAction, type ActionRequest } from '../actionResolver';
 import { endAllStates } from '../actionResolver/features';
 import { beginTurn, clearState, flushCombatWrites, freshSpend, getState, setState, type CombatantEntry } from '../../websocket/initiativeState';
+import { restoreAction } from '../../utils/turnEconomy';
 import type { Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 
@@ -700,6 +701,76 @@ describe('undoing the attacks of an Extra Attack turn', () => {
     await undo(dodge);
     expect(spent('fighter')).toMatchObject({ action: false, extraActions: 1, attackActionTaken: false });
     expect(await attacksAllowed()).toBe(4);
+  });
+
+  it.each([
+    ['the surge, then its attacks', [2, 3, 4], 0],
+    ['its attacks, then the surge', [3, 4, 2], 0],
+    ['the surge, then the first attacks', [2, 0, 1], 0],
+    ['the surge, the first attacks, then its own', [2, 0, 1, 3, 4], 2],
+    ['the surge, one attack of each action, then the rest', [2, 0, 3, 1, 4], 2],
+    ['its attacks and the first ones, then the surge', [3, 4, 0, 1, 2], 2],
+  ])('never leaves an extra action nobody paid for: %s', async (_name, order, allowed) => {
+    const cards = [ok(await swing()), ok(await swing()), ok(await resolveAction(campaignId, p1, req('fighter', SURGE))), ok(await swing()), ok(await swing())];
+    for (const i of order) await undo(cards[i]);
+    if (order.length === 5) expect(spent('fighter')).toEqual(freshSpend());
+    expect(await attacksAllowed()).toBe(allowed);
+  });
+
+  it('makes a surge used again after its undo pay the extra action already taken', async () => {
+    const first = ok(await resolveAction(campaignId, p1, req('fighter', 'common:dodge')));
+    const surge = ok(await resolveAction(campaignId, p1, req('fighter', SURGE)));
+    ok(await swing());
+    ok(await swing());
+    await undo(surge);
+    ok(await resolveAction(campaignId, p1, req('fighter', SURGE)));
+    expect(await attacksAllowed()).toBe(0);
+    await undo(first);
+    expect(await attacksAllowed()).toBe(2);
+  });
+
+  describe('after the GM gave the action back', () => {
+    const giveActionBack = () => {
+      const state = getState(campaignId);
+      restoreAction(state.spend.fighter);
+      setState(campaignId, state);
+    };
+
+    it('gives nothing more for the attacks made before it', async () => {
+      const cards = [ok(await swing()), ok(await swing())];
+      giveActionBack();
+      cards.push(ok(await swing()), ok(await swing()));
+      await undo(cards[0]);
+      await undo(cards[1]);
+      expect(await attacksAllowed()).toBe(0);
+      await undo(cards[2]);
+      expect(await attacksAllowed()).toBe(1);
+    });
+
+    it('gives the action back once when it was undone before being used again', async () => {
+      const card = ok(await swing());
+      giveActionBack();
+      await undo(card);
+      expect(await attacksAllowed()).toBe(2);
+    });
+
+    it('gives nothing more for another action taken before it', async () => {
+      const dodge = ok(await resolveAction(campaignId, p1, req('fighter', 'common:dodge')));
+      giveActionBack();
+      ok(await swing());
+      ok(await swing());
+      await undo(dodge);
+      expect(await attacksAllowed()).toBe(0);
+    });
+
+    it('still gives back the extra action of a surge, which it did not touch', async () => {
+      ok(await resolveAction(campaignId, p1, req('fighter', 'common:dodge')));
+      ok(await resolveAction(campaignId, p1, req('fighter', SURGE)));
+      const extra = ok(await swing());
+      giveActionBack();
+      await undo(extra);
+      expect(await attacksAllowed()).toBe(4);
+    });
   });
 
   it('undoes a card stored before attacks were counted', async () => {

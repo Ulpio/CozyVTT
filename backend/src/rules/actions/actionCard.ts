@@ -156,6 +156,8 @@ export interface EconomySpent {
   tookAction?: Pick<TurnSpend, 'attacksLeft' | 'attackActionTaken'>;
   /** Which of the turn's Attack actions (TurnSpend.attackActions) it is part of; absent on cards from before they were counted. */
   attackAction?: string;
+  /** How many times the GM had given the action back when it was spent; absent for none. */
+  restores?: number;
   dash?: true;
 }
 

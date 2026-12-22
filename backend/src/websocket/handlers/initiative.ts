@@ -11,6 +11,7 @@
 import { Server } from 'socket.io';
 import { AuthenticatedSocket, type AuthenticatedFields } from '../auth';
 import { prisma } from '../../config/database';
+import { restoreAction } from '../../utils/turnEconomy';
 import { rollDice, parseDiceExpression, DiceParserError } from '../../utils/dice-parser';
 import {
   resolveCharacterInitiative,
@@ -766,7 +767,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         if (!spent) return false;
         switch (what as (typeof RESTORABLE)[number]) {
           // The action given back is the Attack action too.
-          case 'action': spent.action = false; spent.attacksLeft = 0; spent.attackActionTaken = false; break;
+          case 'action': restoreAction(spent); break;
           case 'bonus': spent.bonus = false; break;
           case 'reaction': spent.reaction = false; break;
           case 'movement': spent.movedFeet = 0; spent.dashes = 0; spent.overBudgetWarned = false; break;
