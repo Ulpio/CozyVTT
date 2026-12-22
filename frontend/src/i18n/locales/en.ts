@@ -3215,6 +3215,8 @@ const en = {
       saved: 'Item saved: {{name}}',
       duplicated: 'Item duplicated: {{name}}',
       archived: 'Item archived: {{name}}',
+      moreEffects_one: 'and {{count}} more effect',
+      moreEffects_other: 'and {{count}} more effects',
       showArchived: 'Archived',
       noArchived: 'No archived items.',
       restore: 'Restore',
@@ -3271,6 +3273,9 @@ const en = {
       range: 'From {{min}} to {{max}}.',
       someHidden: 'Combinations that never apply are left out of the menus.',
       moreOnAlways: 'To see the others, change "When" to "Always".',
+      actionChanged: '"Does" changed from "{{from}}" to "{{to}}", which happens at the moment chosen under "When".',
+      healOnHit: 'With "Always", this effect heals only when an attack by the wearer hits, on every hit. For another moment, change "When".',
+      healOnChosenHit: 'With "Always", this effect heals only when an attack by the wearer hits and the player chose it for that attack. For another moment, change "When".',
       neverApplies: {
         limit: 'This effect never applies: what is always in force takes no limit. Change the limit to "Always".',
         trigger: 'This effect never applies: what it does is not used at this moment. Change "When" or "Does".',

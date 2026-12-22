@@ -3216,6 +3216,8 @@ const ptBR: Messages = {
       saved: 'Item salvo: {{name}}',
       duplicated: 'Item duplicado: {{name}}',
       archived: 'Item arquivado: {{name}}',
+      moreEffects_one: 'e mais {{count}} efeito',
+      moreEffects_other: 'e mais {{count}} efeitos',
       showArchived: 'Arquivados',
       noArchived: 'Nenhum item arquivado.',
       restore: 'Restaurar',
@@ -3272,6 +3274,9 @@ const ptBR: Messages = {
       range: 'De {{min}} a {{max}}.',
       someHidden: 'Combinações que nunca valem não aparecem nos menus.',
       moreOnAlways: 'Para ver as outras, mude "Quando" para "Sempre".',
+      actionChanged: '"Faz" mudou de "{{from}}" para "{{to}}", que acontece no momento escolhido em "Quando".',
+      healOnHit: 'Com "Sempre", este efeito só cura quando um ataque de quem usa acerta, a cada acerto. Para outro momento, troque "Quando".',
+      healOnChosenHit: 'Com "Sempre", este efeito só cura quando um ataque de quem usa acerta e o jogador o escolheu para aquele ataque. Para outro momento, troque "Quando".',
       neverApplies: {
         limit: 'Este efeito nunca vale: o que está sempre ativo não aceita limite. Troque o limite para "Sempre".',
         trigger: 'Este efeito nunca vale: o que ele faz não é usado nesse momento. Troque "Quando" ou "Faz".',

@@ -125,12 +125,6 @@ const works = (when: EffectTrigger, action: EffectAction) => neverApplies({ when
 export const offeredLimits = (action: EffectAction): (typeof LIMITS)[number][] =>
   isPassive(action) ? ['always'] : [...LIMITS];
 
-export const offeredTriggers = (action: EffectAction): Trigger[] =>
-  TRIGGERS.filter((on) => {
-    if (action.do === 'applyCondition' && on === 'castSpell') return false;
-    return readAt(action)?.includes(on) ?? true;
-  });
-
 export const offeredBonusTargets = (when: EffectTrigger): BonusTarget[] =>
   BONUS_TARGETS.filter((to) => works(when, { do: 'bonus', to, amount: 1 }));
 
@@ -150,3 +144,16 @@ export function startingAction(kind: EffectAction['do'], when: EffectTrigger): E
 
 export const offeredActions = (when: EffectTrigger): EffectAction['do'][] =>
   ACTIONS.filter((kind) => works(when, startingAction(kind, when)));
+
+/**
+ * What an effect does at this moment: `wanted` when it happens then, else the
+ * same kind of action on what is read then, else the first that works.
+ */
+export function actionAt(when: EffectTrigger, wanted: EffectAction): EffectAction {
+  if (works(when, wanted)) return wanted;
+  const same = startingAction(wanted.do, when);
+  if (!works(when, same)) return startingAction(offeredActions(when)[0], when);
+  if (same.do === 'bonus' && wanted.do === 'bonus') return { ...same, amount: wanted.amount };
+  if (same.do === 'rollMode' && wanted.do === 'rollMode') return { ...same, mode: wanted.mode };
+  return same;
+}

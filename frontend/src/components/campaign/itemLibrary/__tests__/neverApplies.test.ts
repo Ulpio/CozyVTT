@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import type { EffectAction, EffectLimit, EffectTrigger } from '@/utils/itemEffects';
 import { ACTIONS, LIMITS, TRIGGERS, defaultAction, defaultLimit, defaultTrigger } from '../effectShapes';
-import { neverApplies, offeredActions, offeredBonusTargets, offeredLimits, offeredRollOn, offeredTriggers, startingAction } from '../neverApplies';
+import { actionAt, neverApplies, offeredActions, offeredBonusTargets, offeredLimits, offeredRollOn, startingAction } from '../neverApplies';
 
 const ALWAYS: EffectTrigger = { on: 'always' };
 const FREE: EffectLimit = { kind: 'always' };
@@ -41,7 +41,6 @@ describe('neverApplies', () => {
     const action = defaultAction('applyCondition');
     expect(neverApplies({ when: { on: 'castSpell' }, do: action, limit: FREE })).toBe('castCondition');
     expect(neverApplies({ when: { on: 'hit', scope: 'any' }, do: action, limit: FREE })).toBeNull();
-    expect(offeredTriggers(action)).not.toContain('castSpell');
     expect(offeredActions({ on: 'castSpell' })).not.toContain('applyCondition');
   });
 
@@ -99,19 +98,31 @@ describe('neverApplies', () => {
     expect(offeredActions(when)).toEqual(ENGINE[on].do);
     expect(offeredBonusTargets(when)).toEqual(ENGINE[on].bonus);
     expect(offeredRollOn(when)).toEqual(ENGINE[on].roll);
-    // The same table, read from the action's side: the "When" menu.
+    // The same table, read from the action's side.
+    const works = (action: EffectAction) => neverApplies({ when, do: action, limit: FREE }) === null;
     for (const kind of ACTIONS) {
       if (kind === 'bonus' || kind === 'rollMode') continue;
-      expect(offeredTriggers(defaultAction(kind)).includes(on), kind).toBe(ENGINE[on].do.includes(kind));
+      expect(works(defaultAction(kind)), kind).toBe(ENGINE[on].do.includes(kind));
     }
-    for (const to of ENGINE.always.bonus) expect(offeredTriggers(bonus(to as never)).includes(on), to).toBe(ENGINE[on].bonus.includes(to));
-    for (const target of ENGINE.always.roll) expect(offeredTriggers(roll(target as never)).includes(on), target).toBe(ENGINE[on].roll.includes(target));
+    for (const to of ENGINE.always.bonus) expect(works(bonus(to as never)), to).toBe(ENGINE[on].bonus.includes(to));
+    for (const target of ENGINE.always.roll) expect(works(roll(target as never)), target).toBe(ENGINE[on].roll.includes(target));
   });
 
   it('starts an action on what works at that moment', () => {
     expect(startingAction('bonus', { on: 'save' })).toMatchObject({ to: 'save' });
     expect(startingAction('rollMode', { on: 'save' })).toMatchObject({ on: 'save' });
     expect(startingAction('bonus', { on: 'hit', scope: 'any' })).toMatchObject({ to: 'damage' });
+  });
+
+  it('finds what fits a moment: what was wanted, the same kind on something else, or another', () => {
+    const cast = { on: 'castSpell' } as const;
+    expect(actionAt(cast, bonus('damage'))).toEqual(bonus('damage'));
+    expect(actionAt({ on: 'save' }, { do: 'bonus', to: 'damage', amount: 3 })).toEqual({ do: 'bonus', to: 'save', amount: 3 });
+    expect(actionAt({ on: 'save' }, { do: 'rollMode', mode: 'disadvantage', on: 'attack' })).toEqual({ do: 'rollMode', mode: 'disadvantage', on: 'save' });
+    for (const on of TRIGGERS) for (const kind of ACTIONS) {
+      const when = defaultTrigger(on);
+      expect(neverApplies({ when, do: actionAt(when, defaultAction(kind)), limit: FREE }), `${on} ${kind}`).toBeNull();
+    }
   });
 
   it('warns on a stored effect that a saving throw never sets off', () => {
