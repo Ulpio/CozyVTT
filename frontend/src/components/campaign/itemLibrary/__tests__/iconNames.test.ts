@@ -4,20 +4,20 @@ import { describe, it, expect } from 'vitest';
 import { localIconChoices, matchesSearch } from '../iconNames';
 
 const FILES = {
-  'espada-longa': 'Item_WPN_A_Long_result.png',
-  'name:longsword': 'Item_WPN_A_Long_result.png',
-  'category:meleeWeapon': 'Item_WPN_A_Long_result.png',
+  'espada-longa': 'blade_long.png',
+  'name:longsword': 'blade_long.png',
+  'category:meleeWeapon': 'blade_long.png',
   'name:potion of healing': 'potion_red.png',
   'prefix:pocao': 'potion_red.png',
   'flechas-20': 'arrows.png',
-  'category:food': 'Item_FOOD_Apple_Red_A_0_result.png',
+  'category:food': 'QX apple-red_b 07 gen item result.png',
 };
 
 describe('localIconChoices', () => {
   it('names each picture once, from what it is for', () => {
     expect(localIconChoices(FILES).map((c) => [c.file, c.label])).toEqual([
-      ['Item_FOOD_Apple_Red_A_0_result.png', 'Apple Red'],
-      ['Item_WPN_A_Long_result.png', 'Espada longa'],
+      ['QX apple-red_b 07 gen item result.png', 'Apple red'],
+      ['blade_long.png', 'Espada longa'],
       ['arrows.png', 'Flechas'],
       ['potion_red.png', 'Poção'],
     ]);

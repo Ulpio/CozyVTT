@@ -22,7 +22,7 @@ export const matchesSearch = (text: string, query: string): boolean => plain(tex
 
 const afterColon = (key: string) => key.slice(key.indexOf(':') + 1);
 
-/** "Item_FOOD_Apple_Red_A_0_result.png" → "Apple Red": no extension, codes or numbering. */
+/** "QX apple-red_b 07.png" → "Apple red": no extension, codes or numbering. */
 function fromFileName(file: string): string {
   const words = file.replace(/\.\w+$/, '').split(/[_\s-]+/).filter((w) => w.length > 1 && !/^(item|result|gen|\d+)$/i.test(w) && !/^[A-Z]{2,}$/.test(w));
   const name = words.join(' ') || file;
