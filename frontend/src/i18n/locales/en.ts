@@ -3283,6 +3283,7 @@ const en = {
       someHidden: 'Combinations that never apply are left out of the menus.',
       moreOnAlways: 'To see the others, change "When" to "Always".',
       actionChanged: '"Does" changed from "{{from}}" to "{{to}}", which happens at the moment chosen under "When".',
+      limitDropped: 'The limit changed to "Always": what this effect does now does not take "{{limit}}".',
       healOnHit: 'With "Always", this effect heals only when an attack by the wearer hits, on every hit. For another moment, change "When".',
       healOnChosenHit: 'With "Always", this effect heals only when an attack by the wearer hits and the player chose it for that attack. For another moment, change "When".',
       neverApplies: {

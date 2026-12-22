@@ -3284,6 +3284,7 @@ const ptBR: Messages = {
       someHidden: 'Combinações que nunca valem não aparecem nos menus.',
       moreOnAlways: 'Para ver as outras, mude "Quando" para "Sempre".',
       actionChanged: '"Faz" mudou de "{{from}}" para "{{to}}", que acontece no momento escolhido em "Quando".',
+      limitDropped: 'O limite mudou para "Sempre": o que este efeito faz agora não aceita "{{limit}}".',
       healOnHit: 'Com "Sempre", este efeito só cura quando um ataque de quem usa acerta, a cada acerto. Para outro momento, troque "Quando".',
       healOnChosenHit: 'Com "Sempre", este efeito só cura quando um ataque de quem usa acerta e o jogador o escolheu para aquele ataque. Para outro momento, troque "Quando".',
       neverApplies: {

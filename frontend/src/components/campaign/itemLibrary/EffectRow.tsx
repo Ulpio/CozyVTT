@@ -50,15 +50,23 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
   const useless = neverApplies(effect, kind);
   const reach = reachOfUse(effect);
   const limits = offeredLimits(effect.do);
-  // What the GM last chose under "Faz", which a change of "Quando" may have replaced.
+  // What the GM last chose under "Faz" and "Limite", which another part's change may have replaced.
   const [wanted, setWanted] = useState(effect.do);
+  const [wantedLimit, setWantedLimit] = useState(effect.limit);
   const [replaced, setReplaced] = useState<EffectAction | null>(null);
+  const [limitDropped, setLimitDropped] = useState(false);
   const someHidden = limits.length < LIMITS.length || offeredActions(effect.when).length < ACTIONS.length;
 
-  // An action that takes no limit drops the one the last action had.
-  const change = (next: ItemEffect) => {
-    const dropLimit = neverApplies(next) === 'limit' && useless !== 'limit';
-    onChange(dropLimit ? { ...next, limit: defaultLimit('always') } : next);
+  // An action that takes no limit goes without the GM's, and the next one that takes it has it back.
+  const change = (next: Omit<ItemEffect, 'limit'>) => {
+    const dropLimit = useless !== 'limit' && !offeredLimits(next.do).includes(wantedLimit.kind);
+    setLimitDropped(dropLimit);
+    onChange({ ...next, limit: dropLimit ? defaultLimit('always') : wantedLimit });
+  };
+  const setLimit = (limit: ItemEffect['limit']) => {
+    setWantedLimit(limit);
+    setLimitDropped(false);
+    onChange({ ...effect, limit });
   };
   const setAction = (action: EffectAction) => {
     setWanted(action);
@@ -103,12 +111,15 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
       <WhenPart value={effect.when} onChange={setWhen} />
       <IfPart value={effect.if} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
       <DoPart value={effect.do} when={effect.when} campaignId={campaignId} onChange={setAction} />
-      {replaced && (
+      {(replaced || limitDropped) && (
         <p role="status" className="text-xs text-ink bg-moss-green/10 rounded-sm px-2 py-1">
-          {t('items.editor.actionChanged', { from: nameOf(replaced), to: nameOf(effect.do) })}
+          {[
+            replaced && t('items.editor.actionChanged', { from: nameOf(replaced), to: nameOf(effect.do) }),
+            limitDropped && t('items.editor.limitDropped', { limit: t(`items.editor.limitKind.${wantedLimit.kind}`) }),
+          ].filter(Boolean).join(' ')}
         </p>
       )}
-      <LimitPart value={effect.limit} offered={limits} onChange={(limit) => onChange({ ...effect, limit })} />
+      <LimitPart value={effect.limit} offered={limits} onChange={setLimit} />
       {effect.when.on === 'always' && effect.do.do === 'heal' && !useless && (
         <p className="text-xs text-warning-ink">{t(effect.limit.kind === 'always' ? 'items.editor.healOnHit' : 'items.editor.healOnChosenHit')}</p>
       )}

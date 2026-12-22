@@ -266,6 +266,29 @@ describe('ItemEditor', () => {
     expect(within(row).getByText('Ao receber dano: recupera 1d4 PV.')).toBeInTheDocument();
   });
 
+  it('says that a limit was dropped, and brings it back with what it limits', async () => {
+    const user = userEvent.setup();
+    editor(stored({ kind: 'ring', effects: [{ id: 'e1', when: { on: 'use', cost: 'action' }, if: [], do: { do: 'heal', amount: '1d4', temporary: false }, limit: { kind: 'charges', max: 5, recharge: 'short' } }] }));
+    const row = screen.getByRole('group', { name: 'Efeito 1' });
+    const when = within(row).getByLabelText('Quando');
+    await user.selectOptions(when, 'save');
+    expect(within(row).getByLabelText('Limite')).toHaveValue('always');
+    expect(within(row).getByRole('status')).toHaveTextContent('O limite mudou para "Sempre"');
+
+    await user.selectOptions(when, 'use');
+    expect(within(row).getByText(/recupera 1d4 PV \(5 cargas, recarrega no descanso curto\)/)).toBeInTheDocument();
+    expect(within(row).queryByRole('status')).toBeNull();
+
+    // The same when "Faz" is what takes no limit.
+    await user.selectOptions(when, 'always');
+    await user.selectOptions(within(row).getByLabelText('Faz'), 'speed');
+    expect(within(row).getByRole('status')).toHaveTextContent('O limite mudou para "Sempre"');
+    await user.selectOptions(within(row).getByLabelText('Faz'), 'heal');
+    expect(within(row).getByLabelText('Limite')).toHaveValue('charges');
+    expect(within(row).getByLabelText('Cargas')).toHaveValue(5);
+    expect(within(row).queryByRole('status')).toBeNull();
+  });
+
   it('says that healing at "Sempre" comes with each hit', async () => {
     const user = userEvent.setup();
     editor();
