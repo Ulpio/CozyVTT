@@ -119,6 +119,21 @@ describe('what the guided creation says on the way', () => {
     expect(screen.getByRole('dialog', { name: 'Unspent points' })).toBeInTheDocument();
   });
 
+  it('does not offer a score the points left cannot pay, and still shows its cost', async () => {
+    await toAbilities();
+    const select = (name: RegExp) => screen.getByRole('combobox', { name });
+    const closed = (name: RegExp) => within(select(name)).getAllByRole('option').filter((o) => (o as HTMLOptionElement).disabled).map((o) => o.textContent);
+    for (const name of [/Strength/, /Dexterity/]) fireEvent.change(select(name), { target: { value: '15' } });
+    expect(closed(/Constitution/)).toEqual([]);
+    fireEvent.change(select(/Constitution/), { target: { value: '12' } });
+    // 27 - 9 - 9 - 4 = 5 left.
+    expect(closed(/Wisdom/)).toEqual(['15 (9 pts)', '14 (7 pts)']);
+    // What it already paid counts for the score itself: 4 + 5 = 9.
+    expect(closed(/Constitution/)).toEqual([]);
+    // Its own width, not the column's, or the cost is cut on a phone.
+    expect(select(/Wisdom/)).toHaveClass('w-auto');
+  });
+
   it('shows what each score costs in point buy, and only there', async () => {
     await toAbilities();
     const strength = screen.getByRole('combobox', { name: /Strength/ });

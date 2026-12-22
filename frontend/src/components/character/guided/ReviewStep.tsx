@@ -1,11 +1,12 @@
 // ============================================
 // Step 11: review and create. The sheet buildSheet makes from the choices,
 // shown read-only as the 5e sheet will show it; Create waits until no step
-// owes a pick. A refused create leaves the wizard as it was, with the
+// owes a pick, and is at the top and in the foot of the window. A refused create leaves the wizard as it was, with the
 // server's reason.
 // ============================================
 
 import { useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Loader2, UserPlus } from 'lucide-react';
 import Button from '@/components/ui/Button';
@@ -17,7 +18,7 @@ import { buildSheet } from '@/utils/guidedCreation/buildSheet';
 import { stepsFor } from './steps';
 import type { StepProps } from './stepRules';
 
-export default function ReviewStep({ data, choices, campaign, roll, onCreated }: StepProps) {
+export default function ReviewStep({ data, choices, campaign, roll, onCreated, finalSlot }: StepProps) {
   const { t } = useTranslation();
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
@@ -66,6 +67,19 @@ export default function ReviewStep({ data, choices, campaign, roll, onCreated }:
     }
   };
 
+  const createButton = (
+    <Button type="button" onClick={create} disabled={!ready || creating} icon={creating ? undefined : UserPlus} className="ml-auto">
+      {creating ? (
+        <>
+          <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" aria-hidden="true" />
+          {t('guidedCreation.review.creating')}
+        </>
+      ) : (
+        t('guidedCreation.review.create')
+      )}
+    </Button>
+  );
+
   return (
     <div className="space-y-4">
       {!ready && (
@@ -87,19 +101,11 @@ export default function ReviewStep({ data, choices, campaign, roll, onCreated }:
 
       <div className="flex flex-wrap items-center gap-3">
         {preview && <p className="text-sm text-warm-gray mr-auto">{t('guidedCreation.review.preview')}</p>}
-        <Button type="button" onClick={create} disabled={!ready || creating} icon={creating ? undefined : UserPlus} className="ml-auto">
-          {creating ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin inline-block mr-2" aria-hidden="true" />
-              {t('guidedCreation.review.creating')}
-            </>
-          ) : (
-            t('guidedCreation.review.create')
-          )}
-        </Button>
+        {createButton}
       </div>
 
       {preview && <FifthEditionCharacterView character={preview} campaignDetailLevel={campaign?.detailLevel} />}
+      {finalSlot && createPortal(createButton, finalSlot)}
     </div>
   );
 }

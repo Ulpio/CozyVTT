@@ -143,3 +143,12 @@ describe('ReviewStep', () => {
   });
 });
 
+it('puts Create in the foot of the window too, where Next was', async () => {
+  const foot = document.createElement('div');
+  document.body.append(foot);
+  renderStep('review', FIGHTER, undefined, { finalSlot: foot });
+  expect(screen.getAllByRole('button', { name: 'Create character' })).toHaveLength(2);
+  fireEvent.click(within(foot).getByRole('button', { name: 'Create character' }));
+  await waitFor(() => expect(createCharacter).toHaveBeenCalledTimes(1));
+  foot.remove();
+});
