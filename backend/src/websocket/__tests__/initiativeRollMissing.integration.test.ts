@@ -108,6 +108,35 @@ describe('initiative.roll_missing', () => {
     expect(getState(campaignId).round).toBe(1);
   });
 
+  it('with start sent while a roll without it is running, begins the fight once that is done', async () => {
+    waiting(entry('a', null), entry('b', null));
+    gm.emit('initiative.roll_missing');
+    gm.emit('initiative.roll_missing', { start: true });
+    await until(() => getState(campaignId).active);
+    expect(values()).not.toContain(null);
+    expect(getState(campaignId).round).toBe(1);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await prisma.diceRoll.count({ where: { campaignId } })).toBe(2);
+  });
+
+  it('says who could not be rolled, sends what was rolled, and does not start without them', async () => {
+    waiting(entry('a', null), entry('b', null), entry('gone', null), entry('c', null));
+    // Working out b fails; gone has no token on the map.
+    const real = prisma.map.findFirst.bind(prisma.map);
+    let reads = 0;
+    const read = jest.spyOn(prisma.map, 'findFirst').mockImplementation(((args: never) => {
+      reads += 1;
+      return reads === 2 ? Promise.reject(new Error('database blip')) : real(args);
+    }) as never);
+    const sent = waitForEvent<{ active: boolean; combatants: CombatantEntry[] }>(player, 'initiative.state');
+    const told = await refusal(gm, { start: true });
+    read.mockRestore();
+    expect(told).toBe('Não foi possível rolar a iniciativa de: b, gone. O combate não começou.');
+    const rolled = Object.fromEntries((await sent).combatants.map((c) => [c.tokenId, c.initiative !== null]));
+    expect(rolled).toEqual({ a: true, b: false, c: true });
+    expect(getState(campaignId).active).toBe(false);
+  });
+
   it('during a fight keeps the turn with whoever has it', async () => {
     setState(campaignId, { active: true, round: 1, currentTokenId: 'a', combatants: [entry('a', -20), entry('b', null)] });
     gm.emit('initiative.roll_missing');

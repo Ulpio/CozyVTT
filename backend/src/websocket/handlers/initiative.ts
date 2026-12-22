@@ -249,8 +249,8 @@ function startedFight(state: CombatState): CombatState {
   return beginTurn({ ...state, active: true, round: 1, acted: [] }, state.combatants[0].tokenId);
 }
 
-/** The campaigns whose missing initiatives are being rolled right now. */
-const rollingMissing = new Set<string>();
+/** The campaigns whose missing initiatives are being rolled right now, and whether the fight starts after it. */
+const rollingMissing = new Map<string, { start: boolean }>();
 
 /**
  * Whether a player plays this combatant: they control its token, or own the
@@ -681,7 +681,8 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
 
   /**
    * INITIATIVE.ROLL_MISSING — GM rolls for every combatant without a value, in
-   * one request, and with `start` begins the fight once they all have one.
+   * one request, and with `start` begins the fight once they all have one. Who
+   * could not be rolled for is named to the GM, and the fight then waits.
    */
   socket.on('initiative.roll_missing', async (data: { start?: unknown } | null) => {
     try {
@@ -694,25 +695,40 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       const state = getCombatState(campaignId);
       if (state.combatants.length === 0) { socket.emit('error', { message: 'Adicione combatentes antes de rolar a iniciativa.' }); return; }
       if (start && state.active) { socket.emit('error', { message: 'O combate já começou.' }); return; }
-      // The second click of a double click, while the first is still rolling.
-      if (rollingMissing.has(campaignId)) return;
+      // Asked again while the first is still rolling (a double click): that
+      // roll goes on alone, and starts the fight if either asked for it.
+      const running = rollingMissing.get(campaignId);
+      if (running) { running.start ||= start; return; }
 
-      rollingMissing.add(campaignId);
+      const request = { start };
+      rollingMissing.set(campaignId, request);
+      const missing = state.combatants.filter((c) => c.initiative === null);
       try {
         for (const { tokenId, mapId } of state.combatants.filter((c) => c.initiative === null)) {
           // Read again for each: a player may have rolled, or the GM removed it, meanwhile.
           if (getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId)?.initiative !== null) continue;
-          const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
-          const token = map ? readTokens(map.tokens).find((t) => t.id === tokenId) : undefined;
-          if (token) await rollAndPlace({ campaignId, mapId, token, wasInOrder: true });
+          // One that fails leaves the others to be rolled and sent.
+          try {
+            const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+            const token = map ? readTokens(map.tokens).find((t) => t.id === tokenId) : undefined;
+            if (token) await rollAndPlace({ campaignId, mapId, token, wasInOrder: true });
+          } catch (error) {
+            logger.warn('initiative.roll_missing: one combatant was not rolled', { err: error, tokenId, campaignId });
+          }
         }
       } finally {
         rollingMissing.delete(campaignId);
       }
 
       const rolled = getCombatState(campaignId);
-      if (start && !rolled.active && rolled.combatants.length > 0) setCombatState(campaignId, startedFight(rolled));
+      const failed = rolled.combatants.filter((c) => c.initiative === null && missing.some((m) => m.tokenId === c.tokenId));
+      const starts = request.start && !rolled.active && rolled.combatants.length > 0;
+      if (starts && failed.length === 0) setCombatState(campaignId, startedFight(rolled));
       await broadcastInitiativeState(campaignId);
+      if (failed.length > 0) {
+        const names = failed.map((c) => c.name).join(', ');
+        socket.emit('error', { message: `Não foi possível rolar a iniciativa de: ${names}.${starts ? ' O combate não começou.' : ''}` });
+      }
     } catch (error) {
       logger.error('initiative.roll_missing failed', { err: error });
       socket.emit('error', { message: 'Não foi possível rolar a iniciativa.' });

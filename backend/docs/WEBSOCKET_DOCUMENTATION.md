@@ -1402,7 +1402,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `initiative.reorder` | GM only | GM drags combatants into a custom order. |
 | `initiative.request_state` | Any member | Client requests current state on (re)connect. |
 | `initiative.roll` | GM, or the token's player: once the GM has put it in the order, before the fight starts, once each time it joins the order | roll initiative for a token using a dice expression. |
-| `initiative.roll_missing` | GM only | rolls initiative, as `initiative.roll` does, for every combatant without a value. With `{ start: true }` the fight begins once they have rolled, and it is refused with `error` while one is running. Sent again while the first is still rolling, it is ignored. |
+| `initiative.roll_missing` | GM only | rolls initiative, as `initiative.roll` does, for every combatant without a value. With `{ start: true }` the fight begins once they have rolled, and it is refused with `error` while one is running. Sent again while the first is still rolling, it rolls nothing more, and a `start` in it still counts. A combatant that could not be rolled does not stop the others: the order is sent with what was rolled, the sender is told who is missing with `error` (`Não foi possível rolar a iniciativa de: …`), and the fight does not begin. |
 | `initiative.set` | GM only | GM manually sets a token's initiative value. |
 | `initiative.start` | GM only | GM begins combat (round 1, first combatant active). Refused with `error` while a fight is running. |
 | `light:add` | GM only | GM places a single light source. |
