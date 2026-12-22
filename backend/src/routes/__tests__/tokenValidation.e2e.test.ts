@@ -276,7 +276,7 @@ describe('map token validation', () => {
 
         const res = await update({ metadata: chunk('d') });
         expect(res.status).toBe(400);
-        expect(res.body.message).toMatch(/metadata/i);
+        expect(res.body.message).toBe('Metadados do token inválidos: Os metadados do token são grandes demais (máximo de 8 KB).');
       });
 
       it('leaves the stored metadata as it was when the merge is refused', async () => {
