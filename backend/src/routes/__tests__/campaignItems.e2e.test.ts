@@ -109,6 +109,21 @@ describe('/api/campaigns/:campaignId/items', () => {
     expect(del.status).toBe(204);
   });
 
+  it('duplicates an item with a name near the limit into one that can be saved as it is', async () => {
+    const gm = await login(emails.gm);
+    for (const name of ['a'.repeat(112), 'a'.repeat(113), 'b'.repeat(120), `${'c'.repeat(111)}\u{1F525}${'c'.repeat(7)}`]) {
+      const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body({ name }))).body.item.id;
+      const dup = await gm.post(`/api/campaigns/${campaignId}/items/${id}/duplicate`);
+      expect(dup.status).toBe(201);
+      const copy = dup.body.item.name as string;
+      expect(copy.length).toBeLessThanOrEqual(120);
+      expect(copy.endsWith(' (cópia)')).toBe(true);
+      expect(name.startsWith(copy.slice(0, -' (cópia)'.length))).toBe(true);
+      expect(copy).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+      expect((await gm.put(`/api/campaigns/${campaignId}/items/${dup.body.item.id}`).send(body({ name: copy }))).status).toBe(200);
+    }
+  });
+
   it('leaves archived items out of the list but still serves them by id', async () => {
     const gm = await login(emails.gm);
     const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body())).body.item.id;

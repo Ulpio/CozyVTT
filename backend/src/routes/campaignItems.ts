@@ -12,7 +12,7 @@ import { Prisma } from '@prisma/client';
 import { AuthenticatedRequest } from '../middleware/rbac';
 import { campaignGM, campaignMember } from '../middleware/compose';
 import { prisma } from '../config/database';
-import { CampaignItemInputSchema, ITEM_INPUT_INVALID } from '../validators/campaignItems';
+import { CampaignItemInputSchema, ITEM_INPUT_INVALID, ITEM_NAME_MAX } from '../validators/campaignItems';
 import { searchKey } from '../compendium/searchKey';
 import logger from '../utils/logger';
 import { libraryRulesChanged, unequipLibraryCopies } from '../services/inventory';
@@ -145,6 +145,14 @@ router.put('/:campaignId/items/:itemId', campaignGM, async (req: AuthenticatedRe
   }
 });
 
+const COPY_SUFFIX = ' (cópia)';
+
+/** The name of a copy, the original's end cut (between whole characters) so that it can be saved. */
+function copyName(name: string): string {
+  const kept = name.slice(0, ITEM_NAME_MAX - COPY_SUFFIX.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd();
+  return `${kept}${COPY_SUFFIX}`;
+}
+
 /** POST /api/campaigns/:campaignId/items/:itemId/duplicate. Requires: GM. */
 router.post('/:campaignId/items/:itemId/duplicate', campaignGM, async (req: AuthenticatedRequest, res: Response) => {
   try {
@@ -155,7 +163,7 @@ router.post('/:campaignId/items/:itemId/duplicate', campaignGM, async (req: Auth
       data: {
         campaignId: source.campaignId,
         createdById: req.session.userId!,
-        name: `${source.name} (cópia)`,
+        name: copyName(source.name),
         description: source.description,
         kind: source.kind,
         rarity: source.rarity,
