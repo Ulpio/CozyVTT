@@ -4,6 +4,8 @@
 // Spirit Layer Implementation
 // ============================================
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Eye, EyeOff, Ghost, Layers, Loader2 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
@@ -22,36 +24,36 @@ import { apiErrorMessage } from '@/utils/errors';
 const SPIRIT_STYLES = [
   {
     id: 'wispy',
-    label: 'Wispy',
-    description: 'Drifting mist — default ethereal look',
+    get label() { return i18n.t('spiritLayer.styles.wispy'); },
+    get description() { return i18n.t('spiritLayer.styles.wispyHint'); },
     previewColor: 'rgba(180, 210, 230, 0.5)',
     overlayClass: 'spirit-overlay-wispy',
   },
   {
     id: 'ethereal',
-    label: 'Ethereal',
-    description: 'Shimmering silver-teal glow',
+    get label() { return i18n.t('spiritLayer.styles.ethereal'); },
+    get description() { return i18n.t('spiritLayer.styles.etherealHint'); },
     previewColor: 'rgba(100, 220, 200, 0.5)',
     overlayClass: 'spirit-overlay-ethereal',
   },
   {
     id: 'shadow',
-    label: 'Shadow',
-    description: 'Dark and ominous — spirit of death',
+    get label() { return i18n.t('spiritLayer.styles.shadow'); },
+    get description() { return i18n.t('spiritLayer.styles.shadowHint'); },
     previewColor: 'rgba(30, 10, 60, 0.6)',
     overlayClass: 'spirit-overlay-shadow',
   },
   {
     id: 'dream',
-    label: 'Dream',
-    description: 'Shifting violet — fey or psychic realm',
+    get label() { return i18n.t('spiritLayer.styles.dream'); },
+    get description() { return i18n.t('spiritLayer.styles.dreamHint'); },
     previewColor: 'rgba(140, 80, 220, 0.5)',
     overlayClass: 'spirit-overlay-dream',
   },
   {
     id: 'custom',
-    label: 'Custom',
-    description: 'Your own hue for a unique realm',
+    get label() { return i18n.t('spiritLayer.styles.custom'); },
+    get description() { return i18n.t('spiritLayer.styles.customHint'); },
     previewColor: '',
     overlayClass: 'spirit-overlay-custom',
   },
@@ -66,10 +68,10 @@ const VEIL_WAIT_MS = 5000;
 type CustomEffectId = 'wispy' | 'ethereal' | 'shadow' | 'dream';
 
 const CUSTOM_EFFECTS: { id: CustomEffectId; label: string; description: string }[] = [
-  { id: 'wispy',    label: 'Particles', description: 'Rising motes' },
-  { id: 'ethereal', label: 'Shimmer',   description: 'Bright sweep' },
-  { id: 'shadow',   label: 'Shadow',    description: 'Dark fog'     },
-  { id: 'dream',    label: 'Rainbow',   description: 'Colour shift' },
+  { id: 'wispy',    get label() { return i18n.t('spiritLayer.effects.particles'); }, get description() { return i18n.t('spiritLayer.effects.particlesHint'); } },
+  { id: 'ethereal', get label() { return i18n.t('spiritLayer.effects.shimmer'); },   get description() { return i18n.t('spiritLayer.effects.shimmerHint'); } },
+  { id: 'shadow',   get label() { return i18n.t('spiritLayer.effects.shadow'); },    get description() { return i18n.t('spiritLayer.effects.shadowHint'); }     },
+  { id: 'dream',    get label() { return i18n.t('spiritLayer.effects.rainbow'); },   get description() { return i18n.t('spiritLayer.effects.rainbowHint'); } },
 ];
 
 
@@ -104,6 +106,7 @@ interface SpiritLayerControlsProps {
 }
 
 export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerControlsProps) {
+  const { t } = useTranslation();
   const { campaign, viewedMap, updateCampaignSpiritLayer, gmViewBothPlanes, setGmViewBothPlanes } = useCampaign();
   // Lists spirit tokens by name — no need to re-render on token movement.
   const tokens = useTokenListIgnoringMovement();
@@ -199,17 +202,17 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
 
   const handleStyleSelect = (styleId: SpiritStyleId) => {
     setSelectedStyle(styleId);
-    void saveStyle(encodeStyle(styleId, customColor, customEffect), 'Failed to save style');
+    void saveStyle(encodeStyle(styleId, customColor, customEffect), t('spiritLayer.styleFailed'));
   };
 
   const handleCustomColorChange = (color: string) => {
     setCustomColor(color);
-    void saveStyle(encodeStyle('custom', color, customEffect), 'Failed to save colour');
+    void saveStyle(encodeStyle('custom', color, customEffect), t('spiritLayer.colourFailed'));
   };
 
   const handleCustomEffectChange = (effect: CustomEffectId) => {
     setCustomEffect(effect);
-    void saveStyle(encodeStyle('custom', customColor, effect), 'Failed to save effect');
+    void saveStyle(encodeStyle('custom', customColor, effect), t('spiritLayer.effectFailed'));
   };
 
   // ============================================
@@ -225,7 +228,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
       try {
         socket.emitSpiritLayerTokenToggle(viewedMap.id, token.id, !token.visible);
       } catch {
-        setErrorMsg('Failed to toggle token visibility');
+        setErrorMsg(t('spiritLayer.visibilityFailed'));
       } finally {
         setTokenTogglingIds((prev) => {
           const next = new Set(prev);
@@ -251,9 +254,9 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
       <div className="flex items-center justify-between px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
         <div className="flex items-center gap-2">
           <Ghost className="w-5 h-5 text-spirit-ink" />
-          <SlideOverTitle className="text-lg font-bold text-brand-ink">Spirit Layer</SlideOverTitle>
+          <SlideOverTitle className="text-lg font-bold text-brand-ink">{t('spiritLayer.title')}</SlideOverTitle>
         </div>
-        <SlideOverClose className="btn-secondary p-1.5" iconClassName="w-4 h-4" title="Close" />
+        <SlideOverClose className="btn-secondary p-1.5" iconClassName="w-4 h-4" title={t('common.close')} />
       </div>
 
       {/* Body */}
@@ -268,18 +271,17 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
         {/* Section 1: Spirit Realm Access Toggle */}
         <section>
           <h3 className="text-sm font-semibold text-stone-gray uppercase tracking-wide mb-3">
-            Spirit Realm Access
+            {t('spiritLayer.access')}
           </h3>
           <div className="glass-panel p-4 flex items-center justify-between">
             <div>
               <p className="text-sm font-medium text-charcoal">
                 {enabled
-                  ? 'Spirit realm revealed to all players'
-                  : 'Spirit realm hidden from players'}
+                  ? t('spiritLayer.shown')
+                  : t('spiritLayer.hidden')}
               </p>
               <p className="text-xs text-stone-gray mt-0.5">
-                As GM you always see into the spirit realm.
-                Enable to let players cross into the ethereal plane.
+                {t('spiritLayer.accessHint')}
               </p>
             </div>
             <button
@@ -290,7 +292,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
                   ? 'bg-spirit/15 border border-spirit/40 text-spirit-ink hover:bg-spirit/25'
                   : 'bg-transparent border border-brand text-brand-ink hover:bg-brand hover:text-brand-text focus:outline-hidden focus:ring-2 focus:ring-brand focus:ring-offset-2'
               }`}
-              title={enabled ? 'Close the veil' : 'Open the veil'}
+              title={enabled ? t('spiritLayer.closeVeil') : t('spiritLayer.openVeil')}
             >
               {isTogglingLayer ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -299,18 +301,18 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
               ) : (
                 <EyeOff className="w-4 h-4" />
               )}
-              {enabled ? 'Open' : 'Closed'}
+              {enabled ? t('spiritLayer.open') : t('spiritLayer.closed')}
             </button>
           </div>
 
           {/* GM View Mode toggle */}
           <div className="glass-panel p-4 flex items-center justify-between mt-3">
             <div>
-              <p className="text-sm font-medium text-charcoal">GM View Mode</p>
+              <p className="text-sm font-medium text-charcoal">{t('spiritLayer.viewMode')}</p>
               <p className="text-xs text-stone-gray mt-0.5">
                 {gmViewBothPlanes
-                  ? 'Seeing both planes at once (may be confusing)'
-                  : 'Seeing only the active plane (cleaner view)'}
+                  ? t('spiritLayer.viewBoth')
+                  : t('spiritLayer.viewOne')}
               </p>
             </div>
             <button
@@ -320,10 +322,10 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
                   ? 'bg-spirit-purple/15 text-spirit-ink hover:bg-spirit-purple/30'
                   : 'bg-transparent border border-brand text-brand-ink hover:bg-brand hover:text-brand-text focus:outline-hidden focus:ring-2 focus:ring-brand focus:ring-offset-2'
               }`}
-              title={gmViewBothPlanes ? 'Switch to single-plane view' : 'Switch to dual-plane view'}
+              title={gmViewBothPlanes ? t('spiritLayer.toSingle') : t('spiritLayer.toDual')}
             >
               <Layers className="w-4 h-4" />
-              {gmViewBothPlanes ? 'Dual Plane' : 'Single Plane'}
+              {gmViewBothPlanes ? t('spiritLayer.dual') : t('spiritLayer.single')}
             </button>
           </div>
         </section>
@@ -332,7 +334,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
         <section>
           <div className="flex items-center justify-between mb-3">
             <h3 className="text-sm font-semibold text-stone-gray uppercase tracking-wide">
-              Realm Atmosphere
+              {t('spiritLayer.atmosphere')}
             </h3>
             {isSavingStyle && (
               <Loader2 className="w-4 h-4 text-stone-gray animate-spin" />
@@ -377,7 +379,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
               {/* Colour picker */}
               <div className="glass-panel p-3 flex items-center gap-3">
                 <label className="text-sm text-stone-gray font-medium" htmlFor="spirit-hue">
-                  Hue
+                  {t('spiritLayer.hue')}
                 </label>
                 <input
                   id="spirit-hue"
@@ -393,7 +395,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
               {/* Effect type picker */}
               <div className="glass-panel p-3 space-y-2">
                 <p className="text-xs font-semibold text-stone-gray uppercase tracking-wide">
-                  Effect
+                  {t('spiritLayer.effect')}
                 </p>
                 <div className="grid grid-cols-4 gap-1.5">
                   {CUSTOM_EFFECTS.map((eff) => (
@@ -419,24 +421,22 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
         {/* Section 3: Entities in the Spirit Realm */}
         <section>
           <h3 className="text-sm font-semibold text-stone-gray uppercase tracking-wide mb-1">
-            Spirits in the Realm
+            {t('spiritLayer.spirits')}
             {spiritTokens.length > 0 && (
               <span className="ml-2 text-xs font-normal text-stone-gray/70 normal-case">
-                ({spiritTokens.length} present)
+                {t('spiritLayer.present', { count: spiritTokens.length })}
               </span>
             )}
           </h3>
           <p className="text-[11px] text-stone-gray/70 mb-3">
-            Tokens on the spirit layer. Right-click any token on the map
-            to send it to the spirit realm or return it to the material plane.
+            {t('spiritLayer.spiritsHint')}
           </p>
 
           {!viewedMap ? (
-            <p className="text-sm text-stone-gray/70 italic">No map loaded.</p>
+            <p className="text-sm text-stone-gray/70 italic">{t('spiritLayer.noMap')}</p>
           ) : spiritTokens.length === 0 ? (
             <p className="text-sm text-stone-gray/70 italic">
-              No tokens are in the spirit realm on this map.
-              Right-click a token and choose "Send to Spirit Realm" to move one here.
+              {t('spiritLayer.noSpirits')}
             </p>
           ) : (
             <div className="space-y-2">
@@ -477,7 +477,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
                           ? 'text-brand-ink hover:bg-moss-green/10'
                           : 'text-stone-gray/50 hover:bg-stone-gray/10'
                       }`}
-                      title={token.visible ? 'Hide token' : 'Show token'}
+                      title={token.visible ? t('spiritLayer.hideToken') : t('spiritLayer.showToken')}
                     >
                       {isToggling ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
@@ -497,10 +497,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
         {/* Info note */}
         <div className="glass-panel px-4 py-3 bg-spirit-purple/5 border-spirit-purple/20 rounded-cozy">
           <p className="text-xs text-stone-gray leading-relaxed">
-            The spirit realm image overlay is set per map in the Map Library.
-            Move tokens between the spirit realm and material plane by right-clicking
-            them on the canvas. Tokens in the spirit realm are invisible to players
-            who cannot see the spirit realm.
+            {t('spiritLayer.footer')}
           </p>
         </div>
       </div>

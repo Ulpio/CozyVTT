@@ -232,6 +232,7 @@ interface MapCanvasProps {
 }
 
 export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasProps) {
+  const { t } = useTranslation();
   // Re-renders when the language changes; the texts below are read with i18n.t.
   useTranslation();
   // `currentMap` here is the map this page shows (viewedMap): the table's,
@@ -1725,7 +1726,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
    * draws the ping without a label rather than failing.
    */
   const resolvePingerName = useCallback((userId: string): string => {
-    if (userId === user?.id) return user?.displayName ?? 'You';
+    if (userId === user?.id) return user?.displayName ?? t('mapView.you');
     return campaign?.memberships?.find((m) => m.userId === userId)?.user?.displayName ?? '';
   }, [user?.id, user?.displayName, campaign?.memberships]);
 
@@ -4519,7 +4520,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     )
     : null;
   const heldDistanceText = heldDistance && (
-    <span className="text-xs text-stone-gray font-mono font-semibold">Carried {gridDistanceLabel(heldDistance)}</span>
+    <span className="text-xs text-stone-gray font-mono font-semibold">{t('mapView.carried', { distance: gridDistanceLabel(heldDistance) })}</span>
   );
   const heldDistanceCard = heldDistanceText && (
     <div className="glass-panel px-3 py-1.5 bg-parchment/90 backdrop-blur-xs">{heldDistanceText}</div>

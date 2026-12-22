@@ -41,10 +41,10 @@ export const MOST_DRAWN_SQUARES = Math.floor(MAX_BACKING_PIXELS / (MAP_LIMITS.mi
 /** The widest square map of MOST_DRAWN_SQUARES, for the message. */
 const MOST_SQUARE_SIDE = Math.floor(Math.sqrt(MOST_DRAWN_SQUARES));
 
-const count = (n: number) => n.toLocaleString('en-US');
+const count = (n: number) => n.toLocaleString(i18n.language);
 
-export const TOO_MANY_SQUARES_TO_DRAW =
-  `A drawn map can have at most ${count(MOST_DRAWN_SQUARES)} squares, such as ${MOST_SQUARE_SIDE} by ${MOST_SQUARE_SIDE}. Choose fewer squares.`;
+export const tooManySquaresToDraw = () =>
+  i18n.t('paint.tooManySquares', { most: count(MOST_DRAWN_SQUARES), side: MOST_SQUARE_SIDE });
 
 /** Whether a picture of `side` pixels a square fits both limits, in whole numbers. */
 function fits(squaresWide: number, squaresHigh: number, side: number): boolean {

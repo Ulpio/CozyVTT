@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { drawnPictureSize, drawnSizeNote, MOST_DRAWN_SQUARES, TOO_MANY_SQUARES_TO_DRAW } from '../drawnMapSize';
+import { drawnPictureSize, drawnSizeNote, MOST_DRAWN_SQUARES, tooManySquaresToDraw } from '../drawnMapSize';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import { PICTURE_SIZE_LIMITS } from '@/constants/pictureSizeLimits';
 import { MAX_BACKING_PIXELS } from '../../layerCanvas';
@@ -61,12 +61,12 @@ describe('a drawn picture\'s size', () => {
 
   it('counts the most squares a drawn map may have from the canvas limit and the smallest grid size', () => {
     expect(MOST_DRAWN_SQUARES).toBe(167_772);
-    expect(TOO_MANY_SQUARES_TO_DRAW).toBe('A drawn map can have at most 167,772 squares, such as 409 by 409. Choose fewer squares.');
+    expect(tooManySquaresToDraw()).toBe('A drawn map can have at most 167,772 squares, such as 409 by 409. Choose fewer squares.');
   });
 
   it('says when the picture is drawn at fewer pixels a square than asked, and not otherwise', () => {
     expect(drawnSizeNote(drawnPictureSize(100, 100, 70))).toBe('Drawn at 40 px a square so it can be edited on any device.');
     expect(drawnSizeNote(drawnPictureSize(20, 20, 70))).toBeNull();
-    expect(drawnSizeNote(drawnPictureSize(410, 410, 70))).toBe(TOO_MANY_SQUARES_TO_DRAW);
+    expect(drawnSizeNote(drawnPictureSize(410, 410, 70))).toBe(tooManySquaresToDraw());
   });
 });

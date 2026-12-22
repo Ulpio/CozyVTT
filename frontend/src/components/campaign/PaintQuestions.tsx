@@ -10,6 +10,8 @@
  * must be made, so Esc does nothing there).
  */
 
+import { useTranslation } from 'react-i18next';
+import i18n from '@/i18n';
 import { Download } from 'lucide-react';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import { Button, Modal } from '@/components/ui';
@@ -20,18 +22,18 @@ const DISCARD_LINK = 'touch-target text-sm text-danger-ink underline underline-o
 
 /** Names as a sentence lists them: "A", "A and B", "A, B and C". */
 function listed(names: readonly string[]): string {
-  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+  return names.length < 2 ? names.join('') : i18n.t('paint.listAnd', { first: names.slice(0, -1).join(', '), last: names[names.length - 1] });
 }
 
 /** What Save asks before it writes over the picture of `mapName`. */
 export function saveQuestion(mapName: string): string {
-  return `Saving will overwrite the current picture of ${mapName}, and no earlier version is kept. Are you sure you want to continue?`;
+  return i18n.t('paint.overwriteQuestion', { mapName });
 }
 
 /** What the question adds of the other maps using the picture, by name, or null for none. */
 export function sharingWords(sharing: readonly string[]): string | null {
   if (sharing.length === 0) return null;
-  return `${listed(sharing)} ${sharing.length === 1 ? 'uses' : 'use'} the same picture and will change too.`;
+  return i18n.t('paint.sharing', { count: sharing.length, maps: listed(sharing) });
 }
 
 export function PaintSaveQuestion({ open, mapName, sharing, onSave, onCancel }: {
@@ -42,14 +44,15 @@ export function PaintSaveQuestion({ open, mapName, sharing, onSave, onCancel }: 
   onSave: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation();
   const alsoChanging = sharingWords(sharing);
   return (
     <ConfirmDialog
       isOpen={open}
-      title="Overwrite the map's picture?"
+      title={t('paint.overwriteTitle')}
       message={saveQuestion(mapName)}
-      confirmLabel="Save over it"
-      cancelLabel="Not now"
+      confirmLabel={t('paint.saveOver')}
+      cancelLabel={t('paint.notNow')}
       variant="warning"
       onConfirm={onSave}
       onCancel={onCancel}
@@ -67,14 +70,15 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
   answering: boolean;
   onAnswer: (answer: PaintLeaveAnswer) => void;
 }) {
+  const { t } = useTranslation();
   if (leaving === 'delete') {
     return (
       <ConfirmDialog
         isOpen
-        title="Discard your painting?"
+        title={t('paint.discardTitle')}
         message={leavingQuestion(mapName, leaving)}
-        confirmLabel="Discard my painting"
-        cancelLabel="Not now"
+        confirmLabel={t('paint.discard')}
+        cancelLabel={t('paint.notNow')}
         variant="danger"
         onConfirm={() => onAnswer('discard')}
         onCancel={() => onAnswer('later')}
@@ -84,17 +88,17 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
   return (
     <ConfirmDialog
       isOpen={leaving !== null}
-      title="Save your painting?"
+      title={t('paint.saveTitle')}
       message={leaving ? leavingQuestion(mapName, leaving, overwrites) : ''}
-      confirmLabel="Save my painting"
-      cancelLabel="Not now"
+      confirmLabel={t('paint.saveMine')}
+      cancelLabel={t('paint.notNow')}
       variant="warning"
       isLoading={answering}
       onConfirm={() => onAnswer('save')}
       onCancel={() => onAnswer('later')}
     >
       <button type="button" onClick={() => onAnswer('discard')} disabled={answering} className={DISCARD_LINK}>
-        Discard my painting
+        {t('paint.discard')}
       </button>
     </ConfirmDialog>
   );
@@ -103,8 +107,8 @@ export function PaintLeaveQuestion({ leaving, mapName, overwrites, answering, on
 /** Why the painting was left behind, as the GM is told. */
 export function leftoverWords(leftover: PaintLeftover): string {
   return leftover.reason === 'not-gm'
-    ? `You are no longer the GM, so your painting of ${leftover.mapName} cannot be saved. Download it to keep it as a picture; a draft also stays in this browser until you sign out, offered back if you are the GM again.`
-    : `${leftover.mapName} is no longer on your screen, so your painting of it was not saved. Download it to keep it as a picture.`;
+    ? i18n.t('paint.leftNotGm', { mapName: leftover.mapName })
+    : i18n.t('paint.leftOffScreen', { mapName: leftover.mapName });
 }
 
 export function PaintLeftoverQuestion({ leftover, onDownload, onDiscard }: {
@@ -112,21 +116,22 @@ export function PaintLeftoverQuestion({ leftover, onDownload, onDiscard }: {
   onDownload: () => void;
   onDiscard: () => void;
 }) {
+  const { t } = useTranslation();
   return (
     <Modal
       open={leftover !== null}
       onClose={() => undefined}
       closeDisabled
-      title="Your painting was not saved"
+      title={t('paint.notSavedTitle')}
       size="sm"
       layer="overlay"
       footer={
         <>
           <button type="button" onClick={onDiscard} className={DISCARD_LINK}>
-            Discard my painting
+            {t('paint.discard')}
           </button>
           <Button type="button" icon={Download} onClick={onDownload} data-autofocus="">
-            Download my painting
+            {t('paint.downloadMine')}
           </Button>
         </>
       }

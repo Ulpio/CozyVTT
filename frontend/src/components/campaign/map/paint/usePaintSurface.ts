@@ -40,6 +40,8 @@
 // other tools out.
 // ============================================
 
+import i18n from '@/i18n';
+import { useTranslation } from 'react-i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CampaignMap } from '@/types';
 import type { MapControls, MapTool, PointerAt } from '../tools/types';
@@ -68,12 +70,12 @@ import mapService from '@/services/map.service';
 import { api } from '@/services/api';
 import { replaceDrawnPicture, uploadDrawnPicture, DrawnPictureRefused } from '@/services/drawnPicture';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
-import { savePaint, PNG_NOT_MADE } from './savePaint';
+import { savePaint, pngNotMade } from './savePaint';
 import { saveBlob } from '@/utils/download';
 import { pictureIsDrawn, type MapPictureKind } from './mapPicture';
 import { pictureToPng } from './blankPicture';
 import {
-  DRAFT_INTERVAL_MS, DRAFT_LOOKUP_MS, DRAFTS_UNAVAILABLE, draftKey, draftsFailedMessage, keepDraftAside, newestDraft, packDraftTiles, paintTab, putDraftTiles,
+  DRAFT_INTERVAL_MS, DRAFT_LOOKUP_MS, draftKey, draftsFailedMessage, draftsUnavailable, keepDraftAside, newestDraft, packDraftTiles, paintTab, putDraftTiles,
   draftTileBox, type DraftHeader, type DraftStore, type DraftTile, type PaintTab, type PictureSize,
 } from './paintDrafts';
 
@@ -152,9 +154,7 @@ export const PAINT_UNDO_BUDGET_BYTES = 48 * 1024 * 1024;
 export const PAINT_UNDO_STEPS = 50;
 
 /** Why Paint did not open, said to the GM. */
-export const PAINT_TOO_LARGE = `This map is too large to paint: it has more than ${MOST_DRAWN_SQUARES.toLocaleString('en-US')} squares. Choose fewer squares in Edit Map.`;
-export const PAINT_NO_CANVAS = 'This browser could not open a picture that large to paint.';
-export const FILL_TOO_LARGE = 'This device could not fill an area that large.';
+const paintTooLarge = () => i18n.t('paint.tooLarge', { most: MOST_DRAWN_SQUARES.toLocaleString(i18n.language) });
 
 
 /** What a measurement of Paint's memory reads, in development builds. */
@@ -242,10 +242,10 @@ const liveWalls = (rooms: readonly PendingRoom[]): WallLine[] => rooms.filter((r
  * so it is told to make room first.
  */
 export function roomWallsNotAdded(missed: number, of: number, reasons: readonly string[], mapFull = false): string {
-  const which = missed === of ? (of === 1 ? 'the wall' : `the ${of} walls`) : `${missed} of the ${of} walls`;
+  const which = missed === of ? i18n.t('paint.roomWalls.all', { count: of }) : i18n.t('paint.roomWalls.some', { missed, of });
   const why = [...new Set(reasons.map((reason) => reason.trim().replace(/\.$/, '')).filter(Boolean))].join('. ');
-  const draw = `${mapFull ? 'Remove walls the map no longer needs, then draw' : 'Draw'} ${missed === 1 ? 'it' : 'them'} with the wall tool.`;
-  return `The picture was saved, but ${which} of your rooms ${missed === 1 ? 'was' : 'were'} not added to the map${why ? `: ${why}` : ''}. ${draw}`;
+  const draw = i18n.t(mapFull ? 'paint.roomWalls.makeRoom' : 'paint.roomWalls.draw', { count: missed });
+  return i18n.t('paint.roomWalls.notAdded', { count: missed, which, why: why ? `: ${why}` : '', draw });
 }
 
 /** A pending room, with the note that takes its walls back on Undo and puts them back on Redo. */
@@ -402,6 +402,7 @@ const stillPoint = (a: PaintPoint | undefined, b: PaintPoint) => !!a && a[0] ===
 const strokeTexture = (stroke: Stroke): ShadedTexture | null => (stroke.texture ? { kind: stroke.texture, colour: stroke.colour } : null);
 
 export function usePaintSurface(options: PaintSurfaceOptions) {
+  const { t } = useTranslation();
   const { map, picture, pictureKind, pictureFailed, campaignId, onSaved, onMapRead, mapsSharing, isGM, mapControls, markDirty, refuse, warn, drafts, userId, tab, make } = options;
   // What Paint opens on: the picture at the map's own address, once it has
   // loaded, so a save never writes the picture before it, still drawn while a
@@ -541,7 +542,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   /** A write has failed, or the store did not answer: no more are tried while the page is open. */
   const draftsOff = useRef(false);
   /** What the GM is told of it, once there is paint to keep. */
-  const noDraftsWhy = useRef(DRAFTS_UNAVAILABLE);
+  const noDraftsWhy = useRef(draftsUnavailable());
   const toldNoDrafts = useRef(false);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Say once that this browser keeps no drafts. */
@@ -843,7 +844,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     }
     if (held) dispose();
     if (!size.fits) {
-      refuse(PAINT_TOO_LARGE);
+      refuse(paintTooLarge());
       return false;
     }
     const { width, height } = size;
@@ -854,7 +855,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) {
       releaseCanvas(canvas);
-      refuse(PAINT_NO_CANVAS);
+      refuse(i18n.t('paint.noCanvas'));
       return false;
     }
     if (ownPicture) {
@@ -1196,7 +1197,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
       }, point[0] * xy(s)[0], point[1] * xy(s)[1], hexToRgba(look.colour), Math.round(look.tolerance * 2.55), texturePixels);
     } catch (err) {
       console.warn('[paint] A fill could not read the picture:', errorSummary(err));
-      refuse(FILL_TOO_LARGE);
+      refuse(i18n.t('paint.fillTooLarge'));
     }
     // Nothing changed: nothing to undo. A fill cut short by a failure keeps what it filled, for Undo.
     if (!box && changedTiles === 0) {
@@ -1375,7 +1376,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
         s.rooms = [...taken.rooms, ...s.rooms];
       }
       s.roomsSaving = [];
-      refuse(err instanceof DrawnPictureRefused ? err.message : apiErrorMessage(err) || 'Could not save the picture. Try again.');
+      refuse(err instanceof DrawnPictureRefused ? err.message : apiErrorMessage(err) || t('paint.saveFailed'));
       return false;
     } finally {
       s.savingUrl = null;
@@ -1410,10 +1411,10 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
   const savePicture = useCallback(async (canvas: HTMLCanvasElement, mapName: string): Promise<boolean> => {
     const png = await pictureToPng(canvas);
     if (!png) {
-      refuse(PNG_NOT_MADE);
+      refuse(pngNotMade());
       return false;
     }
-    saveBlob(`${mapName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || 'Painting'}.png`, png);
+    saveBlob(`${mapName.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim() || t('paint.fileName')}.png`, png);
     return true;
   }, [refuse]);
 
@@ -1473,7 +1474,7 @@ export function usePaintSurface(options: PaintSurfaceOptions) {
     // The map on screen changed while the draft was read: nothing to restore it on.
     if (mapRef.current?.id !== offered.header.mapId) return;
     if (!tiles) {
-      refuse('Your draft could not be read from this browser.');
+      refuse(t('paint.draftUnreadable'));
       return;
     }
     openRef.current({ draft: tiles, from: offered.header.key, size: { width: offered.header.width, height: offered.header.height }, walls: offered.header.walls ?? [] });

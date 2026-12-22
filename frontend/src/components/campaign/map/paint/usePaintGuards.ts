@@ -30,6 +30,7 @@
 // stays.
 // ============================================
 
+import i18n from '@/i18n';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ViewedMapChange, ViewedMapGuard } from '@/contexts/CampaignContext';
 import { useUnsavedWorkGuard } from '@/hooks/useUnsavedWorkGuard';
@@ -44,21 +45,18 @@ export type PaintLeaveAnswer = 'save' | 'discard' | 'later';
 
 /** What the question says about what is about to happen, after "Your painting of <map> is not saved." */
 export const LEAVING_WORDS: Record<PaintLeaving, string> = {
-  'open-other': 'Save it before you open another map?',
-  'back-to-table': 'Save it before you go back to the table?',
-  'set-active': 'Save it before the table moves to another map?',
-  delete: 'and goes with the map.',
-  leave: 'Save it before you leave this page?',
+  get 'open-other'() { return i18n.t('paint.leaving.openOther'); },
+  get 'back-to-table'() { return i18n.t('paint.leaving.backToTable'); },
+  get 'set-active'() { return i18n.t('paint.leaving.setActive'); },
+  get delete() { return i18n.t('paint.leaving.delete'); },
+  get leave() { return i18n.t('paint.leaving.leave'); },
 };
 
-/** What the question adds when a save would write over the map's picture: Save my painting asks nothing more. */
-export const SAVING_OVERWRITES = "Saving overwrites the map's picture.";
-
-/** The question in full; `overwrites` when a save would write over the map's picture. */
+/** The question in full; `overwrites` when a save would write over the map's picture, since Save my painting asks nothing more. */
 export function leavingQuestion(mapName: string, leaving: PaintLeaving, overwrites = false): string {
-  if (leaving === 'delete') return `Your painting of ${mapName} is not saved, ${LEAVING_WORDS[leaving]}`;
-  const question = `Your painting of ${mapName} is not saved. ${LEAVING_WORDS[leaving]}`;
-  return overwrites ? `${question} ${SAVING_OVERWRITES}` : question;
+  if (leaving === 'delete') return i18n.t('paint.leavingDelete', { mapName, what: LEAVING_WORDS[leaving] });
+  const question = i18n.t('paint.leavingQuestion', { mapName, what: LEAVING_WORDS[leaving] });
+  return overwrites ? `${question} ${i18n.t('paint.savingOverwrites')}` : question;
 }
 
 export interface PaintGuardsOptions {

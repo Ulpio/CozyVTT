@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  DRAFT_CHUNK, DRAFTS_FULL, DraftsUnavailable, draftKey, draftsFailedMessage, draftTileBox, draftTime, dropDrafts, indexedDbDraftStore, isDraftHeader,
+  DRAFT_CHUNK, draftsFull, DraftsUnavailable, draftKey, draftsFailedMessage, draftTileBox, draftTime, dropDrafts, indexedDbDraftStore, isDraftHeader,
   makePaintTab, newestDraft, packDraftTiles, paintDraftStore, putDraftTiles, type DraftHeader, type DraftStore, type PaintTab,
 } from '../paintDrafts';
 import { qoiDecodeInto, qoiEncode } from '../qoi';
@@ -329,7 +329,7 @@ describe("the browser's store, over IndexedDB", () => {
     db.failNext('put', 'QuotaExceededError');
     const failed = await store.put(header('m'), [tile(0)], true).catch((err: unknown) => err);
     expect(failed).toBeInstanceOf(DraftsUnavailable);
-    expect(draftsFailedMessage(failed)).toBe(DRAFTS_FULL);
+    expect(draftsFailedMessage(failed)).toBe(draftsFull());
   });
 
   it('reads past a record that is not a draft', async () => {

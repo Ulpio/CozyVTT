@@ -10,6 +10,7 @@
 // grid, a stamp's middle is where it was clicked.
 // ============================================
 
+import i18n from '@/i18n';
 import type { PaintPoint } from './paintStroke';
 
 export type StampKind =
@@ -18,22 +19,22 @@ export type StampKind =
 
 /** The stamps Paint offers, in the order its picker shows them. */
 export const PAINT_STAMPS: ReadonlyArray<{ kind: StampKind; label: string }> = [
-  { kind: 'door', label: 'Door' },
-  { kind: 'double-door', label: 'Double door' },
-  { kind: 'stairs', label: 'Stairs' },
-  { kind: 'pillar', label: 'Pillar' },
-  { kind: 'table', label: 'Table' },
-  { kind: 'chair', label: 'Chair' },
-  { kind: 'bed', label: 'Bed' },
-  { kind: 'chest', label: 'Chest' },
-  { kind: 'barrel', label: 'Barrel' },
-  { kind: 'tree', label: 'Tree' },
-  { kind: 'bush', label: 'Bush' },
-  { kind: 'rock', label: 'Rock' },
-  { kind: 'pool', label: 'Pool' },
-  { kind: 'torch', label: 'Torch' },
-  { kind: 'trap', label: 'Trap' },
-  { kind: 'altar', label: 'Altar' },
+  { kind: 'door', get label() { return i18n.t('paint.stamps.door'); } },
+  { kind: 'double-door', get label() { return i18n.t('paint.stamps.doubleDoor'); } },
+  { kind: 'stairs', get label() { return i18n.t('paint.stamps.stairs'); } },
+  { kind: 'pillar', get label() { return i18n.t('paint.stamps.pillar'); } },
+  { kind: 'table', get label() { return i18n.t('paint.stamps.table'); } },
+  { kind: 'chair', get label() { return i18n.t('paint.stamps.chair'); } },
+  { kind: 'bed', get label() { return i18n.t('paint.stamps.bed'); } },
+  { kind: 'chest', get label() { return i18n.t('paint.stamps.chest'); } },
+  { kind: 'barrel', get label() { return i18n.t('paint.stamps.barrel'); } },
+  { kind: 'tree', get label() { return i18n.t('paint.stamps.tree'); } },
+  { kind: 'bush', get label() { return i18n.t('paint.stamps.bush'); } },
+  { kind: 'rock', get label() { return i18n.t('paint.stamps.rock'); } },
+  { kind: 'pool', get label() { return i18n.t('paint.stamps.pool'); } },
+  { kind: 'torch', get label() { return i18n.t('paint.stamps.torch'); } },
+  { kind: 'trap', get label() { return i18n.t('paint.stamps.trap'); } },
+  { kind: 'altar', get label() { return i18n.t('paint.stamps.altar'); } },
 ];
 
 /** Quarter turns, clockwise. */

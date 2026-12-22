@@ -26,6 +26,7 @@
  * colours, hints and questions, so the two cannot drift.
  */
 
+import { useTranslation } from 'react-i18next';
 import { useId, useState } from 'react';
 import ActionSheet from '@/components/campaign/compact/ActionSheet';
 import ToolStrip, { CHIP, HEADER_BUTTON, squareButton } from '@/components/campaign/compact/ToolStrip';
@@ -34,26 +35,27 @@ import { DRAWING_LIMITS } from '@/constants/drawingLimits';
 import { cn } from '@/utils/cn';
 import { DRAW_TOOL_KINDS } from './map/tools/useDrawTool';
 import {
-  ClearDrawingsDialogs, COLOUR_NAMES, drawingsOf, FILLABLE, HINTS, isNamedColour, SHAPES, TOOLS,
+  ClearDrawingsDialogs, namedColourLabel, drawingsOf, FILLABLE, HINTS, isNamedColour, SHAPES, TOOLS,
   type ClearAsking, type DrawControlsProps,
 } from './DrawControls';
 
 export default function DrawStrip({
   kind, onKindChange, settings, onSettingsChange, isGM, onlyErase = false, polygonCorners, onPolygonDone, onPolygonCancel, clearable, onClear, members, onClearMember, onClose,
 }: DrawControlsProps) {
+  const { t } = useTranslation();
   const [asking, setAsking] = useState<ClearAsking>(null);
   const [clearChoicesOpen, setClearChoicesOpen] = useState(false);
   const [coloursOpen, setColoursOpen] = useState(false);
   const coloursId = useId();
   const named = DRAWING_LIMITS.namedColors.indexOf(settings.color as (typeof DRAWING_LIMITS.namedColors)[number]);
-  const colourName = isNamedColour(settings.color) ? COLOUR_NAMES[named] : 'Another colour';
+  const colourName = isNamedColour(settings.color) ? namedColourLabel(named) : t('draw.anotherColour');
   const polygonOpen = kind === 'polygon' && polygonCorners > 0;
 
   /** The GM's Clear…: every drawing, or one member's, as a choice when any member has drawings. */
   const clearChoices: MenuItem[] = [
-    { kind: 'command', id: 'all', label: 'Clear drawings', tone: 'danger', run: () => setAsking('all') },
+    { kind: 'command', id: 'all', label: t('draw.clearDrawings'), tone: 'danger', run: () => setAsking('all') },
     ...members.map((member): MenuItem => ({
-      kind: 'command', id: member.authorId, label: `Clear ${drawingsOf(member)} (${member.count})`, tone: 'danger', run: () => setAsking(member),
+      kind: 'command', id: member.authorId, label: t('draw.clearCount', { whose: drawingsOf(member), count: member.count }), tone: 'danger', run: () => setAsking(member),
     })),
   ];
 
@@ -78,21 +80,21 @@ export default function DrawStrip({
 
   return (
     <ToolStrip
-      label="Drawing tools"
-      title="Draw"
+      label={t('draw.toolsAria')}
+      title={t('draw.title')}
       actions={polygonOpen ? (
         <>
           <button type="button" onClick={onPolygonCancel} className={cn(HEADER_BUTTON, 'text-ink-muted hover:bg-ink/5')}>
-            Cancel
+            {t('common.cancel')}
           </button>
           <button
             type="button"
             onClick={onPolygonDone}
             disabled={polygonCorners < 3}
-            title="Close the polygon"
+            title={t('draw.closePolygon')}
             className={cn(HEADER_BUTTON, 'border border-brand bg-brand/15 text-brand-ink')}
           >
-            Done
+            {t('draw.done')}
           </button>
         </>
       ) : (
@@ -108,27 +110,27 @@ export default function DrawStrip({
             aria-haspopup={isGM ? 'dialog' : undefined}
             className={cn(HEADER_BUTTON, 'text-danger-ink hover:bg-danger/10')}
           >
-            {isGM ? 'Clear…' : 'Clear mine'}
+            {isGM ? t('draw.clearMenu') : t('draw.clearMine')}
           </button>
           <button
             type="button"
             onClick={onClose}
-            title="Put the drawing tools away"
+            title={t('draw.putAway')}
             className={cn(HEADER_BUTTON, 'border border-ink/15 bg-paper text-ink hover:bg-ink/5')}
           >
-            Done
+            {t('draw.done')}
           </button>
         </>
       )}
       hint={<>
-        {onlyErase && 'Drawing is off for now. '}
+        {onlyErase && t('draw.off')}
         {HINTS[kind]}
-        {kind === 'eraser' && !isGM && ' You can erase only your own.'}
+        {kind === 'eraser' && !isGM && t('draw.onlyYours')}
       </>}
       tools={tools}
       after={<>
         {clearChoicesOpen && (
-          <ActionSheet open title="Clear drawings on this map" items={clearChoices} onClose={() => setClearChoicesOpen(false)} />
+          <ActionSheet open title={t('draw.clearOnMap')} items={clearChoices} onClose={() => setClearChoicesOpen(false)} />
         )}
         <ClearDrawingsDialogs asking={asking} onAnswered={() => setAsking(null)} clearable={clearable} onClear={onClear} onClearMember={onClearMember} />
       </>}
@@ -141,7 +143,7 @@ export default function DrawStrip({
               onClick={() => setColoursOpen((open) => !open)}
               aria-expanded={coloursOpen}
               aria-controls={coloursId}
-              aria-label={`Colour: ${colourName}`}
+              aria-label={t('draw.colourIs', { colour: colourName })}
               className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-cozy border border-ink/15 bg-paper pr-3 pl-2 text-sm text-ink transition-colors hover:bg-ink/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand"
             >
               <span aria-hidden="true" className="block size-6 rounded-full border-2 border-ink/30" style={{ backgroundColor: settings.color }} />
@@ -150,12 +152,12 @@ export default function DrawStrip({
             {kind !== 'laser' && (
               <label className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span className="flex justify-between text-xs text-ink-muted">
-                  <span>Width</span>
-                  <span>{settings.width}{kind === 'text' ? ` (letters ${settings.width * 4} px tall)` : ''}</span>
+                  <span>{t('draw.width')}</span>
+                  <span>{settings.width}{kind === 'text' ? t('paint.letters', { height: settings.width * 4 }) : ''}</span>
                 </span>
                 <input
                   type="range"
-                  aria-label="Width"
+                  aria-label={t('draw.width')}
                   min={DRAWING_LIMITS.minWidth}
                   max={DRAWING_LIMITS.maxWidth}
                   step={1}
@@ -168,14 +170,14 @@ export default function DrawStrip({
           </div>
 
           {coloursOpen && (
-            <div id={coloursId} role="group" aria-label="Colour" className="flex flex-wrap gap-1 pr-2">
+            <div id={coloursId} role="group" aria-label={t('draw.colour')} className="flex flex-wrap gap-1 pr-2">
               {DRAWING_LIMITS.namedColors.map((colour, i) => (
                 <button
                   key={colour}
                   type="button"
-                  aria-label={COLOUR_NAMES[i]}
+                  aria-label={namedColourLabel(i)}
                   aria-pressed={settings.color === colour}
-                  title={COLOUR_NAMES[i]}
+                  title={namedColourLabel(i)}
                   onClick={() => {
                     onSettingsChange({ color: colour });
                     setColoursOpen(false);
@@ -190,7 +192,7 @@ export default function DrawStrip({
                 </button>
               ))}
               <label
-                title="Another colour"
+                title={t('draw.anotherColour')}
                 className={cn(
                   'inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-full has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand',
                   !isNamedColour(settings.color) && 'ring-2 ring-brand'
@@ -198,7 +200,7 @@ export default function DrawStrip({
               >
                 <input
                   type="color"
-                  aria-label="Another colour"
+                  aria-label={t('draw.anotherColour')}
                   value={settings.color}
                   onChange={(e) => {
                     const colour = e.target.value.toLowerCase();
@@ -217,23 +219,23 @@ export default function DrawStrip({
           {FILLABLE.has(kind) && (
             <label className={CHIP}>
               <input type="checkbox" checked={settings.fill} onChange={(e) => onSettingsChange({ fill: e.target.checked })} className="accent-brand" />
-              Fill shapes
+              {t('draw.fillShapes')}
             </label>
           )}
           {SHAPES.has(kind) && (
             <label className={CHIP}>
               <input type="checkbox" checked={settings.snap} onChange={(e) => onSettingsChange({ snap: e.target.checked })} className="accent-brand" />
-              Snap to grid
+              {t('draw.snap')}
             </label>
           )}
           {/* The laser pointer goes to everyone, so the box is not offered with it. */}
           {isGM && kind !== 'eraser' && kind !== 'laser' && (
             <label className={CHIP}>
               <input type="checkbox" checked={settings.gmOnly} onChange={(e) => onSettingsChange({ gmOnly: e.target.checked })} className="accent-brand" />
-              Only I can see this
+              {t('draw.onlyMe')}
             </label>
           )}
-          {isGM && kind === 'laser' && <p className="text-sm text-ink-muted">Everyone sees the laser pointer.</p>}
+          {isGM && kind === 'laser' && <p className="text-sm text-ink-muted">{t('draw.laserSeen')}</p>}
         </div>
       )}
     </ToolStrip>
