@@ -19,6 +19,12 @@ export interface TurnSpend {
   overBudgetWarned: boolean;
   /** Weapons drawn or stowed this turn: the first is free, each further one takes the action. */
   objectInteractions: number;
+  /**
+   * The Attack actions taken this turn, by order: how many of the attacks each
+   * allows (`of`) stand, and whether it took an extra action. Kept by the
+   * server so the undo of any one attack gives back that attack alone.
+   */
+  attackActions?: Record<string, { made: number; of: number; extra?: true }>;
 }
 
 export function freshSpend(): TurnSpend {

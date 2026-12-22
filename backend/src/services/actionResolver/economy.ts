@@ -91,6 +91,18 @@ export async function checkAndSpend(
       spent.tookAction = { attacksLeft: before.attacksLeft, attackActionTaken: before.attackActionTaken };
       if (before.action) spent.extraAction = true;
     }
+    // Which Attack action the card is part of: the one it starts, or the latest with attacks still to make.
+    if (takesAction && (check.as === 'attack' || option.startsAttackAction)) {
+      const id = String(1 + Math.max(0, ...Object.keys(before.attackActions ?? {}).map(Number)));
+      next.attackActions = { ...before.attackActions, [id]: { made: 1, of: opts.attacksPerAction, ...(before.action ? { extra: true as const } : {}) } };
+      spent.attackAction = id;
+    } else if (check.as === 'attack') {
+      const id = Object.keys(before.attackActions ?? {}).sort((a, b) => Number(b) - Number(a)).find((k) => before.attackActions![k].made < before.attackActions![k].of);
+      if (id) {
+        next.attackActions = { ...before.attackActions, [id]: { ...before.attackActions![id], made: before.attackActions![id].made + 1 } };
+        spent.attackAction = id;
+      }
+    }
     if (option.id === 'common:dash' || option.id === 'common:dash:bonus') {
       next.dashes += 1;
       spent.dash = true;
@@ -132,14 +144,43 @@ export async function markOncePerTurn(campaignId: string, tokenId: string, keys:
 
 /**
  * The spend with one card's share given back, and nothing else: no other
- * card's spending, no movement, no once-per-turn mark. With `granted`, the
- * extra action the card gave (Action Surge) is taken back too. Pure.
+ * card's spending, no movement, no once-per-turn mark. An attack gives back
+ * that one attack, whichever of its Attack action's it was; the last one
+ * standing gives back the action. With `granted`, the extra action the card
+ * gave (Action Surge) is taken back too. Pure.
  */
 export function withoutCardSpend(now: TurnSpend, spent: EconomySpent, granted: { extraAction?: boolean } = {}): TurnSpend {
   const next: TurnSpend = { ...now, oncePerTurn: [...now.oncePerTurn] };
-  if (spent.tookAction) {
-    if (spent.extraAction) next.extraActions += 1;
+  const giveAction = (extra: boolean) => {
+    if (extra) next.extraActions += 1;
     else next.action = false;
+  };
+  const attackAction = spent.attackAction !== undefined ? now.attackActions?.[spent.attackAction] : undefined;
+  if (attackAction) {
+    const { [spent.attackAction as string]: _undone, ...others } = now.attackActions!;
+    if (attackAction.made > 1) {
+      next.attackActions = { ...others, [spent.attackAction as string]: { ...attackAction, made: attackAction.made - 1 } };
+      next.attacksLeft += 1;
+    } else {
+      giveAction(attackAction.extra === true);
+      if (Object.keys(others).length > 0) {
+        next.attackActions = others;
+        next.attacksLeft = Math.max(0, now.attacksLeft + 1 - attackAction.of);
+      } else {
+        delete next.attackActions;
+        next.attackActionTaken = false;
+        next.attacksLeft = next.action ? 0 : 1;
+      }
+    }
+  } else if (spent.tookAction && spent.as === 'action' && spent.attackAction === undefined) {
+    giveAction(spent.extraAction === true);
+    // The attacks it cut short come back, unless their Attack action was itself undone since.
+    if (!now.attackActionTaken) next.attacksLeft = next.action ? 0 : 1;
+    else if (spent.tookAction.attackActionTaken) next.attacksLeft += spent.tookAction.attacksLeft;
+  } else if (spent.tookAction) {
+    // An attack stored before its Attack action was counted.
+    giveAction(spent.extraAction === true);
+    delete next.attackActions;
     next.attacksLeft = spent.tookAction.attacksLeft;
     next.attackActionTaken = spent.tookAction.attackActionTaken;
   } else if (spent.as === 'attack') {

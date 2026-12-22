@@ -622,3 +622,93 @@ describe('Extra Attack and Improved Critical', () => {
     expect(out.card.targets[0].damage?.[0].total).toBe(10);
   });
 });
+
+describe('undoing the attacks of an Extra Attack turn', () => {
+  const NO_ACTION = { ok: false, error: 'Você já usou a ação neste turno.' };
+  const swing = () => resolveAction(campaignId, p1, req('fighter', 'attack:0', { targetTokenId: 'goblin' }), seq(2));
+  const undo = async (card: { messageId: string }) => expect((await undoAction(campaignId, gm, card.messageId)).ok).toBe(true);
+  /** How many more attacks the fighter gets this turn. */
+  async function attacksAllowed(): Promise<number> {
+    for (let n = 0; ; n++) {
+      const out = await swing();
+      if (!out.ok) {
+        expect(out).toEqual(NO_ACTION);
+        return n;
+      }
+    }
+  }
+
+  beforeEach(async () => {
+    await setSheet('fighter', (s) => { s.level = 5; });
+    startFight('fighter');
+  });
+
+  it('gives back one attack when the first of two is undone, and none more', async () => {
+    const first = ok(await swing());
+    ok(await swing());
+    await undo(first);
+    expect(spent('fighter')).toMatchObject({ action: true, attacksLeft: 1, attackActionTaken: true });
+    expect(await attacksAllowed()).toBe(1);
+  });
+
+  it.each([['the first, then the second', [0, 1]], ['the second, then the first', [1, 0]]])('gives the action back once both are undone: %s', async (_name, order) => {
+    const cards = [ok(await swing()), ok(await swing())];
+    for (const i of order) await undo(cards[i]);
+    expect(spent('fighter')).toEqual(freshSpend());
+    expect(await attacksAllowed()).toBe(2);
+  });
+
+  it('gives the action back when the only attack made is undone', async () => {
+    await undo(ok(await swing()));
+    expect(spent('fighter')).toEqual(freshSpend());
+  });
+
+  it('keeps the count over an attack made again after an undo', async () => {
+    const first = ok(await swing());
+    const second = ok(await swing());
+    await undo(first);
+    const third = ok(await swing());
+    await undo(second);
+    expect(await attacksAllowed()).toBe(1);
+    await undo(third);
+    expect(await attacksAllowed()).toBe(1);
+  });
+
+  it('counts the attacks of an Action Surge apart', async () => {
+    const cards = [ok(await swing()), ok(await swing())];
+    ok(await resolveAction(campaignId, p1, req('fighter', SURGE)));
+    cards.push(ok(await swing()), ok(await swing()));
+    // One of each action: two attacks back, neither action.
+    await undo(cards[0]);
+    await undo(cards[2]);
+    expect(spent('fighter')).toMatchObject({ action: true, extraActions: 0, attacksLeft: 2 });
+    // The rest: both actions back.
+    await undo(cards[3]);
+    expect(spent('fighter')).toMatchObject({ action: true, extraActions: 1, attacksLeft: 1 });
+    await undo(cards[1]);
+    expect(spent('fighter')).toMatchObject({ action: false, extraActions: 1, attackActionTaken: false });
+    expect(await attacksAllowed()).toBe(4);
+  });
+
+  it('gives the action back with its one attack even after an action that ended it', async () => {
+    const attack = ok(await swing());
+    ok(await resolveAction(campaignId, p1, req('fighter', SURGE)));
+    const dodge = ok(await resolveAction(campaignId, p1, req('fighter', 'common:dodge')));
+    expect(await swing()).toEqual(NO_ACTION);
+    await undo(attack);
+    expect(spent('fighter')).toMatchObject({ action: false, extraActions: 0 });
+    await undo(dodge);
+    expect(spent('fighter')).toMatchObject({ action: false, extraActions: 1, attackActionTaken: false });
+    expect(await attacksAllowed()).toBe(4);
+  });
+
+  it('undoes a card stored before attacks were counted', async () => {
+    const card = ok(await swing());
+    const row = await prisma.message.findUniqueOrThrow({ where: { id: card.messageId } });
+    const old = row.metadata as any;
+    delete old.undo.economy.spent.attackAction;
+    await prisma.message.update({ where: { id: card.messageId }, data: { metadata: old } });
+    await undo(card);
+    expect(spent('fighter')).toMatchObject({ action: false, attacksLeft: 1, attackActionTaken: false });
+  });
+});

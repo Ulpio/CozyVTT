@@ -137,6 +137,8 @@ export interface EconomySpent {
   as: ActionCost;
   extraAction?: true;
   tookAction?: Pick<TurnSpend, 'attacksLeft' | 'attackActionTaken'>;
+  /** Which of the turn's Attack actions (TurnSpend.attackActions) it is part of; absent on cards from before they were counted. */
+  attackAction?: string;
   dash?: true;
 }
 
