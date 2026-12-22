@@ -35,6 +35,7 @@ const SPELLS: Record<string, { level: number; range: string; concentration?: boo
   'chama-inventada': { level: 0, range: 'Pessoal', mechanics: { attack: 'ranged', damage: [{ dice: '1d8', type: 'fogo' }] } },
   'golpe-inventado': { level: 1, range: 'Pessoal', mechanics: { save: 'str', damage: [{ dice: '2d6', type: 'trovejante' }] } },
   'dreno-inventado': { level: 1, range: 'Pessoal', mechanics: { attack: 'melee', damage: [{ dice: '3d6', type: 'necrótico' }], selfHeal: 'half-damage' } },
+  'dreno-duplo': { level: 1, range: '9 metros', mechanics: { attack: 'melee', damage: [{ dice: '1d6', type: 'necrótico' }], selfHeal: 'half-damage', targets: 2 } },
   'cura-propria': { level: 1, range: 'Pessoal', mechanics: { healing: '1d8', damage: [] } },
   'raio-fraco': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [] } },
   'raio-ilegivel': { level: 1, range: '18 metros', mechanics: { attack: 'ranged', damage: [{ dice: 'muito', type: 'fogo' }] } },
@@ -296,5 +297,51 @@ describe('concentration ended by an action', () => {
     expect((await mapToken('near')).conditions).toEqual([]);
     ok(await undoAction(campaignId, gm, out.messageId));
     expect(await mapToken('near')).toMatchObject({ hp: { current: 3 }, conditions: ['Concentrating'] });
+  });
+});
+
+describe('undoing the one target of a draining touch', () => {
+  const undoNear = (messageId: string) => undoTarget(campaignId, gm, { messageId, targetTokenId: 'near' });
+  const setHp = async (current: number) => {
+    const s = await hero();
+    s.hp.current = current;
+    await prisma.character.update({ where: { id: heroId }, data: { data: s } });
+  };
+
+  it('takes back what the damage healed, once', async () => {
+    const out = ok(await cast('dreno-inventado', 'near', seq(15, 4, 4, 5)));
+    expect((await hero()).hp.current).toBe(26);
+    expect(ok(await undoNear(out.messageId)).partial).toBe(false);
+    expect((await mapToken('near')).hp.current).toBe(60);
+    expect((await hero()).hp.current).toBe(20);
+    // The rest of the card then has nothing more to take back.
+    await setHp(15);
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect((await hero()).hp.current).toBe(15);
+  });
+
+  it('takes back only what was gained when the healing met the maximum', async () => {
+    await setHp(37);
+    const out = ok(await cast('dreno-inventado', 'near', seq(15, 4, 4, 5)));
+    expect((await hero()).hp.current).toBe(40);
+    ok(await undoNear(out.messageId));
+    expect((await hero()).hp.current).toBe(37);
+  });
+
+  it('leaves hit points the caster has changed since, and says it was partial', async () => {
+    const out = ok(await cast('dreno-inventado', 'near', seq(15, 4, 4, 5)));
+    await setHp(10);
+    expect(ok(await undoNear(out.messageId))).toMatchObject({ partial: true, card: { undoPartial: true } });
+    expect((await hero()).hp.current).toBe(10);
+    expect((await mapToken('near')).hp.current).toBe(60);
+  });
+
+  it('takes back one target\'s share when the card drained two', async () => {
+    const out = ok(await cast('dreno-duplo', undefined, seq(15, 4, 15, 6), { targetTokenIds: ['near', 'ten'] }));
+    expect((await hero()).hp.current).toBe(25);
+    expect(ok(await undoNear(out.messageId)).partial).toBe(false);
+    expect((await hero()).hp.current).toBe(23);
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect((await hero()).hp.current).toBe(20);
   });
 });

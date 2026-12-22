@@ -183,10 +183,35 @@ function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: Toke
   return left;
 }
 
+/** The change of the actor's own hit points a draining touch recorded, when the actor is not a target of the card too. */
+function drainedHealing(card: ActionCard): ActionCard['undo']['hp'][number] | undefined {
+  if (card.selfHealing === undefined || card.targets.some((t) => t.tokenId === card.actor.tokenId)) return undefined;
+  return card.undo.hp.find((h) => h.tokenId === card.actor.tokenId);
+}
+
+/**
+ * Takes back what a draining touch healed its caster by the damage of one
+ * target: down to half of what the targets still standing took. The record
+ * keeps what is left of the healing, for the undo of the rest. Returns false
+ * when the caster's hit points have changed since, and are left.
+ */
+function takeBackDrain(card: ActionCard, targetTokenId: string, healed: ActionCard['undo']['hp'][number], held: Map<string, HeldSheet>, edits: TokenEdits): boolean {
+  const target = card.targets.find((t) => t.tokenId === targetTokenId);
+  if (!target?.damage?.length) return true;
+  const standing = card.targets.filter((t) => t.tokenId !== targetTokenId && !t.undoneAt);
+  const dealt = standing.flatMap((t) => t.damage ?? []).reduce((sum, d) => sum + d.total, 0);
+  const left = Math.min(healed.after.current, healed.before.current + Math.floor(dealt / 2));
+  if (!restoreHitPoints({ ...healed, before: { ...healed.before, current: left } }, held, edits)) return false;
+  if (left > healed.before.current) healed.after = { ...healed.after, current: left };
+  else card.undo.hp = card.undo.hp.filter((h) => h !== healed);
+  return true;
+}
+
 /**
  * The GM takes back what an action did to one target: its hit points when
- * nothing changed them since (else it is left, and the undo is partial), or
- * its pending save, which nobody is then asked to roll.
+ * nothing changed them since (else it is left, and the undo is partial), with
+ * the healing its damage gave the caster of a draining touch, or its pending
+ * save, which nobody is then asked to roll.
  */
 export async function undoTarget(
   campaignId: string,
@@ -202,19 +227,20 @@ export async function undoTarget(
     if (target.undoneAt) return refuse(ALREADY_UNDONE);
     const entries = card.undo.hp.filter((h) => h.tokenId === targetTokenId);
     const ended = (card.undo.concentrationEnded ?? []).filter((c) => c.tokenId === targetTokenId);
-    const held = await holdSheets(tx, [...entries, ...ended].map((h) => h.characterId).filter((id): id is string => !!id));
+    const healed = drainedHealing(card);
+    const held = await holdSheets(tx, [...entries, ...ended, ...(healed ? [healed] : [])].map((h) => h.characterId).filter((id): id is string => !!id));
     const edits = await mapTokensTx(tx, card.undo.mapId);
     let partial = false;
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
+    const skipped = partial;
+    if (healed && !takeBackDrain(card, targetTokenId, healed, held, edits)) partial = true;
     restoreConcentration(card.undo, held, edits, (tokenId) => tokenId === targetTokenId);
 
     await writeTokens(tx, card.undo.mapId, edits);
     const written = await writeSheets(tx, held);
     target.undoneAt = new Date().toISOString();
-    if (partial) {
-      target.undoSkipped = true;
-      card.undoPartial = true;
-    }
+    if (skipped) target.undoSkipped = true;
+    if (partial) card.undoPartial = true;
     await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(card) } });
     return { ok: true as const, card, partial, after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId) };
   });
