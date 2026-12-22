@@ -29,6 +29,12 @@ export interface TurnSpend {
   attackActions?: Record<string, { made: number; of: number; extra?: true; restored?: true }>;
   /** Extra actions taken whose grant (Action Surge) was undone since: the next action given back pays for one. */
   extraActionsOwed?: number;
+  /**
+   * An extra action that is no attack and still stands counts as the action,
+   * which paid for it: its undo gives the action back. Holds `actionRestores` as
+   * it was, so only a card of that time is taken for it.
+   */
+  extraAsAction?: number;
   /** How many times the GM gave the action back this turn. */
   actionRestores?: number;
 }
@@ -40,6 +46,13 @@ export function restoreAction(spend: TurnSpend): void {
   spend.attackActionTaken = false;
   spend.actionRestores = (spend.actionRestores ?? 0) + 1;
   for (const attackAction of Object.values(spend.attackActions ?? {})) attackAction.restored = true;
+  // What was owed goes with the action given back: one extra action from before gives nothing when undone.
+  if (spend.extraActionsOwed) {
+    const extra = Object.values(spend.attackActions ?? {}).find((a) => a.extra);
+    if (extra) delete extra.extra;
+    else spend.extraAsAction = spend.actionRestores - 1;
+    delete spend.extraActionsOwed;
+  }
 }
 
 export function freshSpend(): TurnSpend {

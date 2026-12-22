@@ -679,10 +679,10 @@ describe('undoing the attacks of an Extra Attack turn', () => {
     const cards = [ok(await swing()), ok(await swing())];
     ok(await resolveAction(campaignId, p1, req('fighter', SURGE)));
     cards.push(ok(await swing()), ok(await swing()));
-    // One of each action: two attacks back, neither action.
+    // One of each action: the two left fit in one, so a whole action is back.
     await undo(cards[0]);
     await undo(cards[2]);
-    expect(spent('fighter')).toMatchObject({ action: true, extraActions: 0, attacksLeft: 2 });
+    expect(spent('fighter')).toMatchObject({ action: true, extraActions: 1, attacksLeft: 0 });
     // The rest: both actions back.
     await undo(cards[3]);
     expect(spent('fighter')).toMatchObject({ action: true, extraActions: 1, attacksLeft: 1 });

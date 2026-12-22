@@ -108,7 +108,10 @@ export async function checkAndSpend(
       next.dashes += 1;
       spent.dash = true;
     }
-    if (opts.grantExtraAction) gainExtraAction(next);
+    if (opts.grantExtraAction) {
+      next.extraActions += 1;
+      payOwed(next);
+    }
     setState(campaignId, { ...state, spend: { ...state.spend, [actor.id]: next } });
     return { ok: true, economy: { campaignId, tokenId: actor.id, round: state.round, spent }, at: { round: state.round, currentTokenId: state.currentTokenId } };
   });
@@ -143,70 +146,122 @@ export async function markOncePerTurn(campaignId: string, tokenId: string, keys:
   if (changed) await resendInitiative(campaignId);
 }
 
-/** One more extra action, or one owed paid. Changes `spend`. */
-function gainExtraAction(spend: TurnSpend): void {
-  if (!spend.extraActionsOwed) spend.extraActions += 1;
-  else if (spend.extraActionsOwed > 1) spend.extraActionsOwed -= 1;
-  else delete spend.extraActionsOwed;
+type AttackActions = NonNullable<TurnSpend['attackActions']>;
+
+/** The Attack actions the GM has not given back since, oldest first. */
+const liveAttackActions = (all: AttackActions = {}): [string, AttackActions[string]][] =>
+  Object.entries(all).filter(([, a]) => !a.restored).sort(([a], [b]) => Number(a) - Number(b));
+
+/**
+ * The attacks the Attack actions still allow: what they hold less the attacks
+ * standing, none while an action is owed, and one before any action is taken.
+ */
+function attacksAllowed(spend: TurnSpend): number {
+  if (spend.extraActionsOwed) return 0;
+  const live = liveAttackActions(spend.attackActions);
+  if (live.length === 0) return spend.action ? 0 : 1;
+  return live.reduce((left, [, a]) => left + a.of - a.made, 0);
+}
+
+/**
+ * Pays the extra actions owed with the extra actions, then the action, there
+ * are. Paid with the action, an extra action still standing is counted as the
+ * action from then on. Changes `spend`.
+ */
+function payOwed(spend: TurnSpend): void {
+  while (spend.extraActionsOwed) {
+    if (spend.extraActions > 0) {
+      spend.extraActions -= 1;
+    } else if (!spend.action) {
+      spend.action = true;
+      const extra = liveAttackActions(spend.attackActions).find(([, a]) => a.extra);
+      if (extra) {
+        const { extra: _extra, ...plain } = extra[1];
+        spend.attackActions = { ...spend.attackActions, [extra[0]]: plain };
+      } else {
+        spend.extraAsAction = spend.actionRestores ?? 0;
+      }
+    } else return;
+    if (spend.extraActionsOwed > 1) spend.extraActionsOwed -= 1;
+    else delete spend.extraActionsOwed;
+  }
+}
+
+/**
+ * Takes one attack out and closes the others up in the fewest Attack actions,
+ * the oldest filled first: which attack was made under which does not matter
+ * to what the turn allows. Returns the Attack actions this leaves empty.
+ */
+function removeAttack(spend: TurnSpend): AttackActions[string][] {
+  const live = liveAttackActions(spend.attackActions);
+  let standing = live.reduce((sum, [, a]) => sum + a.made, 0) - 1;
+  const all = { ...spend.attackActions };
+  const emptied: AttackActions[string][] = [];
+  for (const [id, a] of live) {
+    const made = Math.min(a.of, Math.max(0, standing));
+    standing -= made;
+    if (made > 0) all[id] = { ...a, made };
+    else {
+      delete all[id];
+      emptied.push(a);
+    }
+  }
+  if (Object.keys(all).length > 0) spend.attackActions = all;
+  else delete spend.attackActions;
+  return emptied;
 }
 
 /**
  * The spend with one card's share given back, and nothing else: no other
- * card's spending, no movement, no once-per-turn mark. An attack gives back
- * that one attack, whichever of its Attack action's it was; the last one
- * standing gives back the action. With `granted`, the extra action the card
- * gave (Action Surge) is taken back too; when it was already taken it is owed,
- * and the next action given back pays for it. An action the GM gave back since
- * (combat.restore) is not given again. Pure.
+ * card's spending, no movement, no once-per-turn mark. With `granted`, the
+ * extra action the card gave (Action Surge) is taken back too; when it was
+ * already taken it is owed, and the next action given back pays for it.
+ *
+ * What is left is what fits beside the cards that stand: the actions granted,
+ * less the ones taken, and the attacks the standing ones leave open. An
+ * action the GM gave back since (combat.restore) is not given again. Pure.
  */
 export function withoutCardSpend(now: TurnSpend, spent: EconomySpent, granted: { extraAction?: boolean } = {}): TurnSpend {
   const next: TurnSpend = { ...now, oncePerTurn: [...now.oncePerTurn] };
   // The GM gave the action back after this card was made.
   const restored = (now.actionRestores ?? 0) > (spent.restores ?? 0);
+  // Attacks the GM gave on top of what the Attack actions allow.
+  const onTop = Math.max(0, now.attacksLeft - attacksAllowed(now));
   const giveAction = (extra: boolean) => {
-    if (extra) return gainExtraAction(next);
-    if (restored) return;
-    if (!next.extraActionsOwed) {
-      next.action = false;
-      return;
-    }
-    // The action goes to the extra one still standing, which is then no extra.
-    gainExtraAction(next);
-    const standing = Object.entries(next.attackActions ?? {}).find(([, a]) => a.extra);
-    if (standing) {
-      const { extra: _extra, ...plain } = standing[1];
-      next.attackActions = { ...next.attackActions, [standing[0]]: plain };
-    }
+    const asAction = extra && now.extraAsAction !== undefined && now.extraAsAction === (spent.restores ?? 0);
+    if (asAction) delete next.extraAsAction;
+    if (extra && !asAction) next.extraActions += 1;
+    else if (!restored) next.action = false;
   };
-  const attackAction = spent.attackAction !== undefined ? now.attackActions?.[spent.attackAction] : undefined;
-  if (attackAction) {
-    const { [spent.attackAction as string]: _undone, ...others } = now.attackActions!;
-    if (attackAction.made > 1) {
-      next.attackActions = { ...others, [spent.attackAction as string]: { ...attackAction, made: attackAction.made - 1 } };
-      if (!attackAction.restored) next.attacksLeft += 1;
-    } else {
-      if (Object.keys(others).length > 0) next.attackActions = others;
-      else delete next.attackActions;
-      giveAction(attackAction.extra === true);
-      // Attacks from before the GM gave the action back have none left to count.
-      if (attackAction.restored) {
-        // Nothing of the present Attack action is theirs.
-      } else if (Object.values(others).some((a) => !a.restored)) {
-        next.attacksLeft = Math.max(0, now.attacksLeft + 1 - attackAction.of);
-      } else {
-        next.attackActionTaken = false;
-        next.attacksLeft = next.action ? 0 : 1;
+  /** Counts the attacks left again from what stands. */
+  const recount = () => {
+    if (liveAttackActions(next.attackActions).length === 0) next.attackActionTaken = false;
+    next.attacksLeft = attacksAllowed(next) + onTop;
+  };
+  const counted = spent.attackAction !== undefined && now.attackActions !== undefined;
+  // Stored before Attack actions were counted: only what the card itself noted can be put back.
+  const uncounted = now.attackActionTaken && liveAttackActions(now.attackActions).length === 0;
+
+  if (counted && restored) {
+    const all = { ...now.attackActions };
+    const own = all[spent.attackAction as string];
+    const id = own?.restored ? (spent.attackAction as string) : Object.keys(all).find((k) => all[k].restored);
+    if (id !== undefined) {
+      const { made, extra } = all[id];
+      if (made > 1) all[id] = { ...all[id], made: made - 1 };
+      else {
+        delete all[id];
+        giveAction(extra === true);
       }
+      if (Object.keys(all).length > 0) next.attackActions = all;
+      else delete next.attackActions;
     }
-  } else if (spent.tookAction && spent.as === 'action' && spent.attackAction === undefined) {
+  } else if (counted) {
+    for (const emptied of removeAttack(next)) giveAction(emptied.extra === true);
+  } else if (spent.tookAction && spent.as === 'action') {
     giveAction(spent.extraAction === true);
-    // The attacks it cut short come back, unless their Attack action was itself undone since.
-    if (restored) {
-      // The attacks counted now are of an action taken later.
-    } else if (!now.attackActionTaken) next.attacksLeft = next.action ? 0 : 1;
-    else if (spent.tookAction.attackActionTaken) next.attacksLeft += spent.tookAction.attacksLeft;
+    if (uncounted && !restored && spent.tookAction.attackActionTaken) next.attacksLeft += spent.tookAction.attacksLeft;
   } else if (spent.tookAction && !restored) {
-    // An attack stored before its Attack action was counted.
     giveAction(spent.extraAction === true);
     delete next.attackActions;
     next.attacksLeft = spent.tookAction.attacksLeft;
@@ -219,10 +274,9 @@ export function withoutCardSpend(now: TurnSpend, spent: EconomySpent, granted: {
     next.reaction = false;
   }
   if (spent.dash) next.dashes = Math.max(0, next.dashes - 1);
-  if (granted.extraAction) {
-    if (next.extraActions > 0) next.extraActions -= 1;
-    else next.extraActionsOwed = (next.extraActionsOwed ?? 0) + 1;
-  }
+  if (granted.extraAction) next.extraActionsOwed = (next.extraActionsOwed ?? 0) + 1;
+  payOwed(next);
+  if (!restored && !uncounted && (counted || spent.as === 'action' || granted.extraAction)) recount();
   return next;
 }
 
