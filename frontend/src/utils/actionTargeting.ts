@@ -134,6 +134,7 @@ const ERROR_KEYS: Record<string, ErrorKey> = {
   'Use a ação Atacar antes.': 'useAttackFirst',
   'Leva tempo demais para conjurar em combate.': 'tooLongToCast',
   'Não dá para descansar durante o combate.': 'noRestInCombat',
+  'Não restam dados de vida para gastar.': 'noHitDiceLeft',
   [PICK_EVERY_RAY]: 'pickEveryRay',
   [PICK_A_TARGET]: 'pickATarget',
   [AIM_THE_AREA]: 'aimTheArea',

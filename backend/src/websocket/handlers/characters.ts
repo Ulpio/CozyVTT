@@ -41,6 +41,12 @@ const MAX_HP_DELTA = 100_000;
 const CharacterRestSchema = z.object({
   characterIds: z.array(z.string().min(1).max(100)).min(1, 'Informe ao menos um personagem.').max(50),
   kind: z.enum(['short', 'long']),
+  /** Hit dice to spend in a short rest; the server rolls them and heals. */
+  hitDice: z.array(z.object({
+    characterId: z.string().min(1).max(100),
+    index: z.number().int().min(0).max(50),
+    count: z.number().int().min(1).max(100),
+  })).max(50).optional(),
 });
 
 const CharacterEquipSchema = z.object({
@@ -427,7 +433,7 @@ export function registerCharacterHandlers(io: Server, socket: AuthenticatedSocke
         refuseRequest(socket, ack, parsed.error.issues[0]?.message ?? 'Pedido inválido.');
         return;
       }
-      const outcome = await takeRest(socket.campaignId, viewerOf(socket.role, socket.userId), parsed.data.characterIds, parsed.data.kind);
+      const outcome = await takeRest(socket.campaignId, viewerOf(socket.role, socket.userId), parsed.data.characterIds, parsed.data.kind, parsed.data.hitDice);
       if (!outcome.ok) {
         refuseRequest(socket, ack, outcome.error);
         return;

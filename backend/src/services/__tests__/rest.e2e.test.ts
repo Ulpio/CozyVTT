@@ -157,6 +157,61 @@ describe('a short rest', () => {
   });
 });
 
+describe('hit dice spent in a short rest', () => {
+  /** Each value is what the next die shows. */
+  const seq = (...values: number[]) => () => values.shift() ?? 1;
+  const spend = (who: string, count: number, index = 0) => [{ characterId: ids[who], index, count }];
+  const ready = (over: any = {}) => setSheet('fighter', (s) => {
+    s.hp = { ...s.hp, current: 5, maximum: 28 };
+    s.hitDice = [{ class: 'Guerreiro', die: 'd10', maximum: 3, remaining: 3 }];
+    s.stats.constitution = { ...s.stats.constitution, score: 14, modifier: 2 };
+    over.change?.(s);
+  });
+
+  it('heal the die plus Constitution, are spent, and the card says how much', async () => {
+    await ready();
+    const out = ok(await takeRest(campaignId, p1, [ids.fighter], 'short', spend('fighter', 2), seq(6, 3)));
+    expect(await data('fighter')).toMatchObject({ hp: { current: 18 }, hitDice: [{ remaining: 1 }] });
+    expect(out.card.extraText).toContain('recuperou 13 PV');
+    expect(out.card.extraText).not.toContain('nada a recuperar');
+  });
+
+  it('heal at least 0 a die, and never over the maximum', async () => {
+    await ready({ change: (s: any) => { s.stats.constitution = { ...s.stats.constitution, score: 4, modifier: -3 }; } });
+    ok(await takeRest(campaignId, p1, [ids.fighter], 'short', spend('fighter', 2), seq(1, 7)));
+    expect((await data('fighter')).hp.current).toBe(9);
+    await ready({ change: (s: any) => { s.hp.current = 25; } });
+    const out = ok(await takeRest(campaignId, p1, [ids.fighter], 'short', spend('fighter', 1), seq(10)));
+    expect((await data('fighter')).hp.current).toBe(28);
+    expect(out.card.extraText).toContain('recuperou 3 PV');
+  });
+
+  it('are refused, with nothing changed, when there are not as many, for a long rest, or for someone not resting', async () => {
+    await ready();
+    expect(await takeRest(campaignId, p1, [ids.fighter], 'short', spend('fighter', 4))).toEqual({ ok: false, error: 'Não restam dados de vida para gastar.' });
+    expect((await takeRest(campaignId, p1, [ids.fighter], 'short', spend('fighter', 1, 5))).ok).toBe(false);
+    expect((await takeRest(campaignId, p1, [ids.fighter], 'long', spend('fighter', 1))).ok).toBe(false);
+    expect((await takeRest(campaignId, p1, [ids.fighter], 'short', spend('barb', 1))).ok).toBe(false);
+    expect(await data('fighter')).toMatchObject({ hp: { current: 5 }, hitDice: [{ remaining: 3 }] });
+    expect(await prisma.message.count({ where: { campaignId, type: 'CHARACTER_ACTION' } })).toBe(0);
+  });
+
+  it('come back with the undo, and so do the hit points', async () => {
+    await ready();
+    const out = ok(await takeRest(campaignId, p1, [ids.fighter], 'short', spend('fighter', 2), seq(6, 3)));
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(false);
+    expect(await data('fighter')).toMatchObject({ hp: { current: 5 }, hitDice: [{ remaining: 3 }] });
+  });
+
+  it('come back by the undo beside one spent since, and hit points changed since stay', async () => {
+    await ready();
+    const out = ok(await takeRest(campaignId, p1, [ids.fighter], 'short', spend('fighter', 2), seq(6, 3)));
+    await setSheet('fighter', (s) => { s.hp.current = 11; s.hitDice[0].remaining = 0; });
+    expect(ok(await undoAction(campaignId, gm, out.messageId)).partial).toBe(true);
+    expect(await data('fighter')).toMatchObject({ hp: { current: 11 }, hitDice: [{ remaining: 2 }] });
+  });
+});
+
 describe('a long rest', () => {
   it('gives back hit points, slots, pools and hit dice, and ends the rage on the token', async () => {
     await setSheet('fighter', (s) => { s.hp.current = 3; s.hp.temporary = 6; s.hitDice[0].remaining = 1; s.spellcasting = { ...(s.spellcasting ?? {}), slots: { '1': { total: 2, expended: 2 } } }; });

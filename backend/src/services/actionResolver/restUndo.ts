@@ -5,6 +5,7 @@
  */
 
 import { effectKey } from '../../rules/effects/collect';
+import { poolMaximum } from '../../utils/hitDice';
 import type { Sheet } from './common';
 
 /** The parts of a sheet a rest moves by an amount, before it or after it. */
@@ -86,9 +87,11 @@ export function takeBackRest(sheet: Sheet, before: RestParts, after: RestParts, 
     const left = count(after.hitDice?.[i]?.remaining);
     const given = left - count(pool.remaining);
     const now = sheet.hitDice?.[i];
-    if (given <= 0 || !now) return;
+    if (given === 0 || !now) return;
     if (count(now.remaining) !== left) changed = true;
-    sheet.hitDice![i] = { ...now, remaining: Math.max(0, count(now.remaining) - given) };
+    // Below 0 it was spent in the rest, and comes back up to what the pool holds.
+    const most = given < 0 ? Math.max(count(now.remaining), poolMaximum(now) ?? Infinity) : Infinity;
+    sheet.hitDice![i] = { ...now, remaining: Math.min(most, Math.max(0, count(now.remaining) - given)) };
   });
 
   const ended = (before.activeStates ?? []).filter((id) => !after.activeStates?.includes(id));

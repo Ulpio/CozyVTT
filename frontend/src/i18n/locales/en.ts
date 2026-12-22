@@ -897,7 +897,9 @@ const en = {
       longTitle: 'Take a long rest?',
       longBody: 'Brings back all hit points, spell slots, feature uses and half the hit dice.',
       takeLong: 'Take the long rest',
-      hitDiceHint: 'Spend hit dice to recover hit points: each is rolled, and you add the result to the hit points on the sheet.',
+      hitDiceHint: 'Spend hit dice to recover hit points: choose how many, and each is rolled with your Constitution and healed when you take the rest.',
+      spending: 'spending {{n}}',
+      keep: 'Keep one {{class}}',
       short: 'Short rest',
       long: 'Long rest',
       shortTitle: 'Short rest',
@@ -977,6 +979,7 @@ const en = {
       useAttackFirst: 'Use the Attack action first.',
       tooLongToCast: 'Takes too long to cast in a fight.',
       noRestInCombat: 'You cannot rest during a fight.',
+      noHitDiceLeft: 'There are not that many hit dice left.',
     },
   },
   actionCard: {

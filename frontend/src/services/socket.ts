@@ -883,8 +883,8 @@ class SocketClient {
     this.socket?.emit('combat.restore', data);
   }
 
-  /** Short or long rest for some characters (`character.rest`); the server refuses it during a fight. */
-  takeRest(data: { characterIds: string[]; kind: 'short' | 'long' }): Promise<{ ok: boolean; messageId?: string; error?: string }> {
+  /** Short or long rest for some characters (`character.rest`); the server refuses it during a fight. `hitDice` are spent in a short one: the server rolls them and heals. */
+  takeRest(data: { characterIds: string[]; kind: 'short' | 'long'; hitDice?: { characterId: string; index: number; count: number }[] }): Promise<{ ok: boolean; messageId?: string; error?: string }> {
     return this.askFor<{ ok: boolean; messageId?: string }>('character.rest', data, ACTION_ANSWER_TIMEOUT_MS, "The rest didn't come back. Check your connection and try again.");
   }
 

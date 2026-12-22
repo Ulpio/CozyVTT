@@ -899,7 +899,9 @@ const ptBR: Messages = {
       longTitle: 'Fazer o descanso longo?',
       longBody: 'Recupera todos os PV, os espaços de magia, os usos das características e metade dos dados de vida.',
       takeLong: 'Fazer o descanso longo',
-      hitDiceHint: 'Gaste dados de vida para recuperar PV: cada um é rolado, e você soma o resultado aos PV na ficha.',
+      hitDiceHint: 'Gaste dados de vida para recuperar PV: escolha quantos, e ao descansar cada um é rolado com a sua Constituição e já cura.',
+      spending: 'gastando {{n}}',
+      keep: 'Guardar um de {{class}}',
       short: 'Descanso curto',
       long: 'Descanso longo',
       shortTitle: 'Descanso curto',
@@ -979,6 +981,7 @@ const ptBR: Messages = {
       useAttackFirst: 'Use a ação Atacar antes.',
       tooLongToCast: 'Leva tempo demais para conjurar em combate.',
       noRestInCombat: 'Não dá para descansar durante o combate.',
+      noHitDiceLeft: 'Não restam tantos dados de vida.',
     },
   },
   actionCard: {

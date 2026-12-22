@@ -2,18 +2,18 @@
 // "Descanso curto" and "Descanso longo" for one character: on the bar's
 // actor summary and on the 5E sheet. Both are off while a fight is on, with
 // the server's refusal as their text. A long rest asks first; a short one
-// opens the hit dice to spend (one die per click, rolled and then taken off
-// the pool) and the button that takes the rest. Each says when it is done.
+// opens the hit dice to spend (one die per click) and the button that takes
+// the rest: the server rolls them, heals and says how much on the rest's card.
+// Each says when it is done.
 // ============================================
 
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
-import { useTableRoll } from '@/hooks/useTableRoll';
 import { useCombatState } from '@/stores/gameStore';
 import { actionErrorKey } from '@/utils/actionTargeting';
-import { hitDieExpression, spendRoll, canSpendHitDie } from '@/utils/hitDice';
+import { hitDieExpression, canSpendHitDie } from '@/utils/hitDice';
 import type { FifthEditionHitDice } from '@/types/game-systems/fifthEdition';
 import Modal from '@/components/ui/Modal';
 import { expectOwnRest } from './ownRests';
@@ -22,7 +22,7 @@ import ConfirmDialog from '@/components/common/ConfirmDialog';
 interface RestControlsProps {
   characterId: string;
   hitDice?: FifthEditionHitDice[];
-  /** Constitution modifier, added to each hit die rolled. */
+  /** Constitution modifier, which tells whether a die can be read; the server adds its own. */
   con?: number;
 }
 
@@ -37,18 +37,26 @@ export default function RestControls(props: RestControlsProps) {
 function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsProps & { socket: NonNullable<ReturnType<typeof useOptionalWebSocket>>['socket'] }) {
   const { t } = useTranslation();
   const { showToast } = useToast();
-  const tableRoll = useTableRoll(socket);
   const inCombat = useCombatState().active;
   const [shortOpen, setShortOpen] = useState(false);
   const [longAsked, setLongAsked] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** How many dice to spend of each pool, by its place on the sheet. */
+  const [chosen, setChosen] = useState<Record<number, number>>({});
 
   const refusal = inCombat ? t('actionBar.errors.noRestInCombat') : undefined;
+
+  const spends = Object.entries(chosen).filter(([, count]) => count > 0).map(([index, count]) => ({ characterId, index: Number(index), count }));
+
+  const closeShort = () => {
+    setShortOpen(false);
+    setChosen({});
+  };
 
   const take = async (kind: 'short' | 'long') => {
     setBusy(true);
     const answered = expectOwnRest();
-    const answer = await socket.takeRest({ characterIds: [characterId], kind });
+    const answer = await socket.takeRest({ characterIds: [characterId], kind, ...(kind === 'short' && spends.length > 0 ? { hitDice: spends } : {}) });
     answered(answer.ok ? answer.messageId : undefined);
     setBusy(false);
     setLongAsked(false);
@@ -56,16 +64,11 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
       showToast(t(actionErrorKey(answer.error)), 'error');
       return;
     }
-    setShortOpen(false);
+    closeShort();
     showToast(t(kind === 'short' ? 'actionBar.rest.shortDone' : 'actionBar.rest.longDone'), 'success');
   };
 
-  const spend = async (hd: FifthEditionHitDice, index: number) => {
-    const die = hitDieExpression(hd, con);
-    if (die === null) return;
-    const made = await tableRoll({ expression: spendRoll(die, con), purpose: t('actionBar.rest.spend', { class: hd.class }) });
-    if (made) socket.emitHitDiceSpend({ characterId, index });
-  };
+  const choose = (index: number, by: 1 | -1) => setChosen((now) => ({ ...now, [index]: (now[index] ?? 0) + by }));
 
   const rows = hitDice.map((hd, index) => ({ hd, index })).filter(({ hd }) => (hd.remaining ?? 0) > 0);
 
@@ -85,7 +88,7 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
         onConfirm={() => void take('long')}
         onCancel={() => setLongAsked(false)}
       />
-      <Modal open={shortOpen} onClose={() => setShortOpen(false)} title={t('actionBar.rest.shortTitle')} size="sm">
+      <Modal open={shortOpen} onClose={closeShort} title={t('actionBar.rest.shortTitle')} size="sm">
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-ink">{t('actionBar.rest.hitDice')}</h3>
           <p className="text-sm text-ink-muted">{t('actionBar.rest.hitDiceHint')}</p>
@@ -93,8 +96,14 @@ function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsP
             <ul className="space-y-1">
               {rows.map(({ hd, index }) => (
                 <li key={index} className="flex items-center justify-between gap-2">
-                  <span className="text-sm text-ink">{t('actionBar.rest.hitDie', { class: hd.class, left: hd.remaining, die: hitDieExpression(hd, con) ?? '?' })}</span>
-                  <button type="button" disabled={!canSpendHitDie(hd, con)} aria-label={t('actionBar.rest.spend', { class: hd.class })} onClick={() => void spend(hd, index)} className={buttonClass}>
+                  <span className="flex-1 text-sm text-ink">{t('actionBar.rest.hitDie', { class: hd.class, left: hd.remaining, die: hitDieExpression(hd, con) ?? '?' })}</span>
+                  {(chosen[index] ?? 0) > 0 && (
+                    <>
+                      <span className="text-sm font-semibold text-ink">{t('actionBar.rest.spending', { n: chosen[index] })}</span>
+                      <button type="button" aria-label={t('actionBar.rest.keep', { class: hd.class })} onClick={() => choose(index, -1)} className={buttonClass}>-1</button>
+                    </>
+                  )}
+                  <button type="button" disabled={!canSpendHitDie(hd, con) || (chosen[index] ?? 0) >= (hd.remaining ?? 0)} aria-label={t('actionBar.rest.spend', { class: hd.class })} onClick={() => choose(index, 1)} className={buttonClass}>
                     {t('actionBar.rest.spendLabel')}
                   </button>
                 </li>
