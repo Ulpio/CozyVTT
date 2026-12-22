@@ -33,7 +33,7 @@ import { actionErrorKey } from '@/utils/actionTargeting';
 import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierLines, modifierText, pendingSaves, promptOutcomeText, signed, unusedOptionText, type CardTarget } from './actionCardText';
 import Toast, { useToast } from '@/components/Toast';
 import { SaveModeButtons, useRollSave } from './actionBar/SavePrompt';
-import { EffectQuestion, useAnswerPrompt } from './actionBar/EffectPrompt';
+import { EffectQuestion, useAnswerPrompt, useKeptFocus } from './actionBar/EffectPrompt';
 import { promptKey, promptStanding, useEffectPromptStore } from '@/stores/effectPromptStore';
 import type {
   ActionAbility,
@@ -97,6 +97,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const { toast, showToast, hideToast } = useToast();
   const saves = useRollSave();
   const prompts = useAnswerPrompt();
+  const { area, ...keptFocus } = useKeptFocus();
   const answers = useEffectPromptStore((s) => s.answers);
   const isGm = userRole === 'GM';
   const gmCard = isGm ? (card as ActionCard) : null;
@@ -242,14 +243,18 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       {gmCard?.gmNotes?.map((note, i) => <p key={i} className="wrap-break-word">{t('actionCard.gmOnly', { text: note })}</p>)}
       {gmCard?.extraText && <p className="text-xs opacity-80">{gmCard.extraText}</p>}
       {card.extraText && !gmCard && <p className="text-xs opacity-80">{(card as PlayerActionCard).extraText}</p>}
-      {card.prompts?.map((prompt) => {
-        const standing = promptStanding(prompt, answers[promptKey(messageId, prompt.id)], undone);
-        const outcome = promptOutcomeText(t, prompt.itemName, standing);
-        if (outcome) return <p key={prompt.id} className={DETAIL}>{outcome}</p>;
-        // A player is sent only the questions of their own characters.
-        if (userRole !== 'GM' && userRole !== 'PLAYER') return null;
-        return <EffectQuestion key={prompt.id} messageId={messageId} prompt={prompt} onAnswer={(use) => void prompts.answer(messageId, prompt, use)} />;
-      })}
+      {card.prompts && card.prompts.length > 0 && (
+        <div ref={area} tabIndex={-1} className="space-y-1.5 rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand" {...keptFocus}>
+          {card.prompts.map((prompt) => {
+            const standing = promptStanding(prompt, answers[promptKey(messageId, prompt.id)], undone);
+            const outcome = promptOutcomeText(t, prompt.itemName, standing);
+            if (outcome) return <p key={prompt.id} className={DETAIL}>{outcome}</p>;
+            // A player is sent only the questions of their own characters.
+            if (userRole !== 'GM' && userRole !== 'PLAYER') return null;
+            return <EffectQuestion key={prompt.id} messageId={messageId} prompt={prompt} onAnswer={(use, event) => void prompts.press(messageId, prompt, use, event)} />;
+          })}
+        </div>
+      )}
       {undone ? (
         <p className="text-xs italic">{gmCard?.undoPartialByItems ? t('actionCard.undonePartialByItems') : card.undoPartial ? t('actionCard.undonePartial') : t('actionCard.undone')}</p>
       ) : (

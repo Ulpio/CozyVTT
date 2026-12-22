@@ -4,7 +4,9 @@
 // saves and the items' questions waiting on this user are read back on each
 // join of the campaign (a reload, a reconnect), then each card the chat
 // receives is handed to both. Mounted once, on the campaign page, so a change
-// between its two arrangements neither empties the prompt nor asks again.
+// between its two arrangements neither empties the prompt nor asks again. A
+// change of role (the GM's seat handed over, with no rejoin) or of campaign
+// starts both over: what waits on the GM is not what waits on a player.
 // ============================================
 
 import { useEffect } from 'react';
@@ -19,11 +21,19 @@ export function usePendingSaveSync() {
   const { userRole } = useCampaign();
   const enabled = userRole === 'PLAYER' || userRole === 'GM';
   const { socket, joinedEpoch } = useWebSocket();
+  // Zero as soon as the page is another campaign's, until that one is joined.
+  const joined = joinedEpoch > 0;
+
+  // Before the effect that loads, so that on a change this clears first.
+  useEffect(() => () => {
+    usePendingSaveStore.getState().clear();
+    useEffectPromptStore.getState().clear();
+  }, [userRole, joined]);
 
   useEffect(() => {
-    if (!enabled || joinedEpoch < 1) return;
+    if (!enabled || !joined) return;
     void usePendingSaveStore.getState().load().then((listed) => { if (listed) useEffectPromptStore.getState().take(listed); });
-  }, [enabled, joinedEpoch]);
+  }, [enabled, userRole, joined, joinedEpoch]);
 
   useEffect(() => {
     if (!enabled || !socket) return;
@@ -40,9 +50,4 @@ export function usePendingSaveSync() {
       socket.off('chat.message.updated', onUpdated);
     };
   }, [enabled, socket]);
-
-  useEffect(() => () => {
-    usePendingSaveStore.getState().clear();
-    useEffectPromptStore.getState().clear();
-  }, []);
 }

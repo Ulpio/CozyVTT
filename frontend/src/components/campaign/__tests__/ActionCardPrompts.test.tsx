@@ -75,6 +75,32 @@ describe('a question on the card', () => {
     expect(within(question()).getByRole('button', { name: 'Usar' })).toBeEnabled();
   });
 
+  it('takes the buttons away when this person may no longer answer', async () => {
+    h.answer.mockResolvedValue({ ok: false, error: 'Not your token' });
+    draw(card([prompt()]));
+    await press('Usar');
+    expect(screen.queryByRole('button', { name: 'Usar' })).toBeNull();
+    expect(screen.getByText('Anel de Seiva: você não pode mais responder a essa pergunta.')).toBeInTheDocument();
+  });
+
+  it('a double click answers one of two questions, though the second moves up', async () => {
+    h.answer.mockResolvedValue({ ok: true, status: 'used' });
+    draw(card([prompt(), prompt({ id: 'p2', itemName: 'Broche' })]));
+    await press('Usar');
+    const second = within(screen.getByRole('group', { name: 'Mara: usar Broche?' })).getByRole('button', { name: 'Usar' });
+    await act(async () => { fireEvent.click(second, { detail: 2 }); });
+    expect(h.answer).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the keyboard on the card when the buttons go', async () => {
+    h.answer.mockResolvedValue({ ok: true, status: 'used' });
+    draw(card([prompt()]));
+    act(() => within(question()).getByRole('button', { name: 'Usar' }).focus());
+    await press('Usar');
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toContainElement(screen.getByText('Usado: Anel de Seiva'));
+  });
+
   it('follows the card when another screen answers', () => {
     const { rerender } = draw(card([prompt()]));
     rerender(<ActionCardMessage messageId="m1" card={card([prompt({ status: 'declined' })])} />);

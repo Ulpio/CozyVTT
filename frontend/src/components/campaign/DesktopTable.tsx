@@ -309,7 +309,7 @@ export default function DesktopTable({
             {/* The saves waiting on this player, over the map. */}
             <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex flex-col items-center gap-2 px-4">
               <SavePrompt className="pointer-events-auto max-w-full" />
-              <EffectPrompt className="pointer-events-auto w-full max-w-md" />
+              <EffectPrompt className="pointer-events-auto mx-auto w-full max-w-md" />
               <GmNoticeCards className="pointer-events-auto w-full max-w-md" />
             </div>
           </Panel>

@@ -18,6 +18,8 @@ const UNAVAILABLE: Record<ActionUnavailable, 'noUses' | 'itemNotWorn' | 'itemNot
 
 export function gateFor(option: ActionOption, combat: ActionCombatTurn | undefined, t: TFunction): string | undefined {
   if (option.uses && option.uses.left <= 0 && !option.active) return t('actionBar.noUses');
+  // A granted spell that costs more charges than are left, beside a row that says some are.
+  if (option.unavailable === 'charges' && option.chargeCost && option.effects?.some(({ usesLeft }) => usesLeft)) return t('actionBar.needsCharges', { count: option.chargeCost });
   if (option.unavailable) return t(`actionBar.errors.${UNAVAILABLE[option.unavailable]}`);
   if (!combat) return undefined;
   const used = combat.spend.oncePerTurn;

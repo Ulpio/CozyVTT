@@ -1,7 +1,8 @@
 // ============================================
 // An item that fired and costs a use asks here, over the map: whose it is,
 // what it does and what a yes spends, with "Use" and "Don't use". One question
-// at a time, the newest first. Like the GM's notices it is not drawn while an
+// at a time: the one shown stays until it is answered or closes, and the others
+// wait in the order they came. Like the GM's notices it is not drawn while an
 // action waits for its target, when the map is needed, and it is asked again
 // after. The rows come from effectPromptStore (usePendingSaveSync); the card
 // in the chat has the same question (EffectQuestion).
@@ -10,7 +11,7 @@
 // The GM is asked what no player can answer; the rest waits on the card.
 // ============================================
 
-import { useMemo } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useActionStore } from '@/stores/actionStore';
@@ -21,37 +22,79 @@ import { promptOutcomeText } from '../actionCardText';
 import Toast, { useToast } from '@/components/Toast';
 import type { ActionCardPrompt } from '@/types/actions';
 
-const BUTTON = 'min-h-9 rounded-sm border px-3 text-sm font-medium disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand';
+const BUTTON = 'min-h-9 rounded-sm border px-3 text-sm font-medium aria-disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand';
 
-/** Answers through the store; `toastElement` says why the server refused and, with `sayOutcome`, why a question could no longer be answered. */
+/** How long after a question gives way to another a press still belongs to the one that left. */
+const PRESS_GUARD_MS = 500;
+
+/**
+ * Answers through the store. `press` is what a question's buttons call: right
+ * after another question was answered or gave way, the second press of a double
+ * click or tap would land on this one, and is dropped. `toastElement` says why
+ * the server refused and, with `sayOutcome`, why a question could no longer be
+ * answered.
+ */
 export function useAnswerPrompt(sayOutcome = false) {
   const { t } = useTranslation();
   const { toast, showToast, hideToast } = useToast();
-  const answer = async (messageId: string, prompt: ActionCardPrompt, use: boolean) => {
-    const ack = await useEffectPromptStore.getState().answer(messageId, prompt.id, use);
-    const standing = promptStanding(prompt, useEffectPromptStore.getState().answers[promptKey(messageId, prompt.id)]);
-    if (standing.status === 'closed' || standing.status === 'answered') {
+  // The last question pressed or gone, and when.
+  const last = useRef<{ key: string; at: number } | null>(null);
+  const left = useCallback((key: string) => { last.current = { key, at: performance.now() }; }, []);
+
+  const press = async (messageId: string, prompt: ActionCardPrompt, use: boolean, event: MouseEvent) => {
+    const key = promptKey(messageId, prompt.id);
+    const store = useEffectPromptStore.getState();
+    if (store.sending[key]) return;
+    if (last.current && last.current.key !== key && (event.detail > 1 || performance.now() - last.current.at < PRESS_GUARD_MS)) return;
+    left(key);
+    const ack = await store.answer(messageId, prompt.id, use);
+    left(key);
+    const standing = promptStanding(prompt, useEffectPromptStore.getState().answers[key]);
+    if (standing.status === 'closed' || standing.status === 'answered' || standing.status === 'refused') {
       if (sayOutcome) showToast(promptOutcomeText(t, prompt.itemName, standing) ?? '', 'info');
     } else if (!ack.ok) showToast(t(actionErrorKey(ack.error)), 'error');
   };
-  return { answer, toastElement: <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} /> };
+  return { press, left, toastElement: <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} /> };
+}
+
+/** For the area questions are drawn in: when a focused button leaves with its question, the area takes the focus, so the keyboard goes on from there. */
+export function useKeptFocus() {
+  const area = useRef<HTMLDivElement>(null);
+  const focused = useRef<Element | null>(null);
+  useLayoutEffect(() => {
+    if (!focused.current || focused.current.isConnected) return;
+    focused.current = null;
+    area.current?.focus({ preventScroll: true });
+  });
+  return {
+    area,
+    onFocus: (e: FocusEvent) => { focused.current = e.target; },
+    onBlur: () => { focused.current = null; },
+  };
 }
 
 /** One question with its two buttons. */
-export function EffectQuestion({ messageId, prompt, onAnswer }: { messageId: string; prompt: ActionCardPrompt; onAnswer: (use: boolean) => void }) {
+export function EffectQuestion({ messageId, prompt, onAnswer }: { messageId: string; prompt: ActionCardPrompt; onAnswer: (use: boolean, event: MouseEvent) => void }) {
   const { t } = useTranslation();
   const { campaign } = useCampaign();
   const sending = useEffectPromptStore((s) => s.sending[promptKey(messageId, prompt.id)] === true);
   const name = campaign?.characters?.find((c) => c.id === prompt.characterId)?.name;
   const title = name ? t('effectPrompt.question', { name, item: prompt.itemName }) : t('effectPrompt.questionUnnamed', { item: prompt.itemName });
+  // Off while the answer is on its way, but still focusable: a disabled button drops the keyboard.
+  const button = {
+    type: 'button' as const,
+    'aria-disabled': sending || undefined,
+    // Held down, Enter would go on to press what comes next.
+    onKeyDown: (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); },
+  };
   return (
     <div role="group" aria-label={title} className="space-y-1.5">
       <p className="font-semibold wrap-break-word">{title}</p>
       <p className="max-h-24 overflow-y-auto wrap-break-word">{describeEffect(prompt.effect, t)}</p>
       {prompt.effect.limit.kind === 'charges' && <p className="text-xs">{t('effectPrompt.spendsCharge')}</p>}
       <div className="flex flex-wrap gap-2">
-        <button type="button" disabled={sending} onClick={() => onAnswer(true)} className={`${BUTTON} border-brand/40 bg-brand/15 text-brand-ink hover:bg-brand/25`}>{t('effectPrompt.use')}</button>
-        <button type="button" disabled={sending} onClick={() => onAnswer(false)} className={`${BUTTON} border-moss-green/30 bg-paper/60 text-ink-secondary hover:bg-moss-green/10`}>{t('effectPrompt.decline')}</button>
+        <button {...button} onClick={(e) => onAnswer(true, e)} className={`${BUTTON} border-brand/40 bg-brand/15 text-brand-ink hover:bg-brand/25`}>{t('effectPrompt.use')}</button>
+        <button {...button} onClick={(e) => onAnswer(false, e)} className={`${BUTTON} border-moss-green/30 bg-paper/60 text-ink-secondary hover:bg-moss-green/10`}>{t('effectPrompt.decline')}</button>
       </div>
     </div>
   );
@@ -65,21 +108,35 @@ export default function EffectPrompt({ className = '' }: { className?: string })
   const targeting = useActionStore((s) => s.pending !== null);
   const entries = useEffectPromptStore((s) => s.entries);
   const answers = useEffectPromptStore((s) => s.answers);
-  const { answer, toastElement } = useAnswerPrompt(true);
+  const { press, left, toastElement } = useAnswerPrompt(true);
+  const { area, ...keptFocus } = useKeptFocus();
 
-  const waiting = useMemo(() => [...entries].reverse().flatMap(({ messageId, prompts }) => prompts
-    .filter((p) => promptStanding(p, answers[promptKey(messageId, p.id)]).status === 'open' && (userRole === 'PLAYER' || (userRole === 'GM' && noPlayerCanAnswer(p))))
-    .map((prompt) => ({ messageId, prompt }))), [entries, answers, userRole]);
-  const [first, ...rest] = waiting;
+  const waiting = useMemo(() => entries.flatMap(({ messageId, prompts }) => prompts
+    .map((prompt) => ({ key: promptKey(messageId, prompt.id), messageId, prompt }))
+    .filter(({ key, prompt }) => promptStanding(prompt, answers[key]).status === 'open' && (userRole === 'PLAYER' || (userRole === 'GM' && noPlayerCanAnswer(prompt))))), [entries, answers, userRole]);
+  // The question last shown, which another never takes the place of while it waits.
+  const [shown, setShown] = useState<string | null>(null);
+  const current = waiting.find(({ key }) => key === shown) ?? waiting[0];
+  if (current && current.key !== shown) setShown(current.key);
+
+  // However the one before it left, a press meant for it must not answer this one.
+  const before = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    if (before.current && before.current !== shown) left(before.current);
+    before.current = shown;
+  }, [shown, left]);
 
   return (
     <>
-      {first && !targeting && (
-        <div role="region" aria-label={t('effectPrompt.label')} aria-live="polite" className={`rounded-cozy border border-brand/40 bg-parchment/95 px-3 py-2 text-sm text-ink shadow-md ${className}`}>
-          <EffectQuestion key={promptKey(first.messageId, first.prompt.id)} messageId={first.messageId} prompt={first.prompt} onAnswer={(use) => void answer(first.messageId, first.prompt, use)} />
-          {rest.length > 0 && <p className="mt-1 text-xs text-ink-muted">{t('effectPrompt.more', { count: rest.length })}</p>}
-        </div>
-      )}
+      {/* Always there, so that what appears in it is announced; it takes no room while empty. */}
+      <div ref={area} tabIndex={-1} aria-live="polite" className="grid w-full shrink-0 grid-cols-1 rounded-cozy empty:absolute focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand" {...keptFocus}>
+        {current && !targeting && (
+          <div role="region" aria-label={t('effectPrompt.label')} className={`rounded-cozy border border-brand/40 bg-parchment/95 px-3 py-2 text-sm text-ink shadow-md ${className}`}>
+            <EffectQuestion key={current.key} messageId={current.messageId} prompt={current.prompt} onAnswer={(use, event) => void press(current.messageId, current.prompt, use, event)} />
+            {waiting.length > 1 && <p className="mt-1 text-xs text-ink-muted">{t('effectPrompt.more', { count: waiting.length - 1 })}</p>}
+          </div>
+        )}
+      </div>
       {toastElement}
     </>
   );

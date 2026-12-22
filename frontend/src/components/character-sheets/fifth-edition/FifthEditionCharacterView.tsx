@@ -43,6 +43,7 @@ import { RollName } from './components/RollName';
 import { SkillsList } from './components/SkillsList';
 import { AttacksList } from './components/AttacksList';
 import { ItemEffectMark } from './components/ItemEffectMark';
+import { extractCharacterHp } from '@/utils/characterHp';
 import { InventoryPanel } from './components/InventoryPanel';
 import { FeaturesList } from './components/FeaturesList';
 import { SpellcastingBlock } from './components/SpellcastingBlock';
@@ -624,6 +625,7 @@ export const FifthEditionCharacterView: React.FC<FifthEditionCharacterViewProps>
         ammoToRecover={data.ammoToRecover}
         detailLevel={detailLevel}
         canAct={canActOnInventory}
+        hp={extractCharacterHp('FIFTH_EDITION', { hp: data.hp })}
         onUse={onLeaveForMap}
       />
     </div>

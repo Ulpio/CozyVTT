@@ -952,6 +952,8 @@ const ptBR: Messages = {
     idleItem: { equip: 'equipe para usar' },
     itemSpell: '{{name}} · {{item}}',
     itemQuantity: 'Quantidade: {{count}}',
+    needsCharges_one: 'Precisa de {{count}} carga.',
+    needsCharges_other: 'Precisa de {{count}} cargas.',
     swapHands: 'Em mãos',
     swapBackpack: 'Na mochila',
     swapNone: 'Nenhuma arma.',
@@ -1023,6 +1025,7 @@ const ptBR: Messages = {
     used: 'Usado: {{item}}',
     declined: 'Não usado: {{item}}',
     answered: '{{item}}: essa pergunta já foi respondida.',
+    refused: '{{item}}: você não pode mais responder a essa pergunta.',
     closed: '{{item}}: {{reason}}. Nada foi gasto.',
     reason: {
       item: 'o item não está mais em uso',

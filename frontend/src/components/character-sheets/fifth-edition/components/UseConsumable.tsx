@@ -18,12 +18,15 @@ import { gateFor } from '@/components/campaign/actionBar/turnGate';
 import ReasonButton from '@/components/campaign/actionBar/ReasonButton';
 import type { Token } from '@/types';
 import type { ActionOption } from '@/types/actions';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { FifthEditionInventoryItem } from '@/types/game-systems';
 
 interface UseConsumableProps {
   characterId: string;
   campaignId?: string | null;
   item: FifthEditionInventoryItem;
+  /** The hit points on the sheet, for where the table has none newer. */
+  hp?: CharacterHpInfo | null;
   /** The use was picked: the sheet gives way to the map. */
   onUse?: () => void;
 }
@@ -39,7 +42,7 @@ export default function UseConsumable(props: UseConsumableProps) {
   return <AtTheTable {...props} campaignId={campaign.id} mapId={table.currentMap?.id} isGm={table.userRole === 'GM'} />;
 }
 
-function AtTheTable({ characterId, campaignId, item, onUse, mapId, isGm }: UseConsumableProps & { campaignId: string; mapId: string | undefined; isGm: boolean }) {
+function AtTheTable({ characterId, campaignId, item, hp, onUse, mapId, isGm }: UseConsumableProps & { campaignId: string; mapId: string | undefined; isGm: boolean }) {
   const { t } = useTranslation();
   // The character's token on the map; of several, the one selected.
   const token = useGameStore((s): Token | undefined => {
@@ -47,6 +50,7 @@ function AtTheTable({ characterId, campaignId, item, onUse, mapId, isGm }: UseCo
     const own = s.tokenOrder.map((id) => s.tokens[id]).filter((tk) => tk?.characterId === characterId);
     return own.find((tk) => tk.id === s.selectedTokenId) ?? own[0];
   });
+  const tableHp = useGameStore((s): CharacterHpInfo | undefined => s.characterHp[characterId]);
   const { options, combat } = useActionList(mapId, token?.id ?? null, `${item.quantity ?? 1}|${useCombatKey()}`);
 
   if (!token) return <ReasonButton disabled reason={t('inventoryPanel.notOnMap')} title={t('inventoryPanel.notOnMap')} className={`${BUTTON} cursor-not-allowed opacity-50`}>{t('inventoryPanel.use')}</ReasonButton>;
@@ -62,7 +66,7 @@ function AtTheTable({ characterId, campaignId, item, onUse, mapId, isGm }: UseCo
     // The bar drops an action picked for anyone but its own character.
     if (isGm) useGameStore.getState().selectToken(token.id);
     else chooseBarActor(campaignId, token.id);
-    pickAction(token.id, option);
+    pickAction(token, option, tableHp ?? hp ?? null);
     onUse?.();
   };
   return (

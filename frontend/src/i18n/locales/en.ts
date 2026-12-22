@@ -950,6 +950,8 @@ const en = {
     idleItem: { equip: 'equip it to use it' },
     itemSpell: '{{name}} · {{item}}',
     itemQuantity: 'Quantity: {{count}}',
+    needsCharges_one: 'Needs {{count}} charge.',
+    needsCharges_other: 'Needs {{count}} charges.',
     swapHands: 'In hand',
     swapBackpack: 'In the backpack',
     swapNone: 'No weapons.',
@@ -1021,6 +1023,7 @@ const en = {
     used: 'Used: {{item}}',
     declined: 'Not used: {{item}}',
     answered: '{{item}}: that question was already answered.',
+    refused: '{{item}}: you can no longer answer that question.',
     closed: '{{item}}: {{reason}}. Nothing was spent.',
     reason: {
       item: 'the item is no longer in use',

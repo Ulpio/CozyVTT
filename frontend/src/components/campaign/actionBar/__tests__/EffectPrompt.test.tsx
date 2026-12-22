@@ -93,15 +93,131 @@ describe('the notice of an open question', () => {
     expect(screen.getByText('Anel de Seiva: não dá mais para usar isso agora. Nada foi gasto.')).toBeInTheDocument();
   });
 
-  it('asks one at a time, the newest first, and says how many wait', async () => {
+  it('keeps the question shown until it is answered; another that arrives only raises the count', async () => {
     await ready();
     live('m1', card(prompt()));
     live('m2', card(prompt({ id: 'p2', itemName: 'Broche' })));
     expect(within(notice()!).getAllByRole('group')).toHaveLength(1);
-    expect(within(notice()!).getByRole('group', { name: 'Mara: usar Broche?' })).toBeInTheDocument();
+    expect(within(notice()!).getByRole('group', { name: 'Mara: usar Anel de Seiva?' })).toBeInTheDocument();
     expect(notice()).toHaveTextContent('Mais 1 pergunta depois desta');
     await act(async () => { fireEvent.click(within(notice()!).getByRole('button', { name: 'Não usar' })); });
-    expect(within(notice()!).getByRole('group', { name: 'Mara: usar Anel de Seiva?' })).toBeInTheDocument();
+    expect(within(notice()!).getByRole('group', { name: 'Mara: usar Broche?' })).toBeInTheDocument();
+    expect(notice()).not.toHaveTextContent('depois desta');
+  });
+
+  it('keeps it too when a rejoin lists an older one', async () => {
+    const { rerender } = render(<OnThePage />);
+    await act(async () => {});
+    live('m2', card(prompt({ id: 'p2', itemName: 'Broche' })));
+    h.pending.mockResolvedValue([{ messageId: 'm1', card: card(prompt()) }, { messageId: 'm2', card: card(prompt({ id: 'p2', itemName: 'Broche' })) }]);
+    h.epoch = 2;
+    rerender(<OnThePage />);
+    await act(async () => {});
+    expect(within(notice()!).getByRole('group', { name: 'Mara: usar Broche?' })).toBeInTheDocument();
+    expect(notice()).toHaveTextContent('Mais 1 pergunta depois desta');
+  });
+
+  describe('with a second question waiting', () => {
+    const use = () => within(notice()!).getByRole('button', { name: 'Usar' });
+    const two = async () => {
+      await ready();
+      live('m1', card(prompt()));
+      live('m2', card(prompt({ id: 'p2', itemName: 'Broche' })));
+    };
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['performance'] }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('a double click answers one', async () => {
+      await two();
+      await act(async () => { fireEvent.click(use(), { detail: 1 }); });
+      vi.advanceTimersByTime(100);
+      await act(async () => { fireEvent.click(use(), { detail: 2 }); });
+      expect(h.answer.mock.calls).toEqual([['m1', 'p1', true]]);
+      // A finger's second tap comes with no count of its own.
+      await act(async () => { fireEvent.click(use(), { detail: 1 }); });
+      expect(h.answer).toHaveBeenCalledTimes(1);
+    });
+
+    it('nor does a press made as a slow answer changes the question', async () => {
+      let settle: (a: unknown) => void = () => undefined;
+      h.answer.mockImplementationOnce(() => new Promise((r) => { settle = r; }));
+      await two();
+      await act(async () => { fireEvent.click(use(), { detail: 1 }); });
+      vi.advanceTimersByTime(3000);
+      await act(async () => { settle({ ok: true, status: 'used' }); });
+      vi.advanceTimersByTime(50);
+      await act(async () => { fireEvent.click(use(), { detail: 1 }); });
+      expect(h.answer).toHaveBeenCalledTimes(1);
+    });
+
+    it('nor one made as another screen closes the one shown', async () => {
+      await two();
+      vi.advanceTimersByTime(5000);
+      updated('m1', card(prompt({ status: 'declined' })));
+      vi.advanceTimersByTime(50);
+      await act(async () => { fireEvent.click(use(), { detail: 1 }); });
+      expect(h.answer).not.toHaveBeenCalled();
+    });
+
+    it('a press of its own answers the second', async () => {
+      await two();
+      await act(async () => { fireEvent.click(use(), { detail: 1 }); });
+      vi.advanceTimersByTime(700);
+      await act(async () => { fireEvent.click(use(), { detail: 1 }); });
+      expect(h.answer.mock.calls).toEqual([['m1', 'p1', true], ['m2', 'p2', true]]);
+    });
+
+    it('a key held down does not press the button', async () => {
+      await two();
+      expect(fireEvent.keyDown(use(), { key: 'Enter', repeat: true })).toBe(false);
+      expect(fireEvent.keyDown(use(), { key: 'Enter' })).toBe(true);
+    });
+
+    it('the keyboard goes on in the notice, off the new buttons', async () => {
+      await two();
+      act(() => use().focus());
+      await act(async () => { fireEvent.click(use()); });
+      expect(document.activeElement).not.toBe(document.body);
+      expect(document.activeElement).toContainElement(notice());
+    });
+  });
+
+  it('is announced from an area that was there before it, which keeps the keyboard when the last question leaves', async () => {
+    const { container } = render(<OnThePage />);
+    await act(async () => {});
+    const area = container.querySelector('[aria-live="polite"]');
+    expect(area).not.toBeNull();
+    live('m1', card(prompt()));
+    expect(area).toContainElement(notice());
+    const button = within(notice()!).getByRole('button', { name: 'Usar' });
+    act(() => button.focus());
+    await act(async () => { fireEvent.click(button); });
+    expect(notice()).toBeNull();
+    expect(document.activeElement).toBe(area);
+  });
+
+  it('does not take the keyboard from elsewhere', async () => {
+    await ready();
+    live('m1', card(prompt()));
+    updated('m1', card(prompt({ status: 'used' })));
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it.each(['Not your token', 'Ação não encontrada.', 'Espectadores não podem usar ações.'])('leaves when the server says this person may not answer (%s)', async (error) => {
+    h.answer.mockResolvedValue({ ok: false, error });
+    await ready();
+    live('m1', card(prompt()));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Usar' })); });
+    expect(notice()).toBeNull();
+    expect(screen.getByText('Anel de Seiva: você não pode mais responder a essa pergunta.')).toBeInTheDocument();
+  });
+
+  it.each(['No answer from the server', 'Not connected to server'])('stays when the answer never arrived (%s)', async (error) => {
+    h.answer.mockResolvedValue({ ok: false, error });
+    await ready();
+    live('m1', card(prompt()));
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Usar' })); });
+    expect(within(notice()!).getByRole('button', { name: 'Usar' })).toBeEnabled();
   });
 
   it('stays out of the way while a target is being picked', async () => {

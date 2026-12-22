@@ -131,6 +131,14 @@ describe('the items the bar can use', () => {
       expect(useActionStore.getState().pending).toBeNull();
     });
 
+  it('with too few charges for the spell, says how many it needs beside those left', async () => {
+    h.options['tok-fighter'] = [longsword, { ...fog, unavailable: 'charges', effects: [{ ...fog.effects![0], usesLeft: 1 }] }];
+    const panel = await open();
+    expect(row(panel, /Névoa/)).toHaveTextContent('Cargas: 1/3');
+    expect(row(panel, /Névoa/)).toHaveTextContent('Precisa de 2 cargas.');
+    expect(row(panel, /Névoa/)).not.toHaveTextContent('Sem usos restantes');
+  });
+
   it('is off when the turn has no action left', async () => {
     h.combat = combatTurn({ spend: { action: true } });
     const panel = await open();

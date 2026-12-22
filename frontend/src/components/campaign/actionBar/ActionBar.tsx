@@ -21,8 +21,7 @@ import { ChevronRight } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useGameStore, useCharacterHp } from '@/stores/gameStore';
-import { pickAction, waitsForTarget, useActionStore } from '@/stores/actionStore';
-import { healDoubt } from '@/utils/healDoubt';
+import { pickAction, useActionStore } from '@/stores/actionStore';
 import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
 import { effectiveAttack } from '@/utils/effectiveAttacks';
 import { useTableRoll } from '@/hooks/useTableRoll';
@@ -138,11 +137,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   /** Pick an action: an attack or a heal waits for a target on the map; the rest resolve at once. */
   const run = (option: ActionOption, extra: { slotLevel?: number; grip?: 'one' | 'two'; amount?: number } = {}) => {
     setPutAway(null);
-    const go = () => pickAction(token.id, option, extra);
-    // Sent with no step to back out of, a heal of oneself asks here.
-    const why = waitsForTarget(option) ? null : healDoubt(option, token, token, hp);
-    if (why) useActionStore.setState({ healAsk: { name: token.name, why, go } });
-    else go();
+    pickAction(token, option, hp, extra);
     setMenu(null);
     setGripFor(null);
   };

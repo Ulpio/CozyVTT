@@ -567,6 +567,23 @@ describe('the question', () => {
     });
   });
 
+  it('however many are open, none pushes out a save or a question that waits on someone', async () => {
+    const { messageId } = await asking();
+    const question = await cardOf(messageId);
+    const older = await prisma.message.create({ data: {
+      campaignId, type: 'CHARACTER_ACTION', content: 'save', createdAt: new Date(Date.now() - 60_000),
+      metadata: { ...question, prompts: [], targets: [{ tokenId: 'ally', name: 'Ally', isCharacter: true, controllerUserIds: [p2Id], save: { ability: 'dex', dc: 15, status: 'pending' } }] } as any,
+    } });
+    const later = Date.now() + 60_000;
+    // The table's: another player's questions.
+    const others = { ...question, prompts: question.prompts!.map((p) => ({ ...p, asked: { ...p.asked, controllerUserIds: ['someone-else'] } })) } as any;
+    await prisma.message.createMany({ data: Array.from({ length: 201 }, (_, i) => ({ campaignId, type: 'CHARACTER_ACTION' as const, content: 'q', createdAt: new Date(later + i), metadata: others })) });
+    const listed = async (viewer: Viewer) => (await listPendingSaves(campaignId, viewer)).map((p) => p.messageId);
+    expect(await listed(p2)).toEqual([older.id]);
+    expect(await listed(p1)).toEqual([messageId]);
+    expect((await listed(gm))[0]).toBe(older.id);
+  });
+
   it('two answers at once: one counts, one charge is spent', async () => {
     const { messageId, prompt } = await asking();
     const outs = await Promise.all([p1, gm].map((by) => answer(messageId, prompt.id, true, by, 1)));

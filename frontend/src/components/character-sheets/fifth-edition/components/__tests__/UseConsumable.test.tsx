@@ -6,6 +6,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
 import { token } from '@/components/campaign/actionBar/__tests__/barHarness';
 import type { ActionOption } from '@/types/actions';
+import type { CharacterHpInfo } from '@/utils/characterHp';
 
 const h = vi.hoisted(() => ({
   table: null as null | Record<string, unknown>,
@@ -28,8 +29,8 @@ import { resetCampaignItemsCache } from '@/hooks/useCampaignItems';
 
 const potion: ActionOption = { id: 'item-use:p:action', name: 'Poção', group: 'items', resolution: 'item', cost: 'action', reach: { kind: 'touch' }, effects: [] };
 const onUse = vi.fn();
-const show = async (canAct = true) => {
-  render(<InventoryPanel characterId="c1" campaignId="camp-1" canAct={canAct} onUse={onUse} inventory={[{ id: 'p', name: 'Poção', quantity: 2, campaignItemId: 'ci' }]} />);
+const show = async (canAct = true, hp?: CharacterHpInfo) => {
+  render(<InventoryPanel characterId="c1" campaignId="camp-1" canAct={canAct} hp={hp} onUse={onUse} inventory={[{ id: 'p', name: 'Poção', quantity: 2, campaignItemId: 'ci' }]} />);
   fireEvent.click(screen.getByRole('button', { name: 'Poção' }));
   await screen.findByText('comum');
   await act(async () => {});
@@ -46,7 +47,7 @@ beforeEach(async () => {
   h.resolve.mockReset().mockResolvedValue({ ok: true });
   window.localStorage.clear();
   act(() => {
-    useActionStore.setState({ pending: null });
+    useActionStore.setState({ pending: null, healAsk: null });
     useGameStore.getState().clearGameState();
     useGameStore.getState().setTokens([token({ id: 't0', characterId: 'c0' }), token({ id: 't1', characterId: 'c1' })], 'map-1');
   });
@@ -62,6 +63,35 @@ describe('using a consumable from the backpack', () => {
     expect(useActionStore.getState().pending).toMatchObject({ actorTokenId: 't1', option: { id: 'item-use:p:action' } });
     expect(window.localStorage.getItem('cozyvtt-action-bar-actor:camp-1')).toBe('t1');
     expect(onUse).toHaveBeenCalledTimes(1);
+  });
+
+  describe('a healing spell of its own, cast on oneself', () => {
+    const cure: ActionOption = { id: 'item-spell:p:s', name: 'Curar', group: 'items', resolution: 'heal', cost: 'action', reach: { kind: 'self' }, source: { itemId: 'p', itemName: 'Poção' } };
+    beforeEach(() => { h.list.mockResolvedValue({ options: [cure] }); });
+    const cast = () => act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Conjurar Curar' })); });
+
+    it('asks first at full hit points, and is sent only on a yes', async () => {
+      await show(true, { current: 20, max: 20, temp: 0 });
+      await cast();
+      expect(h.resolve).not.toHaveBeenCalled();
+      expect(useActionStore.getState().healAsk).toMatchObject({ why: 'full' });
+      expect(onUse).toHaveBeenCalledTimes(1);
+      await act(async () => { useActionStore.getState().healAsk!.go(); });
+      expect(h.resolve).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes by the hit points of the table where they are newer than the sheet', async () => {
+      act(() => useGameStore.getState().setCharacterHp('c1', { current: 20, max: 20, temp: 0 }));
+      await show(true, { current: 3, max: 20, temp: 0 });
+      await cast();
+      expect(h.resolve).not.toHaveBeenCalled();
+    });
+
+    it('is sent at once to someone hurt', async () => {
+      await show(true, { current: 3, max: 20, temp: 0 });
+      await cast();
+      expect(h.resolve).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('selects the token for the GM', async () => {

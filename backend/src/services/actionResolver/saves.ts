@@ -669,7 +669,7 @@ export async function rollRemainingSaves(
   return { ok: true, card: outcome.card, ...(outcome.events ? { events: outcome.events } : {}) };
 }
 
-/** The most cards a listing of what waits reads back. */
+/** The most cards a listing of what waits reads back, of saves and of questions each. */
 const PENDING_LIMIT = 200;
 
 /**
@@ -683,25 +683,24 @@ export async function listPendingSaves(
   requester: Viewer,
 ): Promise<{ messageId: string; card: PlayerActionCard | ActionCard }[]> {
   if (requester.role === 'SPECTATOR') return [];
-  const rows = await prisma.message.findMany({
-    where: {
-      campaignId,
-      AND: [
-        { OR: [{ type: 'CHARACTER_ACTION' }, ...(requester.role === 'GM' ? [{ type: 'WHISPER' as const, recipientId: requester.userId }] : [])] },
-        {
-          OR: [
-            { metadata: { path: ['targets'], array_contains: [{ save: { status: 'pending' } }] } },
-            { metadata: { path: ['prompts'], array_contains: [{ status: 'open' }] } },
-          ],
-        },
-      ],
-    },
+  const isGm = requester.role === 'GM';
+  const read = (type: Prisma.MessageWhereInput, waiting: Prisma.MessageWhereInput) => prisma.message.findMany({
+    where: { campaignId, AND: [type, waiting] },
     orderBy: { createdAt: 'desc' },
     take: PENDING_LIMIT,
-    select: { id: true, metadata: true },
+    select: { id: true, metadata: true, createdAt: true },
   });
+  // Read apart, and a player's by who may answer, so neither the questions nor what waits on others fills the limit.
+  const [saves, questions] = await Promise.all([
+    read({ type: 'CHARACTER_ACTION' }, { metadata: { path: ['targets'], array_contains: [{ save: { status: 'pending' }, ...(isGm ? {} : { controllerUserIds: [requester.userId] }) }] } }),
+    read(
+      isGm ? { OR: [{ type: 'CHARACTER_ACTION' }, { type: 'WHISPER', recipientId: requester.userId }] } : { type: 'CHARACTER_ACTION' },
+      { metadata: { path: ['prompts'], array_contains: [{ status: 'open', ...(isGm ? {} : { asked: { controllerUserIds: [requester.userId] } }) }] } },
+    ),
+  ]);
+  const rows = [...new Map([...saves, ...questions].map((row) => [row.id, row])).values()].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
   const out: { messageId: string; card: PlayerActionCard | ActionCard }[] = [];
-  for (const row of rows.reverse()) {
+  for (const row of rows) {
     const card = row.metadata as unknown as ActionCard | null;
     if (!card || card.kind !== 'action' || card.undoneAt) continue;
     const waiting = card.targets.some((t) =>

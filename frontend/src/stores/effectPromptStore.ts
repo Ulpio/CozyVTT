@@ -14,8 +14,8 @@ import { actionsService } from '@/services/actions.service';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import type { ActionCardPrompt, ActionCardView, PendingSaveCard, PromptAnswerAck } from '@/types/actions';
 
-/** How a question stands for this reader; `answered` when another's answer came first and is not known yet. */
-export interface PromptStanding { status: ActionCardPrompt['status'] | 'answered'; reason?: ActionCardPrompt['reason'] }
+/** How a question stands for this reader; `answered` when another's answer came first and is not known yet, `refused` when it is not theirs to answer. */
+export interface PromptStanding { status: ActionCardPrompt['status'] | 'answered' | 'refused'; reason?: ActionCardPrompt['reason'] }
 
 interface EffectPromptState {
   /** The cards with a question open, oldest first. */
@@ -29,6 +29,9 @@ interface EffectPromptState {
   answer: (messageId: string, promptId: string, use: boolean) => Promise<PromptAnswerAck>;
   clear: () => void;
 }
+
+/** The server's words for "not yours to answer": the character changed hands, the question is not there for this reader, or they only watch. */
+const NOT_THEIRS = ['Not your token', 'Ação não encontrada.', 'Espectadores não podem usar ações.'];
 
 export const promptKey = (messageId: string, promptId: string) => `${messageId}:${promptId}`;
 
@@ -71,6 +74,8 @@ export const useEffectPromptStore = create<EffectPromptState>((set) => ({
     } finally {
       const standing: PromptStanding | undefined = ack?.ok ? { status: ack.status, reason: ack.reason }
         : ack && actionErrorKey(ack.error) === 'actionBar.errors.alreadyAnswered' ? { status: 'answered' }
+        : ack && NOT_THEIRS.includes(ack.error) ? { status: 'refused' }
+        // No answer, or no connection: it can be pressed again.
         : undefined;
       set((state) => {
         const { [key]: _sent, ...sending } = state.sending;

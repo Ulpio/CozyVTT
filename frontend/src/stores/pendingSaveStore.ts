@@ -31,7 +31,7 @@ interface PendingSaveState {
   entries: PendingSaveCard[];
   /** `${messageId}:${targetTokenId}` of the rolls on their way to the server. */
   rolling: Record<string, true>;
-  /** Resolves to every card the server listed, those of items' questions too; null when it did not answer. */
+  /** Resolves to every card the server listed, those of items' questions too; null when it did not answer, or the store was cleared meanwhile. */
   load: () => Promise<PendingSaveCard[] | null>;
   apply: (messageId: string, metadata: unknown) => void;
   roll: (messageId: string, targetTokenId: string, mode: ActionRollMode) => Promise<{ ok: boolean; error?: string }>;
@@ -51,12 +51,17 @@ function waiting(metadata: unknown): metadata is ActionCardView {
 
 export const rollKey = (messageId: string, targetTokenId: string) => `${messageId}:${targetTokenId}`;
 
+/** Counts the clears: a list asked for before one is of a role or a campaign that is gone. */
+let clears = 0;
+
 export const usePendingSaveStore = create<PendingSaveState>((set) => ({
   entries: [],
   rolling: {},
 
   load: async () => {
+    const asked = clears;
     const pending = await actionsService.pendingSaves();
+    if (asked !== clears) return null;
     // No answer: keep what is shown rather than lose a prompt.
     if (pending) set({ entries: pending.filter((p) => waiting(p.card)) });
     return pending;
@@ -87,7 +92,10 @@ export const usePendingSaveStore = create<PendingSaveState>((set) => ({
     }
   },
 
-  clear: () => set({ entries: [], rolling: {} }),
+  clear: () => {
+    clears += 1;
+    set({ entries: [], rolling: {} });
+  },
 }));
 
 /** One row per save of this user's still waiting, in the order the cards came. */
