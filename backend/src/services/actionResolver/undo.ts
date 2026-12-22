@@ -96,16 +96,30 @@ interface StoredCard {
   card: ActionCard;
 }
 
-/** The cards of items that fired at what is being undone and still stand, the latest first, their rows locked. */
-async function triggeredCards(tx: Prisma.TransactionClient, campaignId: string, links: NonNullable<ActionCard['triggered']>): Promise<StoredCard[]> {
-  const found: StoredCard[] = [];
+/**
+ * The cards of items that fired at what is being undone and still stand, the
+ * latest first, their rows locked; and whether one undone before left something.
+ */
+async function triggeredCards(tx: Prisma.TransactionClient, campaignId: string, links: NonNullable<ActionCard['triggered']>): Promise<{ standing: StoredCard[]; left: boolean }> {
+  const standing: StoredCard[] = [];
+  let left = false;
   for (const { messageId } of [...links].reverse()) {
     await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${messageId} FOR UPDATE`;
     const row = await tx.message.findFirst({ where: { id: messageId, campaignId }, select: { metadata: true } });
     const card = row ? cardOf(row.metadata) : null;
-    if (card && !card.undoneAt) found.push({ messageId, card });
+    if (card && !card.undoneAt) standing.push({ messageId, card });
+    else if (card?.undoPartial) left = true;
   }
-  return found;
+  return { standing, left };
+}
+
+/** The card with the undo noted as partial, by what it left itself or what the items that fired at it left. */
+function withPartial(card: ActionCard, own: boolean, byItems: boolean): ActionCard {
+  const { undoPartialByItems: before, ...rest } = card;
+  // What an earlier undo of one of its targets left is still left.
+  const ownLeft = own || (card.undoPartial === true && before !== true);
+  if (ownLeft) return { ...rest, undoPartial: true };
+  return byItems || before ? { ...rest, undoPartial: true, undoPartialByItems: true } : rest;
 }
 
 /** Takes back all a card did on the sheets and tokens held, and returns the card as undone. */
@@ -198,10 +212,13 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
   const outcome = await withCardLocked(campaignId, messageId, async (tx, card) => {
     if (card.undoneAt) return refuse(ALREADY_UNDONE);
     const { mapId } = card.undo;
-    const cards = [...(await triggeredCards(tx, campaignId, card.triggered ?? [])), { messageId, card }];
+    const fired = await triggeredCards(tx, campaignId, card.triggered ?? []);
+    const cards = [...fired.standing, { messageId, card }];
     const { held, edits } = await holdFor(tx, mapId, cards.flatMap((c) => charactersOf(c.card)));
     const undone: Awaited<ReturnType<typeof takeBack>>[] = [];
     for (const each of cards) undone.push(await takeBack(tx, campaignId, each, held, edits));
+    const itself = undone[undone.length - 1];
+    itself.card = withPartial(itself.card, itself.partial, fired.left || undone.some((u) => u !== itself && u.partial));
     await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
     for (const { messageId: id, card: updated } of undone) await tx.message.update({ where: { id }, data: { metadata: toJson(updated) } });
@@ -213,7 +230,7 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
   for (const { card } of undone) await giveTurnBack(card);
   await announce(campaignId, requester, outcome.after);
   const { card } = undone[undone.length - 1];
-  return { ok: true, card, partial: undone.some((u) => u.partial), ...triggeredOf(undone.slice(0, -1)) };
+  return { ok: true, card, partial: card.undoPartial === true, ...triggeredOf(undone.slice(0, -1)) };
 }
 
 /** The undone cards of items, for the table to be told. */
@@ -324,10 +341,10 @@ export async function undoTarget(
     const fired = await triggeredCards(tx, campaignId, (card.triggered ?? []).filter((t) => t.about === targetTokenId));
     const { held, edits } = await holdFor(tx, card.undo.mapId, [
       ...[...entries, ...ended, ...(card.undo.statesEnded ?? []).filter((s) => s.tokenId === targetTokenId), ...(healed ? [healed] : [])].map((h) => h.characterId),
-      ...fired.flatMap((f) => charactersOf(f.card)),
+      ...fired.standing.flatMap((f) => charactersOf(f.card)),
     ]);
     const undone: Awaited<ReturnType<typeof takeBack>>[] = [];
-    for (const each of fired) undone.push(await takeBack(tx, campaignId, each, held, edits));
+    for (const each of fired.standing) undone.push(await takeBack(tx, campaignId, each, held, edits));
     let partial = false;
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
     if ((await takeOffConditions(tx, campaignId, card.undo, edits, (tokenId) => tokenId === targetTokenId)).length > 0) partial = true;
@@ -340,10 +357,10 @@ export async function undoTarget(
     const written = await writeSheets(tx, held);
     target.undoneAt = new Date().toISOString();
     if (skipped) target.undoSkipped = true;
-    if (partial) card.undoPartial = true;
-    const updated = withPromptsClosed(card, 'undone', (p) => p.asked.about === targetTokenId);
+    const byItems = fired.left || undone.some((u) => u.partial);
+    const updated = withPartial(withPromptsClosed(card, 'undone', (p) => p.asked.about === targetTokenId), partial, byItems);
     for (const u of [...undone, { messageId, card: updated }]) await tx.message.update({ where: { id: u.messageId }, data: { metadata: toJson(u.card) } });
-    return { ok: true as const, card: updated, undone, partial: partial || undone.some((u) => u.partial), after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId, edits.elsewhere) };
+    return { ok: true as const, card: updated, undone, partial: partial || byItems, after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId, edits.elsewhere) };
   });
 
   if (!outcome.ok) return outcome;

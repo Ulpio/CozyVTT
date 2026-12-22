@@ -97,6 +97,15 @@ const tokenHp = async (id: string) => (await tokensNow()).find((t) => t.id === i
 const cards = async () => (await prisma.message.findMany({ where: { campaignId }, orderBy: { createdAt: 'asc' } }))
   .map((m) => ({ id: m.id, type: m.type, userId: m.userId, content: m.content, card: m.metadata as unknown as ActionCard }));
 const cardOf = async (id: string) => (await cards()).find((c) => c.id === id)!.card;
+/** Runs `check` with the ally played by the GM. */
+async function gmRunsAlly(check: () => Promise<void>): Promise<void> {
+  await prisma.character.update({ where: { id: allyId }, data: { userId: gmId } });
+  try {
+    await check();
+  } finally {
+    await prisma.character.update({ where: { id: allyId }, data: { userId: p2Id } });
+  }
+}
 /** The cards of triggers, which are not `but`. */
 const others = async (...but: string[]) => (await cards()).filter((c) => !but.includes(c.id));
 
@@ -221,6 +230,35 @@ describe('the start of a turn', () => {
     expect(await cards()).toHaveLength(2);
   });
 
+  it('fires once a round for a character with two tokens in the order', async () => {
+    await store(fighter([await dawn()]));
+    await setTokens(heroToken(), heroToken({ id: 'twin', position: { x: 12, y: 10 } }), goblin('near', 11));
+    const three = [combatant('hero', 20, heroId), combatant('twin', 15, heroId), combatant('near', 10, null)];
+    setState(campaignId, beginTurn({ active: true, round: 1, currentTokenId: null, combatants: three, acted: ['hero', 'twin'] }, 'near'));
+    await moves(nextTurn, 4);
+    await moves(nextTurn);
+    expect([getState(campaignId).currentTokenId, (await cards()).length]).toEqual(['twin', 1]);
+    await moves(nextTurn);
+    await moves(nextTurn, 5);
+    expect([getState(campaignId).round, (await cards()).length]).toEqual([3, 2]);
+  });
+
+  it.each([['masked', { obscured: true }], ['named', {}]])('of a %s creature of the GM\'s: what happens is on a card, and the question goes to the GM alone', async (kind, over) => {
+    await gmRunsAlly(async () => {
+      const both = [effect('t', 'turnStart', heal('1d6', true)), effect('c', 'turnStart', heal('5'), charges(1))];
+      await store(fighter([await ring(both)], { characterName: 'Vulto' }), allyId);
+      await setTokens(heroToken(), allyToken({ controlledBy: null, ...over }));
+      setState(campaignId, beginTurn({ active: true, round: 1, currentTokenId: null, combatants: [combatant('hero', 20, heroId), combatant('ally', 10, allyId)] }, 'hero'));
+      await moves(nextTurn, 3);
+      const [fired, asked] = await cards();
+      expect(fired).toMatchObject({ type: 'CHARACTER_ACTION', content: `${kind === 'masked' ? 'Algo' : 'Aliado'}: Anel de Seiva` });
+      if (kind === 'masked') expect(JSON.stringify([projectActionCard(fired.card, p1), fired.content])).not.toMatch(/Aliado|Vulto/);
+      expect(asked).toMatchObject({ type: 'WHISPER', userId: gmId, card: { prompts: [{ status: 'open' }] } });
+      ok(await answer(asked.id, asked.card.prompts![0].id, true, gm));
+      expect(await hpOf(allyId)).toBe(25);
+    });
+  });
+
   it('does nothing when the same turn is still going, or the fight ended', async () => {
     await store(fighter([await dawn()]));
     fight();
@@ -245,15 +283,12 @@ describe('the start of a turn', () => {
 
   it('of a creature nobody is sent goes to the GM alone', async () => {
     await store(fighter([await dawn()], { characterName: 'Vulto' }), allyId);
-    await prisma.character.update({ where: { id: allyId }, data: { userId: gmId } });
-    try {
+    await gmRunsAlly(async () => {
       await setTokens(heroToken(), allyToken({ controlledBy: null, visible: false }));
       setState(campaignId, beginTurn({ active: true, round: 1, currentTokenId: null, combatants: [combatant('hero', 20, heroId), combatant('ally', 10, allyId)] }, 'hero'));
       await moves(nextTurn, 3);
       expect(await cards()).toMatchObject([{ type: 'WHISPER', userId: gmId }]);
-    } finally {
-      await prisma.character.update({ where: { id: allyId }, data: { userId: p2Id } });
-    }
+    });
   });
 });
 
@@ -292,6 +327,45 @@ describe('a kill', () => {
     expect([await tokenHp('near'), await tokenHp('far'), await hpOf()]).toEqual([0, 3, 25]);
     ok(await undoAction(campaignId, gm, messageId));
     expect([await tokenHp('near'), await tokenHp('far'), await hpOf()]).toEqual([3, 3, 20]);
+  });
+
+  it('undone out of order, says what was left there, then and when the whole action is undone', async () => {
+    await store(await cloudSheet());
+    await setTokens(heroToken(), goblin('near', 15, 3), goblin('far', 16, 3));
+    const { messageId } = await act(cloud, p1, [3, 3, 2, 2]);
+    // The first of the two: the second healed on top of it, so its healing stays.
+    const first = ok(await undoTarget(campaignId, gm, { messageId, targetTokenId: 'near' }));
+    expect([await hpOf(), first.partial, first.card.undoPartial]).toEqual([30, true, true]);
+    const all = ok(await undoAction(campaignId, gm, messageId));
+    expect([await hpOf(), all.partial, all.card.undoPartial]).toEqual([25, true, true]);
+    // A player reads it on the item's own card.
+    expect(projectActionCard(all.card, p1)).not.toHaveProperty('undoPartial');
+    expect((await others(messageId)).map(({ card }) => (projectActionCard(card, p1) as any).undoPartial)).toEqual([true, undefined]);
+  });
+
+  it('whose card was undone in part on its own leaves the action undone in part', async () => {
+    await store(fighter([await ring([reaper])]));
+    await setTokens(heroToken(), goblin('near', 11, 3));
+    const { messageId } = await act({ targetTokenId: 'near' }, p1, [15, 1]);
+    const data = await sheetOf();
+    await store({ ...data, hp: { ...data.hp, current: 24 } });
+    const [fired] = await others(messageId);
+    expect(ok(await undoAction(campaignId, gm, fired.id)).partial).toBe(true);
+    expect(ok(await undoAction(campaignId, gm, messageId))).toMatchObject({ partial: true, card: { undoPartial: true } });
+  });
+
+  it('that only the GM may read of is never on an open card, even with no GM in the campaign', async () => {
+    await store(fighter([await ring([effect('k', 'kill', heal('5'), undead)])]));
+    await setTokens(heroToken(), goblin('near', 11, 3, { obscured: true, statBlock: { ...goblin('near', 11).statBlock, creatureType: 'Morto-vivo Médio' } }));
+    await prisma.campaignMembership.deleteMany({ where: { campaignId, userId: gmId } });
+    try {
+      const { messageId } = await act({ targetTokenId: 'near' }, p1, [15, 1]);
+      expect(await others(messageId)).toMatchObject([{ type: 'WHISPER', userId: null }]);
+      ok(await undoAction(campaignId, gm, messageId));
+      expect(await hpOf()).toBe(20);
+    } finally {
+      await prisma.campaignMembership.create({ data: { userId: gmId, campaignId, role: 'GM', characterIds: [] } });
+    }
   });
 
   it('fires when a save rolled later brings it down', async () => {
@@ -397,6 +471,22 @@ describe('damage taken', () => {
     expect(fired.find((c) => c.type === 'WHISPER')).toMatchObject({ userId: gmId, card: { targets: [{ tokenId: 'hero', healing: 2 }] } });
   });
 
+  it('from an attacker out of sight still tells the player what their own item did for them', async () => {
+    const own = [effect('h', 'takeDamage', heal('2')), effect('n', 'takeDamage', { do: 'note', text: 'O anel pulsa' })];
+    await store(fighter([await ring([effect('t', 'takeDamage', thorns), ...own])]));
+    await setTokens(heroToken(), goblin('near', 11, 90, { visible: false }));
+    const { messageId } = await slash(4, [3]);
+    expect([await hpOf(), await tokenHp('near')]).toEqual([16, 87]);
+    const fired = await others(messageId);
+    expect(fired.map((c) => c.type)).toEqual(['CHARACTER_ACTION', 'CHARACTER_ACTION']);
+    const seen = fired.map((c) => projectActionCard(c.card, p1) as any);
+    expect(seen[1]).toMatchObject({ targets: [{ tokenId: 'hero', healing: 2 }], notes: ['Anel de Seiva: O anel pulsa'] });
+    expect(JSON.stringify(seen)).not.toMatch(/near/);
+    expect(fired[1].card.gmNotes).toBeUndefined();
+    ok(await undoAction(campaignId, gm, messageId));
+    expect([await hpOf(), await tokenHp('near')]).toEqual([20, 90]);
+  });
+
   it('a failure leaves the action as it stands', async () => {
     await store(fighter([await ring([effect('t', 'takeDamage', thorns)])]));
     const { messageId } = await slash(4);
@@ -474,6 +564,33 @@ describe('the question', () => {
     expect(ok(await answer(messageId, prompt.id, true))).toMatchObject({ status: 'closed', reason });
   });
 
+  it('does not tell the player that an attacker they are not sent left the map', async () => {
+    await store(fighter([await ring([effect('c', 'takeDamage', thorns, charges(2))])]));
+    await setTokens(heroToken(), goblin('near', 11, 90, { visible: false }));
+    const { messageId } = await slash(4);
+    const { id } = await promptOf(messageId);
+    await setTokens(heroToken());
+    expect(ok(await answer(messageId, id, true)).reason).toBe('unavailable');
+    expect(ok(await answer(messageId, id, true)).reason).toBe('unavailable');
+    const card = await cardOf(messageId);
+    expect((projectActionCard(card, p1) as any).prompts).toMatchObject([{ status: 'closed', reason: 'unavailable' }]);
+    expect(card.prompts).toMatchObject([{ reason: 'target' }]);
+    expect(ok(await answer(messageId, id, true, gm)).reason).toBe('target');
+  });
+
+  it('an answer racing an undo of the action leaves nothing spent or done', async () => {
+    for (const undoFirst of [true, false, true, false]) {
+      await store(fighter([]));
+      await setTokens(heroToken(), goblin('near', 11));
+      const { messageId, prompt } = await asking();
+      const run = [() => answer(messageId, prompt.id, true, p1, 3), () => undoAction(campaignId, gm, messageId)];
+      const outs = await Promise.all((undoFirst ? run.reverse() : run).map((go) => go()));
+      expect(outs.map((o) => o.ok)).toEqual([true, true]);
+      expect([await hpOf(), await usesOf(), await tokenHp('near')]).toEqual([20, {}, 90]);
+      expect(['used', 'closed']).toContain((await promptOf(messageId)).status);
+    }
+  });
+
   it('undoing the cause closes it, and undoes what was used', async () => {
     const open = await asking();
     const undone = ok(await undoAction(campaignId, gm, open.messageId));
@@ -539,6 +656,20 @@ describe('a rest', () => {
     expect(await cards()).toHaveLength(1);
     ok(await undoAction(campaignId, gm, rest.messageId));
     expect(await hpOf()).toBe(20);
+  });
+
+  it('of several characters does what each one\'s items do, and asks each', async () => {
+    await store(fighter([await ring([rested('short')])]));
+    await store(fighter([await ring([rested('short'), effect('c', { on: 'rest', rest: 'short' }, heal('3'), charges(1))])]), allyId);
+    const rest = ok(await takeRest(campaignId, gm, [heroId, allyId], 'short', [], seq()));
+    expect([await hpOf(), await hpOf(allyId)]).toEqual([25, 25]);
+    expect(rest.card.extraText).toBe('Heroína: Anel de Seiva: +5 PV\nAliado: Anel de Seiva: +5 PV');
+    expect(rest.card.prompts).toMatchObject([{ characterId: allyId, asked: { controllerUserIds: [p2Id] } }]);
+    expect(projectActionCard(rest.card, p1)).not.toHaveProperty('prompts');
+    ok(await answer(rest.messageId, rest.card.prompts![0].id, true, p2));
+    expect([await hpOf(allyId), await usesOf(allyId)]).toEqual([28, { c: 1 }]);
+    ok(await undoAction(campaignId, gm, rest.messageId));
+    expect([await hpOf(), await hpOf(allyId), await usesOf(allyId)]).toEqual([20, 20, {}]);
   });
 
   it('answers only to its own kind of rest; temporary hit points come after a long rest takes the old ones', async () => {

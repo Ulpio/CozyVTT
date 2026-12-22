@@ -25,8 +25,8 @@ import { bestEffort, getSocketInstance } from '../../websocket/utils';
 import { afterCommit, announce, cardOf, defaultRng, inMapLock, writeSheets, writeTokens, type AfterCommit, type Sheet } from './common';
 import { turnMarks } from './economy';
 import { libraryFor, wornLibraryItems } from './itemEffects';
-import { promptsFor } from './prompts';
-import { askingCard, buildTriggerCard, openScene, postCard, tableOf, tellsTooMuch, wearersPlayers, wearerUnseen, type Posted, type Table } from './triggerCard';
+import { playerReads, promptsFor } from './prompts';
+import { askingCard, buildTriggerCard, cardsOf, openScene, otherUnsentTo, postCard, tableOf, tellsTooMuch, wearersPlayers, type Posted, type Table } from './triggerCard';
 import type { TriggerEvent } from './triggerEvents';
 
 export type { TriggerEvent };
@@ -52,8 +52,8 @@ async function answered(campaignId: string, events: TriggerEvent[]): Promise<Tri
 /** What one event changed, for the table to be told. */
 interface Fired {
   posted: Posted[];
-  /** The card of the action, when questions were put on it. */
-  asked?: ActionCard;
+  /** The card of the action as it was, when questions were put on it. */
+  before?: ActionCard;
   after: AfterCommit;
 }
 
@@ -83,10 +83,10 @@ async function fire(table: Table, event: TriggerEvent, causeId: string | undefin
     if (found.now.length === 0 && ask.length === 0) return null;
 
     const secret = (a: { effect: CardPrompt['effect'] }) => tellsTooMuch(scene, a.effect, moment.on, cause);
-    const cards = [found.now.filter((a) => !secret(a)), found.now.filter(secret)]
-      .map((effects, i) => ({ effects, secret: i === 1 }))
-      .filter(({ effects }) => effects.length > 0)
-      .map(({ effects, secret: hidden }) => ({ hidden, card: buildTriggerCard(scene, effects, moment.on, rng).card }));
+    const cards = [
+      ...cardsOf(scene, found.now.filter((a) => !secret(a))).map((effects) => ({ effects, hidden: false })),
+      ...[found.now.filter(secret)].filter((effects) => effects.length > 0).map((effects) => ({ effects, hidden: true })),
+    ].map(({ effects, hidden }) => ({ hidden, card: buildTriggerCard(scene, effects, moment.on, rng).card }));
     await writeTokens(tx, mapId, scene.edits);
     const written = await writeSheets(tx, scene.held);
     const posted: Posted[] = [];
@@ -95,11 +95,10 @@ async function fire(table: Table, event: TriggerEvent, causeId: string | undefin
     const placed = scene.wearer.onMap ? scene.wearer.token.id : undefined;
     const prompts = promptsFor(
       ask,
-      { characterId, ...(placed ? { tokenId: placed } : {}), ...(other ? { otherTokenId: other.tokenId } : {}), ...(about ? { about } : {}), controllerUserIds: wearersPlayers(scene) },
+      { characterId, ...(placed ? { tokenId: placed } : {}), ...(other ? { otherTokenId: other.tokenId } : {}), ...(about ? { about } : {}), controllerUserIds: wearersPlayers(scene), ...otherUnsentTo(scene) },
       moment.on,
       secret,
     );
-    let asked: ActionCard | undefined;
     if (cause) {
       const links = posted.map(({ messageId }) => ({ messageId, ...(about ? { about } : {}) }));
       const next: ActionCard = {
@@ -108,11 +107,10 @@ async function fire(table: Table, event: TriggerEvent, causeId: string | undefin
         ...(prompts.length > 0 ? { prompts: [...(cause.prompts ?? []), ...prompts] } : {}),
       };
       await tx.message.update({ where: { id: causeId! }, data: { metadata: toJson(next) } });
-      if (prompts.length > 0) asked = next;
     } else if (prompts.length > 0) {
-      posted.push(await postCard(tx, scene, { ...askingCard(scene, ASKED_AT[moment.on]), prompts }, wearerUnseen(scene)));
+      posted.push(await postCard(tx, scene, { ...askingCard(scene, ASKED_AT[moment.on]), prompts }, !prompts.some(playerReads)));
     }
-    return { posted, asked, after: afterCommit(written, scene.held, scene.edits.changedTokenIds, mapId, scene.edits.elsewhere) };
+    return { posted, ...(cause && prompts.length > 0 ? { before: cause } : {}), after: afterCommit(written, scene.held, scene.edits.changedTokenIds, mapId, scene.edits.elsewhere) };
   });
 }
 
@@ -136,7 +134,7 @@ export async function runTriggers(campaignId: string, events: TriggerEvent[], ca
         await bestEffort('Telling of an item that fired', async () => {
           const io = getSocketInstance();
           for (const { messageId, card } of fired.posted) await announceMessage(io, campaignId, messageId, card);
-          if (fired.asked && cause.messageId) await announceUpdate(io, campaignId, cause.messageId, fired.asked);
+          if (fired.before && cause.messageId) await announceUpdate(io, campaignId, cause.messageId, fired.before);
         });
       } catch (err) {
         logger.error('An item effect that fires by itself failed; what caused it stands', { err, campaignId, characterId: event.characterId, on: event.moment.on });

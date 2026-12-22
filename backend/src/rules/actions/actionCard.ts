@@ -282,6 +282,9 @@ export interface EconomySpent {
 /** Why a question closed with nobody's answer: what it would have used, or who it was about, is no longer there. */
 export type PromptClosed = 'item' | 'charges' | 'once-per-turn' | 'gone' | 'target' | 'undone';
 
+/** The reason as it is told: `unavailable` for a player who is not to know that the other creature left. */
+export type PromptReason = PromptClosed | 'unavailable';
+
 /**
  * A question on a card: whether to use an item's effect that fires at what the
  * card tells, and costs a use. Only the GM and who controls the character are
@@ -307,6 +310,8 @@ export interface CardPrompt {
     about?: string;
     /** The players who controlled the character when it was asked. */
     controllerUserIds: string[];
+    /** Those of them who were not sent the other creature. */
+    otherUnsentTo?: string[];
     /** It would tell its player something of a creature they do not see: the GM alone reads and answers it. */
     gmOnly?: true;
   };
@@ -357,6 +362,8 @@ export interface ActionCard {
   undo: UndoRecord;
   undoneAt?: string;
   undoPartial?: boolean;
+  /** GM-only: what the undo left is all of items that fired; players read it on the items' own cards, those they are sent. */
+  undoPartialByItems?: true;
 }
 
 export type Viewer = { role: 'GM' | 'PLAYER' | 'SPECTATOR'; userId: string };
@@ -427,7 +434,7 @@ export interface PlayerActionCard {
   notes?: string[];
   extraText?: string;
   /** Only those of the viewer's own characters. */
-  prompts?: Omit<CardPrompt, 'asked'>[];
+  prompts?: (Omit<CardPrompt, 'asked' | 'reason'> & { reason?: PromptReason })[];
   undoneAt?: string;
   undoPartial?: boolean;
 }
@@ -437,6 +444,11 @@ export function monsterState(current: number, max: number): MonsterState {
   if (current >= max) return 'unharmed';
   if (current > max / 2) return 'wounded';
   return 'badly-wounded';
+}
+
+/** Why a question closed, as this viewer may be told. */
+export function promptReason({ asked, reason }: CardPrompt, viewer: Viewer): PromptReason | undefined {
+  return reason === 'target' && viewer.role !== 'GM' && asked.otherUnsentTo?.includes(viewer.userId) ? 'unavailable' : reason;
 }
 
 function canSeeHp(t: ActionCardTarget, viewer: Viewer): boolean {
@@ -604,13 +616,19 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
     if (healing.length > 0) out.itemHealing = healing.map((h) => ({ ...h }));
   }
   const prompts = (card.prompts ?? []).filter(({ asked }) => viewer.role === 'PLAYER' && !asked.gmOnly && asked.controllerUserIds.includes(viewer.userId));
-  if (prompts.length > 0) out.prompts = prompts.map(({ asked: _asked, ...prompt }) => prompt);
+  if (prompts.length > 0) {
+    out.prompts = prompts.map((prompt) => {
+      const { asked: _asked, reason: _reason, ...told } = prompt;
+      const reason = promptReason(prompt, viewer);
+      return { ...told, ...(reason ? { reason } : {}) };
+    });
+  }
   // "Partial" names a target whose hit points the undo left: only one this
   // viewer sees, or a hidden one would show through. A card from before
   // targets were marked one by one keeps its own flag.
   // Nor does it tell that hit points this viewer reads nothing of had changed.
   const marked = card.targets.some((t) => t.undoSkipped !== undefined);
   const unsaid = (t: ActionCardTarget) => (t.linesKept !== undefined || t.castKept === true) && !controls(t, viewer);
-  if (card.undoPartial && (!marked || visible.some((t) => t.undoSkipped && !unsaid(t)))) out.undoPartial = true;
+  if (card.undoPartial && !card.undoPartialByItems && (!marked || visible.some((t) => t.undoSkipped && !unsaid(t)))) out.undoPartial = true;
   return out;
 }

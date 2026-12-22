@@ -13,6 +13,7 @@ import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampai
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { createWsTestServer, type WsTestServer } from '../../__tests__/helpers/websocket-test-server';
 import { backgroundWork } from '../../utils/backgroundWork';
+import * as common from '../../services/actionResolver/common';
 import { clearState, flushCombatWrites, getState, setState } from '../initiativeState';
 
 jest.setTimeout(30000);
@@ -38,6 +39,7 @@ async function wears(...effects: object[]): Promise<void> {
     data: {
       data: {
         ...JSON.parse(readFileSync(SHEET, 'utf8')), hp: { current: 20, maximum: 40, temporary: 0 },
+        attacks: [{ name: 'Clava', attackBonus: 5, damageRoll: '1d4+2', damageType: 'contundente' }],
         inventory: [{ id: 'ring', name: 'Anel', quantity: 1, slot: 'ring1', equipped: true, campaignItemId: id }],
       } as any,
     },
@@ -53,6 +55,15 @@ const token = (over: object) => ({
   imageUrl: '', size: { width: 1, height: 1 }, layer: 'token', visible: true, rotation: 0, conditions: [], metadata: {}, ...over,
 });
 
+const tokensOf = (goblin: object = {}) => [
+  token({ id: 'hero', name: 'Heroína', position: { x: 10, y: 10 }, characterId: heroId, controlledBy: p1Id, type: 'player' }),
+  token({
+    id: 'goblin', name: 'Goblin', position: { x: 11, y: 10 }, type: 'npc', hp: { current: 90, max: 90, temp: 0 },
+    statBlock: { ac: 10, hpMax: 90, abilities: {}, creatureType: 'Morto-vivo Médio', actions: [{ name: 'Nuvem', description: 'Ataque Corpo-a-Corpo com Arma: +40 para atingir, alcance 1,5 m, um alvo. Acerto: 3 (1d4 + 1) de dano cortante.' }] },
+    ...goblin,
+  }),
+];
+
 beforeAll(async () => {
   const users = await Promise.all(['GM', 'P1', 'P2'].map((n) => createTestUser({ displayName: `Triggers ws ${n}` })));
   [gmId, p1Id, p2Id] = users.map((u) => u.id);
@@ -65,13 +76,7 @@ beforeAll(async () => {
   mapId = (await prisma.map.create({
     data: {
       campaignId, name: 'Arena', imageUrl: '', baseLayerUrl: '', width: 40, height: 40, gridSize: 50, feetPerSquare: 5, diagonalRule: 'flat', annotations: [],
-      tokens: [
-        token({ id: 'hero', name: 'Heroína', position: { x: 10, y: 10 }, characterId: heroId, controlledBy: p1Id, type: 'player' }),
-        token({
-          id: 'goblin', name: 'Goblin', position: { x: 11, y: 10 }, type: 'npc', hp: { current: 90, max: 90, temp: 0 },
-          statBlock: { ac: 10, hpMax: 90, abilities: {}, actions: [{ name: 'Nuvem', description: 'Ataque Corpo-a-Corpo com Arma: +40 para atingir, alcance 1,5 m, um alvo. Acerto: 3 (1d4 + 1) de dano cortante.' }] },
-        }),
-      ] as any,
+      tokens: tokensOf() as any,
     },
   })).id;
   await prisma.campaign.update({ where: { id: campaignId }, data: { currentMapId: mapId } });
@@ -89,6 +94,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   clearState(campaignId);
   await prisma.message.deleteMany({ where: { campaignId } });
+  await prisma.map.update({ where: { id: mapId }, data: { tokens: tokensOf() as any } });
   for (const list of Object.values(got)) list.length = 0;
 });
 
@@ -143,7 +149,8 @@ describe('effect.answer', () => {
     expect(got.p1.map((m) => m.event)).toEqual(['chat.message', 'chat.message.updated']);
     const [prompt] = got.p1[1].metadata.prompts;
     expect(prompt).toEqual({ id: expect.any(String), characterId: heroId, itemName: 'Anel de Seiva', effect: expect.any(Object), status: 'open' });
-    expect(got.p2[1].metadata).not.toHaveProperty('prompts');
+    // Nothing changed for who does not read the question.
+    expect(got.p2.map((m) => m.event)).toEqual(['chat.message']);
 
     expect(await ask(p2, 'effect.answer', { messageId, promptId: prompt.id, use: true })).toMatchObject({ ok: false, error: 'Not your token' });
     expect(await ask(p1, 'effect.answer', { messageId, promptId: prompt.id })).toMatchObject({ ok: false });
@@ -160,6 +167,51 @@ describe('effect.answer', () => {
     await ask(gm, 'action.undo', { messageId });
     await settled();
     expect(got.p1.slice(4).map((m) => [m.event, m.metadata.undoneAt !== undefined])).toEqual([['chat.message.updated', true], ['chat.message.updated', true]]);
+  });
+});
+
+describe('what a player is sent of a question', () => {
+  /** The hero brings the masked goblin down: an undead, which its player must not learn. */
+  const kill = async () => {
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: tokensOf({ obscured: true, hp: { current: 1, max: 90, temp: 0 } }) as any } });
+    const dice = jest.spyOn(Math, 'random').mockReturnValue(0.9);
+    const { messageId, error } = await ask(p1, 'action.resolve', { mapId, actorTokenId: 'hero', actionId: 'attack:0', targetTokenId: 'goblin', mode: 'normal' });
+    await settled();
+    dice.mockRestore();
+    expect(error).toBeUndefined();
+    return messageId as string;
+  };
+
+  it.each([false, true])('the GM alone may read is nothing, asked or answered (%s)', async (use) => {
+    await wears(effect('k', 'kill', heal('5'), { ...charges, if: [{ is: 'targetCreatureType', creatureType: 'undead' }] }));
+    const messageId = await kill();
+    expect(got.gm.map((m) => m.event)).toEqual(['chat.message', 'chat.message.updated']);
+    expect([got.p1, got.p2].map((list) => list.map((m) => m.event))).toEqual([['chat.message'], ['chat.message']]);
+    const [prompt] = got.gm[1].metadata.prompts;
+    expect(await ask(gm, 'effect.answer', { messageId, promptId: prompt.id, use })).toMatchObject({ ok: true, status: use ? 'used' : 'declined' });
+    await settled();
+    expect(got.gm[2]).toMatchObject({ event: 'chat.message.updated', metadata: { prompts: [{ status: use ? 'used' : 'declined' }] } });
+    expect([got.p1.length, got.p2.length]).toEqual([1, 1]);
+  });
+
+  it('is the card as it is stored when it is sent, not as it was when it asked', async () => {
+    await wears(effect('k', 'kill', heal('5'), charges));
+    const { announce } = common;
+    // The player answers before the table is told of the question's change.
+    const slow = jest.spyOn(common, 'announce').mockImplementation(async (...args) => {
+      if (args[1].userId === '') {
+        const asked = await prisma.message.findFirstOrThrow({ where: { campaignId } });
+        await ask(p1, 'effect.answer', { messageId: asked.id, promptId: (asked.metadata as any).prompts[0].id, use: false });
+      }
+      await announce(...args);
+    });
+    try {
+      await kill();
+    } finally {
+      slow.mockRestore();
+    }
+    expect(got.p1.pop()!.metadata.prompts).toMatchObject([{ status: 'declined' }]);
+    expect(got.gm.pop()!.metadata.prompts).toMatchObject([{ status: 'declined' }]);
   });
 });
 
@@ -181,5 +233,16 @@ describe('the turn in the tracker', () => {
     gm.emit('initiative.remove', { tokenId: 'goblin' });
     await settled();
     expect([getState(campaignId).round, got.gm.length, (await sheetOf()).hp.current]).toEqual([2, 2, 22]);
+  });
+
+  it('fires when the token whose turn it was is deleted', async () => {
+    await wears(effect('t', 'turnStart', heal('1')));
+    const entry = (tokenId: string, initiative: number, characterId: string | null) => ({ tokenId, mapId, name: tokenId, imageUrl: '', initiative, hp: null, type: 'npc' as const, disposition: null, characterId });
+    setState(campaignId, { active: true, round: 1, currentTokenId: 'goblin', combatants: [entry('goblin', 20, null), entry('hero', 10, heroId)] });
+    const agent = request.agent(app);
+    await agent.post('/api/auth/login').send({ email: gmEmail, password: TEST_PASSWORD }).expect(200);
+    expect((await agent.delete(`/api/campaigns/${campaignId}/maps/${mapId}/tokens/goblin`)).status).toBeLessThan(300);
+    await settled();
+    expect([getState(campaignId).currentTokenId, got.p1.length, (await sheetOf()).hp.current]).toEqual(['hero', 1, 21]);
   });
 });

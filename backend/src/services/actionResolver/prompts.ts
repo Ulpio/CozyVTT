@@ -8,7 +8,8 @@
  */
 
 import { randomUUID } from 'crypto';
-import type { ActionCard, CardPrompt, PromptClosed, Viewer } from '../../rules/actions/actionCard';
+import type { ActionCard, CardPrompt, PromptClosed, PromptReason, Viewer } from '../../rules/actions/actionCard';
+import { promptReason } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
 import { strikesBack, type Moment } from '../../rules/effects/triggers';
@@ -24,7 +25,7 @@ export const ALREADY_ANSWERED = 'Essa pergunta já foi respondida.';
 /** A question about each of these effects. */
 export function promptsFor(
   effects: ActiveEffect[],
-  who: { characterId: string; tokenId?: string; otherTokenId?: string; about?: string; controllerUserIds: string[] },
+  who: { characterId: string; tokenId?: string; otherTokenId?: string; about?: string; controllerUserIds: string[]; otherUnsentTo?: string[] },
   on: Moment['on'],
   secret: (effect: ActiveEffect) => boolean = () => false,
 ): CardPrompt[] {
@@ -38,6 +39,9 @@ export function promptsFor(
     asked: { source: a.source, on, ...asked, ...(secret(a) ? { gmOnly: true as const } : {}) },
   }));
 }
+
+/** Whether some player is sent this question. */
+export const playerReads = ({ asked }: CardPrompt): boolean => !asked.gmOnly && asked.controllerUserIds.length > 0;
 
 /** The card with its open questions closed, or those `which` picks. */
 export function withPromptsClosed(card: ActionCard, reason: PromptClosed, which: (prompt: CardPrompt) => boolean = () => true): ActionCard {
@@ -55,8 +59,9 @@ function stillUsable({ asked, effect }: CardPrompt, scene: Scene): ActiveEffect 
   return strikesBack(now.effect.do) && !scene.other ? 'target' : now;
 }
 
+/** `reason` is as the requester may read it; `before` is the card as it was. */
 export type AnswerOutcome =
-  | { ok: true; status: CardPrompt['status']; reason?: PromptClosed; card: ActionCard; posted?: Posted }
+  | { ok: true; status: CardPrompt['status']; reason?: PromptReason; card: ActionCard; before: ActionCard; posted?: Posted }
   | Refusal;
 
 /** Answers a question: `use` false closes it, true uses the effect if it still can be. */
@@ -71,12 +76,13 @@ export async function answerPrompt(
   // The once-a-turn mark it made, taken back if storing it fails.
   let marked: NonNullable<ActionCard['undo']['onceMarks']> | undefined;
   const outcome = await withCardLocked(campaignId, messageId, async (tx, card) => {
+    const before = structuredClone(card);
     const prompt = card.prompts?.find((p) => p.id === promptId);
     const isGm = requester.role === 'GM';
     // A player is told the same whether or not there is a question they may not read.
     if (!isGm && (!prompt || prompt.asked.gmOnly || !prompt.asked.controllerUserIds.includes(requester.userId))) return refuse(NOT_YOUR_TOKEN);
     if (!prompt) return refuse(NOT_FOUND);
-    if (prompt.status === 'closed') return { ok: true as const, prompt, card };
+    if (prompt.status === 'closed') return { ok: true as const, prompt, card, before };
     if (prompt.status !== 'open') return refuse(ALREADY_ANSWERED);
 
     const { asked } = prompt;
@@ -84,7 +90,7 @@ export async function answerPrompt(
       Object.assign(prompt, change);
       const next = triggered ? { ...card, triggered } : card;
       await tx.message.update({ where: { id: messageId }, data: { metadata: toJson(next) } });
-      return { ok: true as const, prompt, card: next };
+      return { ok: true as const, prompt, card: next, before };
     };
     const scene = await openScene(tx, table, card.undo.mapId, { characterId: prompt.characterId, tokenId: asked.tokenId, otherTokenId: asked.otherTokenId });
     // Who controlled the character when it was asked, and still does.
@@ -113,8 +119,9 @@ export async function answerPrompt(
   });
 
   if (!outcome.ok) return outcome;
-  const { prompt, card } = outcome;
-  const done = { ok: true as const, status: prompt.status, ...(prompt.reason ? { reason: prompt.reason } : {}), card };
+  const { prompt, card, before } = outcome;
+  const reason = promptReason(prompt, requester);
+  const done = { ok: true as const, status: prompt.status, ...(reason ? { reason } : {}), card, before };
   if (!('after' in outcome)) return done;
   await announce(campaignId, requester, outcome.after);
   return { ...done, posted: outcome.posted };

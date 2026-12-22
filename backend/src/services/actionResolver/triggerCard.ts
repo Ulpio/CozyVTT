@@ -157,8 +157,30 @@ export function tellsTooMuch(scene: Scene, effect: ItemEffect, on: Moment['on'],
   return on === 'kill' && !own && (then?.castKept === true || then?.linesKept !== undefined);
 }
 
+/** The wearer's players who are not sent the other creature, for its question to say nothing of it. */
+export function otherUnsentTo(scene: Scene): { otherUnsentTo?: string[] } {
+  if (!scene.other) return {};
+  const entry = entryOf(scene, scene.other);
+  const unsentTo = wearersPlayers(scene).filter((userId) => !sentTo(entry, { role: 'PLAYER', userId }));
+  return unsentTo.length > 0 ? { otherUnsentTo: unsentTo } : {};
+}
+
+/**
+ * The effects each card of a trigger holds. What strikes back at a creature the
+ * wearer's player is not sent takes the lines about it off their card, so what
+ * the items do for the wearer goes on another, which tells why its hit points
+ * changed.
+ */
+export function cardsOf(scene: Scene, effects: ActiveEffect[]): ActiveEffect[][] {
+  const { other, player } = scene;
+  const apart = other !== undefined && unsent(entryOf(scene, other), player);
+  const back = effects.filter((a) => strikesBack(a.effect.do));
+  const parts = apart ? [back, effects.filter((a) => !back.includes(a))] : [effects];
+  return parts.filter((part) => part.length > 0);
+}
+
 /** Whether no player is sent the wearer, nor plays it: what its items do is then told to the GM alone. */
-export function wearerUnseen(scene: Scene): boolean {
+function wearerUnseen(scene: Scene): boolean {
   if (scene.player || !scene.wearer.onMap) return false;
   const entry = entryOf(scene, scene.wearer);
   return entry.concealed === true || entry.seenBy?.length === 0;
@@ -206,15 +228,20 @@ export interface Posted {
   card: ActionCard;
 }
 
-/** Stores a card as a message of the wearer's owner, or as the GM's whisper to themself. Run it once the map's tokens are written. */
+/**
+ * Stores a card as a message of the wearer's owner, or as the GM's whisper to
+ * themself; with no GM in the campaign the whisper is nobody's, and never an
+ * open card. Run it once the map's tokens are written.
+ */
 export async function postCard(tx: Prisma.TransactionClient, scene: Scene, card: ActionCard, secret: boolean): Promise<Posted> {
   const { table, wearer } = scene;
-  const whisperTo = secret || (wearerUnseen(scene) && !reachesPlayer(card)) ? table.gmId : undefined;
+  const whisper = secret || (wearerUnseen(scene) && !reachesPlayer(card));
   const message = await tx.message.create({
     data: {
       campaignId: table.campaignId,
-      userId: whisperTo ?? wearer.character.userId,
-      ...(whisperTo ? { type: 'WHISPER' as const, recipientId: whisperTo } : { type: 'CHARACTER_ACTION' as const }),
+      ...(whisper
+        ? { type: 'WHISPER' as const, userId: table.gmId ?? null, recipientId: table.gmId ?? null }
+        : { type: 'CHARACTER_ACTION' as const, userId: wearer.character.userId }),
       // The line every reader receives as stored names nobody but the wearer.
       content: `${chatName(wearer.token.name, card.actor.maskedName)}: ${card.actionName}`,
       metadata: toJson(card),

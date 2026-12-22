@@ -87,8 +87,8 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
 
   const me = () => viewerOf(socket.role, socket.userId!);
   /** The cards of items that had fired at what was undone, undone with it. */
-  const announceTriggered = async (campaignId: string, triggered: { messageId: string; card: unknown }[] = []) => {
-    for (const { messageId, card } of triggered) await announceUpdate(io, campaignId, messageId, card);
+  const announceTriggered = async (campaignId: string, triggered: { messageId: string }[] = []) => {
+    for (const { messageId } of triggered) await announceUpdate(io, campaignId, messageId);
   };
   /** What the action set off among the items worn, once the table has been told of it. */
   const fire = (campaignId: string, messageId: string, events: TriggerEvent[] = []) => runTriggers(campaignId, events, { messageId });
@@ -130,7 +130,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
     await announceTriggered(campaignId, outcome.triggered);
     answer(ack, { ok: true, partial: outcome.partial });
   });
@@ -148,7 +148,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       return;
     }
     await announceMessage(io, campaignId, outcome.messageId, outcome.card);
-    await announceUpdate(io, campaignId, messageId, outcome.actionCard);
+    await announceUpdate(io, campaignId, messageId);
     answer(ack, { ok: true, messageId: outcome.messageId, kept: outcome.kept, dc: outcome.dc, total: outcome.total });
   });
 
@@ -162,7 +162,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
     answer(ack, { ok: true });
     await fire(campaignId, messageId, outcome.events);
   });
@@ -174,7 +174,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
     answer(ack, { ok: true });
     await fire(campaignId, messageId, outcome.events);
   });
@@ -186,7 +186,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
       refuse(outcome.error);
       return;
     }
-    await announceUpdate(io, campaignId, messageId, outcome.card);
+    await announceUpdate(io, campaignId, messageId);
     await announceTriggered(campaignId, outcome.triggered);
     answer(ack, { ok: true, partial: outcome.partial });
   });
@@ -225,8 +225,8 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
 
   /**
    * EFFECT.ANSWER - who controls the character, or the GM, answers whether to
-   * use an item's effect that fired. The card that asked goes out again; a yes
-   * posts the effect's own card. One that can no longer be used is answered
+   * use an item's effect that fired. The card that asked goes out again, to who
+   * reads the question; a yes posts the effect's own card. One that can no longer be used is answered
    * with `status: 'closed'` and the reason, and spends nothing.
    */
   on('effect.answer', (d) => EffectAnswerSchema.safeParse(d), true, async (input, campaignId, ack, refuse) => {
@@ -237,7 +237,7 @@ export function registerActionHandlers(io: Server, socket: AuthenticatedSocket):
     }
     // The answer is stored: a failure to tell the table must not read as a failed one.
     try {
-      await announceUpdate(io, campaignId, input.messageId, outcome.card);
+      await announceUpdate(io, campaignId, input.messageId, outcome.before);
       if (outcome.posted) await announceMessage(io, campaignId, outcome.posted.messageId, outcome.posted.card);
     } catch (err) {
       logger.warn('effect.answer: cards not announced; the answer stands', { err, messageId: input.messageId });
