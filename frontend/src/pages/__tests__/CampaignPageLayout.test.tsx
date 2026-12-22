@@ -115,6 +115,7 @@ vi.mock('react-resizable-panels', () => ({
   usePanelRef: () => ({ current: null }),
 }));
 vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: page.user }) }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useCampaign: () => page.campaign,
