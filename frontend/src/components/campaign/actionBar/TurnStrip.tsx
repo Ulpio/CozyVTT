@@ -7,6 +7,7 @@
 import { useTranslation } from 'react-i18next';
 import type { ActionCombatTurn } from '@/types/actions';
 import { feetToMetresLabel } from '@/utils/turnEconomy';
+import EndTurnButton from '../EndTurnButton';
 
 function Pip({ label, free }: { label: string; free: boolean }) {
   const { t } = useTranslation();
@@ -39,6 +40,7 @@ export default function TurnStrip({ combat }: { combat: ActionCombatTurn }) {
         <span className="tabular-nums">{attacksPerAction >= 100 ? t('actionBar.turn.multiattack') : t('actionBar.turn.attackOf', { n: nextAttack, max: attacksPerAction })}</span>
       )}
       <span className="tabular-nums text-ink-muted">{t('actionBar.turn.movement', { left: feetToMetresLabel(left), max: feetToMetresLabel(budgetFeet) })}</span>
+      {yourTurn && <EndTurnButton />}
     </div>
   );
 }

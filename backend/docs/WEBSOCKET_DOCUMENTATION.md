@@ -1397,7 +1397,7 @@ _Who may send it is read from the shared permission predicates each handler call
 | `fog:request_state` | Any member | Any campaign member requests current fog state on (re)join. |
 | `initiative.add` | GM only | GM adds a token to the combatant list. |
 | `initiative.end` | GM only | GM ends combat and clears all state. |
-| `initiative.next` | GM only | GM advances to the next combatant. An optional payload `{ round, currentTokenId }` says which turn it advances from; if that is no longer the current turn the event is ignored, so a double click moves one turn. |
+| `initiative.next` | GM, or the player of the combatant whose turn it is (its token is theirs, or its character is) | ends the current turn. The payload `{ round, currentTokenId }` says which turn it ends; if that is no longer the current turn the event is ignored, so a double click moves one turn. A player has to send it, and is refused with `error` (`Não é a sua vez.`) for a combatant that is not theirs; the GM may leave it out. |
 | `initiative.remove` | GM only | GM removes a token from the combatant list. |
 | `initiative.reorder` | GM only | GM drags combatants into a custom order. |
 | `initiative.request_state` | Any member | Client requests current state on (re)connect. |

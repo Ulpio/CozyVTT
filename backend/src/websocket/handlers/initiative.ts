@@ -244,6 +244,22 @@ async function sentToEveryPlayer(campaignId: string, token: ReturnType<typeof re
   return members.every((m) => filterTokensByRole([token], m.role, spiritVisibility.get(m.userId) ?? false, m.userId).length > 0);
 }
 
+/**
+ * Whether a player plays this combatant: they control its token, or own the
+ * campaign character it is bound to. The same people are sent what it has
+ * spent (sendInitiativeState), which is how their client knows it is theirs.
+ */
+async function playsCombatant(campaignId: string, tokenId: string, userId: string | undefined): Promise<boolean> {
+  const entry = getCombatState(campaignId).combatants.find((c) => c.tokenId === tokenId);
+  if (!entry || !userId) return false;
+  const map = await prisma.map.findFirst({ where: { id: entry.mapId, campaignId }, select: { tokens: true } });
+  const token = map ? readTokens(map.tokens).find((t) => t.id === tokenId) : undefined;
+  if (!token) return false;
+  if (canControlToken('PLAYER', token.controlledBy, userId)) return true;
+  if (!token.characterId) return false;
+  return (await prisma.character.count({ where: { id: token.characterId, campaignId, userId } })) > 0;
+}
+
 export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSocket): void {
   /** Send the order to every member, each as they may see it, after a change. */
   async function broadcastInitiativeState(campaignId: string) {
@@ -700,16 +716,28 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * INITIATIVE.NEXT — GM advances to the next combatant. The client says
-   * which turn it advances from; one that is over already (the second click
-   * of a double click) is ignored. A client that says none always advances.
+   * INITIATIVE.NEXT — ends the current turn: the GM any, a player their own
+   * combatant's. The client says which turn it advances from; one that is over
+   * already (the second click of a double click) is ignored. A GM's client
+   * that says none always advances; a player's has to say it.
    */
   socket.on('initiative.next', async (from?: { round?: unknown; currentTokenId?: unknown } | null) => {
     try {
       if (!socket.campaignId) { socket.emit('error', { message: 'Você não está em uma campanha.' }); return; }
       if (!withinCeiling(socket, 'initiative.next')) return;
-      if (socket.role !== 'GM') { socket.emit('error', { message: GM_ONLY }); return; }
+      if (socket.role !== 'GM') {
+        if (socket.role !== 'PLAYER') { socket.emit('error', { message: GM_ONLY }); return; }
+        if (typeof from?.round !== 'number' || typeof from.currentTokenId !== 'string') {
+          socket.emit('error', { message: 'Informe o turno que termina.' });
+          return;
+        }
+        if (!(await playsCombatant(socket.campaignId, from.currentTokenId, socket.userId))) {
+          socket.emit('error', { message: 'Não é a sua vez.' });
+          return;
+        }
+      }
 
+      // Read after the wait above: from here to the write nothing else runs.
       const state = getCombatState(socket.campaignId);
       if (!state.active || state.combatants.length === 0) { socket.emit('error', { message: 'Não há combate em andamento.' }); return; }
       if (from?.round !== undefined && from.round !== state.round) return;

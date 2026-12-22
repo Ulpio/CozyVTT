@@ -1,7 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import TurnStrip from '../TurnStrip';
 import { combatTurn } from './barHarness';
+
+vi.mock('../../EndTurnButton', () => ({ default: () => <button type="button">End turn</button> }));
 
 describe('TurnStrip', () => {
   it('shows what is left of the movement, in metres', () => {
@@ -14,6 +16,13 @@ describe('TurnStrip', () => {
     expect(screen.getByText('Your turn')).toBeInTheDocument();
     rerender(<TurnStrip combat={combatTurn({ yourTurn: false }) as never} />);
     expect(screen.getByText('Not your turn')).toBeInTheDocument();
+  });
+
+  it('offers to end the turn while it is the actor\'s', () => {
+    const { rerender } = render(<TurnStrip combat={combatTurn() as never} />);
+    expect(screen.getByRole('button', { name: 'End turn' })).toBeInTheDocument();
+    rerender(<TurnStrip combat={combatTurn({ yourTurn: false }) as never} />);
+    expect(screen.queryByRole('button', { name: 'End turn' })).toBeNull();
   });
 
   it('fills a pip for what is still free', () => {

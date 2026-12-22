@@ -64,6 +64,7 @@ import { useTranslation } from 'react-i18next';
 import { feetToMetresLabel, type TurnSpend } from '@/utils/turnEconomy';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { advanceTurn } from '@/utils/advanceTurn';
+import EndTurnButton from '@/components/campaign/EndTurnButton';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -984,6 +985,9 @@ export default function InitiativeTracker() {
                 </span>
               </div>
             )}
+
+            {/* A player's own turn: they end it themselves. */}
+            <EndTurnButton className="w-full" />
 
             {/* Combatant list */}
             {hasCombatants ? (

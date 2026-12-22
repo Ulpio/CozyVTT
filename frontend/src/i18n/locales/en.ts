@@ -1689,6 +1689,7 @@ const en = {
     emptyHint: 'Add tokens from the map to begin',
     start: 'Start Combat',
     next: 'Next Turn',
+    endTurn: 'End turn',
     endTitle: 'End Combat',
     endTooltip: 'End combat',
     endMessage: 'End combat and clear initiative order?',

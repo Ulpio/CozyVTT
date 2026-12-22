@@ -1691,6 +1691,7 @@ const ptBR: Messages = {
     emptyHint: 'Adicione tokens do mapa para começar',
     start: 'Iniciar combate',
     next: 'Próximo turno',
+    endTurn: 'Encerrar turno',
     endTitle: 'Encerrar combate',
     endTooltip: 'Encerrar combate',
     endMessage: 'Encerrar o combate e limpar a ordem de iniciativa?',
