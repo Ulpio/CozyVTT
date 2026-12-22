@@ -46,18 +46,26 @@ export interface ItemRules {
   weapons: Map<string, BookWeapon>;
 }
 
-/** The effects in force of the campaign's library items on a sheet; no query when it wears none. */
-export async function activeEffectsFor(campaignId: string, sheet: Sheet, db: Db = prisma): Promise<ActiveEffect[]> {
-  const worn = Array.isArray(sheet?.inventory) ? sheet.inventory.filter((i) => i?.slot !== undefined && typeof i.campaignItemId === 'string') : [];
-  if (worn.length === 0) return [];
+/** The library items a sheet has in a slot. */
+const wornLibraryItems = (sheet: Sheet) =>
+  Array.isArray(sheet?.inventory) ? sheet.inventory.filter((i) => i?.slot !== undefined && typeof i.campaignItemId === 'string') : [];
+
+/** The campaign's library items these sheets wear, by id, in one read; no query when they wear none. */
+export async function libraryFor(campaignId: string, sheets: Sheet[], db: Db = prisma): Promise<Map<string, LibraryEffects>> {
+  const worn = sheets.flatMap(wornLibraryItems);
+  if (worn.length === 0) return new Map();
   const rows = await db.campaignItem.findMany({
     where: { campaignId, id: { in: [...new Set(worn.map((i) => i.campaignItemId as string))] } },
     select: { id: true, name: true, requiresAttunement: true, effects: true },
   });
-  const library = new Map<string, LibraryEffects>(
+  return new Map<string, LibraryEffects>(
     rows.map((row) => [row.id, { name: row.name, requiresAttunement: row.requiresAttunement, effects: (Array.isArray(row.effects) ? row.effects : []) as unknown as ItemEffect[] }]),
   );
-  return collectEffects(worn, library);
+}
+
+/** The effects in force of the campaign's library items on a sheet; no query when it wears none. */
+export async function activeEffectsFor(campaignId: string, sheet: Sheet, db: Db = prisma): Promise<ActiveEffect[]> {
+  return collectEffects(wornLibraryItems(sheet), await libraryFor(campaignId, [sheet], db));
 }
 
 /** The armour worn and the weapons' properties, read only when an item changes an ability: nothing else depends on them. */
@@ -105,6 +113,18 @@ export async function effectiveFor(
   const active = await activeEffectsFor(campaignId, sheet, db);
   if (active.length === 0) return { sheet, active, changes: [] };
   return { active, ...applied(sheet, active, await itemRulesFor(campaignId, sheet, active, db), token) };
+}
+
+/**
+ * The sheet with its abilities as its items leave them and every other number
+ * as stored: what a roll that adds only an ability needs, with no read of the
+ * armour or the weapons. The same sheet when no ability changes.
+ */
+export function statsWithItems(sheet: Sheet, library: Map<string, LibraryEffects>, token?: Token): Sheet {
+  const active = collectEffects(wornLibraryItems(sheet), library);
+  if (active.length === 0) return sheet;
+  const { stats } = applied(sheet, active, { armour: { body: undefined, shield: false }, weapons: new Map() }, token).sheet;
+  return stats === sheet.stats ? sheet : { ...sheet, stats };
 }
 
 /** A character's running states whose benefits count now; no query with none running. */
