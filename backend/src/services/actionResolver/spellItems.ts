@@ -68,8 +68,16 @@ export function castItems(use: ItemUse, spec: ResolvedActionSpec, slotLevel: num
   use.spend([...flat, ...dice, ...found.notes, ...found.heals, ...dc].map((s) => s.source));
   return {
     flat: flat.reduce((sum, f) => sum + f.value, 0),
-    flatModifiers: flat.map((f) => ({ ...use.named(f.source, only?.entry), value: f.value, on: 'damage' })),
-    roll: (critical, roll) => dice.map((d) => itemDamage(d, use.named(d.source, only?.entry), critical, roll)),
+    flatModifiers: flat.map((f) => {
+      const modifier: CardModifier = { ...use.named(f.source, only?.entry), value: f.value, on: 'damage' };
+      use.toldOutside(f.source, only?.entry, () => { modifier.gmOnly = true; });
+      return modifier;
+    }),
+    roll: (critical, roll) => dice.map((d) => {
+      const line = itemDamage(d, use.named(d.source, only?.entry), critical, roll);
+      use.toldOutside(d.source, only?.entry, () => { line.labelGmOnly = true; });
+      return line;
+    }),
     missed: () => use.wasted([...flat, ...dice].map((s) => s.source).filter((source) => chosen.includes(effectKey(source)))),
     dc,
     dcAgainst: (target) => {

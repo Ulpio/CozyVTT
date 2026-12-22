@@ -57,9 +57,9 @@ const MONK = { features: [
   } } },
 ] };
 
-/** Two states of a barbarian's: Rage as books imported before `resists` write it, and one that declares its own. */
+/** Two states of a barbarian's: Rage as books imported before `resists` and `advantageOn` write it, and one that declares its own. */
 const BARBARIAN = { features: [
-  { name: 'Ira', level: 1, description: 'Inventada.', mechanics: { action: { key: 'rage', kind: 'state', cost: 'bonus', stateName: 'Fúria' } } },
+  { name: 'Ira', level: 1, description: 'Inventada.', mechanics: { action: { key: 'rage', kind: 'state', cost: 'bonus', stateName: 'Fúria', damageBonus: { '1': 2 } } } },
   { name: 'Casca Quente', level: 1, description: 'Inventada.', mechanics: { action: { key: 'casca', kind: 'state', cost: 'bonus', resists: { damageTypes: ['fogo'] } } } },
 ] };
 const RAGE = `feature:${BOOK}/barbaro/rage`;
@@ -283,6 +283,13 @@ describe('defenses', () => {
 describe('the resistance of a running state', () => {
   const armour = (slug: string) => ({ id: slug, name: slug, quantity: 1, slot: 'armor', equipped: true, compendiumRef: { bookId: BOOK, slug } });
   const rages = async (inventory: any[] = [], activeStates = [RAGE]) => { await setSheet(allyId, { ...sheetWith(inventory), class: 'Bárbaro', activeStates }); };
+  /** The hero's wave asks the ally for a Strength save, which the ally's player rolls. */
+  const saves = async (...rolls: number[]) => {
+    await wear();
+    const { messageId } = ok(await cast('onda', ['ally'], seq(5, 5)));
+    const { card } = ok(await rollPendingSave(campaignId, p2, { messageId, targetTokenId: 'ally', mode: 'normal' }, seq(...rolls)));
+    return { card, save: card.targets[0].save! };
+  };
   const clawed = async () => ok(await claw(seq(15, 6))).card.targets[0];
 
   it('halves the claw of a raging character, named as an item is, for its player and the GM', async () => {
@@ -309,6 +316,43 @@ describe('the resistance of a running state', () => {
     expect((await clawed()).damage![0].taken).toBeUndefined();
     await rages([armour('peles')]);
     expect((await clawed()).damage![0].taken).toMatchObject({ total: 4, label: 'Fúria' });
+  });
+
+  it('gives advantage on a Strength save, named for its player, out of heavy armour only', async () => {
+    await rages();
+    const { card, save } = await saves(2, 15);
+    expect(save).toMatchObject({ mode: 'advantage', d20s: [2, 15], modifiers: [{ label: 'Fúria', mode: 'advantage' }] });
+    expect((projectActionCard(card, p2) as any).targets[0].save.modifiers).toEqual([{ label: 'Fúria', mode: 'advantage' }]);
+    expect(JSON.stringify(projectActionCard(card, p1))).not.toContain('Fúria');
+    await rages([armour('placas')]);
+    const heavy = (await saves(2)).save;
+    expect([heavy.mode, heavy.modifiers]).toEqual(['normal', undefined]);
+    await rages([], []);
+    expect((await saves(2)).save.mode).toBe('normal');
+  });
+
+  it('cancels against a disadvantage, both named, and helps no other ability', async () => {
+    const bad = (ability: string) => effect('d', { do: 'rollMode', mode: 'disadvantage', on: 'save', ability });
+    await rages([await ring('Anel', bad('str'))]);
+    const { save } = await saves(9);
+    expect(save).toMatchObject({ mode: 'normal', d20s: [9] });
+    expect(save.modifiers).toHaveLength(2);
+    expect(save.modifiers).toEqual(expect.arrayContaining([{ label: 'Anel', mode: 'disadvantage' }, { label: 'Fúria', mode: 'advantage' }]));
+    await rages();
+    await wear(await ring('Anel', effect('p', condition('poisoned', { save: { ability: 'con', dc: 15 } }), onHit)));
+    const { messageId } = ok(await swing(seq(15, 4), { targetTokenId: 'ally' }));
+    const { card } = ok(await rollPendingSave(campaignId, p2, { messageId, targetTokenId: 'ally', mode: 'normal' }, seq(9)));
+    expect(card.targets[0].save).toMatchObject({ mode: 'normal', d20s: [9] });
+  });
+
+  it('adds its damage out of heavy armour only', async () => {
+    const hits = async (inventory: any[]) => {
+      await rages(inventory);
+      return ok(await resolveAction(campaignId, p2, { mapId, actorTokenId: 'ally', actionId: 'attack:0', targetTokenId: 'near', mode: 'normal' }, seq(15, 4))).card.targets[0].damage![0].total;
+    };
+    expect(await hits([])).toBe(8);
+    expect(await hits([armour('peles')])).toBe(8);
+    expect(await hits([armour('placas')])).toBe(6);
   });
 
   it('is of the types its data declares, as the state stands when the save is rolled', async () => {
@@ -503,6 +547,24 @@ describe('what a player may be told', () => {
     });
   });
 
+  it('damage a cast adds because of a target out of the player\'s sight is not named to them', async () => {
+    const ifProne = { if: [{ is: 'targetHasCondition', condition: 'prone' }] };
+    await setTokens(beast('near', 11, { conditions: ['Prone'] }));
+    await wear(
+      { ...(await ring('Preso', effect('f', damage(3), { ...onCast(), ...ifProne }), effect('d', fire, { ...onCast(), ...ifProne }), effect('w', damage(1), { ...onCast(), if: [{ is: 'targetWithin', feet: 5 }] }))) },
+      { ...(await ring('Livre', effect('f', damage(2), onCast()))), slot: 'ring2' },
+    );
+    const wave = async () => projectActionCard(ok(await byGm(seq(1, 1, 2, 3), { actionId: `spell:${BOOK}/onda`, targetTokenId: undefined, targetTokenIds: ['near'] })).card, p1) as any;
+    const lit = await wave();
+    expect(lit.modifiers.map((m: any) => [m.label, m.value])).toEqual([['Preso', 3], ['Preso', 1], ['Livre', 2]]);
+    expect(lit.damageRoll[1].label).toBe('Preso');
+    await inTheDark(async () => {
+      const dark = await wave();
+      expect(dark.modifiers).toEqual([{ label: 'Livre', value: 2, on: 'damage' }]);
+      expect(JSON.stringify(dark)).not.toContain('Preso');
+    });
+  });
+
   it('a condition that tells something of a masked target stays with the GM, its save too', async () => {
     await setTokens(beast('near', 11, { obscured: true, conditions: ['Prone'] }));
     const ifProne = { ...onHit, if: [{ is: 'targetHasCondition', condition: 'prone' }] };
@@ -512,6 +574,46 @@ describe('what a player may be told', () => {
     const own = projectActionCard(card, p1) as any;
     expect(own.targets).toHaveLength(1);
     expect(JSON.stringify(own)).not.toMatch(/Anel|Poisoned|"dc"|"save"|itemHealing/);
+  });
+});
+
+describe('a save that tells something of a masked target', () => {
+  const ifProne = { ...onHit, if: [{ is: 'targetHasCondition', condition: 'prone' }] };
+  const con = condition('poisoned', { save: { ability: 'con', dc: 15 } });
+  const masked = (id: string, x: number) => beast(id, x, { obscured: true, conditions: ['Prone'] });
+  const readBy = (card: any) => projectActionCard(card, p1) as any;
+
+  it('stays hidden beside an ordinary condition that asked for none', async () => {
+    await setTokens(masked('near', 11));
+    await wear(await ring('Anel', effect('b', condition('blinded'), onHit), effect('p', con, ifProne)));
+    const { card } = ok(await swing(seq(15, 4, 3)));
+    expect(card.targets[0]).toMatchObject({ save: { gmOnly: true }, conditions: [{ status: 'applied' }, { status: 'applied' }] });
+    const own = readBy(card);
+    expect(own.targets[0].conditions).toEqual([{ name: 'Blinded', label: 'Anel', status: 'applied' }]);
+    expect(JSON.stringify(own)).not.toMatch(/Poisoned|"dc"|"save"|pendingSaves/);
+  });
+
+  it('is not given away by the ordinary condition it keeps off, but is told when an ordinary one shares it', async () => {
+    await setTokens(masked('near', 11));
+    const prone = effect('s', condition('stunned', { save: { ability: 'str', dc: 12 } }), { ...onHit, limit: charges(1) });
+    await wear(await ring('Anel', effect('p', con, ifProne), prone));
+    const { card } = ok(await swing(seq(15, 4, 3), { itemEffects: ['item:ring-Anel:s'] }));
+    expect(card.targets[0].conditions).toMatchObject([{ status: 'applied' }, { name: 'Stunned', status: 'other-save' }]);
+    expect(card.gmItemOptionsUnused).toMatchObject([{ key: 'item:ring-Anel:s' }]);
+    expect(JSON.stringify(readBy(card))).not.toMatch(/Poisoned|Stunned|other-save|Unused|"dc"/);
+    await wear(await ring('Anel', effect('p', con, ifProne), effect('b', condition('blinded', { save: { ability: 'con', dc: 15 } }), onHit)));
+    const own = readBy(ok(await swing(seq(15, 4, 3))).card);
+    expect(own).toMatchObject({ save: { dc: 15 }, targets: [{ save: { success: false }, conditions: [{ name: 'Blinded' }] }] });
+    expect(own.targets[0].conditions).toHaveLength(1);
+  });
+
+  it('is not the one a card tells beside another target\'s', async () => {
+    await setTokens(masked('near', 11), beast('far', 12, { conditions: ['Restrained'] }));
+    const ifNot = effect('s', condition('stunned', { save: { ability: 'str', dc: 12 } }), onHit);
+    await wear(await ring('Anel', effect('p', con, ifProne), ifNot));
+    const { card } = ok(await cast('raios', ['near', 'far'], seq(15, 1, 1, 15, 1, 1, 3, 3)));
+    expect(card.save).toMatchObject({ ability: 'con', dc: 15 });
+    expect(readBy(card).save).toMatchObject({ ability: 'str', dc: 12 });
   });
 });
 

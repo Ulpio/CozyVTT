@@ -52,7 +52,7 @@ export interface CardCondition {
   name: string;
   /** The item it comes from. */
   label: string;
-  /** The effect tells something of a target players are shown masked: only the GM reads of the condition, and its target's player without the label. */
+  /** The effect, or the save that kept it off, tells something of a target players are shown masked: only the GM reads of the condition, and its target's player without the label. */
   labelGmOnly?: true;
   /** For how many rounds, for the table to count. */
   rounds?: number;
@@ -476,7 +476,11 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   // A save an item's condition asked for is told only beside a target that makes it.
   if (card.save && (!card.save.byItem || visible.some((t) => saveSentTo(t, viewer)))) {
     const { modifiers: all, byItem: _byItem, ...save } = card.save;
-    const modifiers = ownModifiers(all, actorUserIds, viewer);
+    // Items may ask each target for a save of its own: the one told is of a target this viewer reads.
+    const told = card.save.byItem ? visible.filter((t) => saveSentTo(t, viewer)).map((t) => t.save!) : [];
+    const same = told.length === 0 || told.some((s) => s.ability === save.ability && s.dc === save.dc);
+    if (!same) Object.assign(save, { ability: told[0].ability, dc: told[0].dc });
+    const modifiers = same ? ownModifiers(all, actorUserIds, viewer) : undefined;
     out.save = modifiers ? { ...save, modifiers } : save;
     out.pendingSaves = card.undoneAt ? 0 : visible.filter((t) => saveSentTo(t, viewer) && t.save?.status === 'pending' && !t.undoneAt).length;
   }

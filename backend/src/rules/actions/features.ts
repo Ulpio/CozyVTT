@@ -175,17 +175,16 @@ export function riderFits(filter: FeatureAction['filter'], spec: ResolvedActionS
 const STATE_BONUS_FILTER: NonNullable<FeatureAction['filter']> = { melee: true, strength: true };
 
 /**
- * The flat damage the actor's running states (`sheet.activeStates`) add to
- * this weapon attack: each state feature's `damageBonus` at the actor's
+ * The flat damage the actor's states that count now (`HeldSheet.states`) add to
+ * this weapon attack: each one's `damageBonus` at the actor's
  * level, when its filter lets the attack through.
  */
-export function stateDamageBonus(features: ActorFeature[], spec: ResolvedActionSpec, sheet: FifthEditionCharacterData): number {
+export function stateDamageBonus(states: ActorFeature[], spec: ResolvedActionSpec, sheet: FifthEditionCharacterData): number {
   if (spec.source !== 'weapon') return 0;
-  const running = new Set(sheet?.activeStates ?? []);
   const level = characterLevel(sheet);
   let bonus = 0;
-  for (const f of features) {
-    if (f.action.kind !== 'state' || !f.action.damageBonus || !running.has(f.id)) continue;
+  for (const f of states) {
+    if (!f.action.damageBonus) continue;
     if (!riderFits(f.action.filter ?? STATE_BONUS_FILTER, spec, sheet)) continue;
     bonus += atLevel(f.action.damageBonus, level) ?? 0;
   }
@@ -197,20 +196,17 @@ export function stateNameOf(feature: ActorFeature): string {
   return feature.action.stateName ?? feature.name;
 }
 
-/** What a state resists whose data does not say: Rage, in books imported before `resists` existed. */
-const STATE_RESISTS: Record<string, NonNullable<FeatureAction['resists']>> = {
-  rage: { damageTypes: ['concussão', 'cortante', 'perfurante'], unlessHeavyArmor: true },
+/** What a state gives whose data does not say: Rage, in books imported before these fields existed. */
+const STATE_GIVES: Record<string, Pick<FeatureAction, 'resists' | 'advantageOn' | 'unlessHeavyArmor'>> = {
+  rage: { resists: { damageTypes: ['concussão', 'cortante', 'perfurante'] }, advantageOn: ['str'], unlessHeavyArmor: true },
 };
 
-/** The resistances of the actor's running states (`sheet.activeStates`), each with the feature it is from. */
-export function stateResistances(features: ActorFeature[], sheet: FifthEditionCharacterData): { feature: ActorFeature; damageTypes: string[]; unlessHeavyArmor: boolean }[] {
+/** The actor's running states (`sheet.activeStates`), with all they give. */
+export function runningStates(features: ActorFeature[], sheet: FifthEditionCharacterData): ActorFeature[] {
   const running = new Set(sheet?.activeStates ?? []);
-  return features.flatMap((feature) => {
-    const { kind, key, resists: own } = feature.action;
-    if (kind !== 'state' || !running.has(feature.id)) return [];
-    const resists = own ?? (Object.prototype.hasOwnProperty.call(STATE_RESISTS, key) ? STATE_RESISTS[key] : undefined);
-    return resists ? [{ feature, damageTypes: [...resists.damageTypes], unlessHeavyArmor: resists.unlessHeavyArmor === true }] : [];
-  });
+  return features
+    .filter((f) => f.action.kind === 'state' && running.has(f.id))
+    .map((f) => (Object.prototype.hasOwnProperty.call(STATE_GIVES, f.action.key) ? { ...f, action: { ...STATE_GIVES[f.action.key], ...f.action } } : f));
 }
 
 /**

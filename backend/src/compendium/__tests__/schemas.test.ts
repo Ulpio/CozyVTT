@@ -222,9 +222,11 @@ describe('curated starting data', () => {
       expect(validateEntries([subclass({ action })], known)).toEqual([]);
     });
 
-    it('accepts the damage a state resists, of known types only', () => {
-      const state = (resists: unknown) => validateEntries([subclass({ action: { key: 'furia', kind: 'state', cost: 'bonus', resists } })], known);
-      expect(state({ damageTypes: ['cortante', 'perfurante'], unlessHeavyArmor: true })).toEqual([]);
+    it('accepts the damage a state resists and the abilities it helps, of known names only', () => {
+      const action = (over: object) => validateEntries([subclass({ action: { key: 'furia', kind: 'state', cost: 'bonus', ...over } })], known);
+      const state = (resists: unknown) => action({ resists });
+      expect(action({ unlessHeavyArmor: true, resists: { damageTypes: ['cortante', 'perfurante'] }, advantageOn: ['str'] })).toEqual([]);
+      expect(action({ advantageOn: ['força'] })).not.toEqual([]);
       expect(state({ damageTypes: ['açoite'] })).not.toEqual([]);
       expect(state({ damageTypes: [] })).not.toEqual([]);
     });

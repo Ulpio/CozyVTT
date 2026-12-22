@@ -100,8 +100,11 @@ export const FeatureActionSchema = z
     slot: z.object({ base: z.string().regex(DICE), perSlot: z.string().regex(DICE), maxDice: z.number().int().min(1) }).optional(),
     damageBonus: ByLevel(z.number().int()).optional(),
     stateName: z.string().min(1).optional(),
-    // state: the damage it halves while it runs (Rage), some only out of heavy armour.
-    resists: z.object({ damageTypes: z.array(z.enum(DAMAGE_TYPES)).min(1), unlessHeavyArmor: z.literal(true).optional() }).optional(),
+    // state: the damage it halves while it runs, and the abilities whose checks and saves it gives advantage on (Rage).
+    resists: z.object({ damageTypes: z.array(z.enum(DAMAGE_TYPES)).min(1) }).optional(),
+    advantageOn: z.array(Ability).min(1).optional(),
+    // state: nothing it gives (damageBonus included) counts in heavy armour.
+    unlessHeavyArmor: z.literal(true).optional(),
     attacks: z
       .object({
         count: z.number().int().min(1),
