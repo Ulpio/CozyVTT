@@ -502,6 +502,8 @@ function weaponData(data: unknown): LibraryWeaponData | undefined {
 /** How long an edit may run and wait to start, in ms: it holds every sheet of the campaign that carries the item. */
 const EDIT_TIMEOUT_MS = 30_000;
 const EDIT_MAX_WAIT_MS = 10_000;
+/** How long giving an item may run: it may wait for a whole edit of that item first. */
+const GIVE_TIMEOUT_MS = EDIT_TIMEOUT_MS + 5_000;
 
 /** The characters of the campaign with a copy of the library item in their inventory. */
 function carriersOf(campaignId: string, campaignItemId: string): Prisma.CharacterWhereInput {
@@ -514,8 +516,6 @@ export async function isCarried(campaignId: string, campaignItemId: string): Pro
 }
 
 /**
- * Edit a library item and, when its kind or base changes, fit every copy of it
-/**
  * Whether a player may read a library item: a character of the campaign whose
  * sheet they may read has a copy of it. The GM reads the whole library.
  */
@@ -525,6 +525,8 @@ export async function mayReadLibraryItem(campaignId: string, campaignItemId: str
   return false;
 }
 
+/**
+ * Edit a library item and, when its kind or base changes, fit every copy of it
  * to what it is now, all or nothing. The item's row is locked first and read
  * under the lock, so of two edits the second starts from what the first left,
  * and so does a copy given meanwhile (giveItem). Returns the item and the
@@ -557,7 +559,8 @@ export async function editLibraryItem(
  * `before`): a copy in a body slot stays there if what it is now may be there,
  * and goes back to the backpack if not. The armour class follows by
  * difference, and the attack rows of the copies follow the base weapon.
- * Returns the characters changed.
+ * A sheet none of this changes is not written, so a page with it open can
+ * still save it. Returns the characters changed.
  */
 async function refitLibraryCopies(tx: Prisma.TransactionClient, before: CampaignItem, after: CampaignItem): Promise<string[]> {
   const { id: libraryId, campaignId } = after;
@@ -589,8 +592,12 @@ async function refitLibraryCopies(tx: Prisma.TransactionClient, before: Campaign
       return stowed;
     });
     const { ac } = acAfter(sheet, inventory, next, facts, nowFacts);
-    const attacks = baseChanged && refitAttackRows((sheet.attacks ?? []) as AttackRow[], copies, oldBase, newBase, h.data as LibraryWeaponSheet, SHEET_LIST_MAX);
-    h.data = { ...sheet, inventory: next, armorClass: ac, ...(attacks ? { attacks } : {}) } as Sheet;
+    const rows = (sheet.attacks ?? []) as AttackRow[];
+    const attacks = !baseChanged ? rows : refitAttackRows(rows, copies, oldBase, newBase, h.data as LibraryWeaponSheet, SHEET_LIST_MAX);
+    const acChanged = ac !== (sheet.armorClass ?? 10);
+    const attacksChanged = JSON.stringify(attacks) !== JSON.stringify(rows);
+    if (!acChanged && !attacksChanged && next.every((i, n) => i === inventory[n])) continue;
+    h.data = { ...sheet, inventory: next, ...(acChanged ? { armorClass: ac } : {}), ...(attacksChanged ? { attacks } : {}) } as Sheet;
     h.changed = true;
   }
   return (await writeSheets(tx, held)).map((c) => c.id);
@@ -848,7 +855,7 @@ export async function giveItem(
     h.changed = true;
     await writeSheets(tx, held);
     return { ok: true as const, given };
-  });
+  }, { timeout: GIVE_TIMEOUT_MS, maxWait: EDIT_MAX_WAIT_MS });
   if (!outcome.ok) return outcome;
   const { given } = outcome;
 

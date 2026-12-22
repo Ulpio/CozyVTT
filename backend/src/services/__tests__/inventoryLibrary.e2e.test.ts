@@ -352,6 +352,43 @@ describe('the GM changes the base of a library item', () => {
     }
   });
 
+  it('does not write a sheet the edit leaves as it is', async () => {
+    const { id } = await given('espada-longa');
+    await setAttacks(() => []);
+    // A sheet with no armour class of its own keeps having none.
+    const { armorClass: _armorClass, ...sheet } = await data();
+    const { updatedAt } = await prisma.character.update({ where: { id: characterId }, data: { data: sheet } });
+    await edit(id, weapon('espada-curta'));
+    const after = await prisma.character.findUniqueOrThrow({ where: { id: characterId } });
+    expect(after.updatedAt).toEqual(updatedAt);
+    expect(after.data).toEqual(sheet);
+  });
+
+  it('writes no armour class on a sheet without one when only its attack changes', async () => {
+    const { id } = await given('espada-longa');
+    const { armorClass: _armorClass, ...sheet } = await data();
+    await prisma.character.update({ where: { id: characterId }, data: { data: sheet } });
+    await edit(id, weapon('espada-curta'));
+    const after = await data();
+    expect(after.attacks).toMatchObject([{ damageRoll: '1d6+2' }]);
+    expect(after).not.toHaveProperty('armorClass');
+  });
+
+  it('a copy given while a long edit holds the item waits for it', async () => {
+    const id = await libraryItem('ring');
+    let locked!: () => void;
+    const holding = new Promise<void>((resolve) => { locked = resolve; });
+    const longEdit = prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "CampaignItem" WHERE id = ${id} FOR UPDATE`;
+      locked();
+      await new Promise((resolve) => setTimeout(resolve, 6500));
+    }, { timeout: 15_000 });
+    await holding;
+    const out = await giveItem(campaignId, gm, characterId, { campaignItemId: id }, 1).finally(() => longEdit);
+    expect(out.ok).toBe(true);
+    expect((await data()).inventory).toHaveLength(1);
+  }, 20_000);
+
   it('changes nothing at all when one sheet cannot be changed', async () => {
     const { id, entryId } = await given('espada-longa');
     ok(await equipItem(campaignId, player, characterId, entryId, 'main'));
