@@ -34,7 +34,7 @@ export interface UnusedItemOption {
   itemName: string;
   effect: ItemEffect;
   spent?: true;
-  /** Beside `spent`: it was part of an item's use on a masked target and did not come to apply; not spending it would have told so. */
+  /** Beside `spent`: it did not come to apply, and was spent: a part of an item's use on a masked target, which would have told so, or the spell an item cast on no one it affects. */
   unmet?: true;
   /** Part of an item's use that had no uses left. */
   noUses?: true;
@@ -150,6 +150,12 @@ export interface ActionCardTarget {
    * read none of them, nor what they changed: its state, a concentration check.
    */
   linesKept?: KeptLine[];
+  /**
+   * GM-only: a masked target of a spell from an item that asks about it, which
+   * the spell may not have affected. Players other than its own read nothing of
+   * what the spell did to it, whether it did or not.
+   */
+  castKept?: true;
   /** GM-only: true when the token was masked as 'something-invisible' at resolve time. */
   concealed?: boolean;
   /**
@@ -420,9 +426,11 @@ function projectDamage({ label, labelGmOnly, taken, ...part }: DamagePart, own: 
 const totalOf = (parts: DamagePart[]): DamagePart[] =>
   (parts.length === 0 ? [] : [{ total: parts.reduce((sum, d) => sum + (d.taken?.total ?? d.total), 0), breakdown: '' }]);
 
+const controls = (t: ActionCardTarget, viewer: Viewer): boolean => viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
+
 /** What players read no detail of on this target; its own player knows what it is. */
 const keptFrom = (t: ActionCardTarget, viewer: Viewer): TellingPart[] =>
-  (viewer.role === 'PLAYER' && t.controllerUserIds?.includes(viewer.userId) ? [] : t.keptFromPlayers ?? []);
+  (controls(t, viewer) ? [] : t.castKept ? ['roll', 'damage', 'dc'] : t.keptFromPlayers ?? []);
 
 /** An attack as players read it: of the numbers it was made with, only the actor's own player's modifiers. */
 function projectAttack({ numbers, ...attack }: AttackResult, viewer: Viewer, actorUserIds: string[], kept: TellingPart[]): PlayerAttackResult {
@@ -442,13 +450,17 @@ export function sentTo(t: ActionCardTarget, viewer: Viewer): boolean {
 
 /** Whether this viewer reads of the target's save. */
 const saveSentTo = (t: ActionCardTarget, viewer: Viewer): boolean =>
-  t.save !== undefined && (!t.save.gmOnly || (viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false)));
+  t.save !== undefined && ((!t.save.gmOnly && !t.castKept) || controls(t, viewer));
 
 function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean, actorUserIds: string[], cardDc: number | undefined): PlayerActionCardTarget {
   const out: PlayerActionCardTarget = { tokenId: t.tokenId, isCharacter: t.isCharacter };
   const own = viewer.role === 'PLAYER' && (t.controllerUserIds?.includes(viewer.userId) ?? false);
   if (t.maskedName) out.maskedName = t.maskedName;
   else out.name = t.name;
+  if (t.castKept && !own) {
+    if (t.undoneAt !== undefined) out.undoneAt = t.undoneAt;
+    return out;
+  }
   const kept = keptFrom(t, viewer);
   if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds, kept);
   const unsaid = own ? [] : t.linesKept ?? [];
@@ -539,7 +551,7 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   // A GM NPC's extra text is GM-only; a player character's is public.
   if (card.extraText !== undefined && card.actor.userId !== undefined) out.extraText = card.extraText;
   if (card.undoneAt !== undefined) out.undoneAt = card.undoneAt;
-  if (card.selfHealing !== undefined) out.selfHealing = card.selfHealing;
+  if (card.selfHealing !== undefined && !card.targets.some((t) => t.castKept && !controls(t, viewer))) out.selfHealing = card.selfHealing;
   if (card.ridersUnused) out.ridersUnused = [...card.ridersUnused];
   if (viewer.role === 'PLAYER' && actorUserIds.includes(viewer.userId)) {
     if (card.itemOptionsUnused) out.itemOptionsUnused = card.itemOptionsUnused.map((o) => ({ ...o }));
@@ -552,7 +564,7 @@ export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActio
   // targets were marked one by one keeps its own flag.
   // Nor does it tell that hit points this viewer reads nothing of had changed.
   const marked = card.targets.some((t) => t.undoSkipped !== undefined);
-  const unsaid = (t: ActionCardTarget) => t.linesKept !== undefined && !(viewer.role === 'PLAYER' && t.controllerUserIds?.includes(viewer.userId));
+  const unsaid = (t: ActionCardTarget) => (t.linesKept !== undefined || t.castKept === true) && !controls(t, viewer);
   if (card.undoPartial && (!marked || visible.some((t) => t.undoSkipped && !unsaid(t)))) out.undoPartial = true;
   return out;
 }

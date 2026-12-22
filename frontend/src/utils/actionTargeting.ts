@@ -108,7 +108,7 @@ export const PICK_EVERY_RAY = 'Pick a target for every ray';
 export const PICK_A_TARGET = 'Pick at least one target';
 export const AIM_THE_AREA = 'Aim the area first';
 
-type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'itemNotWorn' | 'itemNotAttuned' | 'itemUsedUp' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'noHitDiceLeft' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'stateRunning' | 'stateNotRunning' | 'stateAtZero' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'generic';
+type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'itemNotWorn' | 'itemNotAttuned' | 'itemUsedUp' | 'itemConditions' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'noHitDiceLeft' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'stateRunning' | 'stateNotRunning' | 'stateAtZero' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'generic';
 
 const ERROR_KEYS: Record<string, ErrorKey> = {
   'Not your token': 'notYourToken',
@@ -130,6 +130,7 @@ const ERROR_KEYS: Record<string, ErrorKey> = {
   'Equipe o item antes de usar.': 'itemNotWorn',
   'Sintonize o item antes de usar.': 'itemNotAttuned',
   'Esse item acabou.': 'itemUsedUp',
+  'As condições do item não valem agora.': 'itemConditions',
   'Uma vez por turno.': 'oncePerTurn',
   'Esse estado já está ativo.': 'stateRunning',
   'Esse estado não está ativo.': 'stateNotRunning',

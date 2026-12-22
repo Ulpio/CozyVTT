@@ -23,7 +23,7 @@ import type { Token } from '../../websocket/shared';
 import type { Character, Prisma } from '@prisma/client';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
-import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
+import { cardName, characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { damageAfterSave, hasMagicResistance, monsterSaveBonus, rollSave, saveSucceeds } from '../../rules/actions/savingThrow';
 import type { SaveEffect } from '../../rules/actions/monsterActions';
 import {
@@ -45,6 +45,7 @@ import { AttackItems, chosenItemEffects, markUsed, onceKeysOf, specOrigin, withF
 import { cardCondition, conditionDc, keptOff, landCondition } from './itemConditions';
 import { ItemUse } from './itemUse';
 import { castItems, spellOf } from './spellItems';
+import { holdGrant } from './grantedSpell';
 import { cantripTier } from './dice';
 import { areaTargets } from './areaTargets';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
@@ -365,6 +366,11 @@ export async function resolveTargetedAction(
       return c ? held.get(c.id) ?? null : null;
     };
 
+    // A spell from an item, while the item can still cast it.
+    const grant = await holdGrant(campaignId, spec, actorSheet, actorToken, tx);
+    if (grant && 'ok' in grant) return grant;
+    const affects = (token: Token, distanceFeet: number) => !grant || grant.affects(factsOf(token, sheetOf(token)?.data ?? null), distanceFeet);
+
     const undo: UndoRecord = { mapId, hp: [] };
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
@@ -374,7 +380,7 @@ export async function resolveTargetedAction(
     if (typeof chosen === 'string') return refuse(chosen);
 
     const edits = tokenEdits(tokens);
-    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: option.name, mode, targets: [], undo };
+    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), mode, targets: [], undo };
     // A monster's recharge is spent on its token until it is rolled back.
     if (option.recharge) {
       if (actorToken.rechargeSpent?.includes(option.id)) return refuse(RECHARGE_SPENT);
@@ -390,7 +396,7 @@ export async function resolveTargetedAction(
     // The turn: refused when already spent, spent before anything is rolled.
     const turn = await checkAndSpend(campaignId, actorToken, option, {
       attacksPerAction: attacksPerActionFor(actorSheet?.data ?? null, actor.features),
-      oncePerTurnCheck: onceKeysOf(chosen),
+      oncePerTurnCheck: [...onceKeysOf(chosen), ...(grant?.onceKeys ?? [])],
     });
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
@@ -428,8 +434,9 @@ export async function resolveTargetedAction(
       const dc = effect.dc + cast.dc.reduce((sum, d) => sum + d.value, 0);
       card.save = { ability: effect.ability, dc, halfOnSave: effect.halfOnSave };
       if (effect.fullOnSave) card.save.fullOnSave = true;
+      const dcField = spec.granted ? spec.granted.dcField : spec.source === 'spell' ? 'spellcasting.spellSaveDC' : undefined;
       const origin = [
-        ...(spec.source === 'spell' ? originOf(actor.changes, 'spellcasting.spellSaveDC') : []),
+        ...(dcField ? originOf(actor.changes, dcField) : []),
         ...cast.dc.map((d) => ({ ...use.named(d.source), value: d.value })),
       ];
       if (origin.length > 0) card.save.modifiers = origin;
@@ -439,6 +446,10 @@ export async function resolveTargetedAction(
         if (seen.has(token.id)) continue;
         seen.add(token.id);
         const entry = entryFor(token);
+        if (!affects(token, distanceFeet)) {
+          changeHitPoints(entry, token, sheetOf(token), 0, edits, undo);
+          continue;
+        }
         const own = cast.dcAgainst({ entry, facts: factsOf(token, sheetOf(token)?.data ?? null), distanceFeet });
         addModifiers(entry, own);
         const against = { ...effect, dc: dc + own.reduce((sum, m) => sum + (m.value ?? 0), 0) };
@@ -449,10 +460,14 @@ export async function resolveTargetedAction(
       const rolled = rollDice(healingDice(spec, slotLevel) as string, rng).total;
       const healing = Math.max(0, rolled + (spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0));
       const seen = new Set<string>();
-      for (const { token } of picked) {
+      for (const { token, distanceFeet } of picked) {
         if (seen.has(token.id)) continue;
         seen.add(token.id);
         const entry = entryFor(token);
+        if (!affects(token, distanceFeet)) {
+          changeHitPoints(entry, token, sheetOf(token), 0, edits, undo);
+          continue;
+        }
         entry.healing = healing;
         if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
         changeHitPoints(entry, token, sheetOf(token), healing, edits, undo);
@@ -468,6 +483,7 @@ export async function resolveTargetedAction(
       const dealt = new Map<string, number>();
       for (const { token, longRange, distanceFeet } of picked) {
         const entry = entryFor(token);
+        if (!affects(token, distanceFeet)) continue;
         let hit = true;
         let critical = false;
         let aimed: Aimed | undefined;
@@ -534,6 +550,7 @@ export async function resolveTargetedAction(
     }
     card.targets = [...entries.values()];
     settleItems(use, card, card.targets.map((entry) => ({ entry, token: tokenById(entry.tokenId), sheet: sheetOf(tokenById(entry.tokenId)) })), edits, rng);
+    grant?.settle(card, use);
     marked = await markUsed(campaignId, actorToken.id, use.onceKeys, turn.at, undo);
     // An area catches what the caster cannot see, and any target may be out of another player's sight.
     markSeenBy(card.targets, map, onlookers);
@@ -551,7 +568,7 @@ export async function resolveTargetedAction(
     const written = await writeSheets(tx, held);
     // The line every reader receives as stored names no target: a hidden one would show through.
     const message = await tx.message.create({
-      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${option.name}`, metadata: toJson(card) },
+      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
       select: { id: true },
     });
     return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };

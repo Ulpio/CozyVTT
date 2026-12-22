@@ -994,6 +994,7 @@ const ptBR: Messages = {
       itemNotWorn: 'Equipe o item antes de usar.',
       itemNotAttuned: 'Sintonize o item antes de usar.',
       itemUsedUp: 'Esse item acabou.',
+      itemConditions: 'As condições do item não valem agora.',
       oncePerTurn: 'Uma vez por turno.',
       useAttackFirst: 'Use a ação Atacar antes.',
       tooLongToCast: 'Leva tempo demais para conjurar em combate.',

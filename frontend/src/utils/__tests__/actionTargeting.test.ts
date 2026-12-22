@@ -66,6 +66,7 @@ describe('actionErrorKey', () => {
     expect(actionErrorKey('Equipe o item antes de usar.')).toBe('actionBar.errors.itemNotWorn');
     expect(actionErrorKey('Sintonize o item antes de usar.')).toBe('actionBar.errors.itemNotAttuned');
     expect(actionErrorKey('Esse item acabou.')).toBe('actionBar.errors.itemUsedUp');
+    expect(actionErrorKey('As condições do item não valem agora.')).toBe('actionBar.errors.itemConditions');
     expect(actionErrorKey('Not your token')).toBe('actionBar.errors.notYourToken');
     expect(actionErrorKey('Whatever')).toBe('actionBar.errors.generic');
     expect(actionErrorKey(undefined)).toBe('actionBar.errors.generic');

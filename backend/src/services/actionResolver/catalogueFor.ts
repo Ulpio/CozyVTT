@@ -1,8 +1,9 @@
 /**
  * What a token can do, read from the stored data only: a character's sheet
  * with the spells and weapons it points at in the campaign's books, the
- * features of its class and subclass there and the library items it can use, or
- * an NPC's stat block. Nothing the client sends reaches this.
+ * features of its class and subclass there and the library items it can use,
+ * with the spells they grant from those books, or an NPC's stat block. Nothing
+ * the client sends reaches this.
  */
 
 import type { Prisma, PrismaClient } from '@prisma/client';
@@ -10,6 +11,8 @@ import { prisma } from '../../config/database';
 import { enabledBookIds } from '../../compendium/campaignBooks';
 import {
   characterActions,
+  heldSpellAction,
+  itemSpellAction,
   itemUseAction,
   npcActions,
   type CompendiumSpell,
@@ -18,12 +21,12 @@ import {
 } from '../../rules/actions/catalogue';
 import { actorFeatures, classEntryFor, withFeatures, type ActorFeature, type CompendiumClass, type CompendiumSubclass } from '../../rules/actions/features';
 import { concentrationRiders } from '../../rules/actions/concentrationDamage';
-import { itemUseOptions } from '../../rules/effects/itemActions';
+import { itemSpellOptions, itemUseOptions } from '../../rules/effects/itemActions';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { normalizedSheet } from '../inventory';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
 import type { Token } from '../../websocket/shared';
-import { carriedLibrary } from './itemEffects';
+import { carriedLibrary, factsOf } from './itemEffects';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Ref = { bookId?: unknown; slug?: unknown } | undefined | null;
@@ -38,11 +41,11 @@ function sheetRefs(sheet: FifthEditionCharacterData): { bookId: string; slug: st
   return refs.filter((r): r is { bookId: string; slug: string } => typeof r?.bookId === 'string' && typeof r?.slug === 'string');
 }
 
-/** The spells and weapons a sheet points at, from the books the campaign uses, keyed `bookId/slug`. */
-async function compendiumFor(campaignId: string, sheet: FifthEditionCharacterData) {
+/** The spells and weapons a sheet points at, and those of `others`, from the books the campaign uses, keyed `bookId/slug`. */
+async function compendiumFor(campaignId: string, sheet: FifthEditionCharacterData, others: { bookId: string; slug: string }[]) {
   const spells = new Map<string, CompendiumSpell>();
   const weapons = new Map<string, CompendiumWeapon>();
-  const refs = sheetRefs(sheet);
+  const refs = [...sheetRefs(sheet), ...others];
   const gear = new Map<string, string>();
   if (refs.length === 0) return { spells, weapons, gear };
   const enabled = new Set(await enabledBookIds(campaignId));
@@ -115,12 +118,27 @@ export async function catalogueFor(
   if (sheet) {
     // A sheet an older client saved has no slots yet: the bar reads it as the server stores it.
     const stored = await normalizedSheet(campaignId, sheet);
-    const [{ spells, weapons, gear }, features, library] = await Promise.all([
-      compendiumFor(campaignId, stored), known ?? featuresFor(campaignId, stored), carriedLibrary(campaignId, stored),
+    const library = await carriedLibrary(campaignId, stored);
+    const [uses, granted] = library.size > 0 ? [itemUseOptions(stored.inventory ?? [], library), itemSpellOptions(stored.inventory ?? [], library)] : [[], []];
+    const on = stored.concentratingOn;
+    const held = on?.fromItem ? on.compendiumRef : undefined;
+    const [{ spells, weapons, gear }, features] = await Promise.all([
+      compendiumFor(campaignId, stored, [...granted.map((g) => g.grant.spell), ...(held ? [held] : [])]), known ?? featuresFor(campaignId, stored),
     ]);
+    const entryOf = (ref: { bookId: string; slug: string }) => spells.get(`${ref.bookId}/${ref.slug}`);
     const specs = characterActions(stored, spells, weapons, gear);
-    const uses = library.size > 0 ? itemUseOptions(stored.inventory ?? [], library) : [];
-    return [...withFeatures(specs, [...features, ...concentrationRiders(specs, stored)], stored), ...uses.map(itemUseAction)];
+    // A spell held from an item goes on though the item is put away or used up.
+    const heldEntry = held && entryOf(held);
+    if (held && heldEntry && !specs.some((s) => s.option.id === `spell:${held.bookId}/${held.slug}`)) specs.push(heldSpellAction(held, heldEntry, stored));
+    const self = factsOf(token, stored as Parameters<typeof factsOf>[1]);
+    return [
+      ...withFeatures(specs, [...features, ...concentrationRiders(specs, stored)], stored),
+      ...uses.map(itemUseAction),
+      ...granted.flatMap((g) => {
+        const entry = entryOf(g.grant.spell);
+        return entry ? [itemSpellAction(g, entry, stored, self)] : [];
+      }),
+    ];
   }
   if (token.statBlock && typeof token.statBlock === 'object') return npcActions(token.statBlock as unknown as NpcStatBlockInput, token.rechargeSpent ?? []);
   return [];

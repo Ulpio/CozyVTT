@@ -71,11 +71,11 @@ export const ITEM_NOT_ATTUNED = 'Sintonize o item antes de usar.';
 export const ITEM_USED_UP = 'Esse item acabou.';
 
 /** Read at the refusal, not at load: common.ts and this file are in one import cycle, and its texts may not be there yet. */
-const whyNot = (reason: NonNullable<ItemUseOption['unavailable']>): string =>
+export const whyNot = (reason: NonNullable<ItemUseOption['unavailable']>): string =>
   ({ charges: NO_USES, equip: ITEM_NOT_WORN, attune: ITEM_NOT_ATTUNED, quantity: ITEM_USED_UP })[reason];
 
 /** Uses up one of a consumable, the entry leaving the inventory with the last. Run it once its effects' uses are spent. */
-function consumeOne(held: HeldSheet, entryId: string, undo: UndoRecord): void {
+export function consumeOne(held: HeldSheet, entryId: string, undo: UndoRecord): void {
   const inventory = held.data.inventory ?? [];
   const entry = inventory.find((i) => i.id === entryId);
   if (!entry) return;

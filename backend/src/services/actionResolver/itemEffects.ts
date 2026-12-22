@@ -273,10 +273,10 @@ function changeEffectUses(held: HeldSheet, itemId: string, effectId: string, del
   return true;
 }
 
-/** Spends one use of an item's effect on the held sheet, recorded on `undo`. */
-export function useEffect(held: HeldSheet, { itemId, effectId }: EffectSource, undo: UndoRecord): void {
-  if (!changeEffectUses(held, itemId, effectId, 1)) return;
-  undo.effectUses = [...(undo.effectUses ?? []), { characterId: held.character.id, itemId, effectId, amount: 1 }];
+/** Spends uses of an item's effect on the held sheet, recorded on `undo`. */
+export function useEffect(held: HeldSheet, { itemId, effectId }: EffectSource, undo: UndoRecord, amount = 1): void {
+  if (!changeEffectUses(held, itemId, effectId, amount)) return;
+  undo.effectUses = [...(undo.effectUses ?? []), { characterId: held.character.id, itemId, effectId, amount }];
 }
 
 /** Gives back what useEffect spent, whatever the library says of the item now. */

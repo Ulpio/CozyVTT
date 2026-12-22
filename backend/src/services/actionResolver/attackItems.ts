@@ -60,8 +60,9 @@ export function specOrigin(
 ): (on: 'attack' | 'damage') => CardModifier[] {
   const row = `attacks.${spec.row}`;
   const twoHanded = spec.versatileLine !== undefined && (grip === 'two' || spec.damage.length === 0);
+  const attackField = spec.granted ? spec.granted.attackField : spec.source === 'spell' ? 'spellcasting.spellAttackBonus' : `${row}.attackBonus`;
   return (on) => {
-    if (on === 'attack') return originOf(changes, spec.source === 'spell' ? 'spellcasting.spellAttackBonus' : `${row}.attackBonus`).map((m) => ({ ...m, on }));
+    if (on === 'attack') return attackField === undefined ? [] : originOf(changes, attackField).map((m) => ({ ...m, on }));
     return [
       ...originOf(changes, twoHanded ? `${row}.additionalDamage.${spec.versatileLine}.damageRoll` : `${row}.damageRoll`).map((m) => ({ ...m, on })),
       ...(spec.damageAddsModifier ? spellcastingOrigin(held, token, on) : []),

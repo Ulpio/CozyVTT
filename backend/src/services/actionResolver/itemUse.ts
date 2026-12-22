@@ -103,6 +103,11 @@ export class ItemUse {
     this.spentInVain.push(...unmet.map((a) => ({ ...a, unmet: true as const })));
   }
 
+  /** Notes an effect outside the chosen ones, spent by its own caller, that did not come to apply. */
+  unmet(effect: ActiveEffect): void {
+    this.spentInVain.push({ ...effect, unmet: true });
+  }
+
   private effectOf(source: EffectSource): ItemEffect | undefined {
     return this.active.find((a) => effectKey(a.source) === effectKey(source))?.effect;
   }
@@ -171,7 +176,7 @@ export class ItemUse {
       for (const target of card.targets) if (target.maskedName) target.keptFromPlayers = parts;
     }
     const { userId } = card.actor;
-    const offCard = (t: ActionCardTarget | undefined) => t !== undefined && userId !== undefined && !sentTo(t, { role: 'PLAYER', userId });
+    const offCard = (t: ActionCardTarget | undefined) => t !== undefined && userId !== undefined && (!sentTo(t, { role: 'PLAYER', userId }) || (t.castKept === true && !t.controllerUserIds?.includes(userId)));
     const open = new Set(this.notes.filter((n) => !n.gmOnly && !offCard(n.target)).map((n) => n.text));
     const secret = new Set(this.notes.map((n) => n.text).filter((text) => !open.has(text)));
     if (open.size > 0) card.notes = [...open];

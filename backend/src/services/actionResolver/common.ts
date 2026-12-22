@@ -347,7 +347,7 @@ export function damageLines(spec: ResolvedActionSpec, grip: 'one' | 'two' | unde
     lines = grip === 'two' ? [{ ...spec.versatileDamage }, ...lines.slice(1)] : [{ ...spec.versatileDamage }];
   }
   const level = spec.option.spellLevel ?? 0;
-  if (spec.option.group === 'spell' && level === 0 && spec.scaling?.cantrip) {
+  if (spec.source === 'spell' && level === 0 && spec.scaling?.cantrip) {
     const tier = cantripTier(sheet ? characterLevel(sheet) : 1);
     lines = lines.map((d) => ({ ...d, dice: multiplyDice(d.dice, tier) }));
   }
@@ -400,7 +400,8 @@ export function spendSlot(sheet: HeldSheet, level: number, undo: UndoRecord): vo
 /**
  * Spends the spell's slot and takes up its concentration on the caster's
  * sheet, recording both on `undo`. Refuses when the slot is missing or empty,
- * or when another concentration would be dropped without the caster's say.
+ * or when another concentration would be dropped without the caster's say. A
+ * spell an item grants spends no slot.
  */
 export function spendSlotAndConcentration(
   spec: ResolvedActionSpec,
@@ -421,8 +422,9 @@ export function spendSlotAndConcentration(
   if (slotLevel !== undefined && actorSheet) spendSlot(actorSheet, slotLevel, undo);
   if (option.concentration && actorSheet) {
     const before = actorSheet.data.concentratingOn ?? null;
-    const ref = spellRef(option.id);
-    const after = ref ? { name: option.name, compendiumRef: ref } : { name: option.name };
+    const grant = spec.granted?.option.grant.spell;
+    const ref = grant ? { bookId: grant.bookId, slug: grant.slug } : spellRef(option.id);
+    const after = { name: option.name, ...(ref ? { compendiumRef: ref } : {}), ...(grant ? { fromItem: true as const } : {}) };
     actorSheet.data.concentratingOn = after;
     actorSheet.changed = true;
     undo.concentration = { characterId: actorSheet.character.id, before, after };

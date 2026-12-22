@@ -2,7 +2,15 @@ import type { FifthEditionCharacterData } from '../../validators/game-systems/fi
 import type { WeaponHit } from '../../compendium/schemas';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
 import { parseDiceExpression } from '../../utils/dice-parser';
-import { fifthEditionSpellAttackBonus, fifthEditionSpellSaveDC, spellcastingAbilityModifier } from '../../utils/rules/fifthEdition';
+import {
+  SPELL_SAVE_DC_BASE,
+  fifthEditionSpellAttackBonus,
+  fifthEditionSpellSaveDC,
+  sheetAbilityModifier,
+  sheetProficiencyBonus,
+  spellcastingAbilityKey,
+  spellcastingAbilityModifier,
+} from '../../utils/rules/fifthEdition';
 import type { AreaSpec } from '../../utils/areaGeometry';
 import { parseAreaText } from './areaText';
 import { parseMonsterAction, parseMonsterSaveAction, type Ability, type SaveEffect } from './monsterActions';
@@ -12,7 +20,8 @@ import type { ItemEffect } from '../../utils/itemEffects';
 import type { ActionCost } from '../../utils/turnEconomy';
 import { effectKey } from '../effects/collect';
 import { isSpellRow } from '../effects/effectiveSheet';
-import type { ItemUseOption } from '../effects/itemActions';
+import { mayCast, type ItemSpellOption, type ItemUseOption } from '../effects/itemActions';
+import type { CreatureFacts } from '../effects/types';
 import type { ActorFeature } from './features';
 
 /** The abilities as a pt-BR sheet shortens them, for the GM's line under a save button (its damage types are pt-BR too). */
@@ -74,10 +83,14 @@ export interface ActionOption {
   riders?: FeatureRider[];
   /** Attacks: the limited effects of the actor's items that can be chosen for it, spent ones included. */
   itemOptions?: ItemOption[];
-  /** Item uses: what the use does, all at once; one with no uses left does not happen. */
+  /** Item uses: what the use does, all at once; one with no uses left does not happen. A spell an item grants: the effect that grants it. */
   effects?: { key: string; effect: ItemEffect; usesLeft: number | null }[];
-  /** Item uses: why it cannot be used now. */
-  unavailable?: ItemUseOption['unavailable'];
+  /** Item uses and the spells items grant: why it cannot be used now. */
+  unavailable?: ItemSpellOption['unavailable'];
+  /** Spells an item grants: the inventory entry they are cast from. */
+  source?: { itemId: string; itemName: string };
+  /** Spells an item grants: the charges one cast takes. */
+  chargeCost?: number;
 }
 
 /** A limited item effect offered for an attack; `usesLeft` is null when it is once a turn, which nothing counts here. */
@@ -139,6 +152,10 @@ export interface ResolvedActionSpec {
   feature?: ActorFeature;
   /** Item uses: the item and what of it is used. */
   use?: ItemUseOption;
+  /** Spells an item grants: what the cast takes of the item, and the fields of the sheet its numbers were read from (none for a fixed one). */
+  granted?: { option: ItemSpellOption; attackField?: string; dcField?: string };
+  /** The spell from an item the character concentrates on, here for what it adds to weapon hits: neither listed nor cast. */
+  heldOnly?: true;
 }
 
 /** The parts of a compendium spell entry the catalogue reads. */
@@ -519,6 +536,65 @@ export function characterActions(
 
   return [...out, ...spellSpecs, ...commonActions()];
 }
+
+/** The number a granted spell uses: the item's own, or the wearer's, who with no casting ability uses Charisma. */
+function grantedNumber(fixed: number | 'wearer' | undefined, sheet: FifthEditionCharacterData, own: { value: number; field: string }, base: number): { value: number; field?: string } {
+  if (typeof fixed === 'number') return { value: fixed };
+  if (spellcastingAbilityKey(sheet.spellcasting?.ability)) return own;
+  return { value: base + sheetProficiencyBonus(sheet) + sheetAbilityModifier(sheet, 'charisma'), field: 'stats.charisma.modifier' };
+}
+
+/**
+ * The option of casting a spell an item grants, at the spell's own level and
+ * with no slot; its id is made of the inventory entry and the effect. An effect
+ * of use gives what it costs in the turn, any other the spell's casting time.
+ * `self` is the wearer, for the conditions of the effect.
+ */
+export function itemSpellAction(from: ItemSpellOption, entry: CompendiumSpell, sheet: FifthEditionCharacterData, self: CreatureFacts): ResolvedActionSpec {
+  const { entryId, itemName, grant } = from;
+  const { source, effect, usesLeft } = from.effect;
+  const attack = grantedNumber(grant.attackBonus, sheet, { value: fifthEditionSpellAttackBonus(sheet), field: 'spellcasting.spellAttackBonus' }, 0);
+  const dc = grantedNumber(grant.dc, sheet, { value: fifthEditionSpellSaveDC(sheet), field: 'spellcasting.spellSaveDC' }, SPELL_SAVE_DC_BASE);
+  const spec = spellSpec(`item-spell:${entryId}:${effect.id}`, grant.spell.name, undefined, undefined, entry, attack.value, sheet);
+  const { option } = spec;
+  Object.assign(option, {
+    group: 'items',
+    source: { itemId: entryId, itemName },
+    chargeCost: effect.limit.kind === 'charges' ? from.spends : 0,
+    effects: [{ key: effectKey(source), effect, usesLeft }],
+  } satisfies Partial<ActionOption>);
+  if (spec.save) option.saveDc = spec.save.dc = dc.value;
+  if (effect.when.on === 'use') {
+    option.cost = effect.when.cost;
+    delete option.castingTime;
+    delete option.combatUnavailable;
+  }
+  const within = Math.min(...effect.if.flatMap((c) => (c.is === 'targetWithin' ? [c.feet] : [])));
+  if (Number.isFinite(within)) reachWithin(option, within);
+  const damageTypes = spec.damage.flatMap((d) => (d.type ? [d.type] : []));
+  const unavailable = from.unavailable ?? (mayCast(from.effect, self, damageTypes, option.resolution !== 'cast') ? undefined : 'conditions');
+  if (unavailable) option.unavailable = unavailable;
+  spec.granted = { option: from, attackField: attack.field, dcField: dc.field };
+  return spec;
+}
+
+/** Brings an option's reach down to `feet`. */
+function reachWithin(option: ActionOption, feet: number): void {
+  const { targeting, reach, resolution } = option;
+  if (targeting?.kind === 'area') {
+    if (targeting.origin === 'point') targeting.rangeFeet = Math.min(targeting.rangeFeet ?? feet, feet);
+  } else if (resolution !== 'cast' && (!reach || reach.kind === 'feet')) {
+    option.reach = { kind: 'feet', normal: Math.min(reach?.normal ?? feet, feet) };
+  }
+}
+
+/** The spell held from an item that is not on the sheet, for concentrationDamage.ts; its id is that of a spell of the sheet. */
+export function heldSpellAction(ref: { bookId: string; slug: string }, entry: CompendiumSpell, sheet: FifthEditionCharacterData): ResolvedActionSpec {
+  return { ...spellSpec(`spell:${key(ref)}`, entry.name, undefined, undefined, entry, 0, sheet), heldOnly: true };
+}
+
+/** What the action is called on a card: a spell an item grants says which item. */
+export const cardName = ({ option }: ResolvedActionSpec): string => (option.source ? `${option.name} (${option.source.itemName})` : option.name);
 
 /** The option of using an item; its id is made of the inventory entry and the cost. */
 export function itemUseAction(use: ItemUseOption): ResolvedActionSpec {

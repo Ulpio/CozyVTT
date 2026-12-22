@@ -27,8 +27,8 @@
  * buttons: Rage, Second Wind, Flurry of Blows and the rest), riders.ts (what
  * a weapon hit adds: Sneak Attack, Divine Smite), attackItems.ts (what the
  * items of both sides bring to an attack), useItem.ts (an item used by
- * itself: a wand, a potion), common.ts (what they
- * share), dice.ts and catalogueFor.ts.
+ * itself: a wand, a potion), grantedSpell.ts (a spell cast from an item),
+ * common.ts (what they share), dice.ts and catalogueFor.ts.
  */
 
 import { prisma } from '../config/database';
@@ -40,7 +40,7 @@ import { tokenDistanceFeet } from '../rules/actions/distance';
 import { rollAttack, attackHits, rollDamage } from '../rules/actions/attackRoll';
 import { rollSave } from '../rules/actions/savingThrow';
 import { rollDice } from '../utils/dice-parser';
-import { spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
+import { cardName, spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
 import type { ActionCard, ActionCardTarget, CardModifier, DamagePart, MaskedName, UndoRecord, Viewer } from '../rules/actions/actionCard';
 import { concentrationDice, concentrationRiders } from '../rules/actions/concentrationDamage';
 import { critMin, stateDamageBonus } from '../rules/actions/features';
@@ -90,6 +90,7 @@ import { resolveItemUse } from './actionResolver/useItem';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
 import { ItemUse } from './actionResolver/itemUse';
 import { castItems, spellOf, type CastItems } from './actionResolver/spellItems';
+import { holdGrant } from './actionResolver/grantedSpell';
 import { attacksPerActionFor, checkAndSpend, combatFor, giveBack, markOncePerTurn, type CombatTurn, type EconomyUndo } from './actionResolver/economy';
 import { spendAmmunition } from './actionResolver/ammunition';
 import { normalizedSheet } from './inventory';
@@ -168,7 +169,7 @@ export async function listActions(
 ): Promise<ActionList | { error: string }> {
   const actor = await loadActor(campaignId, requester, mapId, actorTokenId);
   if ('ok' in actor) return { error: actor.error };
-  const options = actor.spec.map((spec) => {
+  const options = actor.spec.filter((spec) => !spec.heldOnly).map((spec) => {
     const { option, ammunition } = spec;
     const copy: ActionOption = { ...option };
     if (ammunition) copy.ammunition = { ...ammunition };
@@ -196,7 +197,7 @@ export async function resolveAction(
   const actor = await loadActor(campaignId, requester, req.mapId, req.actorTokenId);
   if ('ok' in actor) return actor;
   const spec = actor.spec.find((s) => s.option.id === req.actionId);
-  if (!spec) return refuse(CANNOT_RESOLVE);
+  if (!spec || spec.heldOnly) return refuse(CANNOT_RESOLVE);
   const { option } = spec;
   // Item effects are chosen for an attack or a spell that offers them.
   if (!mayNameItemEffects(req.itemEffects, spec)) return refuse(CANNOT_RESOLVE);
@@ -281,6 +282,10 @@ export async function resolveAction(
     const actorSheet = actor.character ? held.get(actor.character.id) ?? null : null;
     const targetSheet = targetCharacter ? held.get(targetCharacter.id) ?? null : null;
 
+    // A spell from an item, while the item can still cast it.
+    const grant = await holdGrant(campaignId, spec, actorSheet, actorToken, tx);
+    if (grant && 'ok' in grant) return grant;
+
     // Spell slot and concentration.
     const undo: UndoRecord = { mapId, hp: [] };
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
@@ -312,7 +317,7 @@ export async function resolveAction(
     // used), spent before anything is rolled. The rider is marked only on a hit.
     const turn = await checkAndSpend(campaignId, actorToken, option, {
       attacksPerAction: attacksPerActionFor(actorSheet?.data ?? null, actor.features),
-      oncePerTurnCheck: [...onceKeys, ...onceKeysOf(chosen)],
+      oncePerTurnCheck: [...onceKeys, ...onceKeysOf(chosen), ...(grant?.onceKeys ?? [])],
     });
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
@@ -334,7 +339,10 @@ export async function resolveAction(
       const targetFacts = factsOf(target, targetSheet?.data ?? null);
       cast = castItems(use, spec, slotLevel, { entry, facts: targetFacts, distanceFeet }, rng);
 
-      if (option.resolution === 'attack') {
+      if (grant && !grant.affects(targetFacts, distanceFeet)) {
+        cast.missed();
+        changeHitPoints(entry, target, targetSheet, 0, edits, undo);
+      } else if (option.resolution === 'attack') {
         const base = damageLines(spec, grip, actorNow, slotLevel);
         const aimed = items.aim(entry, {
           target,
@@ -397,7 +405,7 @@ export async function resolveAction(
     const card: ActionCard = {
       kind: 'action',
       actor: { tokenId: actorToken.id, name: actorToken.name },
-      actionName: option.name,
+      actionName: cardName(spec),
       mode: effectiveMode,
       targets: cardTargets,
       undo,
@@ -410,6 +418,7 @@ export async function resolveAction(
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
     if (ridersUnused) card.ridersUnused = ridersUnused;
     settleItems(use, card, cardTargets.map((entry) => ({ entry, token: target!, sheet: targetSheet })), edits, rng);
+    grant?.settle(card, use);
     marked = await markUsed(campaignId, actorToken.id, [...usedOnce, ...use.onceKeys], turn.at, undo);
     // The target may be out of a player's sight, the actor's own player's too when the GM acts for it.
     markSeenBy(cardTargets, map, onlookers);
@@ -422,8 +431,8 @@ export async function resolveAction(
     const actorLabel = chatName(actorToken.name, actorMask);
     // The line every reader receives as stored names no target players are not sent.
     const content = cardTargets.length > 0 && !cardTargets[0].concealed && !cardTargets[0].seenBy
-      ? `${actorLabel} → ${chatName(cardTargets[0].name, cardTargets[0].maskedName)}: ${option.name}`
-      : `${actorLabel}: ${option.name}`;
+      ? `${actorLabel} → ${chatName(cardTargets[0].name, cardTargets[0].maskedName)}: ${card.actionName}`
+      : `${actorLabel}: ${card.actionName}`;
     const message = await tx.message.create({
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content, metadata: toJson(card) },
       select: { id: true },

@@ -5,7 +5,7 @@
  * applied or not: a line more or less would tell the answer.
  */
 
-import type { ItemEffect } from '../../utils/itemEffects';
+import type { EffectCondition, ItemEffect } from '../../utils/itemEffects';
 import { inEffectiveSheet, scopeMatches, spellMatches } from './conditions';
 import type { ActiveEffect, MomentContext } from './types';
 
@@ -16,6 +16,9 @@ export type TellingPart = 'roll' | 'damage' | 'dc';
 const ABOUT_TARGET = ['targetConcentrating', 'targetHasCondition', 'targetCreatureType'];
 
 export const tellsOfTarget = (effect: ItemEffect | undefined): boolean => effect?.if.some((c) => ABOUT_TARGET.includes(c.is)) ?? false;
+
+/** Whether a condition is about the target, where it stands included. */
+export const asksOfTarget = (condition: EffectCondition): boolean => condition.is === 'targetWithin' || ABOUT_TARGET.includes(condition.is);
 
 /** What this effect could change, its conditions, uses and choice aside; empty when it cannot act here. */
 function couldChange({ source, effect }: ActiveEffect, { attack, spell }: Pick<MomentContext, 'attack' | 'spell'>): TellingPart[] {

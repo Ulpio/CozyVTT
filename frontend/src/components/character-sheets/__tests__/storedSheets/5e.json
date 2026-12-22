@@ -366,7 +366,8 @@
     "compendiumRef": {
       "bookId": "bookId 3226",
       "slug": "slug 3227"
-    }
+    },
+    "fromItem": true
   },
   "featureUses": {
     "resource 3228": 2
