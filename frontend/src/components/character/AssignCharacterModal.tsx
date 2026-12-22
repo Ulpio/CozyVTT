@@ -3,7 +3,7 @@
 // Assign or reassign character to a campaign
 // ============================================
 
-import { useState, useEffect } from 'react';
+import { useCallback, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Loader2, Link2, AlertCircle } from 'lucide-react';
 import type { CharacterSummary, Campaign } from '@/types';
@@ -38,15 +38,7 @@ export default function AssignCharacterModal({
   const [loadingCampaigns, setLoadingCampaigns] = useState(false);
   const [error, setError] = useState('');
 
-  // Fetch campaigns when modal opens
-  useEffect(() => {
-    if (isOpen) {
-      fetchCampaigns();
-      setSelectedCampaignId(currentCampaign?.id || null);
-    }
-  }, [isOpen, currentCampaign]);
-
-  const fetchCampaigns = async () => {
+  const fetchCampaigns = useCallback(async () => {
     setLoadingCampaigns(true);
     setError('');
 
@@ -58,7 +50,15 @@ export default function AssignCharacterModal({
     } finally {
       setLoadingCampaigns(false);
     }
-  };
+  }, [t]);
+
+  // Fetch campaigns when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      fetchCampaigns();
+      setSelectedCampaignId(currentCampaign?.id || null);
+    }
+  }, [isOpen, currentCampaign, fetchCampaigns]);
 
   const handleConfirm = async () => {
     if (!character) return;

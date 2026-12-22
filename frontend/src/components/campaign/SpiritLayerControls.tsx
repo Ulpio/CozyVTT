@@ -237,7 +237,7 @@ export default function SpiritLayerControls({ isOpen, onClose }: SpiritLayerCont
         });
       }
     },
-    [socket, viewedMap]
+    [socket, viewedMap, t]
   );
 
   // ============================================
