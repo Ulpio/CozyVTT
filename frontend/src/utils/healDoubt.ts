@@ -6,7 +6,7 @@
  */
 
 import type { ActionOption } from '@/types/actions';
-import type { Token } from '@/types';
+import { TokenDisposition, type Token } from '@/types';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 
 export type HealDoubt = 'hostile' | 'full';
@@ -19,6 +19,6 @@ export function healDoubt(
 ): HealDoubt | null {
   if (!isHeal(option)) return null;
   // A hostile creature healing its own side is no mistake.
-  if (target.disposition === 'hostile' && actor?.disposition !== 'hostile') return 'hostile';
+  if (target.disposition === TokenDisposition.HOSTILE && actor?.disposition !== TokenDisposition.HOSTILE) return 'hostile';
   return seenHp && seenHp.current >= seenHp.max ? 'full' : null;
 }
