@@ -123,6 +123,7 @@ vi.mock('@/contexts/ToastContext', () => {
 vi.mock('@/contexts/CampaignContext', () => ({
   CampaignProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
   useCampaign: () => page.campaign,
+  useOptionalCampaign: () => page.campaign,
 }));
 vi.mock('@/contexts/WebSocketContext', () => ({
   WebSocketProvider: ({ children }: { children?: ReactNode }) => <>{children}</>,
