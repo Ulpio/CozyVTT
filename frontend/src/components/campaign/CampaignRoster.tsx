@@ -12,7 +12,7 @@ import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameSto
 import { settleOnMap } from '@/utils/tokenPlacement';
 import { characterTokenDrag, characterTokenRequest } from '@/utils/characterTokenDrag';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { tableRollOf, useTableRoll } from '@/hooks/useTableRoll';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLongPress, type LongPressPoint } from '@/hooks/useLongPress';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
@@ -455,7 +455,7 @@ export default function CampaignRoster() {
           }
           anchorX={rollPicker.x}
           anchorY={rollPicker.y}
-          onRoll={(expression, purpose, characterName, check) => tableRoll({ expression, purpose, characterName, check })}
+          onRoll={(expression, purpose, characterName, check) => tableRoll(tableRollOf(expression, purpose, characterName, check))}
           onClose={() => setRollPicker(null)}
         />
       )}

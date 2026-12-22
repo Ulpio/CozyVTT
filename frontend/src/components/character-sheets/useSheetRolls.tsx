@@ -27,7 +27,8 @@ import { SheetRollPopup, type RollPoint } from './SheetRollPopup';
 /**
  * Roll at the table; resolves whether the roll was made, when the host can
  * tell. `asked` names a 5e check for the server to work out, and the
- * expression is then only the one shown.
+ * expression is then only the one shown and the purpose has no mode, which
+ * the server adds.
  */
 export type SheetRollHandler = (expression: string, purpose: string, asked?: AskedCheck) => void | Promise<boolean>;
 
@@ -108,16 +109,15 @@ export function useSheetRolls(
     return onRoll?.(expression, purpose);
   };
 
+  /** Rolls a test, given as a Normal roll, in `mode`. */
   const rollIn = (mode: RollMode, expression: string, purpose: string, check?: SheetCheck) => {
-    if (!check) return roll(expression, purpose);
+    const inMode = applyRollMode(expression, purpose, mode, gameSystem);
+    if (!check) return roll(inMode.expression, inMode.purpose);
     setOpen(null);
-    return onRoll?.(expression, purpose, { check, mode });
+    return onRoll?.(inMode.expression, purpose, { check, mode });
   };
 
-  const rollTest = (expression: string, purpose: string, check?: SheetCheck) => {
-    const inMode = applyRollMode(expression, purpose, rollMode, gameSystem);
-    return rollIn(rollMode, inMode.expression, inMode.purpose, check);
-  };
+  const rollTest = (expression: string, purpose: string, check?: SheetCheck) => rollIn(rollMode, expression, purpose, check);
 
   const openFor = (target: Element, at: RollPoint) => {
     if (!(target instanceof HTMLElement)) return;
@@ -147,10 +147,9 @@ export function useSheetRolls(
   const menu = open && onRoll ? (
     <SheetRollPopup
       at={open.at}
-      expression={open.expression}
       purpose={open.purpose}
       gameSystem={gameSystem}
-      onRoll={(expression, purpose, mode) => { void rollIn(mode, expression, purpose, open.check); }}
+      onRoll={(mode) => { void rollIn(mode, open.expression, open.purpose, open.check); }}
       onClose={() => setOpen(null)}
     />
   ) : null;

@@ -148,8 +148,8 @@ vi.mock('@/services/map.service', () => ({
 }));
 
 vi.mock('../CharacterRollPicker', () => ({
-  default: ({ characterId, onRoll }: { characterId: string; onRoll: (expression: string, purpose: string, name?: string, check?: unknown) => void }) =>
-    <button onClick={() => onRoll('1d20+3', 'Stealth Check', 'Ash', { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'normal' })}>Stealth</button>,
+  default: ({ characterId, onRoll, token }: { characterId: string; token?: unknown; onRoll: (expression: string, purpose: string, name?: string, check?: unknown) => void }) =>
+    <button onClick={() => onRoll('1d20+3', 'Stealth Check', 'Ash', { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'normal', token })}>Stealth</button>,
 }));
 vi.mock('@/services/api', () => {
   const client = new Proxy({}, {
@@ -425,7 +425,7 @@ describe('on a map being prepared', () => {
     fireEvent.contextMenu(surface(), square(0, 19));
     fireEvent.click(screen.getByText('Roll...'));
     await act(async () => { fireEvent.click(screen.getByText('Stealth')); });
-    expect(sentOf('check.roll')).toEqual([{ characterId: 'char-own', check: { kind: 'skill', skill: 'stealth' }, mode: 'normal', purpose: 'Stealth Check', secret: true }]);
+    expect(sentOf('check.roll')).toEqual([{ characterId: 'char-own', check: { kind: 'skill', skill: 'stealth' }, mode: 'normal', token: { tokenId: 'tok-hero', mapId: 'map-prepared' }, purpose: 'Stealth Check', secret: true }]);
   });
 });
 

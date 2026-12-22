@@ -12,7 +12,7 @@ import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { campaignHasCharacter as campaignHasTokenCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { tokenTemporaryHp, type TemporaryHpTarget } from '@/utils/temporaryHp';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { tableRollOf, useTableRoll } from '@/hooks/useTableRoll';
 import { confirmsOnly, useActionStore } from '@/stores/actionStore';
 import { tokensInReach, actionErrorKey, actionAreaPreview, areaMapOf, snapAreaAim } from '@/utils/actionTargeting';
 import { placeActionArea } from '@/utils/areaGeometry';
@@ -438,7 +438,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
 
   // Character sheet viewer state
   // The sheet opened from a token's menu, with the token it was opened from.
-  const [viewingSheet, setViewingSheet] = useState<{ character: Character; tokenId: string } | null>(null);
+  const [viewingSheet, setViewingSheet] = useState<{ character: Character; tokenId: string; mapId: string | undefined } | null>(null);
 
   // Roll picker (right-click token → Roll...). Carries the token as well as the
   // character because initiative belongs to the token on the map, not to the
@@ -3814,9 +3814,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const tokenMenuActions: TokenMenuActions = {
     viewSheet: async (token) => {
       if (!token.characterId) return;
+      const mapId = currentMap?.id;
       try {
         const { character } = await api.getCharacter(token.characterId);
-        setViewingSheet({ character, tokenId: token.id });
+        setViewingSheet({ character, tokenId: token.id, mapId });
       } catch (err) {
         console.error('Failed to load character sheet:', errorSummary(err));
         showToast(apiErrorMessage(err) || i18n.t('mapView.sheetFailed'), 'error');
@@ -5601,6 +5602,12 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             // Rolls from it reach the whole table, as from Roll... below,
             // or the GM alone from a map being prepared.
             publicName={characterRollPublicName(tokens.find((t) => t.id === viewingSheet.tokenId), user?.id)}
+            // The map it was opened on, which the GM may have left with the
+            // sheet open. A player whose token has left the screen rolls as
+            // the character, whose sheet this then is.
+            token={viewingSheet.mapId && (isGM || tokens.some((t) => t.id === viewingSheet.tokenId))
+              ? { tokenId: viewingSheet.tokenId, mapId: viewingSheet.mapId }
+              : undefined}
             secretRolls={isPreparing}
             onClose={() => setViewingSheet(null)}
           />
@@ -5619,10 +5626,11 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
           // The dice log goes to the whole table, so an obscured token's
           // rolls are filed under the name everyone may see.
           publicName={characterRollPublicName(tokens.find((t) => t.id === rollPicker.tokenId), user?.id)}
+          token={currentMap ? { tokenId: rollPicker.tokenId, mapId: currentMap.id } : undefined}
           // A token on a map the table is not on is the GM's to know of, so
           // its rolls are secret while the GM prepares that map.
           onRoll={(expression, purpose, characterName, check) =>
-            tableRoll({ expression, purpose, characterName, check, ...(isPreparing ? { secret: true } : {}) })
+            tableRoll({ ...tableRollOf(expression, purpose, characterName, check), ...(isPreparing ? { secret: true } : {}) })
           }
           // Only offered when this token is already in the initiative order and
           // this viewer may roll for it — the GM for anyone, a player for a

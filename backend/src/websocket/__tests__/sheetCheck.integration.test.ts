@@ -135,25 +135,124 @@ describe('check.roll', () => {
     expect(byExpression['1d6']).not.toHaveProperty('modifiers');
   });
 
-  it('files a roll under the public name given, and tells where the bonus came from to the roller alone', async () => {
-    const seen = listen();
-    const { id } = await roll('gm', { publicName: 'criatura desconhecida' });
-    await settle();
-    expect(seen.gm).toHaveLength(1);
-    expect(seen.gm[0].roll).toMatchObject({ id, characterName: 'criatura desconhecida', expression: '1d20+7', breakdown: { modifiers: [{ label: 'Capa élfica', value: 2 }] } });
-    for (const who of ['coGm', 'ana', 'bia', 'spectator'] as const) {
-      expect(seen[who]).toHaveLength(1);
-      expect(seen[who][0].roll).toMatchObject({ id, characterName: 'criatura desconhecida', expression: '1d20+7' });
-      expect(seen[who][0].roll.breakdown).not.toHaveProperty('modifiers');
-    }
-    const [row] = await stored();
-    expect(row.characterName).toBe('criatura desconhecida');
-    expect(row.breakdown).not.toHaveProperty('modifiers');
-    // A secret one is the GMs' alone, so it keeps them.
-    await roll('gm', { publicName: 'criatura desconhecida', secret: true });
-    await settle();
-    expect(seen.coGm[1]).toMatchObject({ event: 'dice.rolled.secret', roll: { breakdown: { modifiers: [{ label: 'Capa élfica', value: 2 }] } } });
-    expect(seen.bia).toHaveLength(1);
+  describe('asked from a token', () => {
+    const SECRET_NAME = 'criatura desconhecida';
+    const modifiers = [{ label: 'Capa élfica', value: 2 }];
+    const t1 = () => ({ tokenId: 't1', mapId });
+    const everyone = ['gm', 'coGm', 'ana', 'bia', 'spectator'] as const;
+
+    it('takes no name from the client, and hides nothing for one', async () => {
+      const seen = listen();
+      await setTokens(token({ controlledBy: ids.ana }));
+      for (const extra of [{}, { token: t1() }]) {
+        expect((await roll('ana', { publicName: SECRET_NAME, characterName: SECRET_NAME, obscured: true, ...extra })).ok).toBe(true);
+      }
+      await settle();
+      for (const who of everyone) {
+        expect(seen[who]).toHaveLength(2);
+        for (const { roll: r } of seen[who]) expect(r).toMatchObject({ characterName: 'Ana', breakdown: { modifiers } });
+      }
+      for (const row of await stored()) expect(row).toMatchObject({ characterName: 'Ana', secret: false, breakdown: { modifiers } });
+    });
+
+    it('is named as a renamed token is, to everyone and in the history, items as initiative tells them', async () => {
+      const seen = listen();
+      await setTokens(token({ name: 'Guarda' }));
+      expect((await roll('gm', { token: t1() })).ok).toBe(true);
+      await settle();
+      for (const who of everyone) expect(seen[who]).toMatchObject([{ event: 'dice.rolled', roll: { characterName: 'Guarda', breakdown: { modifiers } } }]);
+      expect(await stored()).toMatchObject([{ characterName: 'Guarda', secret: false, breakdown: { modifiers } }]);
+      expect(JSON.stringify([seen, await stored()])).not.toContain('"Ana"');
+    });
+
+    it('names an obscured token and its items to the roller alone', async () => {
+      const seen = listen();
+      await setTokens(token({ obscured: true, controlledBy: ids.ana }));
+      for (const [roller, n] of [['gm', 0], ['ana', 1]] as const) {
+        expect((await roll(roller, { token: t1() })).ok).toBe(true);
+        await settle();
+        for (const who of everyone) {
+          expect(seen[who]).toHaveLength(n + 1);
+          const { event, roll: r } = seen[who][n];
+          expect(event).toBe('dice.rolled');
+          expect(r.characterName).toBe(who === roller ? 'Ana' : SECRET_NAME);
+          if (who === roller) expect(r.breakdown.modifiers).toEqual(modifiers);
+          else expect(r.breakdown).not.toHaveProperty('modifiers');
+        }
+      }
+      for (const row of await stored()) {
+        expect(row).toMatchObject({ characterName: SECRET_NAME, secret: false });
+        expect(row.breakdown).not.toHaveProperty('modifiers');
+      }
+    });
+
+    it.each([
+      ['hidden', { visible: false }],
+      ['on the spirit plane', { layer: 'spirit' }],
+    ])('is secret from a token %s, whatever the client asks', async (_what, over) => {
+      const seen = listen();
+      await setTokens(token(over));
+      expect((await roll('gm', { token: t1(), secret: false })).ok).toBe(true);
+      await settle();
+      expect(seen.gm).toMatchObject([{ event: 'dice.rolled', roll: { characterName: 'Ana', secret: true } }]);
+      expect(seen.coGm).toMatchObject([{ event: 'dice.rolled.secret', roll: { characterName: 'Ana', breakdown: { modifiers } } }]);
+      expect([...seen.ana, ...seen.bia, ...seen.spectator]).toEqual([]);
+      expect(await stored()).toMatchObject([{ secret: true }]);
+    });
+
+    it('is secret from a token on a map the table is not on, which no player may roll from', async () => {
+      const prepared = await prisma.map.create({ data: { name: 'P', campaignId, imageUrl: '/x.png', baseLayerUrl: '/x.png', width: 20, height: 20, annotations: [], tokens: toJson([token({ controlledBy: ids.ana })]) } });
+      const seen = listen();
+      const from = { token: { tokenId: 't1', mapId: prepared.id } };
+      expect((await roll('gm', from)).ok).toBe(true);
+      expect(await roll('ana', from)).toEqual({ ok: false, error: NO_CHARACTER });
+      await settle();
+      expect([...seen.ana, ...seen.bia, ...seen.spectator]).toEqual([]);
+      expect((await stored()).map((r) => r.secret)).toEqual([true]);
+    });
+
+    it('counts the conditions of the token it is asked from', async () => {
+      const ring = await item('Anel', always({ do: 'bonus', to: 'skill', amount: 4 }, [{ is: 'selfHasCondition', condition: 'poisoned' }]));
+      await setSheet(sheet({ inventory: [worn(ring)] }));
+      await setTokens(token(), token({ id: 't2', conditions: ['Poisoned'] }));
+      await roll('gm', { token: { tokenId: 't2', mapId } });
+      expect((await stored()).map((r) => r.expression)).toEqual(['1d20+9']);
+    });
+
+    it('refuses with the same words a token of another character, one not there, of another campaign, or not theirs to see', async () => {
+      const other = (await prisma.character.create({ data: { userId: ids.bia, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Bia', data: toJson(sheet()) } })).id;
+      const elsewhere = await prisma.map.create({ data: { name: 'E', campaignId: otherCampaignId, imageUrl: '/x.png', baseLayerUrl: '/x.png', width: 20, height: 20, annotations: [], tokens: toJson([token({ controlledBy: ids.ana })]) } });
+      await setTokens(
+        token({ id: 'bias', characterId: other, controlledBy: ids.bia, obscured: true }),
+        token({ id: 'hidden', visible: false, controlledBy: ids.ana }),
+        // Masked for its owner, who does not control it.
+        token({ id: 'masked', obscured: true }),
+      );
+      const seen = listen();
+      const refusal = { ok: false, error: NO_CHARACTER };
+      for (const from of [{ tokenId: 'bias', mapId }, { tokenId: 'nobody', mapId }, { tokenId: 't1', mapId: elsewhere.id }, { tokenId: 't1', mapId: randomUUID() }, { tokenId: 'hidden', mapId }, { tokenId: 'masked', mapId }]) {
+        expect(await roll('ana', { token: from })).toEqual(refusal);
+      }
+      expect(await roll('gm', { token: { tokenId: 'bias', mapId } })).toEqual(refusal);
+      expect(await roll('gm', { token: { tokenId: 't1', mapId: elsewhere.id } })).toEqual(refusal);
+      expect((await roll('ana', { token: { tokenId: 't1' } })).ok).toBe(false);
+      await settle();
+      expect(Object.values(seen).flat()).toEqual([]);
+      expect(await stored()).toEqual([]);
+    });
+  });
+
+  it('names in the purpose the mode rolled, not the one asked for', async () => {
+    const purpose = 'Teste de Furtividade';
+    const mail = await item('Cota', always({ do: 'rollMode', mode: 'disadvantage', on: 'skill', skill: 'stealth' }));
+    await roll('ana', { mode: 'advantage', purpose });
+    await setSheet(sheet({ inventory: [worn(mail)] }));
+    await roll('ana', { mode: 'advantage', purpose });
+    await roll('ana', { purpose });
+    await roll('ana');
+    expect((await stored()).map((r) => [r.expression, r.purpose])).toEqual([
+      ['2d20kh1+7', `${purpose} (Vantagem)`], ['1d20+5', purpose], ['2d20kl1+5', `${purpose} (Desvantagem)`], ['2d20kl1+5', null],
+    ]);
   });
 
   it('puts the mode asked for and an item\'s together', async () => {

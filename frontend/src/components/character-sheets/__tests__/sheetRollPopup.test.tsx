@@ -46,7 +46,7 @@ describe('on a 5E sheet', () => {
     expect(screen.getByRole('menu', { name: 'Dexterity Save' })).toBeInTheDocument();
     expect(items()).toEqual(['Normal', 'Advantage', 'Disadvantage']);
     fireEvent.click(screen.getByRole('menuitem', { name: 'Advantage' }));
-    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)', { check: { kind: 'save', ability: 'dex' }, mode: 'advantage' });
+    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save', { check: { kind: 'save', ability: 'dex' }, mode: 'advantage' });
     expect(menu()).toBeNull();
   });
 
@@ -204,7 +204,7 @@ describe('where it is drawn', () => {
   it('is on the body, outside the panel group it is opened from', () => {
     render(
       <div data-group>
-        <SheetRollPopup at={at(40, 40)} expression="1d20+2" purpose="Stealth Check" gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={vi.fn()} />
+        <SheetRollPopup at={at(40, 40)} purpose="Stealth Check" gameSystem="FIFTH_EDITION" onRoll={vi.fn()} onClose={vi.fn()} />
       </div>,
     );
 

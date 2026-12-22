@@ -9,11 +9,11 @@ import { X, Shield, User as UserIcon } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import { useAuth } from '@/contexts/AuthContext';
 import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { tableRollOf, useTableRoll } from '@/hooks/useTableRoll';
 import { useRollFeedback } from '@/hooks/useRollFeedback';
 import { canEditCharacter, canEditCharacterIn, canRollAsCharacter } from '@/services/permissions';
 import { api } from '@/services/api';
-import type { AskedCheck, Campaign, Character, CampaignMembership } from '@/types';
+import type { AskedCheck, Campaign, Character, CampaignMembership, CheckToken } from '@/types';
 import { gameSystemName, isSupportedOrNoSystem } from '@/constants/game-systems';
 
 // Import view components
@@ -48,6 +48,8 @@ interface CharacterSheetViewerModalProps {
    * otherwise.
    */
   publicName?: string;
+  /** The token the sheet was opened from: the server names, and hides, its checks by it. */
+  token?: CheckToken;
   /**
    * Rolls from this sheet go to the GM alone: it was opened from a token on
    * a map the table is not on.
@@ -69,6 +71,7 @@ export default function CharacterSheetViewerModal({
   membership,
   campaign,
   publicName,
+  token,
   secretRolls = false,
   onClose,
   onCharacterChanged,
@@ -184,10 +187,7 @@ export default function CharacterSheetViewerModal({
     rollFeedback.sent();
     return tableRoll(
       {
-        expression,
-        purpose,
-        characterName: publicName ?? character.name,
-        ...(asked ? { check: { characterId: character.id, ...asked, ...(publicName !== undefined ? { publicName } : {}) } } : {}),
+        ...tableRollOf(expression, purpose, publicName ?? character.name, asked && { characterId: character.id, ...asked, ...(token ? { token } : {}) }),
         ...(secretRolls ? { secret: true } : {}),
       },
       (id) => rollFeedback.made(id, purpose || expression),

@@ -27,9 +27,13 @@ vi.mock('@/services/actions.service', () => ({
   },
 }));
 vi.mock('@/services/api', () => ({ api: { getCharacter: (id: string) => h.getCharacter(id), getEffectiveSheet: (id: string) => h.getEffectiveSheet(id), getCampaignItem: (c: string, id: string) => h.getCampaignItem(c, id) } }));
-vi.mock('@/hooks/useTableRoll', () => ({ useTableRoll: () => h.roll }));
+vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast: () => undefined }) }));
+// What leaves for the server: `h.roll` a dice.roll, `sentCheck` a check.roll.
+const sentCheck = vi.hoisted(() => vi.fn());
 vi.mock('@/services/socket', () => ({
   default: {
+    rollDice: (...a: unknown[]) => h.roll(...a),
+    rollCheck: (...a: unknown[]) => sentCheck(...a),
     equipItem: (...a: unknown[]) => h.equip(...a),
     on: (e: string, fn: (d: unknown) => void) => { (h.handlers.get(e) ?? h.handlers.set(e, new Set()).get(e)!).add(fn); },
     off: (e: string, fn: (d: unknown) => void) => { h.handlers.get(e)?.delete(fn); },
@@ -71,7 +75,8 @@ function seed() {
   h.equip.mockReset();
   h.equip.mockResolvedValue({ ok: true });
   h.detailLevel = 'FAITHFUL';
-  h.roll.mockResolvedValue(true);
+  h.roll.mockResolvedValue({ ok: true, id: 'r' });
+  sentCheck.mockReset().mockResolvedValue({ ok: true, id: 'r' });
   h.handlers.clear();
   window.localStorage.clear();
   act(() => {
@@ -122,23 +127,31 @@ describe('the action bar for a player', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Advantage' }));
     fireEvent.click(screen.getByRole('button', { name: 'Checks' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Athletics/ }));
-    await waitFor(() => expect(h.roll).toHaveBeenCalled());
-    expect(h.roll.mock.calls[0][0]).toEqual({
-      expression: '2d20kh1+6', purpose: 'Athletics Check (Advantage)', characterName: 'Brienne',
-      check: { characterId: 'c-fighter', check: { kind: 'skill', skill: 'athletics' }, mode: 'advantage' },
-    });
+    await waitFor(() => expect(sentCheck).toHaveBeenCalled());
+    // The mode is asked for; the server names the one it rolls.
+    expect(sentCheck.mock.calls).toEqual([[{
+      characterId: 'c-fighter', check: { kind: 'skill', skill: 'athletics' }, mode: 'advantage', purpose: 'Athletics Check',
+      token: { tokenId: 'tok-fighter', mapId: 'map-1' },
+    }]]);
+    expect(h.roll).not.toHaveBeenCalled();
   });
 
-  it('files the GM\'s check for an obscured token under the name everyone may see', async () => {
+  it.each([
+    ['renamed', { name: 'Guarda' }],
+    ['obscured', { obscured: true }],
+  ])("sends the token of the GM's check for a %s token, and no name", async (_what, over) => {
     h.role = 'GM';
     h.userId = 'gm';
-    act(() => { useGameStore.getState().setTokens([token({ id: 'tok-fighter', characterId: 'c-fighter', name: 'Brienne', obscured: true } as never)], 'map-1'); });
+    act(() => { useGameStore.getState().setTokens([token({ id: 'tok-fighter', characterId: 'c-fighter', name: 'Brienne', ...over } as never)], 'map-1'); });
     render(<ActionBar />);
     act(() => { useGameStore.getState().selectToken('tok-fighter'); });
     await screen.findByText(/HP 40/);
     fireEvent.click(await screen.findByRole('button', { name: 'Checks' }));
     fireEvent.click(await screen.findByRole('button', { name: /^Athletics/ }));
-    expect(h.roll).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Unknown creature', check: expect.objectContaining({ publicName: 'Unknown creature', mode: 'normal' }) }));
+    expect(sentCheck.mock.calls).toEqual([[{
+      characterId: 'c-fighter', check: { kind: 'skill', skill: 'athletics' }, mode: 'normal', purpose: 'Athletics Check',
+      token: { tokenId: 'tok-fighter', mapId: 'map-1' },
+    }]]);
   });
 
   it('asks before a heal of oneself with nothing to heal, and not when wounded', async () => {
@@ -331,15 +344,15 @@ describe('the rest of the bar', () => {
     expect(await screen.findByText('Nothing to do with this token.')).toBeInTheDocument();
   });
 
-  it('names the checks in the app language, rolling the same expression', async () => {
+  it('names the checks in the app language', async () => {
     const i18n = (await import('@/i18n')).default;
     await act(async () => { await i18n.changeLanguage('pt-BR'); });
     try {
       render(<ActionBar />);
       fireEvent.click(await screen.findByRole('button', { name: 'Testes' }));
       fireEvent.click(await screen.findByRole('button', { name: /^Atletismo/ }));
-      await waitFor(() => expect(h.roll).toHaveBeenCalled());
-      expect((h.roll.mock.calls[0][0] as { purpose: string }).purpose).toBe('Teste de Atletismo');
+      await waitFor(() => expect(sentCheck).toHaveBeenCalled());
+      expect((sentCheck.mock.calls[0][0] as { purpose: string }).purpose).toBe('Teste de Atletismo');
     } finally {
       await act(async () => { await i18n.changeLanguage('en'); });
     }
@@ -975,14 +988,16 @@ describe('a character whose worn items change its sheet', () => {
     ] });
   });
 
-  it('shows its armour class and weapon numbers and rolls its checks with them, asked for once', async () => {
+  it('shows its armour class, weapon and check numbers with them, asked for once', async () => {
     render(<ActionBar />);
     expect(await screen.findByText('AC 19')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /Longsword.*\+8, 1d8 \+ 5/ })).toBeInTheDocument();
-    for (const [name, expression] of [[/^Strength \+5/, '1d20+5'], [/^Athletics \+8/, '1d20+8'], [/Strength.*\+6|\+6.*Strength/, '1d20+6']] as const) {
+    for (const [name, check] of [
+      [/^Strength \+5/, { kind: 'ability', ability: 'str' }], [/^Athletics \+8/, { kind: 'skill', skill: 'athletics' }], [/Strength.*\+6|\+6.*Strength/, { kind: 'save', ability: 'str' }],
+    ] as const) {
       fireEvent.click(screen.getByRole('button', { name: 'Checks' }));
       fireEvent.click(screen.getByRole('button', { name }));
-      expect(h.roll).toHaveBeenLastCalledWith(expect.objectContaining({ expression }));
+      expect(sentCheck).toHaveBeenLastCalledWith(expect.objectContaining({ check }));
     }
     expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);
   });

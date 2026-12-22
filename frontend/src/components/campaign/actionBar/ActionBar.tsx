@@ -154,12 +154,13 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   };
 
   const roll = (option: RollOption) => {
-    const { expression, purpose } = option.supportsAdvantage ? applyRollMode(option.expression, option.purpose, mode, gameSystem) : option;
-    const publicName = characterRollPublicName(token, user?.id);
-    const check = option.check && characterId
-      ? { characterId, check: option.check, mode, ...(publicName !== undefined ? { publicName } : {}) }
-      : undefined;
-    void tableRoll({ expression, purpose, characterName: publicName ?? token.name, ...(check ? { check } : {}) });
+    if (option.check && characterId && currentMap) {
+      // The server names the roll by the token, and adds the mode it rolls.
+      void tableRoll({ check: { characterId, check: option.check, mode, token: { tokenId: token.id, mapId: currentMap.id } }, purpose: option.purpose });
+    } else {
+      const { expression, purpose } = option.supportsAdvantage ? applyRollMode(option.expression, option.purpose, mode, gameSystem) : option;
+      void tableRoll({ expression, purpose, characterName: characterRollPublicName(token, user?.id) ?? token.name });
+    }
     setMenu(null);
   };
 

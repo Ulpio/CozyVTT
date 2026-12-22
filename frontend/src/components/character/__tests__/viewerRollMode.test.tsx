@@ -68,7 +68,7 @@ describe('Roll mode on a 5E sheet', () => {
     expect(within(rollMode()!).getByRole('button', { name: 'Normal' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('rolls every check, save, skill and attack a click makes with advantage, and the log says so', () => {
+  it('rolls every check, save, skill and attack a click makes with advantage; the log is told the mode of an attack, and the server says a check\'s', () => {
     open(mine(fifthEditionCharacter({ attacks: [spear] })));
 
     choose('Advantage');
@@ -80,9 +80,9 @@ describe('Roll mode on a 5E sheet', () => {
 
     const characterId = fifthEditionCharacter().id;
     expect(asked()).toEqual([
-      { characterId, check: { kind: 'save', ability: 'dex' }, mode: 'advantage', purpose: 'Dexterity Save (Advantage)' },
-      { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Stealth Check (Advantage)' },
-      { characterId, check: { kind: 'ability', ability: 'str' }, mode: 'advantage', purpose: 'Strength Check (Advantage)' },
+      { characterId, check: { kind: 'save', ability: 'dex' }, mode: 'advantage', purpose: 'Dexterity Save' },
+      { characterId, check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Stealth Check' },
+      { characterId, check: { kind: 'ability', ability: 'str' }, mode: 'advantage', purpose: 'Strength Check' },
     ]);
     expect(rolled()).toEqual([['2d20kh1+4', 'Spear Attack (Advantage)']]);
   });
@@ -97,8 +97,8 @@ describe('Roll mode on a 5E sheet', () => {
     fireEvent.click(screen.getByText('dexterity'));
 
     expect(asked()).toEqual([
-      expect.objectContaining({ mode: 'disadvantage', purpose: 'Dexterity Save (Disadvantage)' }),
-      expect.objectContaining({ mode: 'disadvantage', purpose: 'Dexterity Save (Disadvantage)' }),
+      expect.objectContaining({ mode: 'disadvantage', purpose: 'Dexterity Save' }),
+      expect.objectContaining({ mode: 'disadvantage', purpose: 'Dexterity Save' }),
       expect.objectContaining({ mode: 'normal', purpose: 'Dexterity Save' }),
     ]);
   });

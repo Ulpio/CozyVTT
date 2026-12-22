@@ -17,7 +17,7 @@ let socket: { rollDice: typeof rollDice } | null = { rollDice };
 
 vi.mock('@/contexts/ToastContext', () => ({ useToast: () => ({ showToast }) }));
 
-import { useTableRoll } from '../useTableRoll';
+import { tableRollOf, useTableRoll } from '../useTableRoll';
 
 beforeEach(() => {
   showToast.mockReset();
@@ -77,18 +77,24 @@ it('sends nothing the dice cannot roll, and says why as the server would', async
 describe('a check of a 5e sheet', () => {
   const rollCheck = vi.fn();
   const check = { characterId: 'c1', check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage' } as const;
-  const make = async (roll: object, onMade?: (id: string) => void) => {
+  const make = async (roll: { check: typeof check; secret?: boolean }, onMade?: (id: string) => void) => {
     const { result } = renderHook(() => useTableRoll(socket && { rollDice, rollCheck } as never));
     let made: boolean | undefined;
-    await act(async () => { made = await result.current({ expression: '2d20kh1+7', purpose: 'Stealth Check (Advantage)', characterName: 'Corvel', ...roll }, onMade); });
+    await act(async () => { made = await result.current({ purpose: 'Stealth Check', ...roll }, onMade); });
     return made;
   };
   beforeEach(() => { rollCheck.mockReset().mockResolvedValue({ ok: true, id: 'r-9' }); });
 
+  it('carries no expression or name of its own, so none is dropped unseen', () => {
+    const roll = tableRollOf('2d20kh1+7', 'Stealth Check', 'Corvel', check);
+    expect(roll).toEqual({ check, purpose: 'Stealth Check' });
+    expect(tableRollOf('1d8+3', 'Damage', 'Corvel')).toEqual({ expression: '1d8+3', purpose: 'Damage', characterName: 'Corvel' });
+  });
+
   it('is asked of the server by name, with no expression', async () => {
     const onMade = vi.fn();
     expect(await make({ check, secret: true }, onMade)).toBe(true);
-    expect(rollCheck).toHaveBeenCalledWith({ ...check, purpose: 'Stealth Check (Advantage)', secret: true });
+    expect(rollCheck).toHaveBeenCalledWith({ ...check, purpose: 'Stealth Check', secret: true });
     expect(rollCheck.mock.calls[0][0]).not.toHaveProperty('expression');
     expect(rollDice).not.toHaveBeenCalled();
     expect(onMade).toHaveBeenCalledWith('r-9');

@@ -21,18 +21,17 @@ import { useEffect, useLayoutEffect, useState, type KeyboardEvent } from 'react'
 import { Dices } from 'lucide-react';
 import { useFocusTrap } from '@/hooks/useFocusTrap';
 import FloatingLayer from '@/components/ui/FloatingLayer';
-import { applyRollMode, getModeLabels, ROLL_MODES, type RollMode } from '@/utils/rollModes';
+import { getModeLabels, ROLL_MODES, type RollMode } from '@/utils/rollModes';
 
 export interface RollPoint { clientX: number; clientY: number }
 
 export interface SheetRollPopupProps {
   /** Where it opens: the pointer of a right-click, the finger of a long-press. */
   at: RollPoint;
-  /** The test as a Normal roll, `1d20+5`. */
-  expression: string;
+  /** What the test is for, which names the menu. */
   purpose: string;
   gameSystem: string | null;
-  onRoll: (expression: string, purpose: string, mode: RollMode) => void;
+  onRoll: (mode: RollMode) => void;
   onClose: () => void;
 }
 
@@ -53,7 +52,7 @@ export function placeRollPopup(at: RollPoint, size: Size, screen: Size): { left:
   return { left: along(at.clientX, size.width, screen.width), top: along(at.clientY, size.height, screen.height) };
 }
 
-export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, onClose }: SheetRollPopupProps) {
+export function SheetRollPopup({ at, purpose, gameSystem, onRoll, onClose }: SheetRollPopupProps) {
   const ref = useFocusTrap(true, onClose);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const labels = getModeLabels(gameSystem);
@@ -105,24 +104,21 @@ export function SheetRollPopup({ at, expression, purpose, gameSystem, onRoll, on
         <div aria-hidden="true" className="px-3 py-2 bg-accent text-accent-text text-xs font-semibold truncate">
           {purpose}
         </div>
-        {ROLL_MODES.map((mode) => {
-          const roll = applyRollMode(expression, purpose, mode, gameSystem);
-          return (
-            <button
-              key={mode}
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                onRoll(roll.expression, roll.purpose, mode);
-                onClose();
-              }}
-              className="w-full flex items-center gap-2 px-3 py-2 pointer-coarse:min-h-11 text-sm text-ink-secondary hover:bg-accent/10 focus-visible:bg-accent/10 transition-colors text-left"
-            >
-              <Dices className="w-3.5 h-3.5 text-accent-ink shrink-0" aria-hidden="true" />
-              {labels[mode]}
-            </button>
-          );
-        })}
+        {ROLL_MODES.map((mode) => (
+          <button
+            key={mode}
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              onRoll(mode);
+              onClose();
+            }}
+            className="w-full flex items-center gap-2 px-3 py-2 pointer-coarse:min-h-11 text-sm text-ink-secondary hover:bg-accent/10 focus-visible:bg-accent/10 transition-colors text-left"
+          >
+            <Dices className="w-3.5 h-3.5 text-accent-ink shrink-0" aria-hidden="true" />
+            {labels[mode]}
+          </button>
+        ))}
       </div>
     </FloatingLayer>
   );

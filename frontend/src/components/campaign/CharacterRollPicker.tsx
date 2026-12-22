@@ -19,7 +19,7 @@ import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'rea
 import { Dices, X, ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { api } from '@/services/api';
-import type { Character, CharacterCheck } from '@/types';
+import type { Character, CharacterCheck, CheckToken } from '@/types';
 import {
   getCharacterRolls,
   type RollOption,
@@ -55,7 +55,8 @@ interface CharacterRollPickerProps {
    * is spent only for a roll that was.
    *
    * On a 5e check `check` names it for the server, which works out the roll;
-   * the expression is then only the one shown here.
+   * the expression is then only the one shown here, and the purpose has no
+   * mode, which the server adds.
    */
   onRoll: (expression: string, purpose: string, characterName?: string, check?: CharacterCheck) => void | Promise<boolean>;
   /**
@@ -64,6 +65,8 @@ interface CharacterRollPickerProps {
    * the name everyone may see; opened for the character, leave it out.
    */
   publicName?: string;
+  /** The token this was opened from: the server names, and hides, its checks by it. */
+  token?: CheckToken;
   /**
    * Called when the chosen roll spends a hit die, with the position of the
    * pool. The roll itself still goes through `onRoll`; this is the decrement.
@@ -133,6 +136,7 @@ export default function CharacterRollPicker({
   characterId,
   onRoll,
   publicName,
+  token,
   onSpendHitDie,
   onRollInitiative,
   onClose,
@@ -214,9 +218,9 @@ export default function CharacterRollPicker({
       : opt;
 
     const check: [CharacterCheck] | [] = opt.check && character
-      ? [{ characterId: character.id, check: opt.check, mode, ...(publicName !== undefined ? { publicName } : {}) }]
+      ? [{ characterId: character.id, check: opt.check, mode, ...(token ? { token } : {}) }]
       : [];
-    const made = onRoll(expression, purpose, publicName ?? character?.name, ...check);
+    const made = onRoll(expression, opt.check ? opt.purpose : purpose, publicName ?? character?.name, ...check);
     // Spent once the roll is made: a refused roll used to take the die
     // anyway. After the roll, so a failure to decrement cannot swallow it.
     const hitDiceIndex = opt.hitDiceIndex;

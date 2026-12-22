@@ -46,6 +46,7 @@ import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from 
 import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
 import { characterInitiative, readInitiativeSheets, type InitiativeSheets } from '../../services/itemInitiative';
 import { endAllStates } from '../../services/actionResolver/features';
+import { tokenRollTelling } from '../../services/tokenRoll';
 import { GM_ONLY } from '../../services/gmNotice';
 
 /** The parts of a turn the GM can give back with combat.restore. */
@@ -229,22 +230,6 @@ async function setTokenInitiative(mapId: string, tokenId: string, value: number 
   });
 }
 
-/**
- * Whether every member who is not a GM is sent `token`, online or not: it
- * stands on the map the table is showing, and the role filter keeps it for
- * each of them (visible, on their plane). A roll for a token some player is
- * not sent is stored and sent as a secret roll.
- */
-async function sentToEveryPlayer(campaignId: string, token: ReturnType<typeof readTokens>[number], mapId: string): Promise<boolean> {
-  const [campaign, members] = await Promise.all([
-    prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }),
-    prisma.campaignMembership.findMany({ where: { campaignId, role: { not: 'GM' } }, select: { userId: true, role: true } }),
-  ]);
-  if (campaign?.currentMapId !== mapId) return false;
-  const spiritVisibility = await getSpiritVisibilityBatch(campaignId, members.map((m) => m.userId));
-  return members.every((m) => filterTokensByRole([token], m.role, spiritVisibility.get(m.userId) ?? false, m.userId).length > 0);
-}
-
 /** The fight begun: round 1, on the first in the order (the highest initiative, unless the GM moved it). */
 function startedFight(state: CombatState): CombatState {
   return beginTurn({ ...state, active: true, round: 1, acted: [] }, state.combatants[0].tokenId);
@@ -404,11 +389,10 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       // to the player who rolled for it, who knows it.
       // Its items are left out with its name: they would tell who it is.
       const full = breakdownOf(roll, modifiers);
-      const shown = token.obscured === true ? roll : full;
-      const publicName = token.obscured === true ? 'criatura desconhecida' : token.name;
       // A token some player is not sent makes a secret roll: the roller
       // and the GM see it, in the history too.
-      const secret = !(await sentToEveryPlayer(campaignId, token, mapId));
+      const { publicName, obscured, secret } = await tokenRollTelling(campaignId, token, mapId);
+      const shown = obscured ? roll : full;
       const stored = await prisma.diceRoll.create({
         data: {
           campaignId,

@@ -285,15 +285,15 @@ describe('a character whose worn items change its sheet', () => {
     expect(h.getEffectiveSheet).toHaveBeenCalledTimes(1);
   });
 
-  it('asks for a check in the mode chosen, under the public name when it has one', () => {
+  it('asks for a check in the mode chosen, naming the token it was opened from', () => {
     h.getEffectiveSheet.mockReset().mockResolvedValue({ changes: [] });
     const onRoll = vi.fn();
-    render(<CharacterRollPicker character={lian} publicName="Unknown creature" onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
+    render(<CharacterRollPicker character={lian} publicName="Unknown creature" token={{ tokenId: 'tok-1', mapId: 'map-1' }} onRoll={onRoll} onClose={() => undefined} anchorX={0} anchorY={0} />);
     fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
     fireEvent.click(screen.getByRole('button', { name: 'Advantage' }));
     fireEvent.click(screen.getByRole('button', { name: 'STR +0' }));
-    expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+0', 'Strength Check (Advantage)', 'Unknown creature',
-      { characterId: 'char-5e', check: { kind: 'ability', ability: 'str' }, mode: 'advantage', publicName: 'Unknown creature' });
+    expect(onRoll).toHaveBeenLastCalledWith('2d20kh1+0', 'Strength Check', 'Unknown creature',
+      { characterId: 'char-5e', check: { kind: 'ability', ability: 'str' }, mode: 'advantage', token: { tokenId: 'tok-1', mapId: 'map-1' } });
   });
 
   it('keeps the stored numbers when they cannot be read', async () => {

@@ -12,7 +12,7 @@ import { checkExpression, sheetCheck, type CheckParts, type SheetCheck } from '.
 import type { RollMode } from '../rules/actions/types';
 import { DiceParserError, parseDiceExpression, rollDice } from '../utils/dice-parser';
 import { readTokens } from '../utils/prisma-json';
-import { canActOnTokenPlane } from '../utils/spirit-layer';
+import { canActOnTokenPlane, filterTokensByRole, getSpiritVisibility } from '../utils/spirit-layer';
 import type { CheckRollSchema } from '../validators/sheetCheck';
 import type { AuthenticatedSocket } from '../websocket/auth';
 import { breakdownOf, logRoll } from '../websocket/rollLog';
@@ -20,6 +20,7 @@ import type { Token } from '../websocket/shared';
 import { refuse, type Refusal } from './actionResolver/common';
 import { effectiveOf, factsOf, holdSheetsWithItems } from './actionResolver/itemEffects';
 import { NO_CHARACTER } from './gmNotice';
+import { tokenRollTelling } from './tokenRoll';
 
 export const NOT_FIFTH_EDITION = 'Só fichas de D&D 5e rolam testes por aqui.';
 export const NO_SUCH_CHECK = 'Essa ficha não tem esse teste.';
@@ -39,6 +40,8 @@ export interface PlannedCheck {
   characterId: string;
   characterName: string;
   expression: string;
+  /** The mode rolled: the one asked for with those of the sheet, its items and its states. */
+  mode: RollMode;
   modifiers: CheckParts['modifiers'];
 }
 
@@ -58,12 +61,31 @@ async function controls(campaignId: string, { role, userId }: Viewer, token: Tok
 }
 
 /**
+ * The token a check is asked from, as stored, or null when it is not this
+ * character's in this campaign or the requester is not sent it as such: a
+ * player is sent the tokens of the map on screen, on their plane, not hidden,
+ * and an obscured one with its character only when they control it. Whether
+ * they may roll for the character is planSheetChecks' to say.
+ */
+async function askedToken(campaignId: string, { role, userId }: Viewer, characterId: string, { tokenId, mapId }: { tokenId: string; mapId: string }): Promise<Token | null> {
+  const map = await prisma.map.findFirst({ where: { id: mapId, campaignId }, select: { tokens: true } });
+  const token = map ? readTokens(map.tokens).find((t) => t.id === tokenId) : undefined;
+  if (!token || token.characterId !== characterId) return null;
+  if (role === 'GM') return token;
+  const campaign = await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } });
+  if (campaign?.currentMapId !== mapId) return null;
+  const [sent] = filterTokensByRole([token], role, await getSpiritVisibility(campaignId, userId), userId);
+  return sent?.characterId === characterId ? token : null;
+}
+
+/**
  * Works out each check, or says why one cannot be rolled; nothing is rolled or
  * stored. The GM may roll for any character of the campaign, a player for
  * their own and for one whose token on the map on screen they control. One
- * they may not roll for is refused as if it were not there.
+ * they may not roll for is refused as if it were not there. `from` is the
+ * token they are asked from, whose conditions then count (askedToken).
  */
-export async function planSheetChecks(campaignId: string, requester: Viewer, requests: CheckRequest[]): Promise<{ ok: true; planned: PlannedCheck[] } | Refusal> {
+export async function planSheetChecks(campaignId: string, requester: Viewer, requests: CheckRequest[], from?: Token): Promise<{ ok: true; planned: PlannedCheck[] } | Refusal> {
   const ids = [...new Set(requests.map((r) => r.characterId))];
   const [characters, campaign] = await Promise.all([
     // A character whose owner has left is not the campaign's (utils/characterCampaign.ts).
@@ -85,7 +107,7 @@ export async function planSheetChecks(campaignId: string, requester: Viewer, req
     for (const token of bound) if (!own && (await controls(campaignId, requester, token))) own = token;
     const allowed = requester.role === 'GM' || (requester.role === 'PLAYER' && (userId === requester.userId || own !== undefined));
     if (!allowed) return refuse(NO_CHARACTER);
-    tokens.set(id, own ?? bound[0]);
+    tokens.set(id, from ?? own ?? bound[0]);
   }
   if (characters.some((c) => c.gameSystem !== 'FIFTH_EDITION')) return refuse(NOT_FIFTH_EDITION);
 
@@ -101,12 +123,20 @@ export async function planSheetChecks(campaignId: string, requester: Viewer, req
     if (!parts) return refuse(NO_SUCH_CHECK);
     const expression = checkExpression(parts);
     if (!rolls(expression)) return refuse(unrollable(sheet.character.name));
-    planned.push({ characterId, characterName: sheet.character.name, expression, modifiers: parts.modifiers });
+    planned.push({ characterId, characterName: sheet.character.name, expression, mode: parts.mode, modifiers: parts.modifiers });
   }
   return { ok: true, planned };
 }
 
-/** Rolls one check for whoever asked, stores it and sends it as `dice.roll` does. Under a public name, only the roller is told where the bonus came from. */
+/** The mode as the log names it after what was rolled, in the words of the roll pickers. */
+const MODE_NAMES: Record<RollMode, string> = { normal: '', advantage: ' (Vantagem)', disadvantage: ' (Desvantagem)' };
+
+/**
+ * Rolls one check for whoever asked, stores it and sends it as `dice.roll`
+ * does. Asked from a token, it is told as the tracker tells that token's
+ * initiative (tokenRoll.ts): an obscured one is named, with where the bonus
+ * came from, to the roller alone.
+ */
 export async function rollSheetCheck(
   io: Server,
   socket: AuthenticatedSocket,
@@ -114,19 +144,24 @@ export async function rollSheetCheck(
 ): Promise<{ ok: true; id: string; total: number } | Refusal> {
   const { campaignId, userId, role } = socket;
   if (!campaignId || !userId) return refuse('Você não está em uma campanha.');
-  const plan = await planSheetChecks(campaignId, { role: (role ?? 'SPECTATOR') as Viewer['role'], userId }, [input]);
+  const requester: Viewer = { role: (role ?? 'SPECTATOR') as Viewer['role'], userId };
+  const token = input.token && (await askedToken(campaignId, requester, input.characterId, input.token));
+  if (token === null) return refuse(NO_CHARACTER);
+  const plan = await planSheetChecks(campaignId, requester, [input], token);
   if (!plan.ok) return plan;
   const user = await prisma.user.findUnique({ where: { id: userId }, select: { displayName: true } });
   if (!user) return refuse('Usuário não encontrado.');
-  const [{ expression, modifiers, characterName }] = plan.planned;
-  const breakdown = breakdownOf(rollDice(expression), modifiers);
+  const [{ expression, mode, modifiers, characterName }] = plan.planned;
+  const rolled = rollDice(expression);
+  const breakdown = breakdownOf(rolled, modifiers);
+  const telling = token && input.token && (await tokenRollTelling(campaignId, token, input.token.mapId));
   const id = await logRoll(io, socket, campaignId, user.displayName, {
     expression,
-    breakdown,
-    characterName: input.publicName ?? characterName,
-    purpose: input.purpose || null,
-    secret: input.secret,
-    originsToRollerOnly: input.publicName !== undefined,
+    breakdown: telling?.obscured ? rolled : breakdown,
+    characterName: telling?.publicName ?? characterName,
+    purpose: input.purpose ? `${input.purpose}${MODE_NAMES[mode]}` : null,
+    secret: input.secret || telling?.secret === true,
+    ...(token && telling?.obscured ? { toRoller: { characterName: token.name, breakdown } } : {}),
   });
   return { ok: true, id, total: breakdown.total };
 }

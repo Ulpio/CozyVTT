@@ -39,7 +39,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
-import { useTableRoll } from '@/hooks/useTableRoll';
+import { tableRollOf, useTableRoll } from '@/hooks/useTableRoll';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
 import { useLongPress } from '@/hooks/useLongPress';
 import { showRowWhileDraggedByGrip } from '@/utils/rowDrag';
@@ -54,7 +54,7 @@ import CharacterRollPicker from '@/components/campaign/CharacterRollPicker';
 import NpcRollPicker from '@/components/campaign/NpcRollPicker';
 import CharacterSheetViewerModal from '@/components/character/CharacterSheetViewerModal';
 
-import type { Character, CharacterCheck, CombatantEntry, Token } from '@/types';
+import type { Character, CharacterCheck, CombatantEntry, CheckToken, Token } from '@/types';
 import { TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
@@ -777,7 +777,16 @@ export default function InitiativeTracker() {
    * being prepared. As the server does with its initiative roll.
    */
   const rollFor = (tokenId: string) => (expression: string, purpose: string, characterName?: string, check?: CharacterCheck) =>
-    tableRoll({ expression, purpose, characterName, check, ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
+    tableRoll({ ...tableRollOf(expression, purpose, characterName, check), ...(mapOf(tokenId) !== mapId ? { secret: true } : {}) });
+
+  /**
+   * The token a sheet or a roll picker was opened from, for its checks. A
+   * player whose token has left the screen rolls as the character.
+   */
+  const checkTokenOf = (tokenId: string): CheckToken | undefined => {
+    const onMap = mapOf(tokenId);
+    return onMap && (isGM || tokenOf(tokenId)) ? { tokenId, mapId: onMap } : undefined;
+  };
 
   const handleSetInitiative = useCallback((tokenId: string, value: number | null) => {
     const onMap = mapOf(tokenId);
@@ -1207,6 +1216,7 @@ export default function InitiativeTracker() {
           // Named as the map names the token, read from the table's map
           // when the GM has another on screen.
           publicName={characterRollPublicName(tokenOf(sheet.tokenId) ?? tableTokenOf(sheet.tokenId), user?.id)}
+          token={checkTokenOf(sheet.tokenId)}
           secretRolls={mapOf(sheet.tokenId) !== mapId}
           onClose={() => setSheet(null)}
         />
@@ -1219,6 +1229,7 @@ export default function InitiativeTracker() {
           anchorX={characterRolls.x}
           anchorY={characterRolls.y}
           publicName={characterRollPublicName(tokenOf(characterRolls.tokenId), user?.id)}
+          token={checkTokenOf(characterRolls.tokenId)}
           onRoll={rollFor(characterRolls.tokenId)}
           onRollInitiative={canRollFor(characterRolls.tokenId) ? () => handleRollForToken(characterRolls.tokenId) : undefined}
           onClose={() => setCharacterRolls(null)}

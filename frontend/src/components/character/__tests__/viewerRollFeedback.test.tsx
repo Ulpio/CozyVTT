@@ -112,6 +112,13 @@ describe('the buzz', () => {
 });
 
 describe('the result message', () => {
+  it('names the roll as the server stored it, with the mode that was rolled', async () => {
+    open();
+    await act(async () => { fireEvent.click(screen.getByText('Perception')); });
+    act(() => { h.rolled.forEach((fn) => fn(rolledEvent('roll-1', 17, 'Perception Check (Vantagem)'))); });
+    expect(h.showToast).toHaveBeenCalledWith('Perception Check (Vantagem): 17', 'info', 4000);
+  });
+
   it('gives the roll\'s purpose and total once its answer arrives, while no Dice log is on the screen', async () => {
     open();
     await act(async () => { fireEvent.click(screen.getByText('Perception')); });

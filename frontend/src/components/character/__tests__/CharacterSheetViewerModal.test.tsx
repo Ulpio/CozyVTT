@@ -59,16 +59,17 @@ describe('CharacterSheetViewerModal rolls', () => {
     expect(rollDice).toHaveBeenCalledWith(expect.objectContaining({ characterName: 'Unknown creature' }));
   });
 
-  it('asks the server for a check of this character, under the public name when there is one', () => {
+  it('asks the server for a check of this character, naming the token it was opened from and never a name', () => {
     const open = (over: object) => render(<CharacterSheetViewerModal character={character} campaignId="camp-1" membership={membership} onClose={() => {}} {...over} />);
     rollDice.mockClear();
     const first = open({});
     fireEvent.click(screen.getByText('Sneak'));
     expect(rollCheck).toHaveBeenLastCalledWith({ characterId: 'char-1', check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Sneak' });
     first.unmount();
-    open({ publicName: 'Unknown creature', secretRolls: true });
+    open({ publicName: 'Unknown creature', token: { tokenId: 'tok-1', mapId: 'map-1' }, secretRolls: true });
     fireEvent.click(screen.getByText('Sneak'));
-    expect(rollCheck).toHaveBeenLastCalledWith({ characterId: 'char-1', check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Sneak', publicName: 'Unknown creature', secret: true });
+    expect(rollCheck).toHaveBeenLastCalledWith({ characterId: 'char-1', check: { kind: 'skill', skill: 'stealth' }, mode: 'advantage', purpose: 'Sneak', token: { tokenId: 'tok-1', mapId: 'map-1' }, secret: true });
+    expect(rollCheck.mock.lastCall![0]).not.toHaveProperty('publicName');
     expect(rollDice).not.toHaveBeenCalled();
   });
 });

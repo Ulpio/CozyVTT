@@ -10,8 +10,19 @@ import { diceExpressionProblem } from '@/utils/diceExpression';
 import type { CharacterCheck, DiceRollEvent } from '@/types';
 import type socketClient from '@/services/socket';
 
-/** A roll; one with a `check` of a 5e sheet is asked of the server by name, and its expression is only what was shown. */
-export type TableRoll = DiceRollEvent & { check?: CharacterCheck };
+/**
+ * A roll: dice as written, or a `check` of a 5e sheet, which the server works
+ * out and names. A check has no expression or character name to send, and its
+ * purpose leaves the mode out.
+ */
+export type TableRoll =
+  | (DiceRollEvent & { check?: undefined })
+  | { check: CharacterCheck; purpose?: string; secret?: boolean; expression?: undefined; characterName?: undefined };
+
+/** The roll for what a roll picker or a sheet gives: its check when it has one, else its dice. */
+export function tableRollOf(expression: string, purpose: string, characterName: string | undefined, check?: CharacterCheck): TableRoll {
+  return check ? { check, purpose } : { expression, purpose, characterName };
+}
 
 /**
  * Roll from a sheet, a roll picker or the map's menus: sends the roll and,
@@ -29,11 +40,11 @@ export function useTableRoll(
   socket: typeof socketClient | null | undefined
 ): (roll: TableRoll, onMade?: (id: string) => void) => Promise<boolean> {
   const { showToast } = useToast();
-  return useCallback(async ({ check, ...roll }: TableRoll, onMade?: (id: string) => void) => {
-    const problem = check ? null : diceExpressionProblem(roll.expression);
+  return useCallback(async (roll: TableRoll, onMade?: (id: string) => void) => {
+    const problem = roll.check ? null : diceExpressionProblem(roll.expression);
     const answer = problem !== null
       ? { ok: false as const, error: problem }
-      : socket ? await (check ? socket.rollCheck({ ...check, purpose: roll.purpose, ...(roll.secret ? { secret: true } : {}) }) : socket.rollDice(roll)) : { ok: false as const, error: i18n.t('mapView.notConnected') };
+      : socket ? await (roll.check ? socket.rollCheck({ ...roll.check, purpose: roll.purpose, ...(roll.secret ? { secret: true } : {}) }) : socket.rollDice(roll)) : { ok: false as const, error: i18n.t('mapView.notConnected') };
     if (!answer.ok) showToast(i18n.t('mapView.rollNotMade', { error: serverText(answer.error) }), 'error');
     else onMade?.(answer.id);
     return answer.ok;

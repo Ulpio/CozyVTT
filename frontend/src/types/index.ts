@@ -1458,14 +1458,21 @@ export interface AskedCheck {
   mode: RollMode;
 }
 
-/** An asked check of one character. `publicName` files it under that name, for a token that may not be named in front of everyone. */
+/** The token a check is asked from. The server names the roll, and hides it, as that token calls for. */
+export interface CheckToken {
+  tokenId: string;
+  mapId: string;
+}
+
+/** An asked check of one character; asked from the sheet or the roster, it has no token. */
 export interface CharacterCheck extends AskedCheck {
   characterId: string;
-  publicName?: string;
+  token?: CheckToken;
 }
 
 /** `check.roll`: the check, never its numbers. Answered as `dice.roll` is. */
 export interface CheckRollEvent extends CharacterCheck {
+  /** What it is for, without the mode: the server adds the one it rolls. */
   purpose?: string;
   secret?: boolean;
 }

@@ -25,13 +25,13 @@ export const CheckRollSchema = z.object({
   check: SheetCheckSchema,
   mode: z.enum(['normal', 'advantage', 'disadvantage']).default('normal'),
   secret: z.boolean().default(false),
-  /** The name to file the roll under in place of the character's, for a token that may not be named in front of everyone. */
-  publicName: z.string().min(1).max(MAX_ROLL_CHARACTER_NAME_LENGTH).optional(),
+  /** The token it is asked from; how the table is told of it is worked out from the token as stored. */
+  token: z.object({ tokenId: z.string().min(1), mapId: z.string().min(1) }).optional(),
   purpose: z.string().max(MAX_ROLL_PURPOSE_LENGTH, { error: `O nome da rolagem pode ter até ${MAX_ROLL_PURPOSE_LENGTH} caracteres.` }).nullish(),
 });
 
 /** A typed roll of gm.secretCheck, always secret; the GM's panel may name the character itself. */
-export const SecretCheckSchema = CheckRollSchema.omit({ secret: true, publicName: true }).extend({
+export const SecretCheckSchema = CheckRollSchema.omit({ secret: true, token: true }).extend({
   characterName: z.string().max(MAX_ROLL_CHARACTER_NAME_LENGTH).nullish(),
 });
 

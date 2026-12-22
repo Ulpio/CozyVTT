@@ -68,7 +68,7 @@ describe('press and hold a stat', () => {
     fireEvent.click(advantage, { detail: 1 });
 
     expect(onRoll).toHaveBeenCalledTimes(1);
-    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save (Advantage)', { check: { kind: 'save', ability: 'dex' }, mode: 'advantage' });
+    expect(onRoll).toHaveBeenCalledWith('2d20kh1+0', 'Dexterity Save', { check: { kind: 'save', ability: 'dex' }, mode: 'advantage' });
   });
 
   it('opens nothing and rolls nothing when the finger moves 8 pixels, as a scroll begins', () => {

@@ -42,7 +42,7 @@ export interface RollFeedback {
   onClickCapture: (event: SyntheticEvent) => void;
   /** A roll was just sent from the press remembered: pulse it and buzz. */
   sent: () => void;
-  /** The server stored the roll as `id`: say its result as `label` when it arrives. */
+  /** The server stored the roll as `id`: say its result when it arrives, as `label` where the roll has no purpose. */
   made: (id: string, label: string) => void;
 }
 
@@ -57,7 +57,8 @@ export function useRollFeedback(socket: typeof socketClient | null | undefined):
   const say = useCallback((label: string, roll: DiceRolledEvent) => {
     if (diceLogOnScreen()) return;
     const origins = rollOrigins(i18n.t, roll.breakdown?.modifiers);
-    showToast(`${label}: ${roll.result}${roll.secret ? ` ${i18n.t('mapView.rollSecret')}` : ''}${origins ? ` · ${origins}` : ''}`, 'info', ROLL_MESSAGE_MS);
+    // As stored: the server adds to a check the mode it rolled.
+    showToast(`${roll.purpose || label}: ${roll.result}${roll.secret ? ` ${i18n.t('mapView.rollSecret')}` : ''}${origins ? ` · ${origins}` : ''}`, 'info', ROLL_MESSAGE_MS);
   }, [showToast]);
 
   useEffect(() => {
