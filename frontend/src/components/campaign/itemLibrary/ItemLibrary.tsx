@@ -1,7 +1,7 @@
 /**
  * ItemLibrary
  * The GM's slide-over with the campaign's own items: search them by name,
- * create and edit them (ItemEditor), give them to a character, duplicate them,
+ * filter them by type and rarity, create and edit them (ItemEditor), give them to a character, duplicate them,
  * and archive them. An archived item leaves the list for a list of its own,
  * where it can be restored; the copies characters carry keep working. An item
  * just saved is brought into view and marked.
@@ -20,6 +20,7 @@ import { libraryIconUrl } from '@/utils/localItemIcons';
 import { useToast } from '@/contexts/ToastContext';
 import { describeEffect, kindLabel, rarityLabel } from '@/utils/itemEffectText';
 import Button from '@/components/ui/Button';
+import { ITEM_KINDS, RARITIES, type LibraryItemKind, type Rarity } from '@/utils/itemEffects';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
 import type { CampaignItem } from '@/types/campaignItems';
@@ -31,6 +32,14 @@ const SEARCH_DELAY_MS = 300;
 
 /** How many of an item's effects its row writes out. */
 const EFFECTS_SHOWN = 2;
+
+/** What the list is asked for: the name searched, the filters ('' lets any through) and which of the two lists. */
+interface Asked {
+  q: string;
+  kind: LibraryItemKind | '';
+  rarity: Rarity | '';
+  archived: boolean;
+}
 
 const bringIntoView = (row: HTMLLIElement | null) => row?.scrollIntoView?.({ block: 'center' });
 
@@ -47,8 +56,11 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
+  const [kind, setKind] = useState<Asked['kind']>('');
+  const [rarity, setRarity] = useState<Asked['rarity']>('');
   /** The search the list was last loaded for, so opening is not a change to search for. */
   const searchedFor = useRef('');
+  const searchBox = useRef<HTMLInputElement>(null);
   // The editor takes the list's place: null when closed, 'new', or the item.
   const [editing, setEditing] = useState<CampaignItem | 'new' | null>(null);
   const [dirty, setDirty] = useState(false);
@@ -65,15 +77,17 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   // Each load is numbered and only the newest answer is shown: the two lists can answer out of order.
   const loadSeq = useRef(0);
-  const load = useCallback(async (q: string, fromArchive: boolean) => {
+  const load = useCallback(async (asked: Asked) => {
     const seq = ++loadSeq.current;
     setIsLoading(true);
     setError(null);
     try {
-      const trimmed = q.trim();
+      const trimmed = asked.q.trim();
       const result = await api.listCampaignItems(campaignId, {
         ...(trimmed ? { q: trimmed } : {}),
-        ...(fromArchive ? { archived: true } : {}),
+        ...(asked.kind ? { kind: asked.kind } : {}),
+        ...(asked.rarity ? { rarity: asked.rarity } : {}),
+        ...(asked.archived ? { archived: true } : {}),
       });
       if (seq === loadSeq.current) setItems([...result.items].sort(byNamePt));
     } catch {
@@ -85,7 +99,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   useEffect(() => {
     if (!isOpen) return;
-    void load(searchedFor.current, archived);
+    void load({ q: searchedFor.current, kind, rarity, archived });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads on opening; typing searches through the debounce below
   }, [isOpen, campaignId]);
 
@@ -93,17 +107,46 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     if (!isOpen || query === searchedFor.current) return;
     const timer = setTimeout(() => {
       searchedFor.current = query;
-      void load(query, archived);
+      void load({ q: query, kind, rarity, archived });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search text changes, after a pause in typing; showing the other list drops a search still waiting
-  }, [query, archived]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs when the search text changes, after a pause in typing; a filter or the other list asks at once, and drops a search still waiting
+  }, [query, kind, rarity, archived]);
+
+  /** Changes what is asked for and asks at once, with the search as it is typed. */
+  const ask = (change: Partial<Asked>) => {
+    const next: Asked = { q: query, kind, rarity, archived, ...change };
+    setQuery(next.q);
+    setKind(next.kind);
+    setRarity(next.rarity);
+    setArchived(next.archived);
+    searchedFor.current = next.q;
+    void load(next);
+  };
 
   const showArchived = (next: boolean) => {
-    setArchived(next);
     setItems([]);
-    searchedFor.current = query;
-    void load(query, next);
+    ask({ archived: next });
+  };
+
+  const filtering = query.trim() !== '' || kind !== '' || rarity !== '';
+  const reset = () => {
+    ask({ q: '', kind: '', rarity: '' });
+    // Its button goes with the filters.
+    searchBox.current?.focus();
+  };
+
+  /** Why the list is empty. */
+  const emptyReason = () => {
+    if (!filtering) return t(archived ? 'items.library.noArchived' : 'items.library.empty');
+    const asked = [
+      ...(query.trim() ? [t('items.library.withName', { name: query.trim() })] : []),
+      ...(kind ? [t('items.library.withKind', { kind: kindLabel(kind, t) })] : []),
+      ...(rarity ? [t('items.library.withRarity', { rarity: rarityLabel(rarity, t) })] : []),
+    ];
+    const last = asked.pop();
+    const what = asked.length > 0 ? t('items.library.withBoth', { first: asked.join(', '), last }) : last;
+    return t(archived ? 'items.library.noArchivedMatch' : 'items.library.noMatch', { what });
   };
 
   const restore = async (item: CampaignItem) => {
@@ -193,7 +236,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
           <Gem className="w-5 h-5 text-brand-ink shrink-0" aria-hidden="true" />
           <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">{t('items.library.title')}</SlideOverTitle>
-          <span className="text-xs text-stone-gray/60">{t('items.library.count', { count: items.length })}</span>
+          {(!filtering || editing !== null) && <span className="text-xs text-stone-gray/60">{t('items.library.count', { count: items.length })}</span>}
           <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title={t('items.library.close')} />
         </div>
 
@@ -210,9 +253,10 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         ) : (
           <>
             <div className="px-4 py-3 border-b border-moss-green/10 flex flex-wrap items-center gap-2">
-              <div className="relative basis-full">
+              <div className="relative basis-full lg:basis-64 lg:flex-1">
                 <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-gray/50" aria-hidden="true" />
                 <input
+                  ref={searchBox}
                   type="search"
                   aria-label={t('items.library.search')}
                   placeholder={t('items.library.search')}
@@ -221,6 +265,14 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                   className="input-cozy w-full pl-8 text-sm"
                 />
               </div>
+              <select aria-label={t('items.library.filterKind')} value={kind} onChange={(e) => ask({ kind: e.target.value as Asked['kind'] })} className="input-cozy min-w-0 flex-1 text-xs lg:flex-none">
+                <option value="">{t('items.library.anyKind')}</option>
+                {ITEM_KINDS.map((k) => <option key={k} value={k}>{kindLabel(k, t)}</option>)}
+              </select>
+              <select aria-label={t('items.library.filterRarity')} value={rarity} onChange={(e) => ask({ rarity: e.target.value as Asked['rarity'] })} className="input-cozy min-w-0 flex-1 text-xs lg:flex-none">
+                <option value="">{t('items.library.anyRarity')}</option>
+                {RARITIES.map((r) => <option key={r} value={r}>{rarityLabel(r, t)}</option>)}
+              </select>
               <button
                 type="button"
                 aria-pressed={archived}
@@ -236,6 +288,13 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
               {!archived && (
                 <Button size="sm" className="ml-auto whitespace-nowrap" onClick={() => edit('new')}>{t('items.library.newItem')}</Button>
               )}
+              {/* Always there, so that what a filter leaves is read out. */}
+              <div className={cn('flex basis-full items-center gap-3 text-xs', !filtering && 'sr-only')}>
+                <span role="status" className="text-stone-gray">{filtering && !isLoading ? t('items.library.found', { count: items.length }) : ''}</span>
+                {filtering && (
+                  <button type="button" onClick={reset} className="text-brand-ink underline hover:text-brand-ink/80">{t('items.library.reset')}</button>
+                )}
+              </div>
             </div>
 
             {error && (
@@ -253,7 +312,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
               ) : items.length === 0 ? (
                 <div className="text-center py-12 px-6">
                   <Gem className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" aria-hidden="true" />
-                  <p className="text-sm text-stone-gray/70">{query.trim() ? t('items.library.noMatch') : t(archived ? 'items.library.noArchived' : 'items.library.empty')}</p>
+                  <p className="text-sm text-stone-gray/70 break-words">{emptyReason()}</p>
                 </div>
               ) : (
                 <ul className="divide-y divide-moss-green/10">

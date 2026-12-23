@@ -278,3 +278,79 @@ it('on a wide screen gives the list a wider panel, with the actions of an item o
   expect(within(actions).getAllByRole('button')).toHaveLength(4);
   expect(actions).toHaveClass('lg:flex-nowrap');
 });
+
+describe('filtering by type and rarity', () => {
+  /** Answers as the server does: every condition asked for has to hold. */
+  const serve = (all: CampaignItem[]) => api.listCampaignItems.mockImplementation(
+    async (_c: string, p: { q?: string; kind?: string; rarity?: string; archived?: boolean }) => ({
+      items: all.filter((i) => (i.archivedAt !== null) === !!p.archived && (!p.kind || i.kind === p.kind) && (!p.rarity || i.rarity === p.rarity) && (!p.q || i.name.toLowerCase().includes(p.q.toLowerCase()))),
+    }),
+  );
+  const names = () => screen.queryAllByRole('listitem').map((li) => li.getAttribute('aria-label'));
+  const kindFilter = () => screen.getByLabelText('Filtrar por tipo');
+  const rarityFilter = () => screen.getByLabelText('Filtrar por raridade');
+  const reset = () => screen.queryByRole('button', { name: 'Limpar busca e filtros' });
+
+  beforeEach(() => {
+    serve([
+      item({ id: 'a', name: 'Anel do Sereno', kind: 'ring', rarity: 'uncommon' }),
+      item({ id: 'b', name: 'Anel Raro', kind: 'ring', rarity: 'rare' }),
+      item({ id: 'c', name: 'Capa Rara', kind: 'cloak', rarity: 'rare' }),
+      item({ id: 'd', name: 'Anel Velho', kind: 'ring', rarity: 'rare', archivedAt: '2026-12-21T00:00:00.000Z' }),
+    ]);
+  });
+
+  it('works together with the search and the archived list, counts what is left, and resets', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    expect(reset()).not.toBeInTheDocument();
+
+    await user.selectOptions(kindFilter(), 'ring');
+    await waitFor(() => expect(names()).toEqual(['Anel do Sereno', 'Anel Raro']));
+    expect(screen.getByRole('status')).toHaveTextContent('2 itens encontrados');
+    await user.selectOptions(rarityFilter(), 'rare');
+    await waitFor(() => expect(names()).toEqual(['Anel Raro']));
+    expect(screen.getByRole('status')).toHaveTextContent('1 item encontrado');
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'anel');
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { q: 'anel', kind: 'ring', rarity: 'rare' }));
+
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    await waitFor(() => expect(names()).toEqual(['Anel Velho']));
+    expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { q: 'anel', kind: 'ring', rarity: 'rare', archived: true });
+
+    await user.click(reset()!);
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { archived: true }));
+    expect(screen.getByRole('searchbox', { name: 'Buscar itens' })).toHaveValue('');
+    expect(screen.getByRole('searchbox', { name: 'Buscar itens' })).toHaveFocus();
+    expect([kindFilter(), rarityFilter()].map((f) => (f as HTMLSelectElement).value)).toEqual(['', '']);
+    expect(reset()).not.toBeInTheDocument();
+  });
+
+  it('says what nothing fits, and takes the filters off from there', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await user.selectOptions(kindFilter(), 'belt');
+    expect(await screen.findByText('Nenhum item da biblioteca com tipo “cinto”.')).toBeInTheDocument();
+    await user.selectOptions(rarityFilter(), 'legendary');
+    expect(await screen.findByText('Nenhum item da biblioteca com tipo “cinto” e raridade “lendário”.')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'sol');
+    expect(await screen.findByText('Nenhum item da biblioteca com “sol” no nome, tipo “cinto” e raridade “lendário”.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    expect(await screen.findByText('Nenhum item arquivado com “sol” no nome, tipo “cinto” e raridade “lendário”.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    await user.click(reset()!);
+    await waitFor(() => expect(names()).toHaveLength(3));
+  });
+
+  it('does not let a search still waiting undo a filter, nor an older answer replace a newer one', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'capa');
+    await user.selectOptions(rarityFilter(), 'rare');
+    await waitFor(() => expect(names()).toEqual(['Capa Rara']));
+    expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { q: 'capa', rarity: 'rare' });
+  });
+});
