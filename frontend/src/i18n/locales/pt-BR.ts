@@ -3119,7 +3119,7 @@ const ptBR: Messages = {
     },
     condition: {
       blinded: 'cego', charmed: 'enfeitiçado', deafened: 'surdo', frightened: 'amedrontado', grappled: 'agarrado', incapacitated: 'incapacitado',
-      invisible: 'invisível', paralyzed: 'paralisado', petrified: 'petrificado', poisoned: 'envenenado', prone: 'caído', restrained: 'contido',
+      invisible: 'invisível', paralyzed: 'paralisado', petrified: 'petrificado', poisoned: 'envenenado', prone: 'caído', restrained: 'impedido',
       stunned: 'atordoado', unconscious: 'inconsciente', exhaustion: 'exausto',
     },
     creatureType: {
