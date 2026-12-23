@@ -4,29 +4,30 @@
  * filter them by type and rarity, create and edit them (ItemEditor), give them to a character, duplicate them,
  * and archive them. An archived item leaves the list for a list of its own,
  * where it can be restored; the copies characters carry keep working. An item
- * just saved is brought into view and marked.
+ * just saved is brought into view and marked. The example items (ExampleItems)
+ * take the list's place too, and one copied from there is a new item of the list.
  * Leaving the editor with unsaved changes asks first, whichever way out is taken.
  * From `lg` up the panel is wide: a row's actions are on its line, and the editor has two columns.
  */
 
-import { createElement, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Archive, ArchiveRestore, Copy, Gem, Gift, Loader2, Pencil, Search } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { byNamePt } from '@/utils/comparePt';
 import { cn } from '@/utils/cn';
-import { libraryIconUrl } from '@/utils/localItemIcons';
 import { useToast } from '@/contexts/ToastContext';
 import { describeEffect, kindLabel, rarityLabel } from '@/utils/itemEffectText';
 import Button from '@/components/ui/Button';
 import { ITEM_KINDS, RARITIES, type LibraryItemKind, type Rarity } from '@/utils/itemEffects';
 import SlideOver, { SlideOverClose, SlideOverTitle } from '@/components/ui/SlideOver';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
-import type { CampaignItem } from '@/types/campaignItems';
+import type { CampaignItem, CampaignItemInput } from '@/types/campaignItems';
+import ExampleItems from './ExampleItems';
 import GiveToCharacterDialog from './GiveToCharacterDialog';
 import ItemEditor from './ItemEditor';
-import { LUCIDE_ICONS, PICTURE_GROUND } from './IconPicker';
+import { ItemGlyph } from './ItemGlyph';
 
 const SEARCH_DELAY_MS = 300;
 
@@ -41,7 +42,6 @@ interface Asked {
   archived: boolean;
 }
 
-const bringIntoView = (row: HTMLLIElement | null) => row?.scrollIntoView?.({ block: 'center' });
 
 export interface ItemLibraryProps {
   isOpen: boolean;
@@ -61,8 +61,11 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   /** The search the list was last loaded for, so opening is not a change to search for. */
   const searchedFor = useRef('');
   const searchBox = useRef<HTMLInputElement>(null);
-  // The editor takes the list's place: null when closed, 'new', or the item.
-  const [editing, setEditing] = useState<CampaignItem | 'new' | null>(null);
+  // The editor takes the list's place: null when closed, 'new', the item, or what a new one starts as.
+  const [editing, setEditing] = useState<CampaignItem | 'new' | { start: CampaignItemInput } | null>(null);
+  /** Whether the examples take the list's place. */
+  const [examples, setExamples] = useState(false);
+  const examplesButton = useRef<HTMLButtonElement>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   /** What waits for the answer about unsaved changes: back to the list, or out of the library. */
@@ -72,6 +75,19 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   const [archived, setArchived] = useState(false);
   /** The item just saved, marked in the list. */
   const [savedId, setSavedId] = useState<string | null>(null);
+  /** Whether it is still to be brought into view: once, or a search that finds it again would take the focus. */
+  const toShow = useRef(false);
+  const showSaved = useCallback((row: HTMLLIElement | null) => {
+    if (!row || !toShow.current) return;
+    toShow.current = false;
+    row.scrollIntoView?.({ block: 'center' });
+    // The view it was saved from is gone, and the focus with it.
+    row.focus({ preventScroll: true });
+  }, []);
+  const markSaved = (item: CampaignItem) => {
+    toShow.current = true;
+    setSavedId(item.id);
+  };
   const [toArchive, setToArchive] = useState<CampaignItem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -207,14 +223,33 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   const saved = (item: CampaignItem) => {
     setItems((list) => [...list.filter((i) => i.id !== item.id), item].sort(byNamePt));
-    setSavedId(item.id);
+    markSaved(item);
+    setExamples(false);
     closeEditor();
     showToast(t('items.library.saved', { name: item.name }), 'success');
   };
 
+  /** Shows the item copied from an example, whatever the list was asked for. */
+  const copied = (item: CampaignItem) => {
+    setItems(filtering ? [] : (list) => [...list, item].sort(byNamePt));
+    markSaved(item);
+    setExamples(false);
+    if (filtering) ask({ q: '', kind: '', rarity: '' });
+    showToast(t('items.examples.copied', { name: item.name }), 'success');
+  };
+
+  const leaveExamples = () => {
+    setExamples(false);
+    // Once the list is back.
+    requestAnimationFrame(() => examplesButton.current?.focus());
+  };
+
   const leave = (to: 'list' | 'library') => {
     closeEditor();
-    if (to === 'library') onClose();
+    if (to === 'library') {
+      setExamples(false);
+      onClose();
+    }
   };
 
   const askToLeave = (to: 'list' | 'library') => {
@@ -236,20 +271,23 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
           <Gem className="w-5 h-5 text-brand-ink shrink-0" aria-hidden="true" />
           <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">{t('items.library.title')}</SlideOverTitle>
-          {(!filtering || editing !== null) && <span className="text-xs text-stone-gray/60">{t('items.library.count', { count: items.length })}</span>}
+          {(!filtering || editing !== null || examples) && <span className="text-xs text-stone-gray/60">{t('items.library.count', { count: items.length })}</span>}
           <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title={t('items.library.close')} />
         </div>
 
         {editing !== null ? (
           <ItemEditor
-            key={editing === 'new' ? 'new' : editing.id}
+            key={editing !== 'new' && 'id' in editing ? editing.id : 'new'}
             campaignId={campaignId}
-            item={editing === 'new' ? null : editing}
+            item={editing !== 'new' && 'id' in editing ? editing : null}
+            start={editing !== 'new' && 'start' in editing ? editing.start : undefined}
             onSaved={saved}
             onCancel={() => askToLeave('list')}
             onDirtyChange={setDirty}
             onSavingChange={setSaving}
           />
+        ) : examples ? (
+          <ExampleItems campaignId={campaignId} onBack={leaveExamples} onCopied={copied} onEdit={(start) => setEditing({ start })} />
         ) : (
           <>
             <div className="px-4 py-3 border-b border-moss-green/10 flex flex-wrap items-center gap-2">
@@ -286,7 +324,10 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                 {t('items.library.showArchived')}
               </button>
               {!archived && (
-                <Button size="sm" className="ml-auto whitespace-nowrap" onClick={() => edit('new')}>{t('items.library.newItem')}</Button>
+                <div className="ml-auto flex gap-2">
+                  <Button ref={examplesButton} size="sm" variant="secondary" className="whitespace-nowrap" onClick={() => setExamples(true)}>{t('items.examples.title')}</Button>
+                  <Button size="sm" className="whitespace-nowrap" onClick={() => edit('new')}>{t('items.library.newItem')}</Button>
+                </div>
               )}
               {/* Always there, so that what a filter leaves is read out. */}
               <div className={cn('flex basis-full items-center gap-3 text-xs', !filtering && 'sr-only')}>
@@ -313,11 +354,17 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                 <div className="text-center py-12 px-6">
                   <Gem className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" aria-hidden="true" />
                   <p className="text-sm text-stone-gray/70 break-words">{emptyReason()}</p>
+                  {!filtering && !archived && (
+                    <>
+                      <p className="mt-1 text-xs text-stone-gray/70">{t('items.examples.offer')}</p>
+                      <Button size="sm" className="mt-3" onClick={() => setExamples(true)}>{t('items.examples.see')}</Button>
+                    </>
+                  )}
                 </div>
               ) : (
                 <ul className="divide-y divide-moss-green/10">
                   {items.map((item) => (
-                    <li key={item.id} ref={item.id === savedId ? bringIntoView : undefined} aria-label={item.name} className={cn('px-4 py-2.5 flex items-start gap-3', item.id === savedId && 'bg-brand/10')}>
+                    <li key={item.id} ref={item.id === savedId ? showSaved : undefined} tabIndex={item.id === savedId ? -1 : undefined} aria-label={item.name} className={cn('px-4 py-2.5 flex items-start gap-3', item.id === savedId && 'bg-brand/10 focus:outline-hidden')}>
                       <ItemGlyph icon={item.icon} />
                       <div className="flex-1 min-w-0 lg:flex lg:items-start lg:gap-4">
                         <div className="lg:flex-1 lg:min-w-0">
@@ -408,20 +455,5 @@ function RowButton({ label, onClick, icon, disabled = false, danger = false }: {
       {icon}
       {label}
     </button>
-  );
-}
-
-/** The item's chosen icon, or the library's own. */
-function ItemGlyph({ icon }: { icon: string | null }) {
-  const picture = libraryIconUrl(icon);
-  if (picture) {
-    return <img src={picture} alt="" className={cn('w-9 h-9 p-0.5 rounded-lg object-contain shrink-0', PICTURE_GROUND)} />;
-  }
-  // A lookup, not a component made here: createElement keeps the lint's static-components rule satisfied.
-  const glyph = (icon?.startsWith('lucide:') && LUCIDE_ICONS[icon.slice('lucide:'.length)]) || Gem;
-  return (
-    <span className="w-8 h-8 rounded-full bg-moss-green/10 flex items-center justify-center shrink-0">
-      {createElement(glyph, { className: 'w-4 h-4 text-brand-ink', 'aria-hidden': true })}
-    </span>
   );
 }

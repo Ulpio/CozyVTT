@@ -1,0 +1,51 @@
+[
+  {
+    "key": "severedThread", "kind": "gloves", "rarity": "uncommon", "requiresAttunement": true, "icon": "lucide:Sparkles", "weight": 1,
+    "effects": [
+      {"id": "e1", "when": {"on": "hit", "scope": "any"}, "if": [{"is": "targetConcentrating"}], "do": {"do": "extraDamage", "dice": "1d6", "damageType": "psychic"}, "limit": {"kind": "always"}}
+    ]
+  },
+  {
+    "key": "bitterMarsh", "kind": "cloak", "rarity": "rare", "requiresAttunement": true, "icon": "lucide:Shirt", "weight": 2,
+    "effects": [
+      {"id": "e1", "when": {"on": "always"}, "if": [], "do": {"do": "damageDefense", "defense": "resistance", "damageType": "poison"}, "limit": {"kind": "always"}},
+      {"id": "e2", "when": {"on": "always"}, "if": [], "do": {"do": "conditionImmunity", "condition": "poisoned"}, "limit": {"kind": "always"}}
+    ]
+  },
+  {
+    "key": "stubbornWasps", "kind": "staff", "rarity": "uncommon", "requiresAttunement": false, "icon": "lucide:Wand", "weight": 1, "spellSlugs": ["misseis-magicos", "magic-missile"],
+    "effects": [
+      {"id": "e1", "when": {"on": "always"}, "if": [], "do": {"do": "grantSpell", "spell": {"bookId": "", "slug": "", "name": ""}, "dc": "wearer", "attackBonus": "wearer", "chargeCost": 1}, "limit": {"kind": "charges", "max": 3, "recharge": "long"}}
+    ]
+  },
+  {
+    "key": "lateHarvest", "kind": "belt", "rarity": "uncommon", "requiresAttunement": false, "weight": 1,
+    "effects": [
+      {"id": "e1", "when": {"on": "kill"}, "if": [], "do": {"do": "heal", "amount": "1d6", "temporary": false}, "limit": {"kind": "always"}}
+    ]
+  },
+  {
+    "key": "stoneMule", "kind": "bracers", "rarity": "rare", "requiresAttunement": true, "icon": "lucide:Shield", "weight": 2,
+    "effects": [
+      {"id": "e1", "when": {"on": "always"}, "if": [], "do": {"do": "ability", "ability": "str", "mode": "set", "value": 19}, "limit": {"kind": "always"}}
+    ]
+  },
+  {
+    "key": "patientEmber", "kind": "amulet", "rarity": "uncommon", "requiresAttunement": false, "icon": "lucide:Gem", "weight": 0.5,
+    "effects": [
+      {"id": "e1", "when": {"on": "turnStart"}, "if": [], "do": {"do": "heal", "amount": "1d4", "temporary": true}, "limit": {"kind": "always"}}
+    ]
+  },
+  {
+    "key": "shortsightedOwl", "kind": "helmet", "rarity": "rare", "requiresAttunement": true, "icon": "lucide:Crown", "weight": 3,
+    "effects": [
+      {"id": "e1", "when": {"on": "always"}, "if": [], "do": {"do": "critRange", "min": 19}, "limit": {"kind": "always"}}
+    ]
+  },
+  {
+    "key": "quickRoot", "kind": "ring", "rarity": "rare", "requiresAttunement": true, "icon": "lucide:Gem",
+    "effects": [
+      {"id": "e1", "when": {"on": "hit", "scope": "melee"}, "if": [], "do": {"do": "applyCondition", "condition": "restrained", "save": {"ability": "str", "dc": 13}, "rounds": 1}, "limit": {"kind": "oncePerTurn"}}
+    ]
+  }
+]

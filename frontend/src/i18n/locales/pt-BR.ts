@@ -3258,6 +3258,55 @@ const ptBR: Messages = {
       giveChoose: 'Escolha um personagem',
       giveNobody: 'Nenhum personagem de 5E nesta campanha ainda.',
     },
+    examples: {
+      title: 'Exemplos',
+      back: 'Voltar à biblioteca',
+      intro: 'Itens prontos para copiar. A cópia é um item como os outros: você pode mudar tudo nela.',
+      offer: 'Quer começar por um item pronto?',
+      see: 'Ver exemplos prontos',
+      attunement: 'exige sintonização',
+      copy: 'Copiar para a biblioteca',
+      copied: 'Copiado para a biblioteca: {{name}}',
+      spell: 'Mísseis Mágicos',
+      spellMissing: 'Os livros desta campanha não têm a magia {{name}}. Escolha outra para usar este exemplo.',
+      spellFailed: 'Não foi possível procurar a magia {{name}} nos livros.',
+      chooseSpell: 'Escolher outra magia',
+      retry: 'Tentar de novo',
+      text: {
+        severedThread: {
+          name: 'Luvas do Fio Cortado',
+          description: 'Costuradas com a linha de uma rede que ninguém conseguiu remendar. Os dedos procuram sozinhos o fio que segura uma magia.',
+        },
+        bitterMarsh: {
+          name: 'Capa do Brejo Amargo',
+          description: 'O tecido nunca seca de todo e cheira a raiz fervida. Quem a veste se acostuma com o gosto das coisas ruins.',
+        },
+        stubbornWasps: {
+          name: 'Varinha das Vespas Teimosas',
+          description: 'Zumbe quando fica muito tempo guardada. O que sai dela não erra o caminho.',
+        },
+        lateHarvest: {
+          name: 'Cinto da Colheita Tardia',
+          description: 'Um nó de palha trançada no lugar da fivela. A cada inimigo que cai, a palha fica verde por um instante.',
+        },
+        stoneMule: {
+          name: 'Braceletes da Mula de Pedra',
+          description: 'Dois aros de granito sem emenda, pesados até alguém tentar erguer outra coisa com eles.',
+        },
+        patientEmber: {
+          name: 'Amuleto da Brasa Paciente',
+          description: 'Uma brasa presa em vidro que não queima nem apaga. Ela aquece quem a carrega sempre que chega a hora de agir.',
+        },
+        shortsightedOwl: {
+          name: 'Elmo da Coruja Míope',
+          description: 'De longe tudo é borrão. De perto, a fresta certa na guarda do inimigo aparece antes do resto.',
+        },
+        quickRoot: {
+          name: 'Anel da Raiz Ligeira',
+          description: 'Um broto enrolado no dedo que nunca floresce. No golpe, ele cresce depressa e abraça o que encontra.',
+        },
+      },
+    },
     editor: {
       newTitle: 'Novo item',
       editTitle: 'Editar item',

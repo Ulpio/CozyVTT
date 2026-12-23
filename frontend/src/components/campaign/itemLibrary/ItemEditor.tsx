@@ -31,6 +31,8 @@ interface ItemEditorProps {
   campaignId: string;
   /** The item being edited, or null for a new one. */
   item: CampaignItem | null;
+  /** What a new item starts as: an example to finish. */
+  start?: CampaignItemInput;
   onSaved: (item: CampaignItem) => void;
   onCancel: () => void;
   /** Told whether there are changes that leaving would lose. */
@@ -49,20 +51,21 @@ function readAmount(text: string): number | undefined {
 
 const refOf = (entry: PickedEntry | null): BookRef | undefined => (entry ? { bookId: entry.bookId, slug: entry.slug } : undefined);
 
-export default function ItemEditor({ campaignId, item, onSaved, onCancel, onDirtyChange, onSavingChange }: ItemEditorProps) {
+export default function ItemEditor({ campaignId, item, start, onSaved, onCancel, onDirtyChange, onSavingChange }: ItemEditorProps) {
   const { t } = useTranslation();
   const ids = useId();
-  const [name, setName] = useState(item?.name ?? '');
-  const [kind, setKind] = useState<LibraryItemKind>(item?.kind ?? 'other');
-  const [rarity, setRarity] = useState<Rarity>(item?.rarity ?? 'common');
-  const [requiresAttunement, setRequiresAttunement] = useState(item?.requiresAttunement ?? false);
-  const [baseWeapon, setBaseWeapon] = useState<PickedEntry | null>(item?.baseWeaponRef ?? null);
-  const [baseArmor, setBaseArmor] = useState<PickedEntry | null>(item?.baseArmorRef ?? null);
-  const [weight, setWeight] = useState(item?.weight != null ? poundsToShown(item.weight) : '');
-  const [value, setValue] = useState(item?.value != null ? String(item.value) : '');
-  const [icon, setIcon] = useState(item?.icon ?? '');
-  const [description, setDescription] = useState(item?.description ?? '');
-  const [effects, setEffects] = useState<ItemEffect[]>(item?.effects ?? []);
+  const from = item ?? start;
+  const [name, setName] = useState(from?.name ?? '');
+  const [kind, setKind] = useState<LibraryItemKind>(from?.kind ?? 'other');
+  const [rarity, setRarity] = useState<Rarity>(from?.rarity ?? 'common');
+  const [requiresAttunement, setRequiresAttunement] = useState(from?.requiresAttunement ?? false);
+  const [baseWeapon, setBaseWeapon] = useState<PickedEntry | null>(from?.baseWeaponRef ?? null);
+  const [baseArmor, setBaseArmor] = useState<PickedEntry | null>(from?.baseArmorRef ?? null);
+  const [weight, setWeight] = useState(from?.weight != null ? poundsToShown(from.weight) : '');
+  const [value, setValue] = useState(from?.value != null ? String(from.value) : '');
+  const [icon, setIcon] = useState(from?.icon ?? '');
+  const [description, setDescription] = useState(from?.description ?? '');
+  const [effects, setEffects] = useState<ItemEffect[]>(from?.effects ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

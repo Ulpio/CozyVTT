@@ -3257,6 +3257,55 @@ const en = {
       giveChoose: 'Choose a character',
       giveNobody: 'No 5E character in this campaign yet.',
     },
+    examples: {
+      title: 'Examples',
+      back: 'Back to the library',
+      intro: 'Ready-made items to copy. The copy is an item like any other: you can change everything in it.',
+      offer: 'Would you like to start from a ready-made item?',
+      see: 'See the examples',
+      attunement: 'requires attunement',
+      copy: 'Copy to the library',
+      copied: 'Copied to the library: {{name}}',
+      spell: 'Magic Missile',
+      spellMissing: "This campaign's books do not have the spell {{name}}. Choose another to use this example.",
+      spellFailed: 'The spell {{name}} could not be looked up in the books.',
+      chooseSpell: 'Choose another spell',
+      retry: 'Try again',
+      text: {
+        severedThread: {
+          name: 'Gloves of the Severed Thread',
+          description: 'Sewn with the line of a net nobody could mend. The fingers find by themselves the thread that holds a spell.',
+        },
+        bitterMarsh: {
+          name: 'Cloak of the Bitter Marsh',
+          description: 'The cloth never quite dries and smells of boiled roots. Whoever wears it grows used to the taste of bad things.',
+        },
+        stubbornWasps: {
+          name: 'Wand of the Stubborn Wasps',
+          description: 'It hums when it is put away for too long. What comes out of it does not lose its way.',
+        },
+        lateHarvest: {
+          name: 'Belt of the Late Harvest',
+          description: 'A knot of braided straw where the buckle should be. With each enemy that falls, the straw turns green for a moment.',
+        },
+        stoneMule: {
+          name: 'Bracers of the Stone Mule',
+          description: 'Two hoops of seamless granite, heavy until someone tries to lift anything else with them.',
+        },
+        patientEmber: {
+          name: 'Amulet of the Patient Ember',
+          description: 'An ember held in glass that neither burns nor goes out. It warms its bearer whenever it is time to act.',
+        },
+        shortsightedOwl: {
+          name: 'Helm of the Shortsighted Owl',
+          description: "From afar everything is a blur. Up close, the right gap in an enemy's guard shows before the rest.",
+        },
+        quickRoot: {
+          name: 'Ring of the Quick Root',
+          description: 'A sprout curled around the finger that never blooms. On a blow it grows fast and holds whatever it meets.',
+        },
+      },
+    },
     editor: {
       newTitle: 'New item',
       editTitle: 'Edit item',

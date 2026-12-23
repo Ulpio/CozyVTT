@@ -199,6 +199,20 @@ describe('leaving the item editor', () => {
     expect(shown[shown.length - 1]).toBe(rowOf('Lâmina da Vigília!'));
     expect(rowOf('Lâmina da Vigília!').className).toMatch(/bg-brand/);
     expect(rowOf('Anel do Sereno').className).not.toMatch(/bg-brand/);
+    expect(rowOf('Lâmina da Vigília!')).toHaveFocus();
+  });
+
+  it('leaves the focus in the search that finds the saved item again', async () => {
+    const user = await edit();
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(rowOf('Lâmina da Vigília!')).toHaveFocus());
+    const search = screen.getByRole('searchbox', { name: 'Buscar itens' });
+    api.listCampaignItems.mockResolvedValueOnce({ items: [] });
+    await user.type(search, 'x');
+    await waitFor(() => expect(screen.queryByRole('listitem')).not.toBeInTheDocument());
+    await user.clear(search);
+    await screen.findByText('Lâmina da Vigília');
+    expect(search).toHaveFocus();
   });
 });
 
@@ -352,5 +366,113 @@ describe('filtering by type and rarity', () => {
     await user.selectOptions(rarityFilter(), 'rare');
     await waitFor(() => expect(names()).toEqual(['Capa Rara']));
     expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { q: 'capa', rarity: 'rare' });
+  });
+});
+
+describe('the example items', () => {
+  const SPELL = { id: 'livro:misseis-magicos', bookId: 'livro', type: 'spell', slug: 'misseis-magicos', name: 'Mísseis Mágicos', nameEn: 'Magic Missile' };
+  const WAND = 'Varinha das Vespas Teimosas';
+  const stored: CampaignItem[] = [];
+
+  beforeEach(() => {
+    stored.length = 0;
+    api.listCampaignItems.mockImplementation(async (_c: string, p: { q?: string; archived?: boolean }) => ({ items: p.q || p.archived ? [] : [...stored] }));
+    api.createCampaignItem.mockImplementation(async (_c: string, input: Partial<CampaignItem>) => {
+      const made = item({ ...input, id: `made-${stored.length}` });
+      stored.push(made);
+      return { item: made };
+    });
+    api.searchCompendium.mockResolvedValue({ items: [SPELL], total: 1 });
+  });
+
+  async function openExamples() {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ver exemplos prontos' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Exemplos' })).toHaveFocus());
+    return user;
+  }
+
+  it('open from the empty library, each with its sentences, and one is copied as a normal item', async () => {
+    const user = await openExamples();
+    expect(screen.getAllByRole('listitem', { name: /./ })).toHaveLength(8);
+    const row = within(rowOf('Luvas do Fio Cortado'));
+    expect(row.getByText('Ao acertar, se o alvo estiver concentrando: +1d6 de dano psíquico.')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Copiar para a biblioteca' }));
+
+    expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ name: 'Luvas do Fio Cortado', kind: 'gloves', requiresAttunement: true }));
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    const copy = rowOf('Luvas do Fio Cortado');
+    expect(copy.className).toMatch(/bg-brand/);
+    expect(copy).toHaveFocus();
+    expect(within(copy).getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith('Copiado para a biblioteca: Luvas do Fio Cortado', 'success');
+  });
+
+  it('open from the button too, and a copy is shown whatever was searched', async () => {
+    stored.push(item());
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'zzz');
+    await waitFor(() => expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    await user.click(within(rowOf('Cinto da Colheita Tardia')).getByRole('button', { name: 'Copiar para a biblioteca' }));
+    await waitFor(() => expect(rowOf('Cinto da Colheita Tardia')).toHaveFocus());
+    expect(rowOf('Lâmina da Vigília')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Buscar itens' })).toHaveValue('');
+  });
+
+  it('go back to the list and to the button that opened them', async () => {
+    stored.push(item());
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    await user.click(screen.getByRole('button', { name: 'Voltar à biblioteca' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Exemplos' })).toHaveFocus());
+    expect(rowOf('Lâmina da Vigília')).toBeInTheDocument();
+  });
+
+  it("casts the spell of the campaign's books", async () => {
+    const user = await openExamples();
+    expect(api.searchCompendium).toHaveBeenCalledWith(expect.objectContaining({ type: 'spell', campaignId: 'campaign-1', slugs: 'misseis-magicos,magic-missile' }));
+    const copy = within(rowOf(WAND)).getByRole('button', { name: 'Copiar para a biblioteca' });
+    await waitFor(() => expect(copy).toBeEnabled());
+    await user.click(copy);
+    const { effects } = api.createCampaignItem.mock.calls[0][1] as CampaignItem;
+    expect(effects[0].do).toMatchObject({ do: 'grantSpell', spell: { bookId: 'livro', slug: 'misseis-magicos', name: 'Mísseis Mágicos' } });
+  });
+
+  it('say when the books do not have the spell, and let the GM choose another in the editor', async () => {
+    api.searchCompendium.mockResolvedValue({ items: [], total: 0 });
+    const user = await openExamples();
+    const row = within(rowOf(WAND));
+    expect(await row.findByText('Os livros desta campanha não têm a magia Mísseis Mágicos. Escolha outra para usar este exemplo.')).toBeInTheDocument();
+    expect(row.queryByRole('button', { name: 'Copiar para a biblioteca' })).not.toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Escolher outra magia' }));
+    expect(screen.getByLabelText('Nome')).toHaveValue(WAND);
+    expect(screen.getByRole('button', { name: 'Salvar' })).toHaveAccessibleDescription(/escolha a magia/);
+    // Nothing of the GM's to lose yet: back to the examples with no question.
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(rowOf(WAND)).toBeInTheDocument();
+    expect(api.createCampaignItem).not.toHaveBeenCalled();
+  });
+
+  it('say when the books could not be read, and try again', async () => {
+    api.searchCompendium.mockRejectedValueOnce(new Error('offline'));
+    const user = await openExamples();
+    const row = within(rowOf(WAND));
+    expect(await row.findByText('Não foi possível procurar a magia Mísseis Mágicos nos livros.')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Tentar de novo' }));
+    await waitFor(() => expect(row.getByRole('button', { name: 'Copiar para a biblioteca' })).toBeEnabled());
+  });
+
+  it('stay open with the reason when a copy fails', async () => {
+    api.createCampaignItem.mockRejectedValue(new Error('offline'));
+    const user = await openExamples();
+    await user.click(within(rowOf('Cinto da Colheita Tardia')).getByRole('button', { name: 'Copiar para a biblioteca' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível concluir. Tente de novo.');
+    expect(rowOf('Cinto da Colheita Tardia')).toBeInTheDocument();
   });
 });
