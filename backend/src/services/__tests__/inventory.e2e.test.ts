@@ -388,6 +388,19 @@ describe('opening a pack', () => {
     expect((await data()).inventory.filter((i: any) => i.name === 'Flechas')).toEqual([expect.objectContaining({ quantity: 20, weight: 0.05 })]);
   });
 
+  it('adds what a pack holds beside a library item, never to it', async () => {
+    await setSheet((s) => {
+      s.inventory = [
+        { id: 'pack', name: 'Pacote de Explorador', quantity: 1, compendiumRef: ref('pacote-de-explorador') },
+        { id: 'lib', name: 'Poção', quantity: 1, campaignItemId: 'ci-potion', compendiumRef: ref('tocha') },
+      ];
+    });
+    ok(await openPack(campaignId, p1, fighterId, 'pack'));
+    const s = await data();
+    expect(item(s, 'lib').quantity).toBe(1);
+    expect(s.inventory.find((i: any) => i.name === 'Tocha')).toMatchObject({ quantity: 10 });
+  });
+
   it('opens one of several packs', async () => {
     await setSheet((s) => { s.inventory.push({ id: 'pack', name: 'Pacote de Explorador', quantity: 2, compendiumRef: ref('pacote-de-explorador') }); });
     ok(await openPack(campaignId, p1, fighterId, 'pack'));

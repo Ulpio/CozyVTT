@@ -670,6 +670,20 @@ describe('saving the sheet', () => {
     (await signedIn(who === 'gm' ? gmEmail : playerEmail)).put(`/api/characters/${characterId}`).send({ data: whole(inventory) });
   const needs = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, quantity: 1, requiresAttunement: true, ...extra });
 
+  it("a player's save lowers a library item's quantity and never raises it; the GM's does", async () => {
+    const id = await libraryItem('potion', { kind: 'consumable' });
+    const potion = (quantity: number, over: Record<string, unknown> = {}) => ({ id: 'p', name: 'Poção', quantity, campaignItemId: id, ...over });
+    const quantities = async () => (await data()).inventory.map((i: any) => [i.quantity, i.campaignItemId === id]);
+    await setInventory([potion(1)]);
+    expect((await save('player', [potion(50), potion(50), { id: 'rope', name: 'Corda', quantity: 9 }])).status).toBe(200);
+    expect(await quantities()).toEqual([[1, true], [50, false], [9, false]]);
+    expect((await save('gm', [potion(5)])).status).toBe(200);
+    expect(await quantities()).toEqual([[5, true]]);
+    expect((await save('player', [potion(2)])).status).toBe(200);
+    expect((await save('player', [potion(5)])).status).toBe(200);
+    expect(await quantities()).toEqual([[2, true]]);
+  });
+
   it('a save of the sheet as it is keeps the library item, its uses, attunement and the worn slot', async () => {
     const amulet = await libraryItem('amulet', { requiresAttunement: true });
     const worn = { id: 'amu', name: 'Amuleto', quantity: 1, slot: 'neck', campaignItemId: amulet, requiresAttunement: true, attuned: true, effectUses: { fx: 1 } };

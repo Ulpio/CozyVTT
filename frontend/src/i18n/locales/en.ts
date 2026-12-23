@@ -1480,6 +1480,7 @@ const en = {
   },
 
   sheet5eEditor: {
+    onlyGmRaises: 'Only the GM raises it',
     save: 'Save',
     saving: 'Saving...',
     cancel: 'Cancel',

@@ -731,7 +731,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const sheetSystem = character.gameSystem;
     // A save by anyone but the GM keeps what only the server changes on a
     // library item's entry (which item it is, attunement, uses spent) as
-    // stored, and the GM's does on what names another campaign's item;
+    // stored and never raises its quantity, and the GM's does on what names another campaign's item;
     // rules/inventory/libraryFields.ts.
     const keepsLibraryFields = data !== undefined && sheetSystem === 'FIFTH_EDITION';
     let ownLibrary: Set<string> | undefined;

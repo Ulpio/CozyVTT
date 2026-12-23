@@ -1481,6 +1481,7 @@ const ptBR: Messages = {
   },
 
   sheet5eEditor: {
+    onlyGmRaises: 'Só o mestre aumenta',
     save: 'Salvar',
     saving: 'Salvando...',
     cancel: 'Cancelar',

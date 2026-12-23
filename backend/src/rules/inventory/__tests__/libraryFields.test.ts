@@ -7,7 +7,7 @@ const ring = (over: Partial<Item> = {}): Item => ({
 const stored = (inventory: Item[]) => ({ name: 'Ladina', inventory });
 
 describe('keepLibraryFields (a save by anyone but the GM)', () => {
-  it('keeps the four library fields of a library entry as stored, whatever was sent', () => {
+  it('keeps the library fields of a library entry as stored, whatever was sent', () => {
     const sent = [ring({ campaignItemId: 'other', requiresAttunement: false, attuned: false, effectUses: { fx: 0 }, name: 'Renamed' })];
     expect(keepLibraryFields(sent, stored([ring()]))).toEqual([ring({ name: 'Renamed' })]);
   });
@@ -50,6 +50,37 @@ describe('keepLibraryFields (a save by anyone but the GM)', () => {
     expect(out[1]).toEqual(ring({ id: 's', campaignItemId: 'ci-far' }));
     expect(out[2]).not.toHaveProperty('campaignItemId');
     expect(out[3]).toEqual(sent[3]);
+  });
+
+  it('a library entry cannot be made to stand for a book item, whose stack the rules add to', () => {
+    const compendiumRef = { bookId: 'livro', slug: 'flechas-20' };
+    expect(keepLibraryFields([ring({ compendiumRef })], stored([ring()]))).toEqual([ring()]);
+  });
+
+  describe('the quantity of a library entry', () => {
+    const potion = (quantity?: number, over: Partial<Item> = {}): Item => ({ id: 'p', name: 'Poção', campaignItemId: 'ci-potion', ...(quantity === undefined ? {} : { quantity }), ...over });
+    const kept = (sent: Item[], before: Item[], own?: Set<string>) => keepLibraryFields(sent, stored(before), own)!.map((i) => i.quantity);
+
+    it('goes down and never above the stored one, none being one', () => {
+      expect(kept([potion(50)], [potion(3)])).toEqual([3]);
+      expect(kept([potion(2)], [potion(3)])).toEqual([2]);
+      expect(kept([potion(0)], [potion(3)])).toEqual([0]);
+      expect(kept([potion(50)], [potion()])).toEqual([1]);
+      expect(kept([potion()], [potion(0)])).toEqual([0]);
+      expect(kept([potion()], [potion()])).toEqual([undefined]);
+    });
+
+    it('does not add up over entries sharing an id or an item', () => {
+      const twice = keepLibraryFields([potion(3), potion(3), potion(9, { id: 'new' })], stored([potion(3)]))!;
+      expect(twice.map((i) => [i.quantity, i.campaignItemId])).toEqual([[3, 'ci-potion'], [3, undefined], [9, undefined]]);
+      expect(kept([potion(9), potion(9, { id: 'q' })], [potion(1), potion(2, { id: 'q' })])).toEqual([1, 2]);
+    });
+
+    it('is free on a plain entry, and for the GM on an item of the campaign alone', () => {
+      expect(kept([{ id: 'r', name: 'Corda', quantity: 9 }], [{ id: 'r', name: 'Corda', quantity: 1 }])).toEqual([9]);
+      expect(kept([potion(9)], [potion(1)], new Set(['ci-potion']))).toEqual([9]);
+      expect(kept([potion(9)], [potion(1)], new Set())).toEqual([1]);
+    });
   });
 
   it('reads no stored sheet, or one without an inventory, as having no entries', () => {

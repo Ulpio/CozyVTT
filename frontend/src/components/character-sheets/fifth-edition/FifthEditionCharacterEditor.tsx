@@ -35,6 +35,7 @@ import { apiErrorMessage, errorSummary } from '@/utils/errors';
 import { FIFTH_EDITION_CONDITIONS } from '@/utils/conditions';
 import { collectSheetFeatures, readFeatureEntriesForEditing } from '@/utils/featureEntries';
 import { useServerConfigQuery } from '@/hooks/queries';
+import { useIsCampaignGm } from '@/hooks/useIsCampaignGm';
 import { tokenPictureProblem, uploadTokenPicture } from '@/utils/tokenPicture';
 import NumberField from '../../ui/NumberField';
 import DistanceInput from '../../ui/DistanceInput';
@@ -361,6 +362,7 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<TabId>('stats');
   const sheetTabsId = useId();
+  const isGm = useIsCampaignGm(character.campaignId);
   const [isSaving, setIsSaving] = useState(false);
   const [showColorPicker, setShowColorPicker] = useState(false);
   // Set when the last change to the cantrips box was turned away for adding one entry too many.
@@ -2783,6 +2785,17 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
     </div>
   );
 
+  /**
+   * The most of an item the box takes, when it is one of the campaign's library
+   * and the viewer is not its GM: what is stored, which the server holds a
+   * save to. How many there are is how many uses the GM gave.
+   */
+  const mostOf = (item: NonNullable<FifthEditionFormData['inventory']>[number]): number | undefined => {
+    if (isGm || !item.campaignItemId) return undefined;
+    const stored = data?.inventory?.find((i) => i.id === item.id);
+    return (stored ?? item).quantity ?? 1;
+  };
+
   // Render Inventory tab
   const renderInventoryTab = () => (
     <div className="space-y-6">
@@ -2844,7 +2857,9 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
         </div>
         <ListLimitNote full={listIsFull(formData.inventory)} />
         <div className="space-y-3">
-          {(formData.inventory || []).map((item, index) => (
+          {(formData.inventory || []).map((item, index) => {
+            const most = mostOf(item);
+            return (
             <div key={index} className="bg-paper border border-ink/20 rounded-lg p-3 space-y-2">
               <div className="flex items-start justify-between">
                 <span className="mr-2 mt-0.5"><ItemIcon item={item} size={28} /></span>
@@ -2876,11 +2891,14 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                   <NumberField
                     id={`item-${index}-quantity`}
                     min={0}
+                    max={most}
+                    aria-describedby={most === undefined ? undefined : `item-${index}-quantity-most`}
                     value={item.quantity}
-                    onChange={(v: number) => updateField(`inventory.${index}.quantity`, v)}
+                    onChange={(v: number) => updateField(`inventory.${index}.quantity`, Math.min(v, most ?? v))}
                     className="w-full px-2 py-1 border border-ink/20 rounded-sm text-center focus:outline-hidden focus:ring-2 focus:ring-brand"
-                  fallback={1}
+                  fallback={Math.min(1, most ?? 1)}
                   />
+                  {most !== undefined && <p id={`item-${index}-quantity-most`} className="mt-1 text-xs text-ink-muted">{t('sheet5eEditor.onlyGmRaises')}</p>}
                 </div>
                 <div>
                   <label htmlFor={`item-${index}-weight`} className="block text-xs font-semibold text-ink-secondary mb-1">{t('sheet5eEditor.weightLb')}</label>
@@ -2959,7 +2977,8 @@ export const FifthEditionCharacterEditor: React.FC<FifthEditionCharacterEditorPr
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
           {(!formData.inventory || formData.inventory.length === 0) && (
             <div className="text-sm text-ink-muted italic">{t('sheet5eEditor.noItemsYet')}</div>
           )}

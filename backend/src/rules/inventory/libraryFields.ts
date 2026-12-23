@@ -5,8 +5,10 @@
  * item's id, whether it needs attunement, whether the character is attuned to
  * it, and the uses spent of its effects. Attuning goes through the server
  * (three items at most) and uses are spent by the rules, so a sheet saved by
- * anyone but the GM keeps those four as stored on each library entry; an
- * entry that is not a library one cannot become one, nor carry uses. The GM
+ * anyone but the GM keeps those four as stored on each library entry, and the
+ * book item it stands for, whose stack the rules add to; an entry that is not
+ * a library one cannot become one, nor carry uses. How many there are is a
+ * limit of use too: that save lowers it and never raises it. The GM
  * changes them on what names an item of the campaign the sheet is in, and
  * nothing of another campaign's: a stored link is thus always one that
  * campaign's own GM gave, so a character that leaves and returns keeps it.
@@ -16,7 +18,7 @@ import type { Item } from '../../utils/inventory';
 
 export const MAX_ATTUNED = 3;
 
-const LIBRARY_FIELDS = ['campaignItemId', 'requiresAttunement', 'attuned', 'effectUses'] as const;
+const LIBRARY_FIELDS = ['campaignItemId', 'requiresAttunement', 'attuned', 'effectUses', 'compendiumRef'] as const;
 
 function storedEntries(stored: unknown): Map<string, Item> {
   const inventory = (stored as { inventory?: unknown } | null)?.inventory;
@@ -51,6 +53,9 @@ export function keepLibraryFields(sent: Item[] | undefined, stored: unknown, own
         if (was[field] === undefined) delete out[field];
         else (out as unknown as Record<string, unknown>)[field] = was[field];
       }
+      // An absent quantity is one.
+      const most = was.quantity ?? 1;
+      if ((out.quantity ?? 1) > most) out.quantity = most;
     } else {
       if (out.campaignItemId !== undefined) delete out.attuned;
       delete out.campaignItemId;
