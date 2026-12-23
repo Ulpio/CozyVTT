@@ -5,12 +5,12 @@
  * rays, the first roll or hit a chosen effect applies to takes it (itemUse.ts).
  */
 
-import type { ActionCardTarget, CardModifier, DamagePart, RollNumbers, UndoRecord } from '../../rules/actions/actionCard';
-import { hitChance } from '../../rules/actions/attackRoll';
+import type { ActionCardTarget, AttackResult, CardModifier, DamagePart, RollNumbers, UndoRecord } from '../../rules/actions/actionCard';
+import { attackHits, hitChance, type AttackRoll } from '../../rules/actions/attackRoll';
 import type { ActionOption, ItemOption, NumberOrigin, ResolvedActionSpec } from '../../rules/actions/catalogue';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
-import { armourModifiers, attackModifiers, attackTriggered, hitEffects, optionalEffects } from '../../rules/effects/modifiers';
+import { armourModifiers, attackModifiers, attackTriggered, critStopper, hitEffects, optionalEffects } from '../../rules/effects/modifiers';
 import type { ActiveEffect, AttackFacts, MomentContext } from '../../rules/effects/types';
 import { sharesCharges } from '../../utils/itemEffects';
 import { MAX_ITEM_EFFECTS } from '../../validators/actions';
@@ -106,8 +106,8 @@ interface Aim {
 export interface Aimed {
   bonus: number;
   mode: RollMode;
-  ac: number;
-  critMin: number;
+  /** What the roll does to the target: a critical its items stop is a plain hit. */
+  land(roll: AttackRoll): Pick<AttackResult, 'hit' | 'critical' | 'critStoppedBy'>;
   /** What the hit adds: a flat bonus for the first damage line (0 when there is none) and lines of its own, rolled by `roll` with what the hit heals. */
   hit(critical: boolean, hasDamage: boolean): { flat: number; roll(rng: Rng): DamagePart[] };
   miss(): void;
@@ -152,7 +152,10 @@ export class AttackItems {
     const total = bonus + found.bonus.reduce((sum, b) => sum + b.value, 0);
     const lowest = crit?.value ?? critMin;
 
-    const armour = armourAgainst(target, targetSheet, { self: before.target!, target: self, distanceFeet, rollMode: mode, damageTypes });
+    const against: MomentContext = { self: before.target!, target: self, distanceFeet, rollMode: mode, damageTypes };
+    const armour = armourAgainst(target, targetSheet, against);
+    const stopper = critStopper(targetSheet?.active ?? [], against);
+    if (targetSheet?.active?.some(({ effect }) => effect.do.do === 'critImmunity')) entry.critGuarded = true;
     const numbers: RollNumbers = { ...armour, hitChance: hitChance(total, armour.ac, mode, lowest) };
     const earlier = this.rolls.get(entry.tokenId);
     if (earlier) earlier.push(numbers);
@@ -178,8 +181,10 @@ export class AttackItems {
     return {
       bonus: total,
       mode,
-      ac: armour.ac,
-      critMin: lowest,
+      land: (roll) => {
+        const result = attackHits(roll, armour.ac, lowest);
+        return result.critical && stopper ? { hit: true, critical: false, critStoppedBy: stopper.itemName } : result;
+      },
       bring,
       hit: (critical, hasDamage) => this.hit(entry, ctx, chosen, critical, hasDamage, bring),
       // A note of the attack itself is told though it missed.

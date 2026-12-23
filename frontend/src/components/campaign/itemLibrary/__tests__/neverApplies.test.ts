@@ -15,7 +15,7 @@ const roll = (on: 'attack' | 'save' | 'skill'): EffectAction => ({ do: 'rollMode
 
 const PASSIVE: EffectAction[] = [
   bonus('ac'), bonus('save'), bonus('skill'), bonus('initiative'),
-  defaultAction('damageDefense'), defaultAction('conditionImmunity'), defaultAction('ability'), defaultAction('speed'),
+  defaultAction('damageDefense'), defaultAction('conditionImmunity'), defaultAction('ability'), defaultAction('speed'), defaultAction('critImmunity'),
   roll('save'), roll('skill'),
 ];
 
@@ -73,7 +73,7 @@ describe('neverApplies', () => {
   const OWN = { do: ['heal', 'grantSpell', 'note'], bonus: [], roll: [] };
   const ENGINE: Record<EffectTrigger['on'], { do: string[]; bonus: string[]; roll: string[] }> = {
     always: {
-      do: ['bonus', 'extraDamage', 'damageDefense', 'conditionImmunity', 'rollMode', 'applyCondition', 'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'note'],
+      do: ['bonus', 'extraDamage', 'damageDefense', 'conditionImmunity', 'rollMode', 'applyCondition', 'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'critImmunity', 'note'],
       bonus: ['attack', 'damage', 'ac', 'save', 'spellDc', 'spellAttack', 'skill', 'initiative'],
       roll: ['attack', 'save', 'skill'],
     },

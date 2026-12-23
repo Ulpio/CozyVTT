@@ -285,11 +285,13 @@ export type ActionMonsterState = 'unharmed' | 'wounded' | 'badly-wounded' | 'dow
 
 export interface ActionAttackResult {
   d20s: number[];
-  /** Absent, with no `d20s`, when it would tell something of a masked target. */
+  /** Absent, with no `d20s`, when it would tell something of a masked target, or of the target's items. */
   natural?: number;
   total: number;
   hit: boolean;
   critical: boolean;
+  /** The target's item that made a critical hit a plain one; sent to the GM and the target's own player. */
+  critStoppedBy?: string;
   numbers?: ActionRollNumbers;
 }
 

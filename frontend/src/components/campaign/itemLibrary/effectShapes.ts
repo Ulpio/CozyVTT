@@ -28,7 +28,7 @@ export const CONDITION_KINDS = [
 ] as const;
 export const ACTIONS = [
   'bonus', 'extraDamage', 'damageDefense', 'conditionImmunity', 'rollMode', 'applyCondition',
-  'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'note',
+  'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'critImmunity', 'note',
 ] as const;
 export const BONUS_TARGETS = ['attack', 'damage', 'ac', 'save', 'spellDc', 'spellAttack', 'skill', 'initiative'] as const;
 export const LIMITS = ['always', 'charges', 'oncePerTurn', 'oncePerRest'] as const;
@@ -126,6 +126,8 @@ export function defaultAction(kind: EffectAction['do']): EffectAction {
       return { do: 'speed', amount: 10 };
     case 'critRange':
       return { do: 'critRange', min: 19 };
+    case 'critImmunity':
+      return { do: 'critImmunity' };
     case 'note':
       return { do: 'note', text: '' };
   }

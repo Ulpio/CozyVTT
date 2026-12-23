@@ -1052,6 +1052,7 @@ const ptBR: Messages = {
     hit: 'Acertou',
     miss: 'Errou',
     critical: 'Crítico!',
+    critStopped: 'O crítico virou um acerto normal ({{label}})',
     advantage: 'vantagem',
     disadvantage: 'desvantagem',
     disadvantageLongRange: 'desvantagem: longe',
@@ -3203,6 +3204,7 @@ const ptBR: Messages = {
       grantSpell_other: 'pode conjurar {{name}} gastando {{count}} cargas',
       speed: '{{amount, metres}} m de deslocamento',
       critRange: 'crítico em {{min}}–20',
+      critImmunity: 'acertos críticos contra você viram acertos normais',
     },
     limit: {
       charges_one: ' ({{count}} carga, recarrega no descanso {{rest}})',
@@ -3466,7 +3468,7 @@ const ptBR: Messages = {
         bonus: 'Bônus', extraDamage: 'Dano extra', damageDefense: 'Resistência, imunidade ou vulnerabilidade',
         conditionImmunity: 'Imunidade a uma condição', rollMode: 'Vantagem ou desvantagem', applyCondition: 'Aplicar uma condição no alvo',
         heal: 'Curar ou dar PV temporários', ability: 'Atributo', grantSpell: 'Conceder uma magia', speed: 'Deslocamento',
-        critRange: 'Margem de crítico', note: 'Nota (o mestre decide)',
+        critRange: 'Margem de crítico', critImmunity: 'Imunidade a acerto crítico', note: 'Nota (o mestre decide)',
       },
       doIsDealer: { extraDamage: 'Causar dano a quem causou o dano', applyCondition: 'Aplicar uma condição em quem causou o dano' },
       bonusToOption: {

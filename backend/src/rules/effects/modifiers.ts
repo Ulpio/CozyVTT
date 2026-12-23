@@ -187,6 +187,11 @@ export function immuneTo(active: ActiveEffect[], ctx: MomentContext, condition: 
   return found?.source ?? null;
 }
 
+/** The item that makes a critical hit on the wearer a plain one, or null. */
+export function critStopper(active: ActiveEffect[], ctx: MomentContext): EffectSource | null {
+  return applying(active, ctx, ['always']).find(({ effect }) => effect.do.do === 'critImmunity')?.source ?? null;
+}
+
 /** The effects of the attack itself, the limited ones when chosen: the roll spends their use whether it hits or not. */
 export function attackTriggered(active: ActiveEffect[], ctx: MomentContext, chosen: string[]): ActiveEffect[] {
   return applying(active, ctx, ['attack'], chosen);

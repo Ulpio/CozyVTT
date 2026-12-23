@@ -39,7 +39,7 @@ import { readTokens, toJson } from '../utils/prisma-json';
 import { getSpiritVisibility, tokensSentTo } from '../utils/spirit-layer';
 import type { Token } from '../websocket/shared';
 import { tokenDistanceFeet } from '../rules/actions/distance';
-import { rollAttack, attackHits, rollDamage } from '../rules/actions/attackRoll';
+import { rollAttack, rollDamage } from '../rules/actions/attackRoll';
 import { rollSave } from '../rules/actions/savingThrow';
 import { rollDice } from '../utils/dice-parser';
 import { cardName, spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
@@ -358,8 +358,9 @@ export async function resolveAction(
         const aimed = items.aim(entry, aim);
         effectiveMode = aimed.mode;
         const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-        const { hit, critical } = attackHits(roll, aimed.ac, aimed.critMin);
-        entry.attack = { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical };
+        const landed = aimed.land(roll);
+        const { hit, critical } = landed;
+        entry.attack = { ...roll, ...landed };
         if (hit) {
           const brought = aimed.hit(critical, base.length > 0);
           // A running state's flat bonus (Rage) joins the weapon's first line, never doubled.

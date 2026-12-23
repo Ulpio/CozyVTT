@@ -172,3 +172,7 @@ it('says the attacks of each scope', async () => {
     'Ao acertar com um ataque desarmado: +1 de dano.', 'Ao acertar com uma arma arremessada: +1 de dano.', 'Ao acertar com uma arma à distância: +1 de dano.',
   ]);
 });
+
+it('says immunity to critical hits', async () => {
+  expect(await say({ ...base, when: { on: 'always' }, do: { do: 'critImmunity' }, limit: { kind: 'always' } })).toBe('Sempre: acertos críticos contra você viram acertos normais.');
+});

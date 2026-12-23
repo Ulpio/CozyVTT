@@ -22,7 +22,7 @@ import { rollDice } from '../../utils/dice-parser';
 import type { Token } from '../../websocket/shared';
 import type { Character, Prisma } from '@prisma/client';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
-import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
+import { rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { cardName, characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { damageAfterSave, hasMagicResistance, monsterSaveBonus, rollSave, saveSucceeds } from '../../rules/actions/savingThrow';
 import type { SaveEffect } from '../../rules/actions/monsterActions';
@@ -505,8 +505,8 @@ export async function resolveTargetedAction(
           if (longRange) card.disadvantageReason = 'long-range';
           aimed = items.aim(entry, aim);
           const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-          ({ hit, critical } = attackHits(roll, aimed.ac, aimed.critMin));
-          const result = { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical };
+          const result = { ...roll, ...aimed.land(roll) };
+          ({ hit, critical } = result);
           if (spec.rays) entry.attacks = [...(entry.attacks ?? []), result];
           else entry.attack = result;
         }

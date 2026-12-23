@@ -151,6 +151,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
         {gm && <> · <span title={t('actionCard.gmMarkTitle')}>{t('actionCard.gmMark')}</span> <span>{t('actionCard.againstAc', { ac: attack.numbers?.ac ?? gm.ac })}</span></>}
         {gm?.hitChance !== undefined && <> · <span>{t('actionCard.chance', { chance: Math.round((attack.numbers?.hitChance ?? gm.hitChance) * 100) })}</span></>}
       </p>
+      {attack.critStoppedBy !== undefined && <p className="text-xs opacity-80">{t('actionCard.critStopped', { label: attack.critStoppedBy })}</p>}
       {/* With numbers of its own, the attack tells its armour class's items; else the target does, once. */}
       <Modifiers list={attack.numbers?.acModifiers} on="ac" />
       <Modifiers list={attack.numbers?.modifiers} />

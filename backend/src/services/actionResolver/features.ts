@@ -29,7 +29,7 @@ import { rollDice } from '../../utils/dice-parser';
 import { sheetAbilityModifier, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
-import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
+import { rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
 import { ABILITY_NAMES } from '../../rules/actions/savingThrow';
 import { atLevel, resourcePools, runningStates, stateNameOf, withStateGifts, type ActorFeature } from '../../rules/actions/features';
@@ -303,8 +303,9 @@ export async function resolveFeature(
           const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
           const aimed = items.aim(entry, { target: token, targetSheet: sheetOf(token), distanceFeet, modes: [mode], bonus: strike.bonus, damageTypes: [UNARMED_DAMAGE_TYPE] });
           const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-          const { hit, critical } = attackHits(roll, aimed.ac, aimed.critMin);
-          entry.attacks = [...(entry.attacks ?? []), { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical }];
+          const landed = aimed.land(roll);
+          const { hit, critical } = landed;
+          entry.attacks = [...(entry.attacks ?? []), { ...roll, ...landed }];
           if (!hit) {
             aimed.miss();
             continue;

@@ -135,4 +135,8 @@ describe('CampaignItemInputSchema', () => {
     }
     expect(ok(item({ effects: [effect({ when: { on: 'hit', scope: 'reach' } })] }))).toBe(false);
   });
+
+  it('takes immunity to critical hits', () => {
+    expect(ok(item({ effects: [effect({ when: { on: 'always' }, do: { do: 'critImmunity' } })] }))).toBe(true);
+  });
 });

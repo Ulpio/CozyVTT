@@ -207,6 +207,7 @@ function ActionFields({ value, when, onChange }: { value: EffectAction; when: Ef
           onChange={(min) => onChange({ do: 'critRange', min: min === '18' ? 18 : 19 })}
         />
       );
+    case 'critImmunity':
     case 'grantSpell':
     case 'note':
       return null;

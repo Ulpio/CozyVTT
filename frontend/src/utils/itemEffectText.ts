@@ -160,6 +160,8 @@ function does(a: EffectAction, t: TFunction, dealer: boolean): string {
       return t('items.do.speed', { amount: signed(a.amount) });
     case 'critRange':
       return t('items.do.critRange', { min: a.min });
+    case 'critImmunity':
+      return t('items.do.critImmunity');
     case 'note':
       return a.text;
   }

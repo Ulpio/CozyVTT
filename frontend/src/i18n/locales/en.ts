@@ -1050,6 +1050,7 @@ const en = {
     hit: 'Hit',
     miss: 'Miss',
     critical: 'Critical!',
+    critStopped: 'The critical became a normal hit ({{label}})',
     advantage: 'advantage',
     disadvantage: 'disadvantage',
     disadvantageLongRange: 'disadvantage: long range',
@@ -3202,6 +3203,7 @@ const en = {
       grantSpell_other: 'can cast {{name}} for {{count}} charges',
       speed: '{{amount}} ft of speed',
       critRange: 'crit on {{min}}–20',
+      critImmunity: 'critical hits on you become normal hits',
     },
     limit: {
       charges_one: ' ({{count}} charge, recharges on a {{rest}} rest)',
@@ -3465,7 +3467,7 @@ const en = {
         bonus: 'Bonus', extraDamage: 'Extra damage', damageDefense: 'Resistance, immunity or vulnerability',
         conditionImmunity: 'Immunity to a condition', rollMode: 'Advantage or disadvantage', applyCondition: 'Apply a condition to the target',
         heal: 'Heal or give temporary HP', ability: 'Ability score', grantSpell: 'Grant a spell', speed: 'Speed',
-        critRange: 'Critical range', note: 'Note (the GM decides)',
+        critRange: 'Critical range', critImmunity: 'Immunity to critical hits', note: 'Note (the GM decides)',
       },
       doIsDealer: { extraDamage: 'Damage whoever dealt the damage', applyCondition: 'Apply a condition to whoever dealt the damage' },
       bonusToOption: {

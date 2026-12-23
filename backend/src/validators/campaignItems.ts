@@ -100,6 +100,7 @@ const action = z.discriminatedUnion('do', [
     chargeCost: z.number().int().min(0).max(20),
   }),
   z.object({ do: z.literal('speed'), amount: z.number().int().min(-60).max(120) }),
+  z.object({ do: z.literal('critImmunity') }),
   z.object({ do: z.literal('critRange'), min: z.union([z.literal(18), z.literal(19)]) }),
   z.object({ do: z.literal('note'), text: z.string().trim().min(1).max(MAX_NOTE) }),
 ]);

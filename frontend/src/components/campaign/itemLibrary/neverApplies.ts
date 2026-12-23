@@ -56,6 +56,7 @@ function readAt(action: EffectAction): readonly Trigger[] | null {
     case 'conditionImmunity':
     case 'ability':
     case 'speed':
+    case 'critImmunity':
       return ['always'];
     case 'heal':
     case 'note':
@@ -80,6 +81,7 @@ function isPassive(action: EffectAction): boolean {
     case 'conditionImmunity':
     case 'ability':
     case 'speed':
+    case 'critImmunity':
       return true;
     default:
       return false;

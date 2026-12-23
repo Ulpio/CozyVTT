@@ -49,6 +49,8 @@ export type EffectAction =
   | { do: 'grantSpell'; spell: { bookId: string; slug: string; name: string }; dc?: number | 'wearer'; attackBonus?: number | 'wearer'; chargeCost: number }
   | { do: 'speed'; amount: number }
   | { do: 'critRange'; min: 18 | 19 }
+  /** A critical hit on the wearer is a plain hit. */
+  | { do: 'critImmunity' }
   | { do: 'note'; text: string };
 
 export type EffectLimit =

@@ -439,6 +439,57 @@ describe('the armour class of a target that wears items', () => {
   });
 });
 
+describe('a target no critical hits', () => {
+  const plate = async (over: Record<string, unknown> = {}) => ({
+    id: 'plate', name: 'Couraça', quantity: 1, slot: 'cloak', equipped: true,
+    campaignItemId: await libraryItem('Couraça Surda', [effect('solid', { do: 'critImmunity' }, over)], 'cloak'),
+  });
+  const onAlly = (over: Partial<ActionRequest>, rng: Rng) => target(rng, { targetTokenId: 'ally', ...over });
+
+  it('takes a natural 20 as a plain hit: no doubled dice, no critical effect', async () => {
+    await wear(await sword(effect('crit', damage(9), { when: { on: 'crit', scope: 'any' } }), effect('fire', fire)));
+    await setSheet(allyId, { ...sheetWith([await plate()]), armorClass: 30 });
+    // One d8 and one d6: a critical would ask for two of each.
+    expect(await onAlly({}, seq(20, 3, 4))).toMatchObject({
+      attack: { natural: 20, hit: true, critical: false, critStoppedBy: 'Couraça Surda' }, damage: [{ total: 5 }, { total: 4 }],
+    });
+    // A plain hit has nothing to stop.
+    expect((await onAlly({}, seq(19))).attack).toEqual({ d20s: [19], natural: 19, total: 24, hit: false, critical: false });
+  });
+
+  it('whatever makes it critical: a wider range, each ray of a spell, an unarmed strike', async () => {
+    await wear(await ring('Anel', effect('wide', { do: 'critRange', min: 19 })));
+    const data = (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as any;
+    await setSheet(heroId, { ...data, origin: { class: { bookId: BOOK, slug: 'inventada' } } });
+    await setSheet(allyId, sheetWith([await plate()]));
+    const stopped = { hit: true, critical: false, critStoppedBy: 'Couraça Surda' };
+    expect(await onAlly({ actionId: 'attack:1' }, seq(19, 3))).toMatchObject({ attack: stopped, damage: [{ total: 5 }] });
+    const rays = ok(await swing(seq(20, 1, 1, 20, 2, 2, 2, 2), { actionId: `spell:${BOOK}/raios`, targetTokenId: undefined, targetTokenIds: ['ally', 'near'] })).card;
+    expect(rays.targets).toMatchObject([{ attacks: [stopped] }, { attacks: [{ critical: true }] }]);
+    expect(rays.targets[1].attacks![0]).not.toHaveProperty('critStoppedBy');
+    const punches = await target(seq(20, 1, 20, 2), { actionId: `feature:${BOOK}/inventada/socos`, targetTokenId: undefined, targetTokenIds: ['ally', 'ally'] });
+    expect(punches).toMatchObject({ attacks: [stopped, stopped] });
+  });
+
+  it('only while what the effect asks holds', async () => {
+    await wear();
+    await setSheet(allyId, sheetWith([await plate({ if: [{ is: 'selfHp', band: 'belowHalf' }] })]));
+    expect((await onAlly({ actionId: 'attack:1' }, seq(20, 1, 1))).attack).toMatchObject({ critical: true });
+  });
+
+  it("is told to the GM and the wearer's player; the others read a plain hit, with no dice that differ from any other hit on it", async () => {
+    await wear();
+    await setSheet(allyId, sheetWith([await plate()]));
+    const seen = async (natural: number, viewer: Viewer) =>
+      projectActionCard(ok(await swing(seq(natural, 3), { actionId: 'attack:1', targetTokenId: 'ally' })).card, viewer).targets[0].attack!;
+    for (const viewer of [gm, p2]) expect(await seen(20, viewer)).toMatchObject({ d20s: [20], natural: 20, critStoppedBy: 'Couraça Surda' });
+    for (const viewer of [p1, { role: 'SPECTATOR', userId: 'x' } as Viewer]) {
+      expect(await seen(20, viewer)).toEqual({ d20s: [], total: 25, hit: true, critical: false });
+      expect(await seen(12, viewer)).toEqual({ d20s: [], total: 17, hit: true, critical: false });
+    }
+  });
+});
+
 describe('effects the player chooses', () => {
   const key = (effectId: string, itemId = 'sword') => `item:${itemId}:${effectId}`;
   const onHit = (id: string, action: Record<string, unknown>, limit: unknown = charges(2)) => effect(id, action, { when: { on: 'hit', scope: 'thisWeapon' }, limit });
