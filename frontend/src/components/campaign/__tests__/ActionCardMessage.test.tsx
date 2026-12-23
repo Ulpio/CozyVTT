@@ -329,3 +329,49 @@ describe('an attack whose dice are not told', () => {
     expect(container.textContent).not.toContain('()');
   });
 });
+
+describe("a card's buttons pressed twice", () => {
+  const saveCard = (over: object = {}) => ({
+    kind: 'action', actor: { tokenId: 'w1', name: 'Merlin' }, actionName: 'Fireball', mode: 'normal', save: { ability: 'dex', dc: 15 },
+    targets: [
+      { tokenId: 'g1', name: 'Goblin', isCharacter: false, ac: 15, hpBefore: 7, hpAfter: 7, hpMax: 7, save: { ability: 'dex', dc: 15, status: 'pending' } },
+      { tokenId: 'g2', name: 'Orc', isCharacter: false, ac: 13, hpBefore: 15, hpAfter: 3, hpMax: 15, concentrationCheckDc: 10 },
+    ],
+    undo: { hp: [] }, ...over,
+  }) as unknown as ActionCardView;
+  const asks: Array<[string, ReturnType<typeof vi.fn>]> = [
+    ['Undo all', undo], ['Undo Orc', undoTarget], ['Roll the rest', saveRemaining], ['Concentration check (DC 10)', concentration],
+  ];
+  beforeEach(() => { h.role = 'GM'; h.userId = 'gm'; });
+
+  it.each(asks)('%s is sent once, while it is out and after it worked', async (name, ask) => {
+    ask.mockResolvedValueOnce({ ok: true }).mockResolvedValue({ ok: false, error: 'Already undone' });
+    render(<ChatMessage message={msg(saveCard())} />);
+    const button = screen.getByRole('button', { name });
+    fireEvent.click(button);
+    fireEvent.click(button);
+    await act(async () => {});
+    fireEvent.click(button);
+    await act(async () => {});
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('That action was already undone.')).toBeNull();
+  });
+
+  it('may be pressed again after a refusal', async () => {
+    undo.mockResolvedValue({ ok: false, error: 'No answer from the server' });
+    render(<ChatMessage message={msg(saveCard())} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo all' }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole('button', { name: 'Undo all' }));
+    expect(undo).toHaveBeenCalledTimes(2);
+  });
+
+  it('do not press the button that came to stand there', () => {
+    const { rerender } = render(<ChatMessage message={msg(saveCard())} />);
+    const rolled = saveCard();
+    (rolled.targets[0] as { save: unknown }).save = { ability: 'dex', dc: 15, status: 'rolled', success: true, bonus: 2, total: 16, d20s: [14] };
+    rerender(<ChatMessage message={msg(rolled)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Undo all' }));
+    expect(undo).not.toHaveBeenCalled();
+  });
+});

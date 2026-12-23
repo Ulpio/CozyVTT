@@ -23,11 +23,12 @@
 // Under each number, a line for each item that brought something to it. The server sends a reader only those they may know of.
 // ============================================
 
-import { Fragment } from 'react';
+import { Fragment, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
+import { usePressGuard } from '@/hooks/usePressGuard';
 import { actionsService } from '@/services/actions.service';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierLines, modifierText, pendingSaves, promptOutcomeText, signed, unusedOptionText, type CardTarget } from './actionCardText';
@@ -57,7 +58,7 @@ function useDisplayName() {
 
 const asGm = (target: Target): ActionCardTarget | null => ('ac' in target ? target : null);
 
-const BUTTON = 'rounded-sm border border-spirit/40 bg-spirit/10 px-2 py-0.5 text-xs font-medium text-spirit-ink hover:bg-spirit/20 disabled:opacity-50';
+const BUTTON = 'rounded-sm border border-spirit/40 bg-spirit/10 px-2 py-0.5 text-xs font-medium text-spirit-ink hover:bg-spirit/20 aria-disabled:opacity-50';
 
 const DETAIL = 'text-xs opacity-80 wrap-break-word';
 
@@ -114,22 +115,31 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   };
 
   const refused = (error: string | undefined) => showToast(t(actionErrorKey(error)), 'error');
-  const undo = async () => {
-    const answer = await actionsService.undo(messageId);
-    if (!answer.ok) refused(answer.error);
-  };
-  const undoTarget = async (tokenId: string) => {
-    const answer = await actionsService.undoTarget(messageId, tokenId);
-    if (!answer.ok) refused(answer.error);
-  };
-  const rollTheRest = async () => {
-    const answer = await actionsService.saveRemaining(messageId);
-    if (!answer.ok) refused(answer.error);
-  };
-  const concentrate = async (tokenId: string) => {
-    const answer = await actionsService.concentration(messageId, tokenId);
-    if (!answer.ok) refused(answer.error);
-  };
+  const waiting = pendingSaves(card);
+
+  // Each button asks once: not again while its answer is on its way, nor
+  // after it worked, until the card says so. Right after the card's buttons
+  // change, a press meant for the one that stood there is dropped.
+  const [asked, setAsked] = useState<ReadonlySet<string>>(new Set());
+  const { left, strayed } = usePressGuard();
+  const buttons = JSON.stringify([undone, waiting, targets.map((tg) => tg.undoneAt !== undefined)]);
+  const buttonsWere = useRef(buttons);
+  useLayoutEffect(() => {
+    if (buttonsWere.current !== buttons) left('moved');
+    buttonsWere.current = buttons;
+  }, [left, buttons]);
+  const ask = (key: string, send: () => Promise<{ ok: boolean; error?: string }>) => ({
+    type: 'button' as const,
+    'aria-disabled': asked.has(key) || undefined,
+    onClick: async (event: MouseEvent) => {
+      if (asked.has(key) || strayed(key, event)) return;
+      setAsked((was) => new Set(was).add(key));
+      const answer = await send();
+      if (answer.ok) return;
+      setAsked((was) => new Set([...was].filter((k) => k !== key)));
+      refused(answer.error);
+    },
+  });
 
   const actor = name(card.actor.name, card.actor.maskedName);
   const header = cardHeader(t, card);
@@ -139,7 +149,6 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
     : t(`actionCard.${card.mode}`);
 
   const abilityName = (ability: ActionAbility) => t(`guidedCreation.ability.${ability}`);
-  const waiting = pendingSaves(card);
 
   const attackLine = (attack: ActionAttackResult, gm: ActionCardTarget | null, key?: number) => (
     <Fragment key={key}>
@@ -223,12 +232,12 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
             {gm && gm.hpMax > 0 && gm.hpBefore !== gm.hpAfter && <p className="text-xs opacity-80"><span title={t('actionCard.gmMarkTitle')}>{t('actionCard.gmMark')}</span> <span>{t('actionCard.hpChange', { before: gm.hpBefore, after: gm.hpAfter })}</span></p>}
             {targetUndone && !undone && <p className="text-xs italic">{t('actionCard.targetUndone', { name: label })}</p>}
             {canRoll && (
-              <button type="button" className={BUTTON} onClick={() => void concentrate(tg.tokenId)}>
+              <button {...ask(`concentration ${tg.tokenId}`, () => actionsService.concentration(messageId, tg.tokenId))} className={BUTTON}>
                 {t('actionCard.concentration', { dc })}
               </button>
             )}
             {perTarget && gm && targetChanged(gmCard?.undo, gm) && !undone && !targetUndone && (
-              <button type="button" className={BUTTON} aria-label={t('actionCard.undoTarget', { name: label })} onClick={() => void undoTarget(tg.tokenId)}>
+              <button {...ask(`undo ${tg.tokenId}`, () => actionsService.undoTarget(messageId, tg.tokenId))} className={BUTTON} aria-label={t('actionCard.undoTarget', { name: label })}>
                 {t('actionCard.undo')}
               </button>
             )}
@@ -261,8 +270,8 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       ) : (
         isGm && (
           <div className="flex flex-wrap gap-1.5">
-            {waiting > 0 && <button type="button" className={BUTTON} onClick={() => void rollTheRest()}>{t('actionCard.rollTheRest')}</button>}
-            {undoable && <button type="button" className={BUTTON} onClick={() => void undo()}>{perTarget ? t('actionCard.undoAll') : t('actionCard.undo')}</button>}
+            {waiting > 0 && <button {...ask(`rest ${waiting}`, () => actionsService.saveRemaining(messageId))} className={BUTTON}>{t('actionCard.rollTheRest')}</button>}
+            {undoable && <button {...ask('undo', () => actionsService.undo(messageId))} className={BUTTON}>{perTarget ? t('actionCard.undoAll') : t('actionCard.undo')}</button>}
           </div>
         )
       )}
