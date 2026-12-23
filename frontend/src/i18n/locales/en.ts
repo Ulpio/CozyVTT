@@ -3402,6 +3402,9 @@ const en = {
         noBaseWeapon: 'This effect never applies: with no base weapon, the item has no attack of its own. Choose the base weapon or, under "Scope", change "with this weapon" to "with any weapon".',
         condition: 'This effect never applies: at this moment there is no target, roll or damage to compare with one of the "If" conditions. Remove the condition or change "When".',
         actionCondition: 'This effect never applies: what it does is worked out without knowing what one of the "If" conditions asks (another creature, the roll or the damage). Remove the condition.',
+        spellScope: 'This effect never applies: the spell attack bonus only counts on spell attacks, and the attacks chosen are of weapons or unarmed. Change the attacks or the bonus.',
+        opposed: 'This effect never applies: two of the "If" conditions cannot hold at the same time. Remove one of them.',
+        otherDamage: 'This effect never applies: the condition asks for another damage type than the one this defence is against. Remove the condition or use the same type.',
         ownMode: 'This effect never applies: it is what gives the advantage or disadvantage, so it cannot depend on it. Remove the condition.',
       },
       useReach: {

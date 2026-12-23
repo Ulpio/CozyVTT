@@ -604,3 +604,12 @@ it('calls the other creature who attacks you in the menu of an armour class bonu
   expect(offered()).toMatch(/O alvo está a até uma distância/);
   expect(offered()).not.toMatch(/ataca você/);
 });
+
+it.each([
+  ['a spell bonus on weapon attacks', { when: { on: 'attack', scope: 'unarmed' }, do: { do: 'bonus', to: 'spellAttack', amount: 1 } }, /só vale em ataques com magia/],
+  ['conditions that exclude each other', { when: { on: 'hit', scope: 'any' }, if: [{ is: 'selfHp', band: 'full' }, { is: 'selfHp', band: 'zero' }], do: { do: 'bonus', to: 'damage', amount: 1 } }, /duas condições do "Se"/],
+  ['a defence that asks for another damage', { when: { on: 'always' }, if: [{ is: 'damageType', damageType: 'cold' }], do: { do: 'damageDefense', defense: 'resistance', damageType: 'fire' } }, /outro tipo de dano/],
+] as const)('says why it never applies: %s', (_name, over, why) => {
+  editor(stored({ kind: 'ring', baseWeaponRef: null, effects: [{ id: 'a', if: [], limit: { kind: 'always' }, ...structuredClone(over) } as CampaignItem['effects'][number]] }));
+  expect(screen.getByRole('note')).toHaveTextContent(why);
+});

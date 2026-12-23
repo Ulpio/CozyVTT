@@ -3403,6 +3403,9 @@ const ptBR: Messages = {
         noBaseWeapon: 'Este efeito nunca vale: sem arma base, o item não tem um ataque próprio. Escolha a arma base ou, no "Recorte", troque "com esta arma" por "com qualquer arma".',
         condition: 'Este efeito nunca vale: nesse momento não há alvo, rolagem ou dano para comparar com uma das condições do "Se". Tire a condição ou troque "Quando".',
         actionCondition: 'Este efeito nunca vale: o que ele faz é calculado sem conhecer o que uma das condições do "Se" pergunta (outra criatura, a rolagem ou o dano). Tire a condição.',
+        spellScope: 'Este efeito nunca vale: o bônus de ataque com magia só vale em ataques com magia, e o "Recorte" escolhido só tem ataques com arma ou desarmados. Troque o recorte ou o bônus.',
+        opposed: 'Este efeito nunca vale: duas condições do "Se" não podem valer ao mesmo tempo. Tire uma delas.',
+        otherDamage: 'Este efeito nunca vale: a condição pede outro tipo de dano, diferente do que esta defesa cobre. Tire a condição ou use o mesmo tipo.',
         ownMode: 'Este efeito nunca vale: ele é que dá a vantagem ou desvantagem, então não pode depender dela. Tire a condição.',
       },
       useReach: {

@@ -11,7 +11,8 @@
  * too: one no slot takes is never worn, so only its use and its spells work.
  */
 
-import { slotsForKind, takesBaseWeapon, type BonusTarget, type EffectAction, type EffectCondition, type EffectTrigger, type ItemEffect, type LibraryItemKind } from '@/utils/itemEffects';
+import { DAMAGE_TYPES } from '@/constants/damageTypes';
+import { slotsForKind, takesBaseWeapon, type AttackScope, type BonusTarget, type EffectAction, type EffectCondition, type EffectTrigger, type ItemEffect, type LibraryItemKind } from '@/utils/itemEffects';
 import { spellSchool } from '@/utils/spellSchools';
 import { ACTIONS, BONUS_TARGETS, LIMITS, TRIGGERS, defaultAction } from './effectShapes';
 
@@ -157,7 +158,24 @@ function neverMet(condition: EffectCondition, action: EffectAction): 'actionCond
   }
 }
 
-export type NeverApplies = 'limit' | 'trigger' | 'castCondition' | 'notWorn' | 'chargeCost' | 'school' | 'thisWeapon' | 'noBaseWeapon' | 'condition' | 'actionCondition' | 'ownMode';
+/** The attacks of weapons, where no spell is ever made. */
+const WEAPONS_ALONE: readonly AttackScope[] = ['anyWeapon', 'rangedWeapon', 'thrown', 'unarmed'];
+
+/** Whether two conditions can never hold together; two damage types can, on one attack. */
+function opposed(a: EffectCondition, b: EffectCondition): boolean {
+  // No points is below half too.
+  if (a.is === 'selfHp' && b.is === 'selfHp') return a.band !== b.band && (a.band === 'full' || b.band === 'full');
+  return a.is === 'rollMode' && b.is === 'rollMode' && a.mode !== b.mode;
+}
+
+/** Whether a defence, read for one damage at a time, asks for a type that is not its own; a word that is not of the menu is left to the engine. */
+function otherDamage(action: EffectAction, condition: EffectCondition): boolean {
+  if (action.do !== 'damageDefense' || condition.is !== 'damageType') return false;
+  const known = (type: string) => (DAMAGE_TYPES as readonly string[]).includes(type);
+  return known(action.damageType) && known(condition.damageType) && action.damageType !== condition.damageType;
+}
+
+export type NeverApplies = 'spellScope' | 'opposed' | 'otherDamage' | 'limit' | 'trigger' | 'castCondition' | 'notWorn' | 'chargeCost' | 'school' | 'thisWeapon' | 'noBaseWeapon' | 'condition' | 'actionCondition' | 'ownMode';
 
 /** Why the effect can never apply, or null when it can; `kind` is the item's, when known, and `hasBase` whether a weapon of the books is chosen for it. */
 export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> & Partial<Pick<ItemEffect, 'if'>>, kind?: LibraryItemKind, hasBase = true): NeverApplies | null {
@@ -175,8 +193,13 @@ export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> &
     if (!takesBaseWeapon(kind)) return 'thisWeapon';
     if (!hasBase) return 'noBaseWeapon';
   }
-  if (effect.if?.some((c) => nothingToCompare(c, when.on))) return 'condition';
-  return effect.if?.map((c) => neverMet(c, effect.do)).find((why) => why !== null) ?? null;
+  if (effect.do.do === 'bonus' && effect.do.to === 'spellAttack' && 'scope' in when && WEAPONS_ALONE.includes(when.scope)) return 'spellScope';
+  const asked = effect.if ?? [];
+  if (asked.some((c) => nothingToCompare(c, when.on))) return 'condition';
+  const unmet = asked.map((c) => neverMet(c, effect.do)).find((why) => why !== null);
+  if (unmet) return unmet;
+  if (asked.some((a, i) => asked.slice(i + 1).some((b) => opposed(a, b)))) return 'opposed';
+  return asked.some((c) => otherDamage(effect.do, c)) ? 'otherDamage' : null;
 }
 
 const FREE = { kind: 'always' } as const;

@@ -218,7 +218,7 @@ describe('neverApplies', () => {
     expect(why(roll('skill'))).toEqual([no, no, 'ownMode', no, null]);
     expect(why(roll('attack'))).toEqual([null, null, 'ownMode', null, null]);
     expect(why(roll('attack'), { on: 'attack', scope: 'any' })).toEqual([null, null, 'ownMode', null, null]);
-    expect(why(defaultAction('damageDefense'))).toEqual([null, null, no, null, null]);
+    expect(why({ do: 'damageDefense', defense: 'resistance', damageType: 'fire' })).toEqual([null, null, no, null, null]);
     expect(why(bonus('ac'))).toEqual([null, null, null, null, null]);
     expect(why(bonus('spellDc'))).toEqual([null, null, no, null, null]);
     expect(why(bonus('damage'), { on: 'castSpell' })).toEqual([null, null, 'condition', null, null]);
@@ -231,5 +231,40 @@ describe('neverApplies', () => {
     for (const school of ['evocation', 'Evocação', 'evocacao', ' NECROMANCIA ']) expect(cast(school), school).toBeNull();
     // A granted spell is cast at any moment.
     expect(neverApplies({ when: { on: 'castSpell', school: 'x' }, do: defaultAction('grantSpell'), limit: FREE })).toBeNull();
+  });
+
+  it('warns on a spell attack bonus for the attacks of weapons, and does not offer it there', () => {
+    for (const on of ['attack'] as const) {
+      for (const scope of ['anyWeapon', 'rangedWeapon', 'thrown', 'unarmed'] as const) {
+        expect(neverApplies({ when: { on, scope }, do: bonus('spellAttack'), limit: FREE }), scope).toBe('spellScope');
+        expect(offeredBonusTargets({ on, scope }), scope).toEqual(['attack', 'damage']);
+      }
+      for (const scope of ['melee', 'ranged', 'spell', 'any'] as const) {
+        expect(neverApplies({ when: { on, scope }, do: bonus('spellAttack'), limit: FREE }), scope).toBeNull();
+        expect(offeredBonusTargets({ on, scope }), scope).toContain('spellAttack');
+      }
+    }
+    expect(neverApplies({ when: { on: 'attack', scope: 'unarmed' }, do: bonus('attack'), limit: FREE })).toBeNull();
+  });
+
+  it('warns on conditions that exclude each other', () => {
+    const hp = (band: 'full' | 'belowHalf' | 'zero') => ({ is: 'selfHp', band }) as const;
+    const mode = (m: 'advantage' | 'disadvantage') => ({ is: 'rollMode', mode: m }) as const;
+    const type = (damageType: string) => ({ is: 'damageType', damageType }) as const;
+    const why = (...conditions: NonNullable<Parameters<typeof neverApplies>[0]['if']>) => neverApplies({ when: { on: 'hit', scope: 'any' }, if: conditions, do: bonus('damage'), limit: FREE });
+    expect(why(hp('full'), hp('belowHalf'))).toBe('opposed');
+    expect(why(hp('zero'), hp('full'))).toBe('opposed');
+    expect(why(mode('advantage'), type('fire'), mode('disadvantage'))).toBe('opposed');
+    // No points is below half, and an attack may do two types.
+    for (const both of [[hp('belowHalf'), hp('zero')], [hp('full'), hp('full')], [mode('advantage'), mode('advantage')], [type('fire'), type('cold')]]) expect(why(...both)).toBeNull();
+  });
+
+  it('warns on a defence against one damage type that asks for another', () => {
+    const against = (damageType: string, asked: string) =>
+      neverApplies({ when: ALWAYS, if: [{ is: 'damageType', damageType: asked }], do: { do: 'damageDefense', defense: 'resistance', damageType }, limit: FREE });
+    expect(against('fire', 'cold')).toBe('otherDamage');
+    expect(against('fire', 'fire')).toBeNull();
+    // A word written by hand is the engine's to compare.
+    expect(against('fire', 'fogo')).toBeNull();
   });
 });
