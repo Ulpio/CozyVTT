@@ -1,4 +1,5 @@
 /** A bar action's card in the chat: a player's view, the GM's view, undo and concentration. */
+import { Profiler } from 'react';
 import { describe, it, expect, vi, beforeEach, onTestFinished } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useGameStore } from '@/stores/gameStore';
@@ -26,6 +27,7 @@ vi.mock('@/services/actions.service', () => ({
 }));
 
 import ChatMessage from '../ChatMessage';
+import ActionCardMessage from '../ActionCardMessage';
 
 const playerCard = {
   kind: 'action', actor: { tokenId: 'a1', name: 'Mara' }, actionName: 'Longsword', mode: 'disadvantage', disadvantageReason: 'long-range',
@@ -374,4 +376,15 @@ describe("a card's buttons pressed twice", () => {
     fireEvent.click(screen.getByRole('button', { name: 'Undo all' }));
     expect(undo).not.toHaveBeenCalled();
   });
+});
+
+it('is not drawn again when another token moves', () => {
+  let drawn = 0;
+  render(<Profiler id="card" onRender={() => { drawn += 1; }}><ActionCardMessage messageId="m1" card={playerCard} /></Profiler>);
+  const before = drawn;
+  act(() => { useGameStore.getState().setTokens([{ id: 'c1t', characterId: 'c1', name: 'Mara' }, { id: 'g1', characterId: null, name: 'Goblin', position: { x: 3, y: 3 } }, { id: 'new', characterId: 'c1' }] as never, 'map-1'); });
+  expect(drawn).toBe(before);
+  // Whose it is still counts, for a token of the card.
+  act(() => { useGameStore.getState().setTokens([{ id: 'c1t', characterId: null, name: 'Mara' }] as never, 'map-1'); });
+  expect(screen.queryByRole('button', { name: /oncentration/ })).toBeNull();
 });

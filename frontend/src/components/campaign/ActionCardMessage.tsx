@@ -94,7 +94,8 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const name = useDisplayName();
   const { userRole, campaign } = useCampaign();
   const { user } = useAuth();
-  const tokens = useGameStore((s) => s.tokens);
+  // The characters of the card's own targets, as one string: another token that moves draws no card again.
+  const characterIds = useGameStore((s) => card.targets.map((tg) => s.tokens[tg.tokenId]?.characterId ?? '').join());
   const { toast, showToast, hideToast } = useToast();
   const saves = useRollSave();
   const prompts = useAnswerPrompt();
@@ -109,10 +110,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
   const undoable = gmCard !== null && (gmCard.targets.some((tg) => targetChanged(gmCard.undo, tg)) || spentSomething(gmCard.undo));
 
   const mine = new Set((campaign?.characters ?? []).filter((c) => c.userId === user?.id).map((c) => c.id));
-  const isMine = (tokenId: string) => {
-    const characterId = tokens[tokenId]?.characterId;
-    return !!characterId && mine.has(characterId);
-  };
+  const targetCharacters = characterIds.split(',');
 
   const refused = (error: string | undefined) => showToast(t(actionErrorKey(error)), 'error');
   const waiting = pendingSaves(card);
@@ -195,14 +193,14 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       {card.damageRoll && card.damageRoll.length > 0 && <p>{t('actionCard.damageRoll', { parts: damageText(t, card.damageRoll) })}</p>}
       <Modifiers list={card.modifiers} />
       {waiting > 0 && <p className="font-medium">{t('actionCard.waitingSaves', { count: waiting })}</p>}
-      {targets.map((tg) => {
+      {targets.map((tg, at) => {
         const gm = asGm(tg);
         const label = name(tg.name, tg.maskedName);
         const targetUndone = tg.undoneAt !== undefined;
         const hp = 'hp' in tg ? tg.hp : gm && gm.hpMax > 0 ? { current: gm.hpAfter, max: gm.hpMax, temp: gm.temp } : undefined;
         const state = 'state' in tg ? tg.state : undefined;
         const dc = tg.concentrationCheckDc;
-        const canRoll = dc !== undefined && !tg.concentrationRolledAt && !undone && !targetUndone && (isGm || isMine(tg.tokenId));
+        const canRoll = dc !== undefined && !tg.concentrationRolledAt && !undone && !targetUndone && (isGm || mine.has(targetCharacters[at]));
         const yourSave = !isGm && !undone && !targetUndone && 'yourSave' in tg && tg.yourSave === true && tg.save?.status === 'pending';
         return (
           <div key={tg.tokenId} className="space-y-0.5">
