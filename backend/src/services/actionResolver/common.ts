@@ -189,6 +189,20 @@ export function chatName(name: string, masked: MaskedName | undefined): string {
   return name;
 }
 
+/** What an obscured creature's use of an item is called to players, who would know it by the item. */
+export const UNNAMED_ITEM = 'Um item';
+
+/** The mark of an obscured actor's card: what players read in place of its action's name, but for `players`, who run it. */
+export const unnamedFor = (token: Token, action: string, players: string[]): Pick<ActionCard, 'unnamed' | 'namedToUserIds'> =>
+  (token.obscured === true ? { unnamed: action, namedToUserIds: players } : {});
+
+/** What an action is called on an obscured actor's card: an attack with a library weapon, whose name is the item's, by a name of no item. */
+export const unnamedAction = ({ option, attack }: ResolvedActionSpec, sheet: Sheet | null): string =>
+  (attack?.itemId !== undefined && sheet?.inventory?.find((i) => i.id === attack.itemId)?.campaignItemId ? UNNAMED_ITEM : option.name);
+
+/** The action's name for the chat line, which every reader receives as stored. */
+export const chatAction = (card: Pick<ActionCard, 'actionName' | 'unnamed'>): string => card.unnamed ?? card.actionName;
+
 /** A footprint in grid squares; tokens are stored in squares. */
 export const footprint = (t: Token) => ({ x: t.position.x, y: t.position.y, width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
 
@@ -505,6 +519,14 @@ export type DealtBy = Pick<MomentContext, 'target' | 'distanceFeet'>;
 
 /** What a part of damage took from its target. */
 export const takenOf = (part: DamagePart): number => part.taken?.total ?? part.total;
+
+/**
+ * What a target took of the action's own damage: a part an item or a class
+ * feature brought is labelled with its name. A fixed bonus to the damage roll
+ * is in the action's own line, and counts.
+ */
+export const ownDamageTaken = (parts: DamagePart[] = []): number =>
+  parts.reduce((sum, part) => sum + (part.label === undefined ? takenOf(part) : 0), 0);
 
 /** What running states resist, as the items' defenses are told. */
 const stateDefenses = (states: ActorFeature[] = []): ReturnType<typeof damageDefenses> => states.flatMap((state) =>

@@ -436,6 +436,12 @@ export async function equipItem(
   }
 }
 
+/** The ids of the items of the campaign's own library that the inventory names; none for a character in no campaign. */
+export async function ownLibraryIds(campaignId: string | null, inventory: unknown): Promise<Set<string>> {
+  if (!Array.isArray(inventory)) return new Set();
+  return new Set((await lookUpLibrary(inventory as Item[], campaignId, prisma)).keys());
+}
+
 /** The library items attuned copies in the inventory name that, as the library says now, need no attunement. */
 export async function freedFromAttunement(campaignId: string | null, inventory: Item[] | undefined): Promise<Set<string>> {
   if (!Array.isArray(inventory)) return new Set();
@@ -685,7 +691,8 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
           name = name.replace(/\s*\(\d+\)\s*$/, '');
           quantity *= bundle;
         }
-        const same = items.find((i) => keyOf(i.compendiumRef) === key);
+        // Never onto a library item: how many there are of it is the GM's to raise.
+        const same = items.find((i) => !i.campaignItemId && keyOf(i.compendiumRef) === key);
         if (same) {
           same.quantity = (same.quantity ?? 1) + quantity;
           attacks = rowsWithWeapon(attacks ?? sheet.attacks, same, found, items, h.data) ?? attacks;
@@ -702,7 +709,7 @@ export async function openPack(campaignId: string, requester: Viewer, characterI
         });
         attacks = rowsWithWeapon(attacks ?? sheet.attacks, items[items.length - 1], found, items, h.data) ?? attacks;
       } else {
-        const same = items.find((i) => !keyOf(i.compendiumRef) && plain(i.name) === plain(content.name));
+        const same = items.find((i) => !i.campaignItemId && !keyOf(i.compendiumRef) && plain(i.name) === plain(content.name));
         if (same) same.quantity = (same.quantity ?? 1) + content.quantity;
         else items.push({ id: newId(taken), name: content.name, quantity: content.quantity });
       }

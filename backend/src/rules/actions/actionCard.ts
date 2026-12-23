@@ -335,6 +335,14 @@ export interface ActionCard {
   kind: 'action';
   actor: { tokenId: string; name: string; maskedName?: MaskedName; userId?: string };
   actionName: string;
+  /**
+   * GM-only, on the card of an obscured actor: what players but its own read
+   * in place of `actionName`. Its items would tell who it is, so nothing on
+   * the card names what brought a line of damage or a condition to them.
+   */
+  unnamed?: string;
+  /** GM-only, beside `unnamed`: every player who runs the actor, whom its items are named to. Absent on an older card, which names them to `actor.userId` alone. */
+  namedToUserIds?: string[];
   mode: RollMode;
   disadvantageReason?: 'long-range';
   slotLevel?: number;
@@ -541,7 +549,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   const conditions = (t.conditions ?? []).filter((c) => own || !c.labelGmOnly);
   if (conditions.length > 0) {
     out.conditions = conditions.map(({ label, labelGmOnly, immuneBy, ...c }) => (
-      { ...c, ...(labelGmOnly ? {} : { label }), ...(immuneBy !== undefined && own ? { immuneBy } : {}) }));
+      { ...c, ...(labelGmOnly || !label ? {} : { label }), ...(immuneBy !== undefined && own ? { immuneBy } : {}) }));
   }
   if (t.healing !== undefined && !unsaid.includes('healing')) out.healing = t.healing;
   if (t.temporaryHealing !== undefined && !unsaid.includes('temporaryHealing')) out.temporaryHealing = t.temporaryHealing;
@@ -594,8 +602,26 @@ function projectRest(parts: RestPart[], viewer: Viewer): Pick<PlayerActionCard, 
   return { actor, ...(text ? { extraText: text } : {}) };
 }
 
-export function projectActionCard(card: ActionCard, viewer: Viewer): PlayerActionCard | ActionCard {
-  if (viewer.role === 'GM') return card;
+/** The card with nothing that names the actor's items. */
+function withoutItemNames(card: ActionCard, actionName: string): ActionCard {
+  const bare = (parts: DamagePart[]) => parts.map(({ label: _label, labelGmOnly: _gmOnly, ...part }) => part);
+  return {
+    ...card,
+    actionName,
+    ...(card.damageRoll ? { damageRoll: bare(card.damageRoll) } : {}),
+    targets: card.targets.map((t) => ({
+      ...t,
+      ...(t.damage ? { damage: bare(t.damage) } : {}),
+      // Still named to nobody where the condition itself is kept from players.
+      ...(t.conditions ? { conditions: t.conditions.map((c) => (c.labelGmOnly ? c : { ...c, label: '' })) } : {}),
+    })),
+  };
+}
+
+export function projectActionCard(stored: ActionCard, viewer: Viewer): PlayerActionCard | ActionCard {
+  if (viewer.role === 'GM') return stored;
+  const named = viewer.role === 'PLAYER' && (stored.namedToUserIds?.includes(viewer.userId) ?? stored.actor.userId === viewer.userId);
+  const card = stored.unnamed === undefined || named ? stored : withoutItemNames(stored, stored.unnamed);
 
   const actor: PlayerActionCard['actor'] = { tokenId: card.actor.tokenId };
   if (card.actor.maskedName) actor.maskedName = card.actor.maskedName;

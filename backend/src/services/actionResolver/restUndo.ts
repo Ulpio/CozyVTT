@@ -65,6 +65,35 @@ function takeBackItemUses(sheet: Sheet, before: Record<string, Counts>, after: R
   return changed;
 }
 
+/** What one rest did to a sheet, as its card records it. */
+export interface RestedSheet {
+  characterId: string;
+  before: RestParts;
+  after?: RestParts;
+}
+
+/** Reads what was spent of one thing off the parts of a sheet a rest kept: its counts, by key. */
+export type SpentCounts = (parts: RestParts) => Counts | undefined;
+
+/**
+ * Takes `amount` that a character spent and is being undone off the first of
+ * the later `rests` that gave it back, which would spend it again if it were
+ * undone too. Returns how much of it no rest gave back: what is still spent.
+ */
+export function forgetSpent(rests: RestedSheet[][], characterId: string, counts: SpentCounts, key: string, amount: number): number {
+  let owed = amount;
+  for (const sheets of rests) {
+    const rested = sheets.find((s) => s.characterId === characterId);
+    const before = rested?.after && counts(rested.before);
+    if (!before) continue;
+    const given = count(before[key]) - count(counts(rested!.after!)?.[key]);
+    const taken = Math.min(owed, Math.max(0, given));
+    if (taken > 0) before[key] = count(before[key]) - taken;
+    owed -= taken;
+  }
+  return owed;
+}
+
 /** Takes back the slots, uses, hit dice, states and item uses a rest changed on a sheet; returns whether any had changed since. */
 export function takeBackRest(sheet: Sheet, before: RestParts, after: RestParts, usesMax: Counts = {}): boolean {
   let changed = false;

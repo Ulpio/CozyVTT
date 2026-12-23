@@ -1483,6 +1483,7 @@ const ptBR: Messages = {
   },
 
   sheet5eEditor: {
+    onlyGmRaises: 'Só o mestre aumenta',
     save: 'Salvar',
     saving: 'Salvando...',
     cancel: 'Cancelar',
@@ -3418,6 +3419,7 @@ const ptBR: Messages = {
       critDoubles: 'O crítico também dobra estes dados: {{dice}} rola {{doubled}}.',
       unarmedName: 'Na ficha, o ataque precisa se chamar "Ataque Desarmado" ou "Golpe Desarmado" e não vir de um item. Pode ter um complemento entre parênteses.',
       roundsNotCounted: 'A mesa não conta as rodadas: tire a condição do token quando elas acabarem.',
+      maxHpByHand: 'Os PV máximos não mudam sozinhos: ajuste-os na ficha.',
       shortRestOnly: 'Só no descanso curto. Não acontece ao terminar um descanso longo.',
       typeOfCreaturesOnly: 'Personagens com ficha não têm tipo de criatura: a condição de tipo só vale com criaturas que têm um bloco de estatísticas.',
       itemCharges: 'Cargas do item',

@@ -1482,6 +1482,7 @@ const en = {
   },
 
   sheet5eEditor: {
+    onlyGmRaises: 'Only the GM raises it',
     save: 'Save',
     saving: 'Saving...',
     cancel: 'Cancel',
@@ -3417,6 +3418,7 @@ const en = {
       critDoubles: 'The critical doubles these dice too: {{dice}} rolls {{doubled}}.',
       unarmedName: 'On the sheet, the attack must be named "Unarmed Strike" or "Unarmed Attack" and not come from an item. It may have a note in brackets.',
       roundsNotCounted: 'The table does not count the rounds: take the condition off the token when they are over.',
+      maxHpByHand: 'Maximum hit points do not change by themselves: adjust them on the sheet.',
       shortRestOnly: 'On a short rest only. It does not happen on finishing a long rest.',
       typeOfCreaturesOnly: 'Characters with a sheet have no creature type: the condition on it only works with creatures that have a stat block.',
       itemCharges: 'Item charges',

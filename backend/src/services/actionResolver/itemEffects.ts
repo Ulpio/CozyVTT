@@ -41,11 +41,18 @@ interface BookWeapon {
   range?: 'melee' | 'ranged';
 }
 
+interface WeaponRef {
+  bookId: string;
+  slug: string;
+}
+
 /** The rest of what the effective sheet is worked out from, read once with the effects. */
 export interface ItemRules {
   armour: ArmourFacts;
   /** What the book says of the weapons the attack rows point at, by `bookId/slug`, from the campaign's enabled books. */
   weapons: Map<string, BookWeapon>;
+  /** The book weapon each inventory entry of the campaign's library is built on, for a row linked to one. */
+  bases: Map<string, WeaponRef>;
 }
 
 /** The library items a sheet has in a slot. */
@@ -88,12 +95,26 @@ export async function activeEffectsFor(campaignId: string, sheet: Sheet, db: Db 
   return collectEffects(wornLibraryItems(sheet), await libraryFor(campaignId, [sheet], db));
 }
 
+/** The book weapon that each library item on a sheet is built on, by inventory entry id. */
+export function baseWeapons(sheet: Pick<Sheet, 'inventory'>, library: Map<string, { baseWeaponRef: unknown }>): Map<string, WeaponRef> {
+  const bases = new Map<string, WeaponRef>();
+  for (const { id, campaignItemId } of Array.isArray(sheet.inventory) ? sheet.inventory : []) {
+    const ref = campaignItemId ? (library.get(campaignItemId)?.baseWeaponRef as Partial<WeaponRef> | null | undefined) : undefined;
+    if (id && typeof ref?.bookId === 'string' && typeof ref.slug === 'string') bases.set(id, { bookId: ref.bookId, slug: ref.slug });
+  }
+  return bases;
+}
+
 /** The armour worn and the weapons' properties, read only when an item changes an ability: nothing else depends on them. */
 async function itemRulesFor(campaignId: string, sheet: Sheet, active: ActiveEffect[], db: Db): Promise<ItemRules> {
-  const rules: ItemRules = { armour: { body: undefined, shield: false }, weapons: new Map() };
+  const rules: ItemRules = { armour: { body: undefined, shield: false }, weapons: new Map(), bases: new Map() };
   if (!active.some(({ effect }) => effect.do.do === 'ability')) return rules;
   rules.armour = await armourWorn(campaignId, sheet.inventory ?? [], db);
-  const pointed = (sheet.attacks ?? []).flatMap((a) => (a.compendiumRef ? [{ bookId: a.compendiumRef.bookId, slug: a.compendiumRef.slug }] : []));
+  const rows = sheet.attacks ?? [];
+  const linked = new Set(rows.flatMap((a) => (a.itemId && !a.compendiumRef ? [a.itemId] : [])));
+  const behind = { inventory: (sheet.inventory ?? []).filter((i) => i?.id !== undefined && linked.has(i.id)) };
+  rules.bases = baseWeapons(behind, await carriedLibrary(campaignId, behind, db));
+  const pointed = [...rows.flatMap((a) => (a.compendiumRef ? [{ bookId: a.compendiumRef.bookId, slug: a.compendiumRef.slug }] : [])), ...rules.bases.values()];
   if (pointed.length === 0) return rules;
   const enabled = await enabledBookIds(campaignId, db);
   const refs = pointed.filter((r) => enabled.includes(r.bookId));
@@ -109,10 +130,13 @@ async function itemRulesFor(campaignId: string, sheet: Sheet, active: ActiveEffe
   return rules;
 }
 
-/** Each attack row with its book weapon's properties beside its own and its kind, as the catalogue reads it. */
-function withBookWeapons(sheet: Sheet, weapons: ItemRules['weapons']): Sheet {
+/** Each attack row with its book weapon's properties beside its own and its kind, as the catalogue reads it; a library weapon's row, which has the properties it was given, with the kind alone. */
+function withBookWeapons(sheet: Sheet, { weapons, bases }: ItemRules): Sheet {
   if (weapons.size === 0 || !sheet.attacks) return sheet;
   const attacks = sheet.attacks.map((row) => {
+    const base = row.compendiumRef || !row.itemId ? undefined : bases.get(row.itemId);
+    const range = base && weapons.get(`${base.bookId}/${base.slug}`)?.range;
+    if (range) return { ...row, bookRange: range };
     const book = row.compendiumRef ? weapons.get(`${row.compendiumRef.bookId}/${row.compendiumRef.slug}`) : undefined;
     return book ? { ...row, properties: [...new Set([...(row.properties ?? []), ...book.properties])], ...(book.range ? { bookRange: book.range } : {}) } : row;
   });
@@ -120,7 +144,7 @@ function withBookWeapons(sheet: Sheet, weapons: ItemRules['weapons']): Sheet {
 }
 
 function applied(sheet: Sheet, active: ActiveEffect[], rules: ItemRules, token: Token | undefined): { sheet: Sheet; changes: EffectChange[] } {
-  return effectiveSheet(withBookWeapons(sheet, rules.weapons), active, rules.armour, factsOf(token, sheet));
+  return effectiveSheet(withBookWeapons(sheet, rules), active, rules.armour, factsOf(token, sheet));
 }
 
 /** A character's sheet with its items' always-on effects, the effects themselves and what they changed. `token` brings its conditions. */
@@ -144,7 +168,7 @@ export async function effectiveFor(
 export function statsWithItems(sheet: Sheet, library: Map<string, LibraryEffects>, token?: Token): Sheet {
   const active = collectEffects(wornLibraryItems(sheet), library);
   if (active.length === 0) return sheet;
-  const { stats, initiativeBonus } = applied(sheet, active, { armour: { body: undefined, shield: false }, weapons: new Map() }, token).sheet;
+  const { stats, initiativeBonus } = applied(sheet, active, { armour: { body: undefined, shield: false }, weapons: new Map(), bases: new Map() }, token).sheet;
   return stats === sheet.stats ? sheet : { ...sheet, stats, ...(initiativeBonus === undefined ? {} : { initiativeBonus }) };
 }
 

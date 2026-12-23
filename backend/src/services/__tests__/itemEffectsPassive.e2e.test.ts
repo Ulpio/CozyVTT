@@ -13,6 +13,7 @@ import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
 import { listActions, resolveAction, rollConcentration, rollPendingSave, undoAction, type ActionRequest } from '../actionResolver';
+import { equipItem, giveItem } from '../inventory';
 import { takeRest } from '../rest';
 import { activeEffectsFor, effectiveFor, factsOf } from '../actionResolver/itemEffects';
 import { speedFeetFor } from '../actionResolver/economy';
@@ -138,6 +139,7 @@ beforeAll(async () => {
   await prisma.compendiumEntry.createMany({
     data: [
       entry('weapon', 'florete', 'Florete', { range: 'melee', damage: { dice: '1d8', type: 'perfurante' }, properties: ['acuidade'] }),
+      entry('weapon', 'rede', 'Rede', { range: 'ranged', damage: { dice: '0d0', type: 'concussão' }, properties: ['especial', 'arremesso'], normalRange: 1.5, longRange: 4.5 }),
       entry('armor', 'couro', 'Couro', { category: 'light', baseAc: 11, addDex: true }),
       entry('armor', 'placas', 'Placas', { category: 'heavy', baseAc: 18, addDex: false }),
       entry('spell', 'cura', 'Cura', { level: 1, range: 'Toque', concentration: false, mechanics: { healing: '1d8', healingAddsModifier: true, damage: [] } }),
@@ -219,6 +221,43 @@ describe('armour class', () => {
     const ac = async (slug: string) => (await effectiveFor(campaignId, { ...sheetWith([worn(gloves), armour(slug)]), armorClass: 15 })).sheet.armorClass;
     expect(await ac('couro')).toBe(17);
     expect(await ac('placas')).toBe(15);
+  });
+});
+
+describe('a library weapon built on a net', () => {
+  const net = async (...effects: unknown[]) => {
+    const { itemId } = ok(await giveItem(campaignId, gm, heroId, { campaignItemId: await libraryItem('Rede Viva', effects, { kind: 'weapon', baseWeaponRef: { bookId: BOOK, slug: 'rede' } }) }, 1));
+    ok(await equipItem(campaignId, p1, heroId, itemId, 'main'));
+  };
+  const stick = { id: 'preso', when: { on: 'hit', scope: 'thisWeapon' }, if: [], do: { do: 'applyCondition', condition: 'restrained' }, limit: { kind: 'always' } };
+
+  it.each(['', '0d0+2'])('attacks with DEX, deals nothing and does what it does on a hit (stored damage "%s")', async (damageRoll) => {
+    await net(stick);
+    const sheet = await stored(heroId);
+    const row = sheet.attacks.length - 1;
+    expect(sheet.attacks[row]).toMatchObject({ name: 'Rede Viva', attackBonus: 5, damageRoll: '' });
+    sheet.attacks[row] = { ...sheet.attacks[row], damageRoll };
+    await setSheet(heroId, sheet);
+    const { card } = ok(await resolveAction(campaignId, p1, act({ actionId: `attack:${row}`, targetTokenId: 'beast' }), seq(10)));
+    expect(card.targets[0]).toMatchObject({ attack: { total: 15, hit: true }, hpAfter: 60, conditions: [{ name: 'Restrained', status: 'applied' }] });
+    expect(card.targets[0].damage).toBeUndefined();
+  });
+
+  it('follows a changed DEX and not a changed STR, as the book says of a net', async () => {
+    await net();
+    const bonusWith = async (ability: string) => {
+      const sheet = await stored(heroId);
+      sheet.inventory.push(worn(await libraryItem(ability, [always(ability, { do: 'ability', ability, mode: 'set', value: 20 })])));
+      return (await effectiveFor(campaignId, sheet)).sheet.attacks!.find((a) => a.name === 'Rede Viva')!.attackBonus;
+    };
+    expect(await bonusWith('str')).toBe(5);
+    expect(await bonusWith('dex')).toBe(8);
+    await prisma.campaignBook.delete({ where: { campaignId_bookId: { campaignId, bookId: BOOK } } });
+    try {
+      expect(await bonusWith('dex')).toBe(5);
+    } finally {
+      await prisma.campaignBook.create({ data: { campaignId, bookId: BOOK } });
+    }
   });
 });
 

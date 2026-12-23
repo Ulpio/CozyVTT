@@ -62,11 +62,15 @@ import {
   TARGETS_APART,
   RECHARGE_SPENT,
   actingPlayer,
+  controllersOf,
   afterCommit,
   announce,
   boundCharacterTx,
   changeHitPoints,
+  chatAction,
   chatName,
+  unnamedAction,
+  unnamedFor,
   combineModes,
   damageLines,
   defaultRng,
@@ -76,6 +80,7 @@ import {
   markSeenBy,
   maskFor,
   newEntry,
+  ownDamageTaken,
   onlookersIn,
   refuse,
   rolesIn,
@@ -385,7 +390,7 @@ export async function resolveTargetedAction(
     if (typeof chosen === 'string') return refuse(chosen);
 
     const edits = tokenEdits(tokens);
-    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), mode, targets: [], undo };
+    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), ...unnamedFor(actorToken, unnamedAction(spec, actor.sheet), controllersOf(actorToken, actor.character, roles)), mode, targets: [], undo };
     // A monster's recharge is spent on its token until it is rolled back.
     if (option.recharge) {
       if (actorToken.rechargeSpent?.includes(option.id)) return refuse(RECHARGE_SPENT);
@@ -545,8 +550,8 @@ export async function resolveTargetedAction(
       // Each target's hits land together; one missed by every ray still shows its hit points.
       for (const entry of entries.values()) {
         const { token, distanceFeet } = picked.find((p) => p.token.id === entry.tokenId)!;
-        const taken = takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: attacker, distanceFeet });
-        if (dealt.has(token.id)) dealt.set(token.id, taken);
+        takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: attacker, distanceFeet });
+        if (dealt.has(token.id)) dealt.set(token.id, ownDamageTaken(entry.damage));
       }
       // A hit that forces a save: the save's damage is rolled once, and each hit target saves.
       if (spec.onHitSave && dealt.size > 0) {
@@ -558,7 +563,7 @@ export async function resolveTargetedAction(
           startSave(entries.get(tokenId)!, token, sheetOf(token), effect, magicResistance(token), { target: attacker, distanceFeet: distanceOf(tokenId) }, card, edits, rng);
         }
       }
-      // A draining touch heals its caster by half the damage it dealt.
+      // A draining touch heals its caster by half the damage it dealt itself, not what items and features added.
       if (spec.selfHeal === 'half-damage' && dealt.size > 0) {
         const healing = Math.floor([...dealt.values()].reduce((s, n) => s + n, 0) / 2);
         card.selfHealing = healing;
@@ -586,7 +591,7 @@ export async function resolveTargetedAction(
     const written = await writeSheets(tx, held);
     // The line every reader receives as stored names no target: a hidden one would show through.
     const message = await tx.message.create({
-      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
+      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${chatAction(card)}`, metadata: toJson(card) },
       select: { id: true },
     });
     return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };

@@ -10,6 +10,7 @@
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { listActions, resolveAction, rollPendingSave, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
+import { takeRest } from '../rest';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 
@@ -45,6 +46,7 @@ const SPELLS: [string, string, object][] = [
   ['onda', 'Onda', { save: 'str', halfOnSave: true, targets: 2, damage: [{ dice: '2d6', type: 'fogo' }] }],
   ['dardos', 'Dardos', { autoHit: true, damage: [{ dice: '1d4+1', type: 'energia' }], rays: { count: 2 } }],
   ['dreno', 'Dreno', { attack: 'melee', damage: [{ dice: '3d6', type: 'necrótico' }], selfHeal: 'half-damage' }],
+  ['dreno-duplo', 'Dreno Duplo', { attack: 'melee', damage: [{ dice: '1d6', type: 'necrótico' }], selfHeal: 'half-damage', targets: 2 }],
   ['cura', 'Cura', { healing: '1d8' }],
 ];
 
@@ -277,6 +279,17 @@ describe('defenses', () => {
     expect([(await hp(allyId)).current, (await hp(heroId)).current]).toEqual([40, 13]);
     ok(await undoAction(campaignId, gm, out.messageId));
     expect((await hp(heroId)).current).toBe(10);
+  });
+
+  it('a draining touch heals by its own damage, not by what an item adds, of its type or not', async () => {
+    const adds = (id: string, damageType: string) => effect(id, { do: 'extraDamage', dice: '1d6', damageType }, onHit);
+    await setSheet(heroId, { ...sheetWith([await ring('Anel', adds('n', 'necrotic'), adds('f', 'fire'))]), hp: { current: 10, maximum: 40, temporary: 0 } });
+    const out = ok(await cast('dreno-duplo', ['near', 'ally'], seq(15, 5, 6, 6, 15, 3, 6, 6)));
+    expect(out.card.targets.map(total)).toEqual([17, 15]);
+    expect(out.card.selfHealing).toBe(4);
+    expect((await hp(heroId)).current).toBe(14);
+    ok(await undoTarget(campaignId, gm, { messageId: out.messageId, targetTokenId: 'ally' }));
+    expect((await hp(heroId)).current).toBe(12);
   });
 });
 
@@ -731,5 +744,23 @@ describe('casting a spell', () => {
     expect(await cast('onda', ['near'], seq(), { itemEffects: [key('dmg')] })).toEqual({ ok: false, error: 'Sem usos restantes.' });
     ok(await undoAction(campaignId, gm, out.messageId));
     expect(await uses('ring-Anel')).toBeUndefined();
+  });
+});
+
+describe('what an action spent, undone after a rest gave it back', () => {
+  it('a slot and a feature\'s use are not spent again when the rest is undone too', async () => {
+    await setSheet(heroId, { ...sheetWith([]), class: 'Monge' });
+    const spell = ok(await cast('cura', ['ally'], seq(3)));
+    ok(await cast('cura', ['ally'], seq(3)));
+    const listed = await listActions(campaignId, p1, mapId, 'hero');
+    if ('error' in listed) throw new Error(listed.error);
+    const flurry = ok(await swing(seq(1, 1), { actionId: listed.options.find((o) => o.name === 'Saraivada')!.id, targetTokenId: undefined, targetTokenIds: ['ally', 'ally'] }));
+    const spent = async () => { const sheet = await sheetOf(heroId); return [sheet.spellcasting.slots['1'].expended, sheet.featureUses?.ki ?? 0]; };
+    expect(await spent()).toEqual([2, 1]);
+    const { messageId } = ok(await takeRest(campaignId, gm, [heroId], 'long'));
+    ok(await undoAction(campaignId, gm, spell.messageId));
+    ok(await undoAction(campaignId, gm, flurry.messageId));
+    expect(ok(await undoAction(campaignId, gm, messageId)).partial).toBe(false);
+    expect(await spent()).toEqual([1, 0]);
   });
 });

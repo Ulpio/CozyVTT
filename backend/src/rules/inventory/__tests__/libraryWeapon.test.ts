@@ -34,6 +34,21 @@ describe('attackRowFor', () => {
   });
 });
 
+const NET = { damage: { dice: '0d0', type: 'concussão' }, properties: ['arremesso'], range: 'ranged', normalRange: 1.5 };
+
+describe('a weapon that deals no damage (a net)', () => {
+  it('is given a row with nothing to roll, whatever the modifier', () => {
+    expect(attackRowFor(item, NET, sheet(10, 14))).toEqual({ name: 'Espada', itemId: 'inv-1', attackBonus: 4, damageRoll: '', damageType: '', range: 5, properties: ['arremesso'] });
+  });
+
+  it('a row stored with "0d0+2" follows a new base, and goes with the old one', () => {
+    const old: AttackRow = { ...attackRowFor(item, NET, sheet(10, 14)), damageRoll: '0d0+2', damageType: 'concussão' };
+    const club = { damage: { dice: '1d4', type: 'concussão' }, properties: [], range: 'melee' };
+    expect(refitAttackRows([old], [item], NET, club, sheet(10, 14), 10)).toEqual([attackRowFor(item, club, sheet(10, 14))]);
+    expect(refitAttackRows([old], [item], NET, 'none', sheet(10, 14), 10)).toEqual([]);
+  });
+});
+
 describe('rangesInFeet', () => {
   const bow = { name: 'Arco', itemId: 'bow', range: 45 };
   const metres = (id: string) => (id === 'bow' ? 45 : undefined);

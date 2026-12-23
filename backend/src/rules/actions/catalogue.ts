@@ -242,8 +242,11 @@ function cleanDice(raw: unknown): string | null {
   return dice;
 }
 
+/** Nothing written as damage, or the "0d0" a weapon that deals none has in the books, with a modifier or not. */
+const noDamageWritten = (dice: unknown): boolean => typeof dice !== 'string' || /^\s*($|0+d)/i.test(dice);
+
 function damageOf(dice: unknown, type: unknown): Damage | null {
-  const d = cleanDice(dice);
+  const d = noDamageWritten(dice) ? null : cleanDice(dice);
   if (!d) return null;
   return { dice: d, type: typeof type === 'string' && type.trim() ? type.trim() : undefined };
 }
@@ -530,7 +533,7 @@ export function characterActions(
     if (versatile) Object.assign(spec, { versatileDamage: versatile, versatileLine });
     // A net: nothing written as damage, on the row or beside it.
     const written = [atk.damageRoll, ...(atk.additionalDamage ?? []).map((d) => d.damageRoll)];
-    if (written.every((d) => typeof d !== 'string' || d.trim() === '')) spec.noDamage = true;
+    if (written.every(noDamageWritten)) spec.noDamage = true;
     if (grip) spec.grip = grip;
     const fires = (wpn ?? built)?.data.ammunition;
     if (bookRef && typeof fires === 'string' && fires) {

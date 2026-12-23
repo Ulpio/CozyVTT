@@ -184,8 +184,11 @@ export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> &
   const moments = readAt(effect.do);
   if (moments && !moments.includes(when.on)) return 'trigger';
   if (limit.kind !== 'always' && isPassive(effect.do)) return 'limit';
+  const asked = effect.if ?? [];
+  const excluded = asked.some((a, i) => asked.slice(i + 1).some((b) => opposed(a, b)));
   if (effect.do.do === 'grantSpell') {
-    return limit.kind === 'charges' && effect.do.chargeCost > limit.max && kind !== 'consumable' ? 'chargeCost' : null;
+    if (limit.kind === 'charges' && effect.do.chargeCost > limit.max && kind !== 'consumable') return 'chargeCost';
+    return excluded ? 'opposed' : null;
   }
   if (when.on === 'castSpell' && when.school !== undefined && spellSchool(when.school) === null) return 'school';
   if (kind && when.on !== 'use' && slotsForKind(kind).length === 0) return 'notWorn';
@@ -194,11 +197,10 @@ export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> &
     if (!hasBase) return 'noBaseWeapon';
   }
   if (effect.do.do === 'bonus' && effect.do.to === 'spellAttack' && 'scope' in when && WEAPONS_ALONE.includes(when.scope)) return 'spellScope';
-  const asked = effect.if ?? [];
   if (asked.some((c) => nothingToCompare(c, when.on))) return 'condition';
   const unmet = asked.map((c) => neverMet(c, effect.do)).find((why) => why !== null);
   if (unmet) return unmet;
-  if (asked.some((a, i) => asked.slice(i + 1).some((b) => opposed(a, b)))) return 'opposed';
+  if (excluded) return 'opposed';
   return asked.some((c) => otherDamage(effect.do, c)) ? 'otherDamage' : null;
 }
 

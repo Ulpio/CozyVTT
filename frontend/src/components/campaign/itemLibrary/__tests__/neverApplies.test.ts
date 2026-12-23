@@ -259,6 +259,12 @@ describe('neverApplies', () => {
     for (const both of [[hp('belowHalf'), hp('zero')], [hp('full'), hp('full')], [mode('advantage'), mode('advantage')], [type('fire'), type('cold')]]) expect(why(...both)).toBeNull();
   });
 
+  it('warns on a granted spell whose conditions exclude each other', () => {
+    const spell = (...bands: ('full' | 'zero')[]) => neverApplies({ when: ALWAYS, if: bands.map((band) => ({ is: 'selfHp', band })), do: defaultAction('grantSpell'), limit: FREE });
+    expect(spell('full', 'zero')).toBe('opposed');
+    expect(spell('zero')).toBeNull();
+  });
+
   it('warns on a defence against one damage type that asks for another', () => {
     const against = (damageType: string, asked: string) =>
       neverApplies({ when: ALWAYS, if: [{ is: 'damageType', damageType: asked }], do: { do: 'damageDefense', defense: 'resistance', damageType }, limit: FREE });

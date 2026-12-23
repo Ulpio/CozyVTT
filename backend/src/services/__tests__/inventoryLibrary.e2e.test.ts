@@ -11,6 +11,8 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
+import { GameSystem } from '../../game-systems';
+import { getBlankTemplate } from '../../utils/character-templates';
 import { characterActions } from '../../rules/actions/catalogue';
 import { scopeMatches } from '../../rules/effects/conditions';
 import { attuneItem, ATTUNE_LIMIT, NO_ATTUNEMENT, equipItem, giveItem, normalizedSheet, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF, ATTACKS_FULL } from '../inventory';
@@ -668,6 +670,20 @@ describe('saving the sheet', () => {
     (await signedIn(who === 'gm' ? gmEmail : playerEmail)).put(`/api/characters/${characterId}`).send({ data: whole(inventory) });
   const needs = (id: string, extra: Record<string, unknown> = {}) => ({ id, name: id, quantity: 1, requiresAttunement: true, ...extra });
 
+  it("a player's save lowers a library item's quantity and never raises it; the GM's does", async () => {
+    const id = await libraryItem('potion', { kind: 'consumable' });
+    const potion = (quantity: number, over: Record<string, unknown> = {}) => ({ id: 'p', name: 'Poção', quantity, campaignItemId: id, ...over });
+    const quantities = async () => (await data()).inventory.map((i: any) => [i.quantity, i.campaignItemId === id]);
+    await setInventory([potion(1)]);
+    expect((await save('player', [potion(50), potion(50), { id: 'rope', name: 'Corda', quantity: 9 }])).status).toBe(200);
+    expect(await quantities()).toEqual([[1, true], [50, false], [9, false]]);
+    expect((await save('gm', [potion(5)])).status).toBe(200);
+    expect(await quantities()).toEqual([[5, true]]);
+    expect((await save('player', [potion(2)])).status).toBe(200);
+    expect((await save('player', [potion(5)])).status).toBe(200);
+    expect(await quantities()).toEqual([[2, true]]);
+  });
+
   it('a save of the sheet as it is keeps the library item, its uses, attunement and the worn slot', async () => {
     const amulet = await libraryItem('amulet', { requiresAttunement: true });
     const worn = { id: 'amu', name: 'Amuleto', quantity: 1, slot: 'neck', campaignItemId: amulet, requiresAttunement: true, attuned: true, effectUses: { fx: 1 } };
@@ -740,5 +756,101 @@ describe('saving the sheet', () => {
     expect(four.status).toBe(400);
     expect(four.body.message).toBe(ATTUNE_LIMIT);
     expect(item(await data(), 'a')).toBeUndefined();
+  });
+});
+
+describe('a sheet that arrives whole, not through a save', () => {
+  const blank = getBlankTemplate(GameSystem.FIFTH_EDITION).data;
+  const gift = (id: string, campaignItemId: string) => ({ id, name: 'Anel', quantity: 1, campaignItemId, requiresAttunement: true, attuned: true, effectUses: { fx: 1 } });
+  const plain = (id: string) => ({ id, name: 'Anel', quantity: 1, requiresAttunement: true });
+  const ring = (inCampaign = campaignId) => libraryItem('ring', { requiresAttunement: true, campaignId: inCampaign });
+  const create = async (email: string, into: string | null, inventory: any[]) =>
+    (await signedIn(email)).post('/api/characters').send({ name: 'Cópia', gameSystem: 'FIFTH_EDITION', ...(into ? { campaignId: into } : {}), data: { ...blank, inventory } });
+  const inventoryOf = async (id: string) => ((await prisma.character.findUniqueOrThrow({ where: { id } })).data as any).inventory;
+  const assign = async (email: string, id: string, to: string | null) =>
+    expect((await (await signedIn(email)).post(`/api/characters/${id}/assign`).send({ campaignId: to })).status).toBe(200);
+
+  afterAll(async () => { await prisma.character.deleteMany({ where: { userId: { in: [gmId, playerId] }, id: { not: characterId } } }); });
+
+  it('a player creates one with plain items, in the campaign or in none', async () => {
+    const id = await ring();
+    for (const into of [campaignId, null]) {
+      const made = await create(playerEmail, into, [gift('a', id)]);
+      expect(made.status).toBe(201);
+      const [entry] = await inventoryOf(made.body.character.id);
+      expect(entry).toMatchObject({ id: 'a', name: 'Anel', requiresAttunement: true });
+      for (const field of ['campaignItemId', 'attuned', 'effectUses']) expect(entry).not.toHaveProperty(field);
+    }
+  });
+
+  it('nobody creates one attuned to four items', async () => {
+    const four = ['a', 'b', 'c', 'd'].map((n) => ({ ...plain(n), attuned: true }));
+    for (const email of [playerEmail, gmEmail]) {
+      const made = await create(email, campaignId, four);
+      expect([made.status, made.body.message]).toEqual([400, ATTUNE_LIMIT]);
+    }
+  });
+
+  it("the GM's keeps the links to the campaign's own library, and to no other", async () => {
+    const [own, foreign] = [await ring(), await ring(otherCampaignId)];
+    const made = await create(gmEmail, campaignId, [gift('a', own), gift('b', foreign)]);
+    expect(made.status).toBe(201);
+    const [a, b] = await inventoryOf(made.body.character.id);
+    expect(a).toMatchObject(gift('a', own));
+    expect(b).not.toHaveProperty('campaignItemId');
+    expect(b).not.toHaveProperty('attuned');
+  });
+
+  it("a player's copy has plain items, and the campaign's GM's keeps the links", async () => {
+    const id = await ring();
+    const copyOf = async (email: string, userId: string) => {
+      const made = await prisma.character.create({ data: { userId, campaignId, gameSystem: 'FIFTH_EDITION', name: 'Dona', data: { ...blank, inventory: [gift('a', id)] } as any } });
+      const copied = await (await signedIn(email)).post(`/api/characters/${made.id}/copy`).send({});
+      expect(copied.status).toBe(201);
+      await assign(email, copied.body.character.id, campaignId);
+      return (await inventoryOf(copied.body.character.id))[0];
+    };
+    const own = await copyOf(playerEmail, playerId);
+    expect(own).toMatchObject(plain('a'));
+    for (const field of ['campaignItemId', 'attuned', 'effectUses']) expect(own).not.toHaveProperty(field);
+    expect(await copyOf(gmEmail, gmId)).toMatchObject(gift('a', id));
+  });
+
+  it('a character that leaves and comes back has what the GM gave it as it was', async () => {
+    const id = await ring();
+    await setInventory([gift('a', id)]);
+    await assign(playerEmail, characterId, null);
+    // Saved while in no campaign, it neither loses the link nor wins back the use.
+    const saved = await (await signedIn(playerEmail)).put(`/api/characters/${characterId}`).send({ data: { ...blank, inventory: [{ ...gift('a', id), effectUses: {} }] } });
+    expect(saved.status).toBe(200);
+    await assign(playerEmail, characterId, campaignId);
+    expect((await data()).inventory[0]).toMatchObject(gift('a', id));
+  });
+
+  it("in a campaign of their own, a player cannot write another campaign's library into a sheet they then bring", async () => {
+    const mine = (await createTestCampaign(playerId, { name: 'Library inventory, mine', gameSystem: 'FIFTH_EDITION' })).id;
+    await prisma.campaignMembership.create({ data: { userId: playerId, campaignId: mine, role: 'GM', characterIds: [] } });
+    try {
+      const id = await ring();
+      const made = await create(playerEmail, mine, [gift('a', id)]);
+      const made2 = made.body.character.id as string;
+      const save = async (inventory: any[]) => {
+        const answer = await (await signedIn(playerEmail)).put(`/api/characters/${made2}`).send({ data: { ...blank, inventory } });
+        expect(answer.status).toBe(200);
+      };
+      await save([gift('a', id)]);
+      expect((await inventoryOf(made2))[0]).not.toHaveProperty('campaignItemId');
+      // Nor give back the uses of one the other GM did give.
+      await prisma.character.update({ where: { id: made2 }, data: { data: { ...blank, inventory: [gift('a', id)] } as any } });
+      await save([{ ...gift('a', id), effectUses: {} }]);
+      expect((await inventoryOf(made2))[0]).toMatchObject(gift('a', id));
+      // Their own library they write as any GM does.
+      const own = await ring(mine);
+      await save([gift('c', own)]);
+      await save([{ ...gift('c', own), effectUses: { fx: 0 } }]);
+      expect((await inventoryOf(made2))[0]).toMatchObject({ campaignItemId: own, effectUses: { fx: 0 } });
+    } finally {
+      await cleanupCampaigns([mine]);
+    }
   });
 });

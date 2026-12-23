@@ -19,6 +19,7 @@
 
 import type { Prisma } from '@prisma/client';
 import type { ActionCard, Viewer } from '../../rules/actions/actionCard';
+import { usesHeld } from '../../rules/effects/recharge';
 import { toJson } from '../../utils/prisma-json';
 import {
   ALREADY_UNDONE,
@@ -32,7 +33,7 @@ import {
   restoreHitPoints,
   sameJson,
   setCondition,
-  takenOf,
+  ownDamageTaken,
   withCardLocked,
   writeSheets,
   writeTokens,
@@ -44,12 +45,12 @@ import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition
 import { restoreConcentration, standingConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
 import { takeOffConditions } from './itemConditions';
-import { giveBackEffect, holdSheetsWithItems } from './itemEffects';
+import { carriedLibrary, giveBackEffect, holdSheetsWithItems } from './itemEffects';
 import { changeUses } from './features';
 import { withPromptsClosed } from './prompts';
 import { restoreConsumed } from './useItem';
 import { atZero, restoreStates, setActiveState } from './statesAtZero';
-import { takeBackRest } from './restUndo';
+import { forgetSpent, takeBackRest, type RestedSheet, type SpentCounts } from './restUndo';
 
 /** `triggered`: the cards of items that had fired at what is undone, undone with it. */
 type UndoOutcome = { ok: true; card: ActionCard; partial: boolean; triggered?: { messageId: string; card: ActionCard }[] } | { ok: false; error: string };
@@ -113,6 +114,35 @@ async function triggeredCards(tx: Prisma.TransactionClient, campaignId: string, 
   return { standing, left };
 }
 
+interface LaterRest extends StoredCard {
+  createdAt: Date;
+}
+
+/**
+ * The rests not undone that came after the first of these cards, oldest first,
+ * their rows locked: what a card spent and one of them gave back comes off it
+ * (forgetSpent). None when the cards spent nothing a rest gives back.
+ */
+async function laterRests(tx: Prisma.TransactionClient, campaignId: string, cards: StoredCard[]): Promise<LaterRest[]> {
+  const spenders = cards.filter(({ card: { undo } }) => undo.slot || undo.uses?.length || undo.effectUses?.length);
+  if (spenders.length === 0) return [];
+  const { _min: { createdAt: since } } = await tx.message.aggregate({ where: { id: { in: spenders.map((c) => c.messageId) } }, _min: { createdAt: true } });
+  if (!since) return [];
+  const rests: LaterRest[] = [];
+  const found = await tx.message.findMany({
+    where: { campaignId, type: 'CHARACTER_ACTION', createdAt: { gt: since }, OR: ['Descanso curto', 'Descanso longo'].map((name) => ({ metadata: { path: ['actionName'], equals: name } })) },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  for (const { id } of found) {
+    await tx.$queryRaw`SELECT id FROM "Message" WHERE id = ${id} FOR UPDATE`;
+    const row = await tx.message.findUnique({ where: { id }, select: { metadata: true, createdAt: true } });
+    const card = row ? cardOf(row.metadata) : null;
+    if (row && card?.rest && !card.undoneAt) rests.push({ messageId: id, card, createdAt: row.createdAt });
+  }
+  return rests;
+}
+
 /** The card with the undo noted as partial, by what it left itself or what the items that fired at it left. */
 function withPartial(card: ActionCard, own: boolean, byItems: boolean): ActionCard {
   const { undoPartialByItems: before, ...rest } = card;
@@ -129,8 +159,13 @@ async function takeBack(
   { messageId, card }: StoredCard,
   held: Map<string, HeldSheet>,
   edits: TokenEdits,
+  rests: LaterRest[],
 ): Promise<{ messageId: string; card: ActionCard; partial: boolean }> {
   const { undo } = card;
+  const { createdAt } = await tx.message.findUniqueOrThrow({ where: { id: messageId }, select: { createdAt: true } });
+  const after = rests.filter((r) => r.createdAt > createdAt).map((r) => (r.card.undo.sheets ?? []) as RestedSheet[]);
+  /** How much of what the card spent is still spent. */
+  const stillSpent = (characterId: string, counts: SpentCounts, key: string, amount: number) => forgetSpent(after, characterId, counts, key, amount);
   // A target the GM already undid on its own is not given back again.
   const alreadyUndone = new Set(card.targets.filter((t) => t.undoneAt).map((t) => t.tokenId));
   const entries = undo.hp.filter((h) => !alreadyUndone.has(h.tokenId));
@@ -147,7 +182,7 @@ async function takeBack(
     const sheet = held.get(undo.slot.characterId);
     const slots = sheet?.data.spellcasting?.slots as Record<string, { total: number; expended: number }> | undefined;
     const slot = slots?.[String(undo.slot.level)];
-    if (sheet && slots && slot) {
+    if (sheet && slots && slot && stillSpent(undo.slot.characterId, (parts) => parts.spellcasting?.slots?.[String(undo.slot!.level)], 'expended', 1) > 0) {
       slots[String(undo.slot.level)] = { ...slot, expended: Math.max(0, (slot.expended ?? 0) - 1) };
       sheet.changed = true;
     }
@@ -157,19 +192,25 @@ async function takeBack(
     // Only the concentration this action took up is taken back; a newer one stays. What it replaced
     // comes back unless the cast behind that was undone in the meantime.
     if (sheet && sameJson(sheet.data.concentratingOn ?? null, undo.concentration.after ?? null)) {
-      const posted = await tx.message.findUniqueOrThrow({ where: { id: messageId }, select: { createdAt: true } });
       const { characterId, before } = undo.concentration;
-      sheet.data.concentratingOn = (await standingConcentration(tx, characterId, campaignId, before, posted.createdAt)) as Sheet['concentratingOn'];
+      sheet.data.concentratingOn = (await standingConcentration(tx, characterId, campaignId, before, createdAt)) as Sheet['concentratingOn'];
       sheet.changed = true;
     }
   }
   restoreRecharge(card, edits);
-  restoreFeature(card, held, edits);
+  for (const use of undo.uses ?? []) {
+    const sheet = held.get(use.characterId);
+    if (sheet) changeUses(sheet, use.key, -stillSpent(use.characterId, (parts) => parts.featureUses, use.key, use.amount));
+  }
+  restoreState(card, held, edits);
   for (const tokenId of await takeOffConditions(tx, campaignId, undo, edits, (id) => !alreadyUndone.has(id))) left.add(tokenId);
   // Before the uses, which are counted on the entry.
   const renamed = restoreConsumed(undo, held);
-  for (const use of undo.effectUses ?? []) giveBackEffect(held.get(use.characterId), { ...use, itemId: renamed.get(use.itemId) ?? use.itemId });
-  const restLeft = restoreRest(card, held, edits);
+  for (const use of undo.effectUses ?? []) {
+    const amount = stillSpent(use.characterId, (parts) => parts.itemUses?.[use.itemId], use.effectId, use.amount);
+    if (amount > 0) giveBackEffect(held.get(use.characterId), { ...use, amount, itemId: renamed.get(use.itemId) ?? use.itemId });
+  }
+  const restLeft = await restoreRest(tx, campaignId, card, held, edits);
   restoreAmmunition(undo, held);
   restoreRecovery(undo, held);
   restoreRations(undo, held);
@@ -214,14 +255,15 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
     const { mapId } = card.undo;
     const fired = await triggeredCards(tx, campaignId, card.triggered ?? []);
     const cards = [...fired.standing, { messageId, card }];
+    const rests = await laterRests(tx, campaignId, cards);
     const { held, edits } = await holdFor(tx, mapId, cards.flatMap((c) => charactersOf(c.card)));
     const undone: Awaited<ReturnType<typeof takeBack>>[] = [];
-    for (const each of cards) undone.push(await takeBack(tx, campaignId, each, held, edits));
+    for (const each of cards) undone.push(await takeBack(tx, campaignId, each, held, edits, rests));
     const itself = undone[undone.length - 1];
     itself.card = withPartial(itself.card, itself.partial, fired.left || undone.some((u) => u !== itself && u.partial));
     await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
-    for (const { messageId: id, card: updated } of undone) await tx.message.update({ where: { id }, data: { metadata: toJson(updated) } });
+    for (const { messageId: id, card: updated } of [...rests, ...undone]) await tx.message.update({ where: { id }, data: { metadata: toJson(updated) } });
     return { ok: true as const, undone, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   });
 
@@ -237,15 +279,8 @@ export async function undoAction(campaignId: string, requester: Viewer, messageI
 const triggeredOf = (undone: StoredCard[]): Pick<Extract<UndoOutcome, { ok: true }>, 'triggered'> =>
   (undone.length > 0 ? { triggered: undone.map(({ messageId, card }) => ({ messageId, card })) } : {});
 
-/**
- * Gives a class feature's spent uses back to its pools, and puts a state it
- * started (or ended) back as it was, with the condition on its token.
- */
-function restoreFeature(card: ActionCard, held: Map<string, HeldSheet>, edits: TokenEdits): void {
-  for (const use of card.undo.uses ?? []) {
-    const sheet = held.get(use.characterId);
-    if (sheet) changeUses(sheet, use.key, -use.amount);
-  }
+/** Puts a state a class feature started (or ended) back as it was, with the condition on its token. */
+function restoreState(card: ActionCard, held: Map<string, HeldSheet>, edits: TokenEdits): void {
   const state = card.undo.state;
   if (!state) return;
   const sheet = held.get(state.characterId);
@@ -258,11 +293,12 @@ function restoreFeature(card: ActionCard, held: Map<string, HeldSheet>, edits: T
 /**
  * Takes back what a rest gave, and puts back the state conditions it took off
  * the tokens. Hit points changed since the rest are left, as an action's are,
- * and slots, uses and hit dice spent since stay spent; returns whether any of
+ * and slots, uses and hit dice spent since stay spent, while what an action
+ * undone since had spent is not spent again (forgetSpent); returns whether any of
  * them had changed. A card from before the rest kept what it left (`after`)
  * puts the parts back as they were.
  */
-function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: TokenEdits): boolean {
+async function restoreRest(tx: Prisma.TransactionClient, campaignId: string, card: ActionCard, held: Map<string, HeldSheet>, edits: TokenEdits): Promise<boolean> {
   let left = false;
   for (const { characterId, before, hpAfter, after, usesMax } of card.undo.sheets ?? []) {
     const sheet = held.get(characterId);
@@ -283,7 +319,9 @@ function restoreRest(card: ActionCard, held: Map<string, HeldSheet>, edits: Toke
       }
       if (key === 'hp') sheet.hpChanged = true;
     }
-    if (after && takeBackRest(sheet.data, before, after, usesMax)) left = true;
+    // An item's uses go back up to what it holds now: the GM may have changed it since the rest.
+    const holds = before.itemUses ? usesHeld(Array.isArray(sheet.data.inventory) ? sheet.data.inventory : [], await carriedLibrary(campaignId, sheet.data, tx)) : {};
+    if (after && takeBackRest(sheet.data, before, after, { ...usesMax, ...holds })) left = true;
     sheet.changed = true;
   }
   for (const { tokenId, name } of card.undo.conditions ?? []) setCondition(edits, tokenId, name, true);
@@ -306,7 +344,7 @@ function takeBackDrain(card: ActionCard, targetTokenId: string, healed: ActionCa
   const target = card.targets.find((t) => t.tokenId === targetTokenId);
   if (!target?.damage?.length) return true;
   const standing = card.targets.filter((t) => t.tokenId !== targetTokenId && !t.undoneAt);
-  const dealt = standing.flatMap((t) => t.damage ?? []).reduce((sum, d) => sum + takenOf(d), 0);
+  const dealt = standing.reduce((sum, t) => sum + ownDamageTaken(t.damage), 0);
   // What the actor's items healed it goes back with the whole card, as their uses do.
   const byItems = (card.itemHealing ?? []).reduce((sum, h) => sum + (h.temporary ? 0 : h.gained), 0);
   const left = Math.min(healed.after.current, healed.before.current + Math.floor(dealt / 2) + byItems);
@@ -339,12 +377,13 @@ export async function undoTarget(
     const healed = drainedHealing(card);
     // What items did at what happened to this target goes first, as with the whole card.
     const fired = await triggeredCards(tx, campaignId, (card.triggered ?? []).filter((t) => t.about === targetTokenId));
+    const rests = await laterRests(tx, campaignId, fired.standing);
     const { held, edits } = await holdFor(tx, card.undo.mapId, [
       ...[...entries, ...ended, ...(card.undo.statesEnded ?? []).filter((s) => s.tokenId === targetTokenId), ...(healed ? [healed] : [])].map((h) => h.characterId),
       ...fired.standing.flatMap((f) => charactersOf(f.card)),
     ]);
     const undone: Awaited<ReturnType<typeof takeBack>>[] = [];
-    for (const each of fired.standing) undone.push(await takeBack(tx, campaignId, each, held, edits));
+    for (const each of fired.standing) undone.push(await takeBack(tx, campaignId, each, held, edits, rests));
     let partial = false;
     for (const h of [...entries].reverse()) if (!restoreHitPoints(h, held, edits)) partial = true;
     if ((await takeOffConditions(tx, campaignId, card.undo, edits, (tokenId) => tokenId === targetTokenId)).length > 0) partial = true;
@@ -359,7 +398,7 @@ export async function undoTarget(
     if (skipped) target.undoSkipped = true;
     const byItems = fired.left || undone.some((u) => u.partial);
     const updated = withPartial(withPromptsClosed(card, 'undone', (p) => p.asked.about === targetTokenId), partial, byItems);
-    for (const u of [...undone, { messageId, card: updated }]) await tx.message.update({ where: { id: u.messageId }, data: { metadata: toJson(u.card) } });
+    for (const u of [...rests, ...undone, { messageId, card: updated }]) await tx.message.update({ where: { id: u.messageId }, data: { metadata: toJson(u.card) } });
     return { ok: true as const, card: updated, undone, partial: partial || byItems, after: afterCommit(written, held, edits.changedTokenIds, card.undo.mapId, edits.elsewhere) };
   });
 

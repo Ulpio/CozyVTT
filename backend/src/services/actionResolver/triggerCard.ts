@@ -25,7 +25,10 @@ import { gmOf } from '../gmWhisper';
 import {
   actingPlayer,
   boundCharacterTx,
+  UNNAMED_ITEM,
+  chatAction,
   chatName,
+  unnamedFor,
   controllersOf,
   footprint,
   markSeenBy,
@@ -198,6 +201,7 @@ export function buildTriggerCard(scene: Scene, effects: ActiveEffect[], on: Mome
     kind: 'action',
     actor: actorOf(scene),
     actionName: [...new Set(effects.map((a) => a.source.itemName))].join(', '),
+    ...unnamedFor(wearer.token, UNNAMED_ITEM, wearersPlayers(scene)),
     mode: 'normal',
     targets: at ? [at.entry] : [],
     trigger: on,
@@ -242,7 +246,7 @@ export async function postCard(tx: Prisma.TransactionClient, scene: Scene, card:
         ? { type: 'WHISPER' as const, userId: table.gmId ?? null, recipientId: table.gmId ?? null }
         : { type: 'CHARACTER_ACTION' as const, userId: wearer.character.userId }),
       // The line every reader receives as stored names nobody but the wearer.
-      content: `${chatName(wearer.token.name, card.actor.maskedName)}: ${card.actionName}`,
+      content: `${chatName(wearer.token.name, card.actor.maskedName)}: ${chatAction(card)}`,
       metadata: toJson(card),
     },
     select: { id: true },

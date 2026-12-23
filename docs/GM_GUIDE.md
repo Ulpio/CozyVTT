@@ -1243,6 +1243,8 @@ Without a keyboard, click or tap **Ping** in the map's toolbar, then the spot. O
 
 Change a creature's hit points on its token, in **Edit Token** or the quick editor, and the tracker follows: everyone who is allowed to see that creature's HP sees the new value at once. The same goes for its name and portrait, and for hiding it, which takes it out of the players' trackers until you reveal it again.
 
+An item that sets or raises Constitution changes the modifier and what is rolled with it, but not the maximum hit points: change those by hand on the sheet when it is put on, and back when it is taken off.
+
 ### Removing Combatants
 
 Click the remove button next to any combatant to pull them from the tracker (when they flee, are defeated, or the situation changes).

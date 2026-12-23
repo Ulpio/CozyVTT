@@ -27,7 +27,7 @@ import { normalizedSheet } from '../inventory';
 import type { NpcStatBlockInput } from '../../validators/statBlock';
 import type { ActiveEffect } from '../../rules/effects/types';
 import type { Token } from '../../websocket/shared';
-import { carriedLibrary, factsOf } from './itemEffects';
+import { baseWeapons, carriedLibrary, factsOf } from './itemEffects';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 type Ref = { bookId?: unknown; slug?: unknown } | undefined | null;
@@ -40,16 +40,6 @@ function sheetRefs(sheet: FifthEditionCharacterData): { bookId: string; slug: st
     ...(sheet?.spellcasting?.spells ?? []).map((s) => s?.compendiumRef),
   ];
   return refs.filter((r): r is { bookId: string; slug: string } => typeof r?.bookId === 'string' && typeof r?.slug === 'string');
-}
-
-/** The book weapon each carried copy of a library item is built on, by inventory id. */
-function baseWeapons(sheet: FifthEditionCharacterData, library: Awaited<ReturnType<typeof carriedLibrary>>): Map<string, { bookId: string; slug: string }> {
-  const bases = new Map<string, { bookId: string; slug: string }>();
-  for (const { id, campaignItemId } of sheet.inventory ?? []) {
-    const ref = campaignItemId ? (library.get(campaignItemId)?.baseWeaponRef as Ref) : undefined;
-    if (id && typeof ref?.bookId === 'string' && typeof ref.slug === 'string') bases.set(id, { bookId: ref.bookId, slug: ref.slug });
-  }
-  return bases;
 }
 
 /** The spells and weapons a sheet points at, and those of `others`, from the books the campaign uses, keyed `bookId/slug`. */

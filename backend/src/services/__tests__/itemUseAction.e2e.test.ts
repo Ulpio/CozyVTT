@@ -9,6 +9,7 @@
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { attuneItem, giveItem } from '../inventory';
 import { listActions, resolveAction, rollPendingSave, undoAction, type ActionRequest } from '../actionResolver';
+import { takeRest } from '../rest';
 import { beginTurn, clearState, flushCombatWrites, getState, setState } from '../../websocket/initiativeState';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
@@ -230,6 +231,38 @@ describe('a wand that heals', () => {
     expect(await use(WAND, seq(), { itemEffects: ['item:wand:h'] })).toMatchObject({ ok: false });
     expect(await use(WAND, seq(), { targetTokenIds: ['hero', 'ally'] })).toMatchObject({ ok: false });
     expect(await use(WAND, seq(), {}, p2)).toMatchObject({ ok: false, error: 'Not your token' });
+  });
+});
+
+describe('a use undone after a rest gave it back', () => {
+  const rest = async () => ok(await takeRest(campaignId, gm, [heroId], 'long'));
+  const daily = { limit: { kind: 'oncePerRest', rest: 'long' } };
+  const spent = async () => (await entryOf('wand')).effectUses ?? {};
+
+  it('is not spent again when the rest is undone too', async () => {
+    await carry(await wand([onUse('d', note, daily), onUse('c', note, { ...cost('bonus'), limit: { ...charges(5), shared: true } })]));
+    const [once, charge] = [ok(await use(WAND, seq())), ok(await use('item-use:wand:bonus', seq()))];
+    const { messageId } = await rest();
+    expect(await spent()).toEqual({});
+    await undo(once.messageId);
+    expect((await undo(messageId)).partial).toBe(false);
+    // The charge nobody took back is spent again.
+    expect(await spent()).toEqual({ '*': 1 });
+    await undo(charge.messageId);
+    expect(await spent()).toEqual({});
+  });
+
+  it('comes off the rest that gave it back, not off a later one', async () => {
+    await carry(await wand([onUse('c', note, { limit: charges(5) })]));
+    const first = ok(await use(WAND, seq()));
+    const gaveItBack = await rest();
+    await use(WAND, seq());
+    const later = await rest();
+    await undo(first.messageId);
+    await undo(later.messageId);
+    expect(await spent()).toEqual({ c: 1 });
+    await undo(gaveItBack.messageId);
+    expect(await spent()).toEqual({ c: 1 });
   });
 });
 
@@ -599,5 +632,57 @@ describe('the turn', () => {
     again();
     expect(await use('item-use:wand:bonus', seq())).toEqual({ ok: false, error: 'Uma vez por turno.' });
     expect(spendOf().bonus).toBe(false);
+  });
+});
+
+describe('the item of an obscured user', () => {
+  const told = async (messageId: string, card: Parameters<typeof projectActionCard>[0], viewer: Viewer) =>
+    JSON.stringify([projectActionCard(card, viewer), (await prisma.message.findUniqueOrThrow({ where: { id: messageId } })).content]);
+  const obscure = (...others: any[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: [heroToken({ obscured: true }), ...others] } });
+
+  it('is named to the GM and its own player, and to nobody else, on the card or in the line', async () => {
+    await carry(await wand([onUse('b', burn), onUse('c', { do: 'applyCondition', condition: 'prone' })]));
+    await obscure(beast('near', 11), allyToken());
+    const { card, messageId } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }));
+    expect(projectActionCard(card, gm)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    expect(projectActionCard(card, p1)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    const other = projectActionCard(card, p2) as any;
+    expect(other).toMatchObject({ actionName: 'Um item', targets: [{ damage: [{ total: 9, type: 'fogo' }], conditions: [{ name: 'Prone', status: 'applied' }] }] });
+    expect(await told(messageId, card, p2)).not.toMatch(/Varinha|Heroína|unnamed/);
+  });
+
+  it('is not told by an attack with a library weapon, and is by one with another', async () => {
+    const blade = { ...(await wand([])), name: 'Lâmina do Broto', campaignItemId: await libraryItem('Lâmina do Broto', [], 'weapon') };
+    const rows = [
+      { name: 'Lâmina do Broto', attackBonus: 5, damageRoll: '1d8+2', damageType: 'cortante', itemId: 'wand' },
+      { name: 'Clava', attackBonus: 5, damageRoll: '1d4+2', damageType: 'contundente', itemId: 'club' },
+    ];
+    await setSheet(heroId, sheetWith([blade, { id: 'club', name: 'Clava', quantity: 1, slot: 'off', equipped: true }], { attacks: rows }));
+    await obscure(beast('near', 11), allyToken());
+    const { card, messageId } = ok(await use('attack:0', seq(15, 4), { targetTokenId: 'near' }));
+    expect([gm, p1, p2].map((v) => projectActionCard(card, v).actionName)).toEqual(['Lâmina do Broto', 'Lâmina do Broto', 'Um item']);
+    expect(await told(messageId, card, p2)).not.toMatch(/Lâmina/);
+    const plain = ok(await use('attack:1', seq(15, 4), { targetTokenId: 'near' }));
+    expect(await told(plain.messageId, plain.card, p2)).toContain('Algo → Fera near: Clava');
+  });
+
+  it('is named to every player who runs its token, the owner of its character and the one it is lent to', async () => {
+    await carry(await wand([onUse('b', burn)]));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: [heroToken({ obscured: true, controlledBy: p2Id }), beast('near', 11)] } });
+    const { card } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }, p2));
+    for (const viewer of [p1, p2]) expect(projectActionCard(card, viewer)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    const stranger = projectActionCard(card, { role: 'PLAYER', userId: 'someone' });
+    expect(stranger.actionName).toBe('Um item');
+    expect(JSON.stringify(stranger)).not.toMatch(/Varinha|namedTo/);
+    // A card from before the players were written on it names it to its actor's own.
+    const { namedToUserIds: _, ...old } = card as typeof card & { namedToUserIds?: string[] };
+    expect([p1, p2].map((v) => projectActionCard(old, v).actionName)).toEqual(['Varinha do Broto', 'Um item']);
+  });
+
+  it('stays on the card of one that is not', async () => {
+    await carry(await wand([onUse('b', burn)]));
+    const { card, messageId } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }));
+    expect(projectActionCard(card, p2)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    expect(await told(messageId, card, p2)).toContain('Heroína: Varinha do Broto');
   });
 });

@@ -545,6 +545,12 @@ describe('what the editor says plainly of an effect', () => {
     expect(row({ when, do: poisoned })).not.toContain('não conta as rodadas');
   });
 
+  it('Constitution does not change the maximum hit points by itself', () => {
+    const ability = (key: 'con' | 'str', mode: 'set' | 'add') => row({ when: { on: 'always' }, do: { do: 'ability', ability: key, mode, value: 2 } });
+    for (const mode of ['set', 'add'] as const) expect(ability('con', mode)).toContain('Os PV máximos não mudam sozinhos: ajuste-os na ficha.');
+    expect(ability('str', 'add')).not.toContain('PV máximos');
+  });
+
   it('a short rest is not a long one', () => {
     const heal = { do: 'heal', amount: '1', temporary: false } as const;
     expect(row({ when: { on: 'rest', rest: 'short' }, do: heal })).toContain('Não acontece ao terminar um descanso longo.');
