@@ -3,6 +3,11 @@
  * with the limits and the fallback in feet too. As NumberField, it may be
  * emptied while typing and settles when left; one only passed through is not
  * reported. The label says the unit, or stands beside it.
+ *
+ * What is typed is reported as it stands, and held to the limits when the
+ * box is left. With `within`, for a distance used while it is typed, nothing
+ * outside the limits is ever reported, and the box settles on the last one
+ * that was.
  */
 
 import { distanceStep, feetToShown } from '@/utils/distanceUnit';
@@ -18,6 +23,8 @@ interface DistanceInputProps {
   /** Called instead when it is emptied, for a distance that may be none. */
   onClear?: () => void;
   placeholder?: string;
+  /** Report only distances within `min` and `max`, while typing too. */
+  within?: boolean;
   /** Only whole map squares. */
   squares?: boolean;
   /** What the arrows add, in feet, when not the unit's own step. */
@@ -27,8 +34,8 @@ interface DistanceInputProps {
   'aria-label'?: string;
 }
 
-export default function DistanceInput({ value, onChange, min, max, fallback = min ?? 0, onClear, placeholder, squares = false, step, id, className, 'aria-label': ariaLabel }: DistanceInputProps) {
-  const { text, type, settle } = useDistanceText(value, onChange, squares);
+export default function DistanceInput({ value, onChange, min, max, within = false, fallback = (within ? value : null) ?? min ?? 0, onClear, placeholder, squares = false, step, id, className, 'aria-label': ariaLabel }: DistanceInputProps) {
+  const { text, type, settle } = useDistanceText(value, onChange, squares, within ? { min, max } : undefined);
 
   const leave = () => {
     if (onClear && text.trim() === '') return;

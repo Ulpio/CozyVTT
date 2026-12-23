@@ -1028,6 +1028,19 @@ describe('the ruler and the AoE template', () => {
     expect(sentOf('token.move.end')).toEqual([]);
   });
 
+  it.each([['Radius', 'Circle', 20], ['Width', 'Line', 5]])('keep the last good %s when the panel is closed on a bad one', (label, shape, kept) => {
+    render(<MapCanvas />);
+    const toggle = () => fireEvent.click(screen.getByTitle('AoE Shape — area of effect overlay'));
+    const field = () => screen.getByRole('spinbutton', { name: new RegExp(`^${label}`) });
+    toggle();
+    fireEvent.click(screen.getByRole('button', { name: shape }));
+    fireEvent.change(field(), { target: { value: '-3' } });
+    expect(field()).toHaveValue(-3);
+    toggle(); // closed with the cursor still in it
+    toggle();
+    expect(field()).toHaveValue(kept);
+  });
+
   it('stay armed while a wall is half-drawn: Escape drops the wall first', () => {
     render(<MapCanvas />);
     fireEvent.click(screen.getByTitle('AoE Shape — area of effect overlay'));

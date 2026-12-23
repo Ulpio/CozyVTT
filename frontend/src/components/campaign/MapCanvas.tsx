@@ -5217,6 +5217,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             </label>
             <DistanceInput
               id="aoe-size"
+              within
               min={5}
               max={500}
               step={5}
@@ -5232,6 +5233,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
               <label htmlFor="aoe-width" className="text-xs font-medium text-stone-gray">{i18n.t('mapView.width')}</label>
               <DistanceInput
                 id="aoe-width"
+                within
                 min={5}
                 max={100}
                 step={5}
