@@ -9,6 +9,7 @@
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { attuneItem, giveItem } from '../inventory';
 import { listActions, resolveAction, rollPendingSave, undoAction, type ActionRequest } from '../actionResolver';
+import { takeRest } from '../rest';
 import { beginTurn, clearState, flushCombatWrites, getState, setState } from '../../websocket/initiativeState';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
@@ -230,6 +231,38 @@ describe('a wand that heals', () => {
     expect(await use(WAND, seq(), { itemEffects: ['item:wand:h'] })).toMatchObject({ ok: false });
     expect(await use(WAND, seq(), { targetTokenIds: ['hero', 'ally'] })).toMatchObject({ ok: false });
     expect(await use(WAND, seq(), {}, p2)).toMatchObject({ ok: false, error: 'Not your token' });
+  });
+});
+
+describe('a use undone after a rest gave it back', () => {
+  const rest = async () => ok(await takeRest(campaignId, gm, [heroId], 'long'));
+  const daily = { limit: { kind: 'oncePerRest', rest: 'long' } };
+  const spent = async () => (await entryOf('wand')).effectUses ?? {};
+
+  it('is not spent again when the rest is undone too', async () => {
+    await carry(await wand([onUse('d', note, daily), onUse('c', note, { ...cost('bonus'), limit: { ...charges(5), shared: true } })]));
+    const [once, charge] = [ok(await use(WAND, seq())), ok(await use('item-use:wand:bonus', seq()))];
+    const { messageId } = await rest();
+    expect(await spent()).toEqual({});
+    await undo(once.messageId);
+    expect((await undo(messageId)).partial).toBe(false);
+    // The charge nobody took back is spent again.
+    expect(await spent()).toEqual({ '*': 1 });
+    await undo(charge.messageId);
+    expect(await spent()).toEqual({});
+  });
+
+  it('comes off the rest that gave it back, not off a later one', async () => {
+    await carry(await wand([onUse('c', note, { limit: charges(5) })]));
+    const first = ok(await use(WAND, seq()));
+    const gaveItBack = await rest();
+    await use(WAND, seq());
+    const later = await rest();
+    await undo(first.messageId);
+    await undo(later.messageId);
+    expect(await spent()).toEqual({ c: 1 });
+    await undo(gaveItBack.messageId);
+    expect(await spent()).toEqual({ c: 1 });
   });
 });
 

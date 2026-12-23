@@ -10,6 +10,7 @@
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { listActions, resolveAction, rollPendingSave, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
+import { takeRest } from '../rest';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 
@@ -743,5 +744,23 @@ describe('casting a spell', () => {
     expect(await cast('onda', ['near'], seq(), { itemEffects: [key('dmg')] })).toEqual({ ok: false, error: 'Sem usos restantes.' });
     ok(await undoAction(campaignId, gm, out.messageId));
     expect(await uses('ring-Anel')).toBeUndefined();
+  });
+});
+
+describe('what an action spent, undone after a rest gave it back', () => {
+  it('a slot and a feature\'s use are not spent again when the rest is undone too', async () => {
+    await setSheet(heroId, { ...sheetWith([]), class: 'Monge' });
+    const spell = ok(await cast('cura', ['ally'], seq(3)));
+    ok(await cast('cura', ['ally'], seq(3)));
+    const listed = await listActions(campaignId, p1, mapId, 'hero');
+    if ('error' in listed) throw new Error(listed.error);
+    const flurry = ok(await swing(seq(1, 1), { actionId: listed.options.find((o) => o.name === 'Saraivada')!.id, targetTokenId: undefined, targetTokenIds: ['ally', 'ally'] }));
+    const spent = async () => { const sheet = await sheetOf(heroId); return [sheet.spellcasting.slots['1'].expended, sheet.featureUses?.ki ?? 0]; };
+    expect(await spent()).toEqual([2, 1]);
+    const { messageId } = ok(await takeRest(campaignId, gm, [heroId], 'long'));
+    ok(await undoAction(campaignId, gm, spell.messageId));
+    ok(await undoAction(campaignId, gm, flurry.messageId));
+    expect(ok(await undoAction(campaignId, gm, messageId)).partial).toBe(false);
+    expect(await spent()).toEqual([1, 0]);
   });
 });

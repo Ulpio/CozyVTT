@@ -171,4 +171,14 @@ describe('undoing the rest', () => {
     expect((await undo(messageId)).partial).toBe(true);
     expect((await data()).inventory).toEqual([{ id: 'corda', name: 'Corda', quantity: 1 }]);
   });
+
+  it('puts back no more of the charges of the item than it holds since an effect shares them again', async () => {
+    const staff = await libraryItem('Cajado mudado');
+    await setInventory([{ id: 'cajado', name: 'Cajado', quantity: 1, campaignItemId: staff, effectUses: { '*': 5 } }]);
+    const { messageId } = await rest('long');
+    await prisma.campaignItem.update({ where: { id: staff }, data: { effects: [effect('a', { kind: 'charges', max: 3, recharge: 'long', shared: true })] as any } });
+    await spend('cajado', { '*': 2 });
+    expect((await undo(messageId)).partial).toBe(true);
+    expect((await entry('cajado')).effectUses).toEqual({ '*': 3 });
+  });
 });

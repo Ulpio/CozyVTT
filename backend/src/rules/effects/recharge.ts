@@ -15,6 +15,21 @@ function rechargedMax(limit: EffectLimit, kind: 'short' | 'long'): number | null
   return limit.kind === 'charges' ? limit.max : 1;
 }
 
+/** How many uses each count of the inventory's library items holds, by effectKey; an item not in `library` tells nothing. */
+export function usesHeld(inventory: InventoryEntry[], library: Map<string, LibraryEffects>): Record<string, number> {
+  const held: Record<string, number> = {};
+  for (const { id, campaignItemId } of inventory) {
+    const item = campaignItemId === undefined ? undefined : library.get(campaignItemId);
+    if (!item || id === undefined) continue;
+    for (const effect of item.effects) {
+      const { limit } = effect;
+      if (limit.kind !== 'charges' && limit.kind !== 'oncePerRest') continue;
+      held[effectKey({ itemId: id, itemName: item.name, effectId: usesKey(effect) })] = limit.kind === 'charges' ? limit.max : 1;
+    }
+  }
+  return held;
+}
+
 /**
  * The inventory after a rest, the names of the items that got uses back (each
  * once) and how many uses each count given back holds, by effectKey.
