@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '@/i18n';
 import type { CampaignItem } from '@/types/campaignItems';
@@ -467,6 +467,20 @@ describe('the example items', () => {
     expect(await row.findByText('Não foi possível procurar a magia Mísseis Mágicos nos livros.')).toBeInTheDocument();
     await user.click(row.getByRole('button', { name: 'Tentar de novo' }));
     await waitFor(() => expect(row.getByRole('button', { name: 'Copiar para a biblioteca' })).toBeEnabled());
+  });
+
+  it('are copied once by a press repeated while the copy is on its way', async () => {
+    let answer: (v: unknown) => void = () => {};
+    api.createCampaignItem.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    await openExamples();
+    const button = within(rowOf('Cinto da Colheita Tardia')).getByRole('button', { name: 'Copiar para a biblioteca' });
+    // Both before the page draws the button off, as a double click can.
+    act(() => { button.click(); button.click(); });
+    act(() => button.click());
+    expect(api.createCampaignItem).toHaveBeenCalledTimes(1);
+    answer({ item: item({ id: 'made', name: 'Cinto da Colheita Tardia' }) });
+    await waitFor(() => expect(rowOf('Cinto da Colheita Tardia')).toHaveFocus());
+    expect(api.createCampaignItem).toHaveBeenCalledTimes(1);
   });
 
   it('stay open with the reason when a copy fails', async () => {

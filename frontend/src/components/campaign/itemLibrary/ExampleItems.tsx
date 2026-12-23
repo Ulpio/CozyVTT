@@ -53,12 +53,15 @@ export default function ExampleItems({ campaignId, onBack, onCopied, onEdit }: E
   const { t } = useTranslation();
   const { spells, retry } = useBookSpells(campaignId);
   const [copying, setCopying] = useState(false);
+  /** The same, at once: a second click can come before the buttons are drawn off. */
+  const pending = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
 
   const copy = async (input: CampaignItemInput) => {
-    if (copying) return;
+    if (pending.current) return;
+    pending.current = true;
     setCopying(true);
     setError(null);
     try {
@@ -66,6 +69,7 @@ export default function ExampleItems({ campaignId, onBack, onCopied, onEdit }: E
       onCopied(item);
     } catch (err) {
       setError(apiErrorMessage(err) || t('items.library.failed'));
+      pending.current = false;
       setCopying(false);
     }
   };
