@@ -4,8 +4,7 @@
  * A combatant's die and bin were 22 pixels square, at the end of a row that
  * also holds the grip, the picture, the name, the disposition and the value.
  * At the 44 a finger needs they do not fit beside all that in a 300-pixel
- * rail, so on a touch screen the row lets them go to a line of their own,
- * on the right. jsdom evaluates no media query, so the classes are what is
+ * rail, so on a touch screen they have a line of their own, on the right. jsdom evaluates no media query, so the classes are what is
  * checked.
  *
  * A combatant's menu opened by a right-click only, and the GM's drag to
@@ -71,12 +70,17 @@ it("makes a combatant's die and bin big enough for a finger, with their icons in
   }
 });
 
-it('lets the die and bin go to a line of their own, on the right, when the row is too narrow', () => {
+it('gives the die and bin a line of their own, on the right, on a touch screen', () => {
   render(<InitiativeTracker />);
 
   const actions = screen.getByTitle('Remove from initiative').parentElement;
-  expect(classesOf(actions)).toContain('ml-auto');
-  expect(classesOf(actions?.parentElement ?? null)).toContain('flex-wrap');
+  expect(classesOf(actions)).toEqual(expect.arrayContaining(['pointer-coarse:col-span-full', 'justify-self-end']));
+});
+
+it("makes a combatant's value tall enough for a finger", () => {
+  render(<InitiativeTracker />);
+
+  expect(classesOf(screen.getByRole('button', { name: 'Initiative for Goblin: 7. Edit' }))).toContain('touch-target');
 });
 
 // The name, which opens the combatant's menu, was a line of text.
@@ -86,15 +90,14 @@ it("makes a combatant's name tall enough for a finger", () => {
   expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('touch-target');
 });
 
-// A player's row has a die and no bin. The name, which takes what is left,
-// counted as nothing when the row decided whether to wrap, so the die stayed
-// beside it and squeezed it to 30 pixels or so. On a touch screen the name
-// asks for 80 before the die goes to a line of its own.
-it('keeps room for the name before the die and bin wrap', () => {
+// The name takes what the value leaves of the first line, and is cut short
+// there rather than pushing it out.
+it('lets the name give way to the value, not the value to the name', () => {
   render(<InitiativeTracker />);
 
-  const name = screen.getByText('Goblin').closest('.flex-1');
-  expect((name as HTMLElement).className.split(/\s+/)).toEqual(expect.arrayContaining(['min-w-0', 'pointer-coarse:basis-20']));
+  const line = screen.getByText('Goblin').closest('[data-row-line="name"]');
+  expect(classesOf(line)).toEqual(expect.arrayContaining(['min-w-0', 'col-span-2']));
+  expect(classesOf(screen.getByRole('button', { name: 'Goblin' }))).toContain('truncate');
 });
 
 /** A primary pointer that is a finger, as on a phone or a tablet. */

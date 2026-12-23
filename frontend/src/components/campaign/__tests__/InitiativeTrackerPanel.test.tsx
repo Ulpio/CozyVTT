@@ -1,7 +1,8 @@
 /**
  * The tracker in a long fight. The turn's buttons stand below the list,
  * outside what scrolls; the combatant whose turn comes up is brought into
- * view as the turn passes and at no other time; every icon button has a name;
+ * view as the turn passes and at no other time; a row keeps its name and
+ * value on one line and the rest on the next; every icon button has a name;
  * and a masked creature reads as one. jsdom lays nothing out, so rows are
  * given their places and the layout is checked by structure and classes.
  */
@@ -140,6 +141,19 @@ describe('the combatant whose turn comes up', () => {
 });
 
 describe('a row', () => {
+  it('has its name and value on one line, and what is left beside its buttons on the next', () => {
+    render(<InitiativeTracker />);
+    const row = rowOf('Foe 3');
+    const value = within(row).getByRole('button', { name: 'Initiative for Foe 3: 17. Edit' });
+    const head = value.closest('[data-row-line]');
+    expect(head).toHaveAttribute('data-row-line', 'name');
+    expect(head).toContainElement(screen.getByText('Foe 3'));
+    const facts = screen.getAllByText('HP 7/7')[3].closest('[data-row-line]');
+    expect(facts).toHaveAttribute('data-row-line', 'facts');
+    expect(facts).toContainElement(within(row).getByLabelText('Action: free'));
+    expect(classesOf(row)).toEqual(expect.arrayContaining(['grid', 'py-1']));
+  });
+
   it('keeps every action, by name', () => {
     render(<InitiativeTracker />);
     const row = within(rowOf('Foe 3'));

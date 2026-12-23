@@ -315,7 +315,7 @@ function TurnPips({ spend }: { spend: TurnSpend }) {
     [t('actionBar.turn.reaction'), spend.reaction],
   ];
   return (
-    <div className="flex items-center gap-1.5 text-xs text-stone-gray" data-testid="combatant-turn">
+    <div className="flex items-center gap-1 text-xs text-stone-gray" data-testid="combatant-turn">
       {pips.map(([label, used]) => (
         <span
           key={label}
@@ -408,12 +408,13 @@ function CombatantRow({
         if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
         onOpenSheet(entry.tokenId);
       } : undefined}
-      // The buttons do not fit beside everything else in a narrow rail, least
-      // of all on a touch screen, where each is 44 pixels: when they do not,
-      // they go to a line of their own, on the right.
+      // Two lines beside the picture: the name with the value, then the hit
+      // points and the turn with the buttons, so neither takes the name's
+      // room in a narrow rail. On a touch screen, where each button is 44
+      // pixels, the buttons have a third line to themselves.
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
-      className={`group/combatant flex items-center gap-2 p-2 rounded-lg transition-colors flex-wrap select-none [-webkit-touch-callout:none] [&_input]:select-text ${
+      className={`group/combatant grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 py-1 px-1.5 rounded-lg transition-colors select-none [-webkit-touch-callout:none] [&_input]:select-text ${
         isDragOver
           ? 'border-t-2 border-moss-green'
           : isActive
@@ -444,19 +445,16 @@ function CombatantRow({
                 onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
               }
             }}
-            className="shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+            className="row-span-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
           >
             <GripVertical className="w-3.5 h-3.5 text-stone-gray/40 hover:text-stone-gray transition-colors" aria-hidden="true" />
           </button>
         )
-        : <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />
+        : <div className={`row-span-2 w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />
       }
 
-      {/* Active dot always shown for GM too, alongside grip */}
-      {isGM && <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />}
-
-      {/* Token image */}
-      <div className="relative shrink-0">
+      {/* Token image, with the disposition in its corner */}
+      <div className="relative row-span-2 shrink-0">
         {entry.imageUrl ? (
           <img
             src={entry.imageUrl}
@@ -475,6 +473,9 @@ function CombatantRow({
             <User className="w-4 h-4 text-stone-gray" />
           </div>
         )}
+        <span className={`absolute -bottom-1 -right-1 rounded-full bg-soft-cream p-0.5 ${dispositionColor(entry)}`}>
+          {dispositionIcon(entry)}
+        </span>
         {/* With a mouse, the GM's Up and Down buttons cover the picture while
             a button in the row has the keyboard's focus, so they take no room
             and nothing moves when they show. A mouse click gives a button no
@@ -495,9 +496,8 @@ function CombatantRow({
         )}
       </div>
 
-      {/* Name + disposition. The name keeps 96 pixels (80 on a touch screen)
-          before the buttons go to a line of their own. */}
-      <div className="flex-1 min-w-0 basis-24 pointer-coarse:basis-20">
+      {/* The name, cut short before it pushes the value out */}
+      <div data-row-line="name" className="col-span-2 flex min-w-0 items-center justify-between gap-1.5">
         {hasMenu ? (
           // A button, so the menu opens from a click, a tap or the keyboard,
           // under the name. From the keyboard (a click with no mouse button
@@ -512,15 +512,53 @@ function CombatantRow({
               const rect = e.currentTarget.getBoundingClientRect();
               onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
             }}
-            className={`block max-w-full touch-target text-left text-sm font-medium truncate rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
+            className={`block min-w-0 touch-target text-left text-sm font-medium truncate rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
           >
             {name}
           </button>
         ) : (
-          <div className={`text-sm font-medium truncate ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
+          <div className={`min-w-0 text-sm font-medium truncate ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
             {name}
           </div>
         )}
+        {/* Initiative value — editable for GM */}
+        <div className="shrink-0 text-right">
+          {isGM && editing ? (
+            <input
+              ref={inputRef}
+              type="number"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { refocusValue.current = true; commitEdit(); }
+                if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
+              }}
+              aria-label={t('initiative.valueLabel', { name })}
+              className="w-12 text-center text-sm font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
+            />
+          ) : isGM ? (
+            <button
+              ref={valueButtonRef}
+              type="button"
+              className={`touch-target min-w-6 text-right text-sm font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
+              onClick={() => setEditing(true)}
+              aria-label={t('initiative.valueEditLabel', { name, value: entry.initiative !== null ? entry.initiative : t('initiative.valueNone') })}
+              title={t('initiative.valueEditTitle')}
+            >
+              {entry.initiative !== null ? entry.initiative : '—'}
+            </button>
+          ) : (
+            <span className={`text-sm font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
+              {entry.initiative !== null ? entry.initiative : '—'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* The hit points and the turn. The buttons beside them stay on the
+          right with nothing here. */}
+      <div data-row-line="facts" className="col-start-3 flex min-w-0 flex-wrap items-center gap-x-1.5 pointer-coarse:col-span-2">
         {entry.hp && (
           <div className="text-xs text-stone-gray whitespace-nowrap">
             {t('initiative.hp', { current: entry.hp.current, max: entry.hp.max })}
@@ -530,49 +568,10 @@ function CombatantRow({
         {stillToAct && <div className="text-xs font-medium text-accent-ink">{t('initiative.stillToAct')}</div>}
       </div>
 
-      {/* Disposition icon */}
-      <span className={`shrink-0 ${dispositionColor(entry)}`}>
-        {dispositionIcon(entry)}
-      </span>
-
-      {/* Initiative value — editable for GM */}
-      <div className="shrink-0 w-12 text-right">
-        {isGM && editing ? (
-          <input
-            ref={inputRef}
-            type="number"
-            value={inputVal}
-            onChange={(e) => setInputVal(e.target.value)}
-            onBlur={commitEdit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { refocusValue.current = true; commitEdit(); }
-              if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
-            }}
-            aria-label={t('initiative.valueLabel', { name })}
-            className="w-12 text-center text-sm font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
-          />
-        ) : isGM ? (
-          <button
-            ref={valueButtonRef}
-            type="button"
-            className={`text-sm font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
-            onClick={() => setEditing(true)}
-            aria-label={t('initiative.valueEditLabel', { name, value: entry.initiative !== null ? entry.initiative : t('initiative.valueNone') })}
-            title={t('initiative.valueEditTitle')}
-          >
-            {entry.initiative !== null ? entry.initiative : '—'}
-          </button>
-        ) : (
-          <span className={`text-sm font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
-            {entry.initiative !== null ? entry.initiative : '—'}
-          </span>
-        )}
-      </div>
-
       {/* Actions. Rolling and removing are gated separately: a player may roll
           for their own combatant, but only the GM decides who is in the fight. */}
       {(canRoll || isGM) && (
-        <div className="flex items-center gap-1 shrink-0 ml-auto">
+        <div className="flex shrink-0 items-center gap-0.5 justify-self-end pointer-coarse:col-span-full">
           {/* The grip's Up and Down arrow keys, as buttons, where a finger is
               the pointer: a drag by touch may not work in every browser. */}
           {isGM && coarsePointer && (
