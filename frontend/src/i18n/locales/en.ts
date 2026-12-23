@@ -3376,6 +3376,8 @@ const en = {
         thisWeapon: 'This effect never applies: this kind of item has no attack of its own. Under "Scope", change "with this weapon" to "with any weapon" or another that fits.',
         noBaseWeapon: 'This effect never applies: with no base weapon, the item has no attack of its own. Choose the base weapon or, under "Scope", change "with this weapon" to "with any weapon".',
         condition: 'This effect never applies: at this moment there is no target, roll or damage to compare with one of the "If" conditions. Remove the condition or change "When".',
+        actionCondition: 'This effect never applies: what it does is worked out without knowing what one of the "If" conditions asks (another creature, the roll or the damage). Remove the condition.',
+        ownMode: 'This effect never applies: it is what gives the advantage or disadvantage, so it cannot depend on it. Remove the condition.',
       },
       useReach: {
         creature: 'Reach: one creature within {{feet}} ft. For another reach, add the condition "The target is within a distance".',

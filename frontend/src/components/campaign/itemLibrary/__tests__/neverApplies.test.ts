@@ -189,4 +189,39 @@ describe('neverApplies', () => {
     // Never worn at all comes first.
     expect(neverApplies(effect, 'consumable', false)).toBe('notWorn');
   });
+
+  /**
+   * What the engine knows when it reads each of these, taken down by hand:
+   *  - sheetChecks.ts withModifiers: modes are asked for before the roll has one, bonuses once it has
+   *  - characterSave: the wearer, the save, its damage; no other creature
+   *  - sheetChecks.ts skillModifiers, initiativeBonuses: the wearer and the mode
+   *  - effectiveSheet.ts (ability, speed) and itemConditions.ts immuneTo: the wearer alone
+   *  - common.ts takeDamage: the wearer, who dealt it and from how far, its type; no mode
+   *  - attackItems.ts armourAgainst: all of them
+   *  - spellItems.ts castItems: no mode
+   */
+  it('warns on a condition the action itself has nothing to compare with', () => {
+    const target = { is: 'targetWithin', feet: 5 } as const;
+    const concentrating = { is: 'targetConcentrating' } as const;
+    const mode = { is: 'rollMode', mode: 'advantage' } as const;
+    const fire = { is: 'damageType', damageType: 'fire' } as const;
+    const self = { is: 'selfConcentrating' } as const;
+    const why = (action: EffectAction, when: EffectTrigger = ALWAYS) =>
+      [target, concentrating, mode, fire, self].map((c) => neverApplies({ when, if: [c], do: action, limit: FREE }));
+    const no = 'actionCondition';
+    for (const when of [ALWAYS, { on: 'save' }] as const) {
+      expect(why(bonus('save'), when)).toEqual([no, no, null, null, null]);
+      expect(why(roll('save'), when)).toEqual([no, no, 'ownMode', null, null]);
+    }
+    for (const kind of ['conditionImmunity', 'ability', 'speed'] as const) expect(why(defaultAction(kind)), kind).toEqual([no, no, no, no, null]);
+    for (const to of ['skill', 'initiative'] as const) expect(why(bonus(to)), to).toEqual([no, no, null, no, null]);
+    expect(why(roll('skill'))).toEqual([no, no, 'ownMode', no, null]);
+    expect(why(roll('attack'))).toEqual([null, null, 'ownMode', null, null]);
+    expect(why(roll('attack'), { on: 'attack', scope: 'any' })).toEqual([null, null, 'ownMode', null, null]);
+    expect(why(defaultAction('damageDefense'))).toEqual([null, null, no, null, null]);
+    expect(why(bonus('ac'))).toEqual([null, null, null, null, null]);
+    expect(why(bonus('spellDc'))).toEqual([null, null, no, null, null]);
+    expect(why(bonus('damage'), { on: 'castSpell' })).toEqual([null, null, 'condition', null, null]);
+    for (const action of [bonus('attack'), bonus('damage'), defaultAction('critRange'), defaultAction('extraDamage')]) expect(why(action), action.do).toEqual([null, null, null, null, null]);
+  });
 });

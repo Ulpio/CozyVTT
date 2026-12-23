@@ -3377,6 +3377,8 @@ const ptBR: Messages = {
         thisWeapon: 'Este efeito nunca vale: este tipo de item não tem um ataque próprio. No "Recorte", troque "com esta arma" por "com qualquer arma" ou outro que sirva.',
         noBaseWeapon: 'Este efeito nunca vale: sem arma base, o item não tem um ataque próprio. Escolha a arma base ou, no "Recorte", troque "com esta arma" por "com qualquer arma".',
         condition: 'Este efeito nunca vale: nesse momento não há alvo, rolagem ou dano para comparar com uma das condições do "Se". Tire a condição ou troque "Quando".',
+        actionCondition: 'Este efeito nunca vale: o que ele faz é calculado sem conhecer o que uma das condições do "Se" pergunta (outra criatura, a rolagem ou o dano). Tire a condição.',
+        ownMode: 'Este efeito nunca vale: ele é que dá a vantagem ou desvantagem, então não pode depender dela. Tire a condição.',
       },
       useReach: {
         creature: 'Alcance: uma criatura a até {{feet, metres}} m. Para outro alcance, adicione a condição "O alvo está a até uma distância".',

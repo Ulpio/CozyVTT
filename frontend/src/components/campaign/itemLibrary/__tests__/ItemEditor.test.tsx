@@ -498,3 +498,17 @@ it('takes a base weapon on a staff, and warns on "with this weapon" where the it
   await user.click(screen.getByRole('button', { name: 'Salvar' }));
   await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-1', expect.objectContaining({ kind: 'staff', baseWeaponRef: { bookId: 'phb', slug: 'espada-longa' } })));
 });
+
+it('warns on a condition that what the effect does never knows', async () => {
+  const at = (id: string, doing: CampaignItem['effects'][number]['do'], is: CampaignItem['effects'][number]['if'][number]) =>
+    ({ id, when: { on: 'always' as const }, if: [is], do: doing, limit: { kind: 'always' as const } });
+  editor(stored({
+    kind: 'ring', baseWeaponRef: null,
+    effects: [
+      at('a', { do: 'bonus', to: 'save', amount: 1 }, { is: 'targetCreatureType', creatureType: 'undead' }),
+      at('b', { do: 'rollMode', mode: 'advantage', on: 'attack' }, { is: 'rollMode', mode: 'disadvantage' }),
+    ],
+  }));
+  expect(within(screen.getByRole('group', { name: 'Efeito 1' })).getByRole('note')).toHaveTextContent(/nunca vale.*Tire a condição/);
+  expect(within(screen.getByRole('group', { name: 'Efeito 2' })).getByRole('note')).toHaveTextContent(/não pode depender/);
+});

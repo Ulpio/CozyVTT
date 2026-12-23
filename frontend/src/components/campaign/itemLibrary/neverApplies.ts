@@ -95,7 +95,7 @@ function nothingToCompare(condition: EffectCondition, on: Trigger): boolean {
     case 'targetWithin':
       return on === 'turnStart' || on === 'rest';
     case 'rollMode':
-      return on === 'takeDamage' || on === 'kill' || on === 'turnStart' || on === 'rest' || on === 'use';
+      return on === 'castSpell' || on === 'takeDamage' || on === 'kill' || on === 'turnStart' || on === 'rest' || on === 'use';
     case 'damageType':
       return on === 'kill' || on === 'turnStart' || on === 'rest';
     default:
@@ -103,7 +103,58 @@ function nothingToCompare(condition: EffectCondition, on: Trigger): boolean {
   }
 }
 
-export type NeverApplies = 'limit' | 'trigger' | 'castCondition' | 'notWorn' | 'chargeCost' | 'thisWeapon' | 'noBaseWeapon' | 'condition';
+/** What the engine knows when it reads an action, besides the wearer: the other creature, the roll's mode, the damage. */
+interface Known {
+  target: boolean;
+  mode: boolean;
+  damage: boolean;
+}
+
+const WEARER_ALONE: Known = { target: false, mode: false, damage: false };
+const ALL: Known = { target: true, mode: true, damage: true };
+
+function knownTo(action: EffectAction): Known {
+  switch (action.do) {
+    case 'conditionImmunity':
+    case 'ability':
+    case 'speed':
+      return WEARER_ALONE;
+    case 'damageDefense':
+      return { ...ALL, mode: false };
+    case 'bonus':
+      if (action.to === 'save') return { ...ALL, target: false };
+      if (action.to === 'skill' || action.to === 'initiative') return { ...WEARER_ALONE, mode: true };
+      // The spell's DC is worked out before anything is rolled.
+      return action.to === 'spellDc' ? { ...ALL, mode: false } : ALL;
+    case 'rollMode':
+      if (action.on === 'save') return { ...ALL, target: false };
+      return action.on === 'skill' ? { ...WEARER_ALONE, mode: true } : ALL;
+    default:
+      return ALL;
+  }
+}
+
+/** Why what an action does can never meet a condition, whatever the moment. */
+function neverMet(condition: EffectCondition, action: EffectAction): 'actionCondition' | 'ownMode' | null {
+  const known = knownTo(action);
+  switch (condition.is) {
+    case 'targetConcentrating':
+    case 'targetHasCondition':
+    case 'targetCreatureType':
+    case 'targetWithin':
+      return known.target ? null : 'actionCondition';
+    case 'rollMode':
+      // The mode is not there yet when what makes it is asked for.
+      if (action.do === 'rollMode') return 'ownMode';
+      return known.mode ? null : 'actionCondition';
+    case 'damageType':
+      return known.damage ? null : 'actionCondition';
+    default:
+      return null;
+  }
+}
+
+export type NeverApplies = 'limit' | 'trigger' | 'castCondition' | 'notWorn' | 'chargeCost' | 'thisWeapon' | 'noBaseWeapon' | 'condition' | 'actionCondition' | 'ownMode';
 
 /** Why the effect can never apply, or null when it can; `kind` is the item's, when known, and `hasBase` whether a weapon of the books is chosen for it. */
 export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> & Partial<Pick<ItemEffect, 'if'>>, kind?: LibraryItemKind, hasBase = true): NeverApplies | null {
@@ -120,7 +171,8 @@ export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> &
     if (!takesBaseWeapon(kind)) return 'thisWeapon';
     if (!hasBase) return 'noBaseWeapon';
   }
-  return effect.if?.some((c) => nothingToCompare(c, when.on)) ? 'condition' : null;
+  if (effect.if?.some((c) => nothingToCompare(c, when.on))) return 'condition';
+  return effect.if?.map((c) => neverMet(c, effect.do)).find((why) => why !== null) ?? null;
 }
 
 const FREE = { kind: 'always' } as const;
