@@ -176,3 +176,16 @@ it('says the attacks of each scope', async () => {
 it('says immunity to critical hits', async () => {
   expect(await say({ ...base, when: { on: 'always' }, do: { do: 'critImmunity' }, limit: { kind: 'always' } })).toBe('Sempre: acertos críticos contra você viram acertos normais.');
 });
+
+it('calls the other creature who attacks you on what protects the wearer at all times, and the target elsewhere', async () => {
+  const always = (action: ItemEffect['do'], conditions: ItemEffect['if']) => say({ ...base, when: { on: 'always' }, if: conditions, do: action, limit: { kind: 'always' } });
+  const near = { is: 'targetWithin', feet: 5 } as const;
+  const undead = { is: 'targetCreatureType', creatureType: 'undead' } as const;
+  const ac = { do: 'bonus', to: 'ac', amount: 1 } as const;
+  expect(await always(ac, [near])).toBe('Sempre, se quem ataca você estiver a até 1,5 m: +1 de CA.');
+  expect(await always(ac, [undead, { is: 'targetConcentrating' }])).toBe('Sempre, se quem ataca você for um morto-vivo e estiver concentrando: +1 de CA.');
+  expect(await always({ do: 'damageDefense', defense: 'resistance', damageType: 'fire' }, [{ is: 'targetHasCondition', condition: 'prone' }])).toBe('Sempre, se quem ataca você estiver caído: resistência a dano de fogo.');
+  expect(await always({ do: 'bonus', to: 'save', amount: 1 }, [near])).toMatch(/se quem ataca você estiver/);
+  expect(await always({ do: 'critImmunity' }, [near])).toMatch(/se quem ataca você estiver/);
+  expect(await always({ do: 'bonus', to: 'damage', amount: 1 }, [near])).toMatch(/se o alvo estiver/);
+});

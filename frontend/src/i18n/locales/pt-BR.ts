@@ -3161,6 +3161,11 @@ const ptBR: Messages = {
       dealerHasCondition: 'quem causou o dano estiver {{condition}}',
       dealerCreatureType: 'quem causou o dano for {{type}}',
       dealerWithin: 'quem causou o dano estiver a até {{feet, metres}} m',
+      /** On what protects the wearer (armour class, saves, defences), it is who attacks. */
+      attackerConcentrating: 'quem ataca você estiver concentrando',
+      attackerHasCondition: 'quem ataca você estiver {{condition}}',
+      attackerCreatureType: 'quem ataca você for {{type}}',
+      attackerWithin: 'quem ataca você estiver a até {{feet, metres}} m',
       join: ' e ',
       prefix: ', se {{conditions}}',
     },
@@ -3470,6 +3475,11 @@ const ptBR: Messages = {
       ifIsDealer: {
         targetConcentrating: 'Quem causou o dano está concentrando', targetHasCondition: 'Quem causou o dano está com uma condição',
         targetCreatureType: 'Quem causou o dano é de um tipo de criatura', targetWithin: 'Quem causou o dano está a até uma distância',
+      },
+      /** The same on what protects the wearer, when it is who attacks. */
+      ifIsAttacker: {
+        targetConcentrating: 'Quem ataca você está concentrando', targetHasCondition: 'Quem ataca você está com uma condição',
+        targetCreatureType: 'Quem ataca você é de um tipo de criatura', targetWithin: 'Quem ataca você está a até uma distância',
       },
       bandOption: { full: 'cheia', belowHalf: 'abaixo da metade', zero: 'em 0' },
       modeOption: { advantage: 'vantagem', disadvantage: 'desvantagem' },

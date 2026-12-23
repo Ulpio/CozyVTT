@@ -116,7 +116,7 @@ export default function EffectRow({ effect, number, campaignId, kind, hasBaseWea
         </p>
       )}
       <WhenPart value={effect.when} onChange={setWhen} />
-      <IfPart value={effect.if} when={effect.when} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
+      <IfPart value={effect.if} when={effect.when} action={effect.do} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
       <DoPart value={effect.do} when={effect.when} campaignId={campaignId} onChange={setAction} />
       {(replaced || limitDropped) && (
         <p role="status" className="text-xs text-ink bg-moss-green/10 rounded-sm px-2 py-1">

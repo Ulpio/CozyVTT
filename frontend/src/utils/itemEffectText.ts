@@ -3,7 +3,8 @@
  * `<Quando>[, se <cond> e <cond>]: <Faz>[ (<Limite>)].`
  * Every word comes from the `items.*` i18n keys. The other creature is "o alvo",
  * but on damage taken, when it is who dealt the damage (the rules engine's
- * triggeredBy, backend/src/rules/effects/triggers.ts).
+ * triggeredBy, backend/src/rules/effects/triggers.ts), and on what protects the
+ * wearer, when it is who attacks (armourAgainst, services/actionResolver/attackItems.ts).
  */
 
 import type { TFunction } from 'i18next';
@@ -25,8 +26,16 @@ function damage(t: TFunction, type: string): string {
 
 const signed = (n: number) => (n < 0 ? `-${-n}` : `+${n}`);
 
-/** Whether the other creature of the moment is who dealt the damage, not a target. */
-const otherIsDealer = (when: EffectTrigger): boolean => when.on === 'takeDamage';
+/** Who the other creature is: who dealt the damage, who attacks the wearer, or a target. */
+type Other = 'dealer' | 'attacker' | 'target';
+
+/** What protects the wearer is asked of whoever attacks: the armour class, the saves and the defences. */
+function otherIs(when: EffectTrigger, action: EffectAction): Other {
+  if (when.on === 'takeDamage') return 'dealer';
+  const protects = action.do === 'damageDefense' || action.do === 'critImmunity'
+    || (action.do === 'bonus' && (action.to === 'ac' || action.to === 'save')) || (action.do === 'rollMode' && action.on === 'save');
+  return protects ? 'attacker' : 'target';
+}
 
 function when(trigger: EffectTrigger, t: TFunction): string {
   switch (trigger.on) {
@@ -55,19 +64,19 @@ function when(trigger: EffectTrigger, t: TFunction): string {
   }
 }
 
-/** One condition clause; after the first target condition the subject is dropped. `dealer`: the other creature is who dealt the damage. */
-function condition(c: EffectCondition, t: TFunction, followsTarget: boolean, dealer: boolean): { text: string; target: boolean } {
+/** One condition clause; after the first target condition the subject is dropped. */
+function condition(c: EffectCondition, t: TFunction, followsTarget: boolean, other: Other): { text: string; target: boolean } {
   const next = followsTarget ? 'Next' : '';
-  if (dealer && !followsTarget) {
+  if (other !== 'target' && !followsTarget) {
     switch (c.is) {
       case 'targetConcentrating':
-        return { text: t('items.if.dealerConcentrating'), target: true };
+        return { text: t(`items.if.${other}Concentrating`), target: true };
       case 'targetHasCondition':
-        return { text: t('items.if.dealerHasCondition', { condition: word(t, 'condition', c.condition) }), target: true };
+        return { text: t(`items.if.${other}HasCondition`, { condition: word(t, 'condition', c.condition) }), target: true };
       case 'targetCreatureType':
-        return { text: t('items.if.dealerCreatureType', { type: word(t, 'creatureType', c.creatureType) }), target: true };
+        return { text: t(`items.if.${other}CreatureType`, { type: word(t, 'creatureType', c.creatureType) }), target: true };
       case 'targetWithin':
-        return { text: t('items.if.dealerWithin', { feet: c.feet }), target: true };
+        return { text: t(`items.if.${other}Within`, { feet: c.feet }), target: true };
     }
   }
   switch (c.is) {
@@ -92,12 +101,12 @@ function condition(c: EffectCondition, t: TFunction, followsTarget: boolean, dea
   }
 }
 
-function conditions(list: EffectCondition[], t: TFunction, dealer: boolean): string {
+function conditions(list: EffectCondition[], t: TFunction, other: Other): string {
   if (list.length === 0) return '';
   const parts: string[] = [];
   let lastWasTarget = false;
   for (const c of list) {
-    const part = condition(c, t, lastWasTarget, dealer);
+    const part = condition(c, t, lastWasTarget, other);
     parts.push(part.text);
     lastWasTarget = part.target;
   }
@@ -191,21 +200,22 @@ function limit(l: EffectLimit, t: TFunction, action: EffectAction['do']): string
 /** The effect as one sentence; a note is its text alone. */
 export function describeEffect(effect: ItemEffect, t: TFunction): string {
   if (effect.do.do === 'note') return effect.do.text;
-  const dealer = otherIsDealer(effect.when);
-  return `${when(effect.when, t)}${conditions(effect.if, t, dealer)}: ${does(effect.do, t, dealer)}${limit(effect.limit, t, effect.do.do)}.`;
+  const other = otherIs(effect.when, effect.do);
+  return `${when(effect.when, t)}${conditions(effect.if, t, other)}: ${does(effect.do, t, other === 'dealer')}${limit(effect.limit, t, effect.do.do)}.`;
 }
 
-/** What the "Se" menu calls a condition at this moment. */
-export function conditionName(is: EffectCondition['is'], when: EffectTrigger, t: TFunction): string {
-  if (otherIsDealer(when) && (is === 'targetConcentrating' || is === 'targetHasCondition' || is === 'targetCreatureType' || is === 'targetWithin')) {
-    return t(`items.editor.ifIsDealer.${is}`);
+/** What the "Se" menu calls a condition of an effect that does `action` at this moment. */
+export function conditionName(is: EffectCondition['is'], when: EffectTrigger, action: EffectAction, t: TFunction): string {
+  const other = otherIs(when, action);
+  if (other !== 'target' && (is === 'targetConcentrating' || is === 'targetHasCondition' || is === 'targetCreatureType' || is === 'targetWithin')) {
+    return t(`items.editor.${other === 'dealer' ? 'ifIsDealer' : 'ifIsAttacker'}.${is}`);
   }
   return t(`items.editor.ifIs.${is}`);
 }
 
 /** What the "Faz" menu calls an action at this moment. */
 export function actionName(kind: EffectAction['do'], when: EffectTrigger, t: TFunction): string {
-  if (otherIsDealer(when) && (kind === 'extraDamage' || kind === 'applyCondition')) return t(`items.editor.doIsDealer.${kind}`);
+  if (when.on === 'takeDamage' && (kind === 'extraDamage' || kind === 'applyCondition')) return t(`items.editor.doIsDealer.${kind}`);
   return t(`items.editor.doIs.${kind}`);
 }
 

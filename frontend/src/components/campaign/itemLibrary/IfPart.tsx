@@ -2,7 +2,7 @@
 
 import { useTranslation } from 'react-i18next';
 import { X } from 'lucide-react';
-import type { EffectCondition, EffectTrigger } from '@/utils/itemEffects';
+import type { EffectAction, EffectCondition, EffectTrigger } from '@/utils/itemEffects';
 import { conditionName } from '@/utils/itemEffectText';
 import { CONDITIONS, CONDITION_KINDS, CREATURE_TYPES, defaultCondition } from './effectShapes';
 import { DAMAGE_TYPES } from '@/constants/damageTypes';
@@ -14,10 +14,12 @@ interface IfPartProps {
   value: EffectCondition[];
   /** The moment, which says who the other creature is. */
   when: EffectTrigger;
+  /** What the effect does, which says it too. */
+  action: EffectAction;
   onChange: (value: EffectCondition[]) => void;
 }
 
-export default function IfPart({ value, when, onChange }: IfPartProps) {
+export default function IfPart({ value, when, action, onChange }: IfPartProps) {
   const { t } = useTranslation();
   const set = (index: number, next: EffectCondition) => onChange(value.map((c, i) => (i === index ? next : c)));
   return (
@@ -25,7 +27,7 @@ export default function IfPart({ value, when, onChange }: IfPartProps) {
       {value.length === 0 && <p className="text-[10px] text-stone-gray/70">{t('items.editor.if')}: {t('items.editor.noConditions')}</p>}
       {value.map((condition, index) => (
         <PartLine key={index}>
-          <ConditionFields value={condition} when={when} onChange={(next) => set(index, next)} />
+          <ConditionFields value={condition} when={when} action={action} onChange={(next) => set(index, next)} />
           <button
             type="button"
             onClick={() => onChange(value.filter((_, i) => i !== index))}
@@ -50,7 +52,7 @@ export default function IfPart({ value, when, onChange }: IfPartProps) {
   );
 }
 
-function ConditionFields({ value, when, onChange }: { value: EffectCondition; when: EffectTrigger; onChange: (value: EffectCondition) => void }) {
+function ConditionFields({ value, when, action, onChange }: { value: EffectCondition; when: EffectTrigger; action: EffectAction; onChange: (value: EffectCondition) => void }) {
   const { t } = useTranslation();
   return (
     <>
@@ -58,7 +60,7 @@ function ConditionFields({ value, when, onChange }: { value: EffectCondition; wh
         label={t('items.editor.if')}
         value={value.is}
         options={CONDITION_KINDS}
-        labelOf={(is) => conditionName(is, when, t)}
+        labelOf={(is) => conditionName(is, when, action, t)}
         onChange={(is) => onChange(defaultCondition(is))}
       />
       {(value.is === 'targetHasCondition' || value.is === 'selfHasCondition') && (

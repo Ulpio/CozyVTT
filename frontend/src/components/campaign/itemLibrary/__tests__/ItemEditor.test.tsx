@@ -590,3 +590,17 @@ describe('the school of a spell cast', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 });
+
+it('calls the other creature who attacks you in the menu of an armour class bonus', async () => {
+  const user = userEvent.setup();
+  editor(stored({
+    kind: 'ring', baseWeaponRef: null,
+    effects: [{ id: 'a', when: { on: 'always' }, if: [{ is: 'targetWithin', feet: 5 }], do: { do: 'bonus', to: 'ac', amount: 1 }, limit: { kind: 'always' } }],
+  }));
+  const offered = () => within(screen.getByLabelText('Se')).getAllByRole('option').map((o) => o.textContent).join('|');
+  expect(screen.getByLabelText<HTMLSelectElement>('Se').selectedOptions[0]).toHaveTextContent('Quem ataca você está a até uma distância');
+  expect(offered()).not.toMatch(/alvo/);
+  await user.selectOptions(screen.getByLabelText('Bônus em'), 'damage');
+  expect(offered()).toMatch(/O alvo está a até uma distância/);
+  expect(offered()).not.toMatch(/ataca você/);
+});

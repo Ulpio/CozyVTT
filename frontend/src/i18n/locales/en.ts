@@ -3160,6 +3160,11 @@ const en = {
       dealerHasCondition: 'whoever dealt it is {{condition}}',
       dealerCreatureType: 'whoever dealt it is {{type}}',
       dealerWithin: 'whoever dealt it is within {{feet}} ft',
+      /** On what protects the wearer (armour class, saves, defences), it is who attacks. */
+      attackerConcentrating: 'whoever attacks you is concentrating',
+      attackerHasCondition: 'whoever attacks you is {{condition}}',
+      attackerCreatureType: 'whoever attacks you is {{type}}',
+      attackerWithin: 'whoever attacks you is within {{feet}} ft',
       join: ' and ',
       prefix: ', if {{conditions}}',
     },
@@ -3469,6 +3474,11 @@ const en = {
       ifIsDealer: {
         targetConcentrating: 'Whoever dealt the damage is concentrating', targetHasCondition: 'Whoever dealt the damage has a condition',
         targetCreatureType: 'Whoever dealt the damage is a creature type', targetWithin: 'Whoever dealt the damage is within a distance',
+      },
+      /** The same on what protects the wearer, when it is who attacks. */
+      ifIsAttacker: {
+        targetConcentrating: 'Whoever attacks you is concentrating', targetHasCondition: 'Whoever attacks you has a condition',
+        targetCreatureType: 'Whoever attacks you is a creature type', targetWithin: 'Whoever attacks you is within a distance',
       },
       bandOption: { full: 'full', belowHalf: 'below half', zero: 'at 0' },
       modeOption: { advantage: 'advantage', disadvantage: 'disadvantage' },
