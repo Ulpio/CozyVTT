@@ -10,10 +10,10 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import type { EffectAction, ItemEffect, LibraryItemKind } from '@/utils/itemEffects';
-import { describeEffect } from '@/utils/itemEffectText';
+import { actionName, describeEffect } from '@/utils/itemEffectText';
 import { cn } from '@/utils/cn';
-import { ACTIONS, LIMITS, defaultLimit } from './effectShapes';
-import { effectProblem } from './effectProblem';
+import { ACTIONS, LIMITS, defaultLimit, limitChoice, type ItemCharges } from './effectShapes';
+import { effectProblem, isDice } from './effectProblem';
 import { actionAt, neverApplies, offeredActions, offeredLimits } from './neverApplies';
 import WhenPart from './WhenPart';
 import IfPart from './IfPart';
@@ -27,6 +27,10 @@ interface EffectRowProps {
   campaignId: string;
   /** The item's kind: one that is never worn has only its use and its spells. */
   kind: LibraryItemKind;
+  /** Whether a weapon of the books is chosen for it, whose attack "with this weapon" is. */
+  hasBaseWeapon: boolean;
+  /** The charges its effects may share. */
+  itemCharges: ItemCharges;
   onChange: (effect: ItemEffect) => void;
   onRemove: () => void;
 }
@@ -44,16 +48,19 @@ function reachOfUse({ when, if: conditions, do: action }: ItemEffect): { who: 'c
   return asked.length > 0 ? { who: 'creatureAsked', feet: Math.min(...asked) } : { who: 'creature', feet: USE_FEET };
 }
 
-export default function EffectRow({ effect, number, campaignId, kind, onChange, onRemove }: EffectRowProps) {
+/** The dice as a critical rolls them: the engine's doubleDice (backend/src/rules/actions/attackRoll.ts). */
+const doubled = (dice: string): string => dice.replace(/^(\d+)/, (count) => String(Number(count) * 2));
+
+export default function EffectRow({ effect, number, campaignId, kind, hasBaseWeapon, itemCharges, onChange, onRemove }: EffectRowProps) {
   const { t } = useTranslation();
   const problem = effectProblem(effect);
-  const useless = neverApplies(effect, kind);
+  const useless = neverApplies(effect, kind, hasBaseWeapon);
   const reach = reachOfUse(effect);
   const limits = offeredLimits(effect.do);
   // What the GM last chose under "Faz" and "Limite", which another part's change may have replaced.
   const [wanted, setWanted] = useState(effect.do);
   const [wantedLimit, setWantedLimit] = useState(effect.limit);
-  const [replaced, setReplaced] = useState<EffectAction | null>(null);
+  const [replaced, setReplaced] = useState<{ action: EffectAction; when: ItemEffect['when'] } | null>(null);
   const [limitDropped, setLimitDropped] = useState(false);
   const someHidden = limits.length < LIMITS.length || offeredActions(effect.when).length < ACTIONS.length;
 
@@ -75,11 +82,11 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
   };
   const setWhen = (when: ItemEffect['when']) => {
     const action = actionAt(when, wanted);
-    setReplaced(action === wanted ? null : wanted);
+    setReplaced(action === wanted ? null : { action: wanted, when: effect.when });
     change({ ...effect, when, do: action });
   };
-  const nameOf = (action: EffectAction) => {
-    const name = t(`items.editor.doIs.${action.do}`);
+  const nameOf = (action: EffectAction, when: ItemEffect['when']) => {
+    const name = actionName(action.do, when, t);
     if (action.do === 'bonus') return `${name}: ${t(`items.editor.bonusToOption.${action.to}`)}`;
     return action.do === 'rollMode' ? `${name}: ${t(`items.editor.rollOnOption.${action.on}`)}` : name;
   };
@@ -109,22 +116,29 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
         </p>
       )}
       <WhenPart value={effect.when} onChange={setWhen} />
-      <IfPart value={effect.if} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
+      <IfPart value={effect.if} when={effect.when} action={effect.do} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
       <DoPart value={effect.do} when={effect.when} campaignId={campaignId} onChange={setAction} />
       {(replaced || limitDropped) && (
         <p role="status" className="text-xs text-ink bg-moss-green/10 rounded-sm px-2 py-1">
           {[
-            replaced && t('items.editor.actionChanged', { from: nameOf(replaced), to: nameOf(effect.do) }),
-            limitDropped && t('items.editor.limitDropped', { limit: t(`items.editor.limitKind.${wantedLimit.kind}`) }),
+            replaced && t('items.editor.actionChanged', { from: nameOf(replaced.action, replaced.when), to: nameOf(effect.do, effect.when) }),
+            limitDropped && t('items.editor.limitDropped', { limit: t(`items.editor.limitKind.${limitChoice(wantedLimit)}`) }),
           ].filter(Boolean).join(' ')}
         </p>
       )}
-      <LimitPart value={effect.limit} offered={limits} onChange={setLimit} />
+      <LimitPart value={effect.limit} offered={limits} itemCharges={itemCharges} onChange={setLimit} />
       {effect.when.on === 'always' && effect.do.do === 'heal' && !useless && (
         <p className="text-xs text-warning-ink">{t(effect.limit.kind === 'always' ? 'items.editor.healOnHit' : 'items.editor.healOnChosenHit')}</p>
       )}
       {reach && <p className="text-xs text-stone-gray">{t(`items.editor.useReach.${reach.who}`, { feet: reach.feet })}</p>}
+      {kind !== 'consumable' && limitChoice(effect.limit) === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.ownCharges')}</p>}
       {kind === 'consumable' && effect.limit.kind === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.consumableCharges')}</p>}
+      {effect.when.on === 'crit' && effect.do.do === 'extraDamage' && isDice(effect.do.dice) && (
+        <p className="text-xs text-stone-gray">{t('items.editor.critDoubles', { dice: effect.do.dice, doubled: doubled(effect.do.dice) })}</p>
+      )}
+      {effect.do.do === 'applyCondition' && effect.do.rounds !== undefined && <p className="text-xs text-stone-gray">{t('items.editor.roundsNotCounted')}</p>}
+      {effect.when.on === 'rest' && effect.when.rest === 'short' && <p className="text-xs text-stone-gray">{t('items.editor.shortRestOnly')}</p>}
+      {effect.if.some((c) => c.is === 'targetCreatureType') && <p className="text-xs text-stone-gray">{t('items.editor.typeOfCreaturesOnly')}</p>}
       {someHidden && <p className="text-[10px] text-stone-gray">
           {t('items.editor.someHidden')}{effect.when.on !== 'always' && ` ${t('items.editor.moreOnAlways')}`}
         </p>}

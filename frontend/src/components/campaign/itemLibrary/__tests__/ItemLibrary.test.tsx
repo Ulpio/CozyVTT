@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import i18n from '@/i18n';
 import type { CampaignItem } from '@/types/campaignItems';
@@ -20,12 +20,13 @@ const api = vi.hoisted(() => ({
   searchCompendium: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
-const { showToast, giveItem } = vi.hoisted(() => ({ showToast: vi.fn(), giveItem: vi.fn() }));
+const { showToast, giveItem, level } = vi.hoisted(() => ({ showToast: vi.fn(), giveItem: vi.fn(), level: { now: 'FAITHFUL' } }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { giveItem } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign: {
       id: 'campaign-1',
+      detailLevel: level.now,
       characters: [
         { id: 'c2', name: 'Zilda', gameSystem: 'FIFTH_EDITION' },
         { id: 'c1', name: 'Átila', gameSystem: 'FIFTH_EDITION' },
@@ -199,6 +200,20 @@ describe('leaving the item editor', () => {
     expect(shown[shown.length - 1]).toBe(rowOf('Lâmina da Vigília!'));
     expect(rowOf('Lâmina da Vigília!').className).toMatch(/bg-brand/);
     expect(rowOf('Anel do Sereno').className).not.toMatch(/bg-brand/);
+    expect(rowOf('Lâmina da Vigília!')).toHaveFocus();
+  });
+
+  it('leaves the focus in the search that finds the saved item again', async () => {
+    const user = await edit();
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(rowOf('Lâmina da Vigília!')).toHaveFocus());
+    const search = screen.getByRole('searchbox', { name: 'Buscar itens' });
+    api.listCampaignItems.mockResolvedValueOnce({ items: [] });
+    await user.type(search, 'x');
+    await waitFor(() => expect(screen.queryByRole('listitem')).not.toBeInTheDocument());
+    await user.clear(search);
+    await screen.findByText('Lâmina da Vigília');
+    expect(search).toHaveFocus();
   });
 });
 
@@ -268,4 +283,334 @@ it('stays on the editor while its save is on the way', async () => {
   expect(screen.getByLabelText('Nome')).toBeInTheDocument();
   answer({ item: item({ name: 'Lâmina da Vigília!' }) });
   expect(await screen.findByText('Lâmina da Vigília!')).toBeInTheDocument();
+});
+
+it('on a wide screen gives the list a wider panel, with the actions of an item on one line', async () => {
+  open();
+  await screen.findByText('Lâmina da Vigília');
+  expect(screen.getByRole('dialog', { name: 'Biblioteca de itens' })).toHaveClass('max-w-md', 'lg:max-w-5xl');
+  const actions = within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Arquivar' }).parentElement!;
+  expect(within(actions).getAllByRole('button')).toHaveLength(4);
+  expect(actions).toHaveClass('lg:flex-nowrap');
+});
+
+describe('filtering by type and rarity', () => {
+  /** Answers as the server does: every condition asked for has to hold. */
+  const serve = (all: CampaignItem[]) => api.listCampaignItems.mockImplementation(
+    async (_c: string, p: { q?: string; kind?: string; rarity?: string; archived?: boolean }) => ({
+      items: all.filter((i) => (i.archivedAt !== null) === !!p.archived && (!p.kind || i.kind === p.kind) && (!p.rarity || i.rarity === p.rarity) && (!p.q || i.name.toLowerCase().includes(p.q.toLowerCase()))),
+    }),
+  );
+  const names = () => screen.queryAllByRole('listitem').map((li) => li.getAttribute('aria-label'));
+  const kindFilter = () => screen.getByLabelText('Filtrar por tipo');
+  const rarityFilter = () => screen.getByLabelText('Filtrar por raridade');
+  const reset = () => screen.queryByRole('button', { name: 'Limpar busca e filtros' });
+
+  beforeEach(() => {
+    serve([
+      item({ id: 'a', name: 'Anel do Sereno', kind: 'ring', rarity: 'uncommon' }),
+      item({ id: 'b', name: 'Anel Raro', kind: 'ring', rarity: 'rare' }),
+      item({ id: 'c', name: 'Capa Rara', kind: 'cloak', rarity: 'rare' }),
+      item({ id: 'd', name: 'Anel Velho', kind: 'ring', rarity: 'rare', archivedAt: '2026-12-21T00:00:00.000Z' }),
+    ]);
+  });
+
+  it('works together with the search and the archived list, counts what is left, and resets', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    expect(reset()).not.toBeInTheDocument();
+
+    await user.selectOptions(kindFilter(), 'ring');
+    await waitFor(() => expect(names()).toEqual(['Anel do Sereno', 'Anel Raro']));
+    expect(screen.getByRole('status')).toHaveTextContent('2 itens encontrados');
+    await user.selectOptions(rarityFilter(), 'rare');
+    await waitFor(() => expect(names()).toEqual(['Anel Raro']));
+    expect(screen.getByRole('status')).toHaveTextContent('1 item encontrado');
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'anel');
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { q: 'anel', kind: 'ring', rarity: 'rare' }));
+
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    await waitFor(() => expect(names()).toEqual(['Anel Velho']));
+    expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { q: 'anel', kind: 'ring', rarity: 'rare', archived: true });
+
+    await user.click(reset()!);
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { archived: true }));
+    expect(screen.getByRole('searchbox', { name: 'Buscar itens' })).toHaveValue('');
+    expect(screen.getByRole('searchbox', { name: 'Buscar itens' })).toHaveFocus();
+    expect([kindFilter(), rarityFilter()].map((f) => (f as HTMLSelectElement).value)).toEqual(['', '']);
+    expect(reset()).not.toBeInTheDocument();
+  });
+
+  it('says what nothing fits, and takes the filters off from there', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await user.selectOptions(kindFilter(), 'belt');
+    expect(await screen.findByText('Nenhum item da biblioteca com tipo “cinto”.')).toBeInTheDocument();
+    await user.selectOptions(rarityFilter(), 'legendary');
+    expect(await screen.findByText('Nenhum item da biblioteca com tipo “cinto” e raridade “lendário”.')).toBeInTheDocument();
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'sol');
+    expect(await screen.findByText('Nenhum item da biblioteca com “sol” no nome, tipo “cinto” e raridade “lendário”.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    expect(await screen.findByText('Nenhum item arquivado com “sol” no nome, tipo “cinto” e raridade “lendário”.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    await user.click(reset()!);
+    await waitFor(() => expect(names()).toHaveLength(3));
+  });
+
+  it('does not let a search still waiting undo a filter, nor an older answer replace a newer one', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(names()).toHaveLength(3));
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'capa');
+    await user.selectOptions(rarityFilter(), 'rare');
+    await waitFor(() => expect(names()).toEqual(['Capa Rara']));
+    expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { q: 'capa', rarity: 'rare' });
+  });
+});
+
+describe('the example items', () => {
+  const SPELL = { id: 'livro:misseis-magicos', bookId: 'livro', type: 'spell', slug: 'misseis-magicos', name: 'Mísseis Mágicos', nameEn: 'Magic Missile' };
+  const WAND = 'Varinha das Vespas Teimosas';
+  const stored: CampaignItem[] = [];
+
+  beforeEach(() => {
+    stored.length = 0;
+    api.listCampaignItems.mockImplementation(async (_c: string, p: { q?: string; archived?: boolean }) => ({ items: p.q || p.archived ? [] : [...stored] }));
+    api.createCampaignItem.mockImplementation(async (_c: string, input: Partial<CampaignItem>) => {
+      const made = item({ ...input, id: `made-${stored.length}` });
+      stored.push(made);
+      return { item: made };
+    });
+    api.searchCompendium.mockResolvedValue({ items: [SPELL], total: 1 });
+  });
+
+  async function openExamples() {
+    const user = userEvent.setup();
+    open();
+    await user.click(await screen.findByRole('button', { name: 'Ver exemplos prontos' }));
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Exemplos' })).toHaveFocus());
+    return user;
+  }
+
+  it('open from the empty library, each with its sentences, and one is copied as a normal item', async () => {
+    const user = await openExamples();
+    expect(screen.getAllByRole('listitem', { name: /./ })).toHaveLength(8);
+    const row = within(rowOf('Luvas do Fio Cortado'));
+    expect(row.getByText('Ao acertar, se o alvo estiver concentrando: +1d6 de dano psíquico.')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Copiar para a biblioteca' }));
+
+    expect(api.createCampaignItem).toHaveBeenCalledWith('campaign-1', expect.objectContaining({ name: 'Luvas do Fio Cortado', kind: 'gloves', requiresAttunement: true }));
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    const copy = rowOf('Luvas do Fio Cortado');
+    expect(copy.className).toMatch(/bg-brand/);
+    expect(copy).toHaveFocus();
+    expect(within(copy).getByRole('button', { name: 'Editar' })).toBeInTheDocument();
+    expect(showToast).toHaveBeenCalledWith('Copiado para a biblioteca: Luvas do Fio Cortado', 'success');
+  });
+
+  it('open from the button too, and a copy is shown whatever was searched', async () => {
+    stored.push(item());
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.type(screen.getByRole('searchbox', { name: 'Buscar itens' }), 'zzz');
+    await waitFor(() => expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    await user.click(within(rowOf('Cinto da Colheita Tardia')).getByRole('button', { name: 'Copiar para a biblioteca' }));
+    await waitFor(() => expect(rowOf('Cinto da Colheita Tardia')).toHaveFocus());
+    expect(rowOf('Lâmina da Vigília')).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: 'Buscar itens' })).toHaveValue('');
+  });
+
+  it('go back to the list and to the button that opened them', async () => {
+    stored.push(item());
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    await user.click(screen.getByRole('button', { name: 'Voltar à biblioteca' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Exemplos' })).toHaveFocus());
+    expect(rowOf('Lâmina da Vigília')).toBeInTheDocument();
+  });
+
+  it("casts the spell of the campaign's books", async () => {
+    const user = await openExamples();
+    expect(api.searchCompendium).toHaveBeenCalledWith(expect.objectContaining({ type: 'spell', campaignId: 'campaign-1', slugs: 'misseis-magicos,magic-missile' }));
+    const copy = within(rowOf(WAND)).getByRole('button', { name: 'Copiar para a biblioteca' });
+    await waitFor(() => expect(copy).toBeEnabled());
+    await user.click(copy);
+    const { effects } = api.createCampaignItem.mock.calls[0][1] as CampaignItem;
+    expect(effects[0].do).toMatchObject({ do: 'grantSpell', spell: { bookId: 'livro', slug: 'misseis-magicos', name: 'Mísseis Mágicos' } });
+  });
+
+  it('say when the books do not have the spell, and let the GM choose another in the editor', async () => {
+    api.searchCompendium.mockResolvedValue({ items: [], total: 0 });
+    const user = await openExamples();
+    const row = within(rowOf(WAND));
+    expect(await row.findByText('Os livros desta campanha não têm a magia Mísseis Mágicos. Escolha outra para usar este exemplo.')).toBeInTheDocument();
+    expect(row.queryByRole('button', { name: 'Copiar para a biblioteca' })).not.toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Escolher outra magia' }));
+    expect(screen.getByLabelText('Nome')).toHaveValue(WAND);
+    expect(screen.getByRole('button', { name: 'Salvar' })).toHaveAccessibleDescription(/escolha a magia/);
+    // Nothing of the GM's to lose yet: back to the examples with no question.
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(rowOf(WAND)).toBeInTheDocument();
+    expect(api.createCampaignItem).not.toHaveBeenCalled();
+  });
+
+  it('say when the books could not be read, and try again', async () => {
+    api.searchCompendium.mockRejectedValueOnce(new Error('offline'));
+    const user = await openExamples();
+    const row = within(rowOf(WAND));
+    expect(await row.findByText('Não foi possível procurar a magia Mísseis Mágicos nos livros.')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'Tentar de novo' }));
+    await waitFor(() => expect(row.getByRole('button', { name: 'Copiar para a biblioteca' })).toBeEnabled());
+  });
+
+  it('are copied once by a press repeated while the copy is on its way', async () => {
+    let answer: (v: unknown) => void = () => {};
+    api.createCampaignItem.mockImplementation(() => new Promise((resolve) => { answer = resolve; }));
+    await openExamples();
+    const button = within(rowOf('Cinto da Colheita Tardia')).getByRole('button', { name: 'Copiar para a biblioteca' });
+    // Both before the page draws the button off, as a double click can.
+    act(() => { button.click(); button.click(); });
+    act(() => button.click());
+    expect(api.createCampaignItem).toHaveBeenCalledTimes(1);
+    answer({ item: item({ id: 'made', name: 'Cinto da Colheita Tardia' }) });
+    await waitFor(() => expect(rowOf('Cinto da Colheita Tardia')).toHaveFocus());
+    expect(api.createCampaignItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('stay open with the reason when a copy fails', async () => {
+    api.createCampaignItem.mockRejectedValue(new Error('offline'));
+    const user = await openExamples();
+    await user.click(within(rowOf('Cinto da Colheita Tardia')).getByRole('button', { name: 'Copiar para a biblioteca' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível concluir. Tente de novo.');
+    expect(rowOf('Cinto da Colheita Tardia')).toBeInTheDocument();
+  });
+});
+
+describe('an item just made, and the list still on its way', () => {
+  const CLOAK = 'Cinto da Colheita Tardia';
+  const later = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: Error) => void;
+    const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+  };
+  type List = { items: CampaignItem[] };
+  const copyExample = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    await user.click(within(rowOf(CLOAK)).getByRole('button', { name: 'Copiar para a biblioteca' }));
+  };
+
+  beforeEach(() => {
+    api.createCampaignItem.mockImplementation(async (_c: string, input: Partial<CampaignItem>) => ({ item: item({ ...input, id: 'made' }) }));
+  });
+
+  it('is not undone by an older answer: the list is asked for again, with the item in it meanwhile', async () => {
+    const user = userEvent.setup();
+    const [first, again] = [later<List>(), later<List>()];
+    api.listCampaignItems.mockReturnValueOnce(first.promise).mockReturnValueOnce(again.promise);
+    open();
+    await copyExample(user);
+    await waitFor(() => expect(rowOf(CLOAK)).toHaveFocus());
+    expect(api.listCampaignItems).toHaveBeenCalledTimes(2);
+    first.resolve({ items: [item()] });
+    await first.promise;
+    await waitFor(() => expect(rowOf(CLOAK)).toBeInTheDocument());
+    again.resolve({ items: [item(), item({ id: 'made', name: CLOAK })] });
+    expect(await screen.findByText('Lâmina da Vigília')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(rowOf(CLOAK)).toHaveFocus();
+  });
+
+  it('stays when the list cannot be read again after a copy with a filter on', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    api.listCampaignItems.mockResolvedValueOnce({ items: [] });
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'cloak');
+    await waitFor(() => expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument());
+    api.listCampaignItems.mockRejectedValueOnce(new Error('offline'));
+    await copyExample(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os itens.');
+    expect(rowOf(CLOAK)).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum item/)).not.toBeInTheDocument();
+  });
+
+  it('is asked for again after a save and a duplicate too, and is kept though the filter leaves it out', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Duplicar' }));
+    await screen.findByText('Lâmina da Vigília (cópia)');
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    api.listCampaignItems.mockResolvedValue({ items: [item()] });
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'weapon');
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Editar' }));
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'ring');
+    api.listCampaignItems.mockResolvedValue({ items: [] });
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenCalledTimes(4));
+    expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { kind: 'weapon' });
+    await waitFor(() => expect(rowOf('Lâmina da Vigília')).toHaveFocus());
+  });
+
+  it('does not put a duplicate among the archived items shown since', async () => {
+    const user = userEvent.setup();
+    const copy = later<{ item: CampaignItem }>();
+    api.duplicateCampaignItem.mockReturnValueOnce(copy.promise);
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Duplicar' }));
+    api.listCampaignItems.mockResolvedValue({ items: [] });
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    copy.resolve({ item: item({ id: 'item-3', name: 'Lâmina da Vigília (cópia)' }) });
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(screen.queryByText('Lâmina da Vigília (cópia)')).not.toBeInTheDocument();
+  });
+});
+
+it.each([['FAITHFUL', true], ['FLEXIBLE', false]] as const)('previews the weight of an item as a campaign of level %s shows it', async (detailLevel, shows) => {
+  level.now = detailLevel;
+  onTestFinished(() => { level.now = 'FAITHFUL'; });
+  api.listCampaignItems.mockResolvedValue({ items: [item({ weight: 2 })] });
+  const user = userEvent.setup();
+  open();
+  await user.click(within(await screen.findByRole('listitem', { name: 'Lâmina da Vigília' })).getByRole('button', { name: 'Editar' }));
+  const preview = within(screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }));
+  expect(preview.queryAllByText(/^Peso/)).toHaveLength(shows ? 1 : 0);
+});
+
+describe('how many items there are', () => {
+  const header = () => screen.getByRole('heading', { name: 'Biblioteca de itens' }).parentElement!;
+
+  it('is not said by the filtered list while the editor or the examples are open', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(header()).toHaveTextContent('2 itens'));
+    api.listCampaignItems.mockResolvedValue({ items: [item()] });
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'weapon');
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    expect(header()).not.toHaveTextContent(/\d/);
+    await user.click(screen.getByRole('button', { name: 'Voltar à biblioteca' }));
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(header()).not.toHaveTextContent(/\d/);
+  });
+
+  it('is not said of the older list when a filter could not be asked for', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    api.listCampaignItems.mockRejectedValueOnce(new Error('offline'));
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'cloak');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
 });

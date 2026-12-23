@@ -29,7 +29,7 @@ import { rollDice } from '../../utils/dice-parser';
 import { sheetAbilityModifier, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
-import { attackHits, rollAttack, rollDamage } from '../../rules/actions/attackRoll';
+import { rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
 import { ABILITY_NAMES } from '../../rules/actions/savingThrow';
 import { atLevel, resourcePools, runningStates, stateNameOf, withStateGifts, type ActorFeature } from '../../rules/actions/features';
@@ -76,6 +76,7 @@ import { abilityOrigin, addModifiers, effectiveOf, factsOf, holdSheetsWithItems 
 import { AttackItems, withFlat, type Marked } from './attackItems';
 import { ItemUse } from './itemUse';
 import { settleItems } from './saves';
+import type { AttackFacts } from '../../rules/effects/types';
 import { eventsOf } from './triggerEvents';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 
@@ -84,7 +85,7 @@ const TOUCH_FEET = 5;
 
 /** The damage type of an unarmed strike, as the sheets write it. */
 const UNARMED_DAMAGE_TYPE = 'contundente';
-const STRIKE = { kind: 'melee' as const, spell: false };
+const STRIKE: AttackFacts = { kind: 'melee', spell: false, form: ['unarmed'] };
 
 /** Changes what a sheet has spent of a pool by `delta`, never below nothing. */
 export function changeUses(sheet: HeldSheet, key: string, delta: number): void {
@@ -302,8 +303,9 @@ export async function resolveFeature(
           const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
           const aimed = items.aim(entry, { target: token, targetSheet: sheetOf(token), distanceFeet, modes: [mode], bonus: strike.bonus, damageTypes: [UNARMED_DAMAGE_TYPE] });
           const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-          const { hit, critical } = attackHits(roll, aimed.ac, aimed.critMin);
-          entry.attacks = [...(entry.attacks ?? []), { d20s: roll.d20s, natural: roll.natural, total: roll.total, hit, critical }];
+          const landed = aimed.land(roll);
+          const { hit, critical } = landed;
+          entry.attacks = [...(entry.attacks ?? []), { ...roll, ...landed }];
           if (!hit) {
             aimed.miss();
             continue;

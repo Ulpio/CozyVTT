@@ -21,7 +21,7 @@ import type { ActionCost } from '../../utils/turnEconomy';
 import { effectKey } from '../effects/collect';
 import { isSpellRow, wornSpellBonuses, type EffectChange } from '../effects/effectiveSheet';
 import { mayCast, type ItemSpellOption, type ItemUseOption } from '../effects/itemActions';
-import type { ActiveEffect, CreatureFacts } from '../effects/types';
+import type { ActiveEffect, AttackFacts, CreatureFacts } from '../effects/types';
 import type { ActorFeature } from './features';
 
 /** The abilities as a pt-BR sheet shortens them, for the GM's line under a save button (its damage types are pt-BR too). */
@@ -146,7 +146,7 @@ export interface ResolvedActionSpec {
   /** Weapon attacks: what the weapon fires (the gear slug, and its plural name in lower case). */
   ammunition?: { slug: string; label: string };
   /** What the attack roll is to the item effects; absent when there is none (a dart that never misses) or for a monster. */
-  attack?: { itemId?: string; kind: 'melee' | 'ranged'; spell: boolean };
+  attack?: AttackFacts;
   /** The sheet's attack row it takes numbers from, and the place of its two-handed line in `additionalDamage`. */
   row?: number;
   versatileLine?: number;
@@ -417,6 +417,9 @@ function spellSpec(
   return spec;
 }
 
+/** The name of an unarmed strike's row, which no item or book entry marks: "Ataque Desarmado", "Unarmed Strike". */
+const UNARMED = /^((ataque|golpe) )?desarmado$|^unarmed( (attack|strike))?$/;
+
 /**
  * What a character's sheet says it can do: each attack (index order kept, so
  * `attack:<i>` is `sheet.attacks[i]`), and each cantrip and spell it lists.
@@ -519,8 +522,11 @@ export function characterActions(
     if (versatile && !grip) option.grips = ['one', 'two'];
     const spec: ResolvedActionSpec = { option, attackBonus: atk.attackBonus, damage, source: 'weapon', row: i };
     // A spell written down as an attack is a spell to the item effects, as it is to the effective sheet.
-    const facts = (kind: 'melee' | 'ranged') => ({ ...(atk.itemId ? { itemId: atk.itemId } : {}), kind, spell: isSpellRow(atk, sc) });
-    spec.attack = facts(option.meleeWeapon ? 'melee' : 'ranged');
+    const isSpell = isSpellRow(atk, sc);
+    const facts = (kind: AttackFacts['kind'], form: NonNullable<AttackFacts['form']>): AttackFacts =>
+      ({ ...(atk.itemId ? { itemId: atk.itemId } : {}), kind, spell: isSpell, ...(form.length > 0 && !isSpell ? { form } : {}) });
+    if (option.meleeWeapon) spec.attack = facts('melee', !atk.itemId && UNARMED.test(plain(atk.name)) ? ['unarmed'] : []);
+    else spec.attack = facts('ranged', ['ranged', ...(thrownWeapon ? (['thrown'] as const) : [])]);
     if (versatile) Object.assign(spec, { versatileDamage: versatile, versatileLine });
     // A net: nothing written as damage, on the row or beside it.
     const written = [atk.damageRoll, ...(atk.additionalDamage ?? []).map((d) => d.damageRoll)];
@@ -547,7 +553,7 @@ export function characterActions(
         damage,
         source: 'weapon',
         row: i,
-        attack: facts('ranged'),
+        attack: facts('ranged', ['thrown']),
         ...(finesse ? { finesse: true as const } : {}),
         ...(spec.noDamage ? { noDamage: true as const } : {}),
       });

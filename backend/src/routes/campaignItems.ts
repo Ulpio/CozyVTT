@@ -108,14 +108,16 @@ router.get('/:campaignId/items', campaignGM, async (req: AuthenticatedRequest, r
 /**
  * GET /api/campaigns/:campaignId/items/:itemId
  * One item, archived or not. Requires: campaign membership. For anyone but the
- * GM an item no sheet they may read carries is answered as an unknown one.
+ * GM an item no sheet they may read carries is answered as an unknown one, and
+ * the description, which the GM writes for themselves, is left out.
  */
 router.get('/:campaignId/items/:itemId', campaignMember, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const item = await findInCampaign(req.params.campaignId, req.params.itemId);
-    const mayRead = item && (req.campaignMembership?.role === 'GM' || (await mayReadLibraryItem(item.campaignId, item.id, req.session.userId!)));
-    if (!mayRead) return res.status(404).json(NOT_FOUND);
-    return res.status(200).json({ item });
+    if (item && req.campaignMembership?.role === 'GM') return res.status(200).json({ item });
+    if (!item || !(await mayReadLibraryItem(item.campaignId, item.id, req.session.userId!))) return res.status(404).json(NOT_FOUND);
+    const { description: _description, ...shown } = item;
+    return res.status(200).json({ item: shown });
   } catch (error) {
     return failure(res, 'fetching', error);
   }

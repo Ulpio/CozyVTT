@@ -240,7 +240,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
       {putAway && putAway.names.length > 0 && putAway.at === now && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.names.join(', ') })}</p>}
       {pending && <TargetingHint variant="bar" onToMap={onToMap} />}
       {pending && pending.actorTokenId === token.id && (riders.length > 0 || itemOptions.length > 0) && (
-        <RiderToggles riders={riders} itemOptions={itemOptions} slots={sheetData?.spellcasting?.slots} combat={combat} />
+        <RiderToggles riders={riders} itemOptions={itemOptions} casting={pending.option} slots={sheetData?.spellcasting?.slots} combat={combat} />
       )}
 
       {gripFor && (

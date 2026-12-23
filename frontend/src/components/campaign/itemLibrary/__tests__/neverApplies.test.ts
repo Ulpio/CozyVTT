@@ -15,7 +15,7 @@ const roll = (on: 'attack' | 'save' | 'skill'): EffectAction => ({ do: 'rollMode
 
 const PASSIVE: EffectAction[] = [
   bonus('ac'), bonus('save'), bonus('skill'), bonus('initiative'),
-  defaultAction('damageDefense'), defaultAction('conditionImmunity'), defaultAction('ability'), defaultAction('speed'),
+  defaultAction('damageDefense'), defaultAction('conditionImmunity'), defaultAction('ability'), defaultAction('speed'), defaultAction('critImmunity'),
   roll('save'), roll('skill'),
 ];
 
@@ -73,7 +73,7 @@ describe('neverApplies', () => {
   const OWN = { do: ['heal', 'grantSpell', 'note'], bonus: [], roll: [] };
   const ENGINE: Record<EffectTrigger['on'], { do: string[]; bonus: string[]; roll: string[] }> = {
     always: {
-      do: ['bonus', 'extraDamage', 'damageDefense', 'conditionImmunity', 'rollMode', 'applyCondition', 'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'note'],
+      do: ['bonus', 'extraDamage', 'damageDefense', 'conditionImmunity', 'rollMode', 'applyCondition', 'heal', 'ability', 'grantSpell', 'speed', 'critRange', 'critImmunity', 'note'],
       bonus: ['attack', 'damage', 'ac', 'save', 'spellDc', 'spellAttack', 'skill', 'initiative'],
       roll: ['attack', 'save', 'skill'],
     },
@@ -176,5 +176,60 @@ describe('neverApplies', () => {
     expect(at('hit', mode)).toBeNull();
     // A granted spell leaves out what it cannot ask.
     expect(neverApplies({ when: { on: 'turnStart' }, if: [mode], do: defaultAction('grantSpell'), limit: FREE })).toBeNull();
+  });
+
+  it('warns on "with this weapon" when the item has no attack of its own', () => {
+    const effect = { when: { on: 'hit', scope: 'thisWeapon' }, do: bonus('damage'), limit: FREE } as const;
+    for (const kind of ['ring', 'gloves', 'ammo', 'shield'] as const) expect(neverApplies(effect, kind, true), kind).toBe('thisWeapon');
+    for (const kind of ['weapon', 'staff'] as const) {
+      expect(neverApplies(effect, kind, false), kind).toBe('noBaseWeapon');
+      expect(neverApplies(effect, kind, true), kind).toBeNull();
+    }
+    expect(neverApplies({ ...effect, when: { on: 'hit', scope: 'anyWeapon' } }, 'ring', false)).toBeNull();
+    // Never worn at all comes first.
+    expect(neverApplies(effect, 'consumable', false)).toBe('notWorn');
+  });
+
+  /**
+   * What the engine knows when it reads each of these, taken down by hand:
+   *  - sheetChecks.ts withModifiers: modes are asked for before the roll has one, bonuses once it has
+   *  - characterSave: the wearer, the save, its damage; no other creature
+   *  - sheetChecks.ts skillModifiers, initiativeBonuses: the wearer and the mode
+   *  - effectiveSheet.ts (ability, speed) and itemConditions.ts immuneTo: the wearer alone
+   *  - common.ts takeDamage: the wearer, who dealt it and from how far, its type; no mode
+   *  - attackItems.ts armourAgainst: all of them
+   *  - spellItems.ts castItems: no mode
+   */
+  it('warns on a condition the action itself has nothing to compare with', () => {
+    const target = { is: 'targetWithin', feet: 5 } as const;
+    const concentrating = { is: 'targetConcentrating' } as const;
+    const mode = { is: 'rollMode', mode: 'advantage' } as const;
+    const fire = { is: 'damageType', damageType: 'fire' } as const;
+    const self = { is: 'selfConcentrating' } as const;
+    const why = (action: EffectAction, when: EffectTrigger = ALWAYS) =>
+      [target, concentrating, mode, fire, self].map((c) => neverApplies({ when, if: [c], do: action, limit: FREE }));
+    const no = 'actionCondition';
+    for (const when of [ALWAYS, { on: 'save' }] as const) {
+      expect(why(bonus('save'), when)).toEqual([no, no, null, null, null]);
+      expect(why(roll('save'), when)).toEqual([no, no, 'ownMode', null, null]);
+    }
+    for (const kind of ['conditionImmunity', 'ability', 'speed'] as const) expect(why(defaultAction(kind)), kind).toEqual([no, no, no, no, null]);
+    for (const to of ['skill', 'initiative'] as const) expect(why(bonus(to)), to).toEqual([no, no, null, no, null]);
+    expect(why(roll('skill'))).toEqual([no, no, 'ownMode', no, null]);
+    expect(why(roll('attack'))).toEqual([null, null, 'ownMode', null, null]);
+    expect(why(roll('attack'), { on: 'attack', scope: 'any' })).toEqual([null, null, 'ownMode', null, null]);
+    expect(why(defaultAction('damageDefense'))).toEqual([null, null, no, null, null]);
+    expect(why(bonus('ac'))).toEqual([null, null, null, null, null]);
+    expect(why(bonus('spellDc'))).toEqual([null, null, no, null, null]);
+    expect(why(bonus('damage'), { on: 'castSpell' })).toEqual([null, null, 'condition', null, null]);
+    for (const action of [bonus('attack'), bonus('damage'), defaultAction('critRange'), defaultAction('extraDamage')]) expect(why(action), action.do).toEqual([null, null, null, null, null]);
+  });
+
+  it('warns on a school of magic there is none of, and takes one written in Portuguese as the rules do', () => {
+    const cast = (school: string) => neverApplies({ when: { on: 'castSpell', school }, do: bonus('damage'), limit: FREE });
+    expect(cast('evocacão mágica')).toBe('school');
+    for (const school of ['evocation', 'Evocação', 'evocacao', ' NECROMANCIA ']) expect(cast(school), school).toBeNull();
+    // A granted spell is cast at any moment.
+    expect(neverApplies({ when: { on: 'castSpell', school: 'x' }, do: defaultAction('grantSpell'), limit: FREE })).toBeNull();
   });
 });

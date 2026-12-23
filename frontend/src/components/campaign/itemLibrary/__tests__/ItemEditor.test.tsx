@@ -8,12 +8,14 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import i18n from '@/i18n';
 import type { CampaignItem } from '@/types/campaignItems';
+import { InventoryPanel } from '@/components/character-sheets/fifth-edition/components/InventoryPanel';
 import ItemEditor from '../ItemEditor';
 
 const api = vi.hoisted(() => ({
   createCampaignItem: vi.fn(),
   updateCampaignItem: vi.fn(),
   searchCompendium: vi.fn(),
+  getCampaignItem: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -53,8 +55,8 @@ afterEach(async () => {
 
 const onSaved = vi.fn();
 const onDirtyChange = vi.fn();
-const editor = (item: CampaignItem | null = null) =>
-  render(<ItemEditor campaignId="campaign-1" item={item} onSaved={onSaved} onCancel={() => {}} onDirtyChange={onDirtyChange} />);
+const editor = (item: CampaignItem | null = null, showWeight = true) =>
+  render(<ItemEditor campaignId="campaign-1" item={item} showWeight={showWeight} onSaved={onSaved} onCancel={() => {}} onDirtyChange={onDirtyChange} />);
 
 const stored = (over: Partial<CampaignItem> = {}): CampaignItem => ({
   id: 'item-1', campaignId: 'campaign-1', name: 'Lâmina da Vigília', description: '', kind: 'weapon', rarity: 'rare',
@@ -209,7 +211,7 @@ describe('ItemEditor', () => {
     fireEvent.change(speed, { target: { value: '4' } });
     fireEvent.blur(speed);
     expect(speed).toHaveValue(4.5);
-    expect(screen.getByText('Sempre: +4,5 m de deslocamento.')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Efeito 2' })).getByText('Sempre: +4,5 m de deslocamento.')).toBeInTheDocument();
     fireEvent.change(speed, { target: { value: '90' } });
     expect(screen.getByText('De -18 a 36.')).toBeInTheDocument();
     fireEvent.change(speed, { target: { value: '4.5' } });
@@ -376,4 +378,229 @@ describe('ItemEditor', () => {
     expect(within(icons).getByRole('button', { name: 'Escudo' })).toHaveAttribute('aria-pressed', 'true');
     expect(within(icons).getByText('Escolhido: Escudo')).toBeInTheDocument();
   });
+});
+
+it('calls the other creature who dealt the damage on damage taken, and the target at any other moment', async () => {
+  const user = userEvent.setup();
+  editor(stored({
+    kind: 'ring', baseWeaponRef: null,
+    effects: [{ id: 'a', when: { on: 'takeDamage' }, if: [{ is: 'targetWithin', feet: 5 }], do: { do: 'applyCondition', condition: 'poisoned' }, limit: { kind: 'always' } }],
+  }));
+  const row = within(screen.getByRole('group', { name: 'Efeito 1' }));
+  const chosen = (label: string) => (row.getByLabelText(label) as HTMLSelectElement).selectedOptions[0].textContent;
+  const offered = (label: string) => within(row.getByLabelText(label)).getAllByRole('option').map((o) => o.textContent);
+  expect([chosen('Se'), chosen('Faz')]).toEqual(['Quem causou o dano está a até uma distância', 'Aplicar uma condição em quem causou o dano']);
+  expect(offered('Faz')).toContain('Causar dano a quem causou o dano');
+  expect([...offered('Se'), ...offered('Faz')].join()).not.toMatch(/alvo/);
+
+  await user.selectOptions(row.getByLabelText('Quando'), 'hit');
+  expect([chosen('Se'), chosen('Faz')]).toEqual(['O alvo está a até uma distância', 'Aplicar uma condição no alvo']);
+  expect(offered('Faz')).toContain('Dano extra');
+  expect(row.queryByText(/quem causou o dano/i)).not.toBeInTheDocument();
+});
+
+describe('the preview of what the player will see', () => {
+  const preview = () => within(screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }));
+
+  it('follows the fields and the effects as they are written, and leaves the description out', async () => {
+    const { user } = await buildFlagship();
+    expect(preview().getByText(/Lâmina da Vigília/)).toBeInTheDocument();
+    expect(preview().getByText('raro')).toBeInTheDocument();
+    expect(preview().getByText('Ao acertar com esta arma, se o alvo estiver concentrando: +2 de dano.')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Nome'));
+    expect(preview().getByText(/Item sem nome/)).toBeInTheDocument();
+    expect(preview().queryByText(/Peso/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Peso (kg)'), '1,5');
+    expect(preview().getByText('Peso: 1,5 kg')).toBeInTheDocument();
+    expect(preview().queryByText(/sintonizar/)).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Exige sintonização'));
+    expect(preview().getByText(/sintonizar/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Descrição'), 'Segredo do mestre');
+    expect(preview().queryByText('Segredo do mestre')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Descrição')).toHaveAccessibleDescription(/não aparece na ficha do jogador/);
+
+    await user.selectOptions(within(screen.getByRole('group', { name: 'Efeito 1' })).getByLabelText('Limite'), 'charges');
+    expect(preview().getByText('Cargas: 3/3')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remover efeito' }));
+    expect(preview().queryByRole('listitem')).not.toBeInTheDocument();
+  });
+
+  it.each(['FAITHFUL', 'FLEXIBLE'] as const)('reads as the inventory of a campaign of level %s does', async (detailLevel) => {
+    const effects: CampaignItem['effects'] = [
+      { id: 'a', when: { on: 'takeDamage' }, if: [], do: { do: 'heal', amount: '2', temporary: false }, limit: { kind: 'charges', max: 2, recharge: 'long' } },
+    ];
+    const it = stored({ kind: 'ring', baseWeaponRef: null, name: 'Anel do Sereno', weight: 2, requiresAttunement: true, effects });
+    const shown = editor(it, detailLevel === 'FAITHFUL');
+    const written = screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }).lastElementChild!.textContent;
+    expect(/Peso/.test(written!)).toBe(detailLevel === 'FAITHFUL');
+    shown.unmount();
+    api.getCampaignItem.mockResolvedValue({ item: it });
+    const user = userEvent.setup();
+    const { container } = render(
+      <InventoryPanel characterId="c" campaignId="campaign-1" detailLevel={detailLevel} inventory={[{ id: 'r', name: 'Anel do Sereno', quantity: 1, weight: 2, requiresAttunement: true, campaignItemId: 'item-1' }]} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Anel do Sereno' }));
+    await screen.findByText('raro');
+    expect(container.textContent!.replace('Fechar', '')).toContain(written!);
+  });
+
+  it('stays in view with the save beside a long form, on a wide screen', () => {
+    editor();
+    const column = screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }).parentElement!;
+    expect(column).toHaveClass('lg:sticky');
+    expect(column).toContainElement(screen.getByRole('button', { name: 'Salvar' }));
+  });
+});
+
+describe('charges the effects of an item share', () => {
+  it('are of one size for every effect that spends them', async () => {
+    const user = userEvent.setup();
+    let n = 0;
+    vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `id-${++n}` as ReturnType<typeof crypto.randomUUID>);
+    editor(stored({ kind: 'ring', baseWeaponRef: null }));
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    expect(screen.queryByRole('group', { name: 'Cargas do item' })).not.toBeInTheDocument();
+    const row = (i: number) => within(screen.getByRole('group', { name: `Efeito ${i}` }));
+    await user.selectOptions(row(1).getByLabelText('Limite'), 'Cargas');
+    expect(row(1).getByText(/só deste efeito/)).toBeInTheDocument();
+    await user.selectOptions(row(1).getByLabelText('Limite'), 'Cargas do item');
+    const pool = within(screen.getByRole('group', { name: 'Cargas do item' }));
+    expect(pool.getByText(/gastam daqui/)).toBeInTheDocument();
+    fireEvent.change(pool.getByLabelText('Cargas'), { target: { value: '10' } });
+    await user.selectOptions(pool.getByLabelText('Recarga'), 'short');
+    await user.selectOptions(row(2).getByLabelText('Limite'), 'Cargas do item');
+    // Another part changed afterwards keeps the size as it is now.
+    fireEvent.change(row(1).getByLabelText('Valor'), { target: { value: '2' } });
+    expect(row(1).queryByLabelText('Cargas')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalled());
+    const limit = { kind: 'charges', max: 10, recharge: 'short', shared: true };
+    expect(api.updateCampaignItem.mock.calls[0][2].effects.map((e: { limit: unknown }) => e.limit)).toEqual([limit, limit]);
+  });
+});
+
+it('takes a base weapon on a staff, and warns on "with this weapon" where the item has no attack', async () => {
+  const user = userEvent.setup();
+  const effects: CampaignItem['effects'] = [{ id: 'a', when: { on: 'hit', scope: 'thisWeapon' }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } }];
+  editor(stored({ kind: 'staff', baseWeaponRef: null, effects }));
+  const warning = () => within(screen.getByRole('group', { name: 'Efeito 1' })).queryByRole('note');
+  expect(warning()).toHaveTextContent('Escolha a arma base');
+  expect(warning()).toHaveTextContent('"com qualquer arma"');
+  await user.type(screen.getByRole('searchbox', { name: 'Arma base' }), 'espada');
+  await user.click(await screen.findByRole('button', { name: /Espada Longa/ }));
+  expect(warning()).toBeNull();
+  await user.selectOptions(screen.getByLabelText('Tipo'), 'gloves');
+  expect(warning()).toHaveTextContent('"com qualquer arma"');
+  expect(warning()).not.toHaveTextContent('Escolha a arma base');
+  await user.selectOptions(screen.getByLabelText('Tipo'), 'staff');
+  await user.click(screen.getByRole('button', { name: 'Salvar' }));
+  await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-1', expect.objectContaining({ kind: 'staff', baseWeaponRef: { bookId: 'phb', slug: 'espada-longa' } })));
+});
+
+it('warns on a condition that what the effect does never knows', async () => {
+  const at = (id: string, doing: CampaignItem['effects'][number]['do'], is: CampaignItem['effects'][number]['if'][number]) =>
+    ({ id, when: { on: 'always' as const }, if: [is], do: doing, limit: { kind: 'always' as const } });
+  editor(stored({
+    kind: 'ring', baseWeaponRef: null,
+    effects: [
+      at('a', { do: 'bonus', to: 'save', amount: 1 }, { is: 'targetCreatureType', creatureType: 'undead' }),
+      at('b', { do: 'rollMode', mode: 'advantage', on: 'attack' }, { is: 'rollMode', mode: 'disadvantage' }),
+    ],
+  }));
+  expect(within(screen.getByRole('group', { name: 'Efeito 1' })).getByRole('note')).toHaveTextContent(/nunca vale.*Tire a condição/);
+  expect(within(screen.getByRole('group', { name: 'Efeito 2' })).getByRole('note')).toHaveTextContent(/não pode depender/);
+});
+
+it('offers unarmed, thrown and ranged weapon, and says which scopes take spells too', () => {
+  editor(stored({ effects: [{ id: 'a', when: { on: 'hit', scope: 'any' }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } }] }));
+  expect(within(screen.getByLabelText('Recorte')).getAllByRole('option').map((o) => o.textContent)).toEqual([
+    'com esta arma', 'com qualquer arma', 'corpo a corpo (magias incluídas)', 'à distância (magias incluídas)', 'com arma à distância', 'com arma arremessada', 'desarmado', 'ataque com magia', 'qualquer ataque',
+  ]);
+});
+
+describe('what the editor says plainly of an effect', () => {
+  type Effect = CampaignItem['effects'][number];
+  const effect = (over: Partial<Effect>): Effect => ({ id: 'a', when: { on: 'always' }, if: [], do: { do: 'note', text: 'x' }, limit: { kind: 'always' }, ...over });
+  const row = (over: Partial<Effect>) => {
+    const { unmount } = editor(stored({ kind: 'ring', baseWeaponRef: null, effects: [effect(over)] }));
+    const text = screen.getByRole('group', { name: 'Efeito 1' }).textContent;
+    unmount();
+    return text;
+  };
+
+  it('the dice of a critical are doubled, as they roll', () => {
+    const dice = (d: string) => row({ when: { on: 'crit', scope: 'any' }, do: { do: 'extraDamage', dice: d, damageType: 'fire' } });
+    expect(dice('1d6')).toContain('O crítico também dobra estes dados: 1d6 rola 2d6.');
+    expect(dice('2d8+3')).toContain('2d8+3 rola 4d8+3.');
+    expect(dice('1d')).not.toContain('dobra estes dados');
+    expect(row({ when: { on: 'hit', scope: 'any' }, do: { do: 'extraDamage', dice: '1d6', damageType: 'fire' } })).not.toContain('dobra estes dados');
+  });
+
+  it('nobody counts the rounds of a condition', () => {
+    const poisoned = { do: 'applyCondition', condition: 'poisoned' } as const;
+    const when = { on: 'hit', scope: 'any' } as const;
+    expect(row({ when, do: { ...poisoned, rounds: 2 } })).toContain('A mesa não conta as rodadas: tire a condição do token quando elas acabarem.');
+    expect(row({ when, do: poisoned })).not.toContain('não conta as rodadas');
+  });
+
+  it('a short rest is not a long one', () => {
+    const heal = { do: 'heal', amount: '1', temporary: false } as const;
+    expect(row({ when: { on: 'rest', rest: 'short' }, do: heal })).toContain('Não acontece ao terminar um descanso longo.');
+    expect(row({ when: { on: 'rest', rest: 'long' }, do: heal })).not.toContain('Não acontece ao terminar');
+  });
+
+  it('a character has no creature type', () => {
+    const undead = { is: 'targetCreatureType', creatureType: 'undead' } as const;
+    const hit = { when: { on: 'hit', scope: 'any' }, do: { do: 'bonus', to: 'damage', amount: 1 } } as const;
+    expect(row({ ...hit, if: [undead] })).toContain('Personagens com ficha não têm tipo de criatura');
+    expect(row(hit)).not.toContain('Personagens com ficha');
+  });
+});
+
+describe('the school of a spell cast', () => {
+  const casts = (school?: string): CampaignItem['effects'] =>
+    [{ id: 'a', when: { on: 'castSpell', ...(school ? { school } : {}) }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } }];
+  const school = () => screen.getByLabelText<HTMLSelectElement>('Escola');
+
+  it('is chosen among the eight, or any', async () => {
+    const user = userEvent.setup();
+    editor(stored({ kind: 'ring', baseWeaponRef: null, effects: casts() }));
+    expect(within(school()).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      '(qualquer)', 'abjuração', 'adivinhação', 'conjuração', 'encantamento', 'evocação', 'ilusão', 'necromancia', 'transmutação',
+    ]);
+    await user.selectOptions(school(), 'evocação');
+    expect(screen.getAllByText('Ao conjurar uma magia de evocação: +1 de dano.').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateCampaignItem.mock.calls[0][2].effects[0].when).toEqual({ on: 'castSpell', school: 'evocation' }));
+  });
+
+  it('keeps an older one: known by its Portuguese name, or as written with a warning', async () => {
+    const user = userEvent.setup();
+    const first = editor(stored({ kind: 'ring', baseWeaponRef: null, effects: casts('Ilusão') }));
+    expect(school().selectedOptions[0]).toHaveTextContent('ilusão');
+    expect(screen.queryByRole('note')).toBeNull();
+    first.unmount();
+    editor(stored({ kind: 'ring', baseWeaponRef: null, effects: casts('Evocasão') }));
+    expect(school().selectedOptions[0]).toHaveTextContent('Evocasão');
+    expect(screen.getByRole('note')).toHaveTextContent(/Escolha uma escola do menu/);
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled();
+    await user.selectOptions(school(), '(qualquer)');
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+});
+
+it('calls the other creature who attacks you in the menu of an armour class bonus', async () => {
+  const user = userEvent.setup();
+  editor(stored({
+    kind: 'ring', baseWeaponRef: null,
+    effects: [{ id: 'a', when: { on: 'always' }, if: [{ is: 'targetWithin', feet: 5 }], do: { do: 'bonus', to: 'ac', amount: 1 }, limit: { kind: 'always' } }],
+  }));
+  const offered = () => within(screen.getByLabelText('Se')).getAllByRole('option').map((o) => o.textContent).join('|');
+  expect(screen.getByLabelText<HTMLSelectElement>('Se').selectedOptions[0]).toHaveTextContent('Quem ataca você está a até uma distância');
+  expect(offered()).not.toMatch(/alvo/);
+  await user.selectOptions(screen.getByLabelText('Bônus em'), 'damage');
+  expect(offered()).toMatch(/O alvo está a até uma distância/);
+  expect(offered()).not.toMatch(/ataca você/);
 });

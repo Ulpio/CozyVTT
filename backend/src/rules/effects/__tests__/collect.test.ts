@@ -1,4 +1,4 @@
-import type { ItemEffect } from '../../../utils/itemEffects';
+import { ITEM_CHARGES, type ItemEffect } from '../../../utils/itemEffects';
 import type { Item } from '../../../utils/inventory';
 import { collectEffects, effectKey } from '../collect';
 import type { LibraryEffects } from '../types';
@@ -56,5 +56,15 @@ describe('collectEffects', () => {
   it('counts two worn copies apart', () => {
     const got = collectEffects([ring(), ring({ id: 'inv-2', slot: 'ring2' })], library());
     expect(got.map((a) => effectKey(a.source))).toEqual(['item:inv-1:e1', 'item:inv-2:e1']);
+  });
+
+  it('counts the uses of effects that share the charges of the item together, beside those that have their own', () => {
+    const shared = { kind: 'charges', max: 10, recharge: 'long', shared: true } as const;
+    const effects = [effect('a', { limit: shared }), effect('b', { limit: shared }), effect('own', { limit: { kind: 'charges', max: 3, recharge: 'long' } })];
+    const left = (effectUses?: Record<string, number>) => collectEffects([ring({ effectUses })], library({ effects })).map((a) => a.usesLeft);
+    expect(left()).toEqual([10, 10, 3]);
+    expect(left({ [ITEM_CHARGES]: 7, own: 1, a: 2 })).toEqual([3, 3, 2]);
+    // The size was lowered since.
+    expect(left({ [ITEM_CHARGES]: 12 })).toEqual([0, 0, 3]);
   });
 });

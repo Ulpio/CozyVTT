@@ -4,7 +4,8 @@ import { useTranslation } from 'react-i18next';
 import type { EffectTrigger } from '@/utils/itemEffects';
 import { SCOPES, TRIGGERS, defaultTrigger } from './effectShapes';
 import { DAMAGE_TYPES } from '@/constants/damageTypes';
-import { NumberField, PartLine, SelectField, TextField } from './effectFields';
+import { SPELL_SCHOOLS, spellSchool, type SpellSchool } from '@/utils/spellSchools';
+import { NumberField, PartLine, SelectField } from './effectFields';
 
 interface WhenPartProps {
   value: EffectTrigger;
@@ -33,12 +34,16 @@ export default function WhenPart({ value, onChange }: WhenPartProps) {
       )}
       {value.on === 'castSpell' && (
         <>
-          <TextField
+          <SelectField
             label={t('items.editor.school')}
-            value={value.school ?? ''}
-            onChange={(school) => {
+            value={(value.school === undefined ? '' : spellSchool(value.school) ?? value.school) as SpellSchool | ''}
+            options={SPELL_SCHOOLS}
+            labelOf={(school) => t(`items.school.${school}`)}
+            emptyLabel={t('items.editor.any')}
+            onChange={(school) => onChange({ ...value, school })}
+            onEmpty={() => {
               const { school: _drop, ...rest } = value;
-              onChange(school.trim() ? { ...rest, school } : rest);
+              onChange(rest);
             }}
           />
           <SelectField

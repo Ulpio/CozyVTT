@@ -3,7 +3,7 @@
  * slot, attuned when the library asks for it now, with the uses each has left.
  */
 
-import type { EffectLimit } from '../../utils/itemEffects';
+import { usesKey, type EffectLimit, type ItemEffect } from '../../utils/itemEffects';
 import type { Item } from '../../utils/inventory';
 import type { ActiveEffect, EffectSource, LibraryEffects } from './types';
 
@@ -11,7 +11,7 @@ import type { ActiveEffect, EffectSource, LibraryEffects } from './types';
 export type InventoryEntry = Item;
 
 /** How many uses a limit leaves after `spent`; null when nothing counts them. */
-export function usesLeft(limit: EffectLimit, spent: number): number | null {
+function usesLeft(limit: EffectLimit, spent: number): number | null {
   switch (limit.kind) {
     case 'charges':
       return Math.max(0, limit.max - spent);
@@ -22,6 +22,9 @@ export function usesLeft(limit: EffectLimit, spent: number): number | null {
       return null;
   }
 }
+
+/** How many uses an effect has left, by what its inventory entry has spent. */
+export const effectUsesLeft = (effect: ItemEffect, spent: Record<string, number> | undefined): number | null => usesLeft(effect.limit, spent?.[usesKey(effect)] ?? 0);
 
 /** `library` holds the campaign's items by id; an entry whose item is not there has no effect. */
 export function collectEffects(inventory: InventoryEntry[] | undefined, library: Map<string, LibraryEffects>): ActiveEffect[] {
@@ -35,7 +38,7 @@ export function collectEffects(inventory: InventoryEntry[] | undefined, library:
       out.push({
         source: { itemId: entry.id, itemName: item.name, effectId: effect.id },
         effect,
-        usesLeft: usesLeft(effect.limit, entry.effectUses?.[effect.id] ?? 0),
+        usesLeft: effectUsesLeft(effect, entry.effectUses),
       });
     }
   }

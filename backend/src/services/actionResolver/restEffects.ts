@@ -6,7 +6,7 @@
 
 import type { ActionCardTarget, CardPrompt } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
-import { usesLeft } from '../../rules/effects/collect';
+import { effectUsesLeft } from '../../rules/effects/collect';
 import { triggeredBy } from '../../rules/effects/triggers';
 import type { Token } from '../../websocket/shared';
 import logger from '../../utils/logger';
@@ -29,7 +29,7 @@ export function fireOnRest(
   try {
     // The effects were read before the rest gave uses back.
     const spent = new Map((data.inventory ?? []).map((i) => [i.id, i.effectUses ?? {}]));
-    const active = held.active.map((a) => ({ ...a, usesLeft: usesLeft(a.effect.limit, spent.get(a.source.itemId)?.[a.source.effectId] ?? 0) }));
+    const active = held.active.map((a) => ({ ...a, usesLeft: effectUsesLeft(a.effect, spent.get(a.source.itemId)) }));
     const { now, ask } = triggeredBy(active, { on: 'rest', rest: kind }, { self: factsOf(token, data) });
     if (now.length + ask.length === 0) return { came: [], prompts: [] };
     held.data = structuredClone(data);

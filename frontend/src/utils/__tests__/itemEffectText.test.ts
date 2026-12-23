@@ -84,6 +84,36 @@ describe('describeEffect', () => {
   });
 });
 
+describe('on damage taken, the other creature is who dealt it', () => {
+  const taken = (over: Partial<ItemEffect>): ItemEffect => ({ ...base, when: { on: 'takeDamage' }, do: { do: 'applyCondition', condition: 'poisoned' }, ...over });
+
+  it('lands the condition and the damage on them', async () => {
+    expect(await say(taken({}))).toBe('Ao receber dano: quem causou o dano fica envenenado.');
+    expect(await say(taken({ do: { do: 'extraDamage', dice: '1d4', damageType: 'piercing' } }))).toBe('Ao receber dano: quem causou o dano sofre 1d4 de dano perfurante.');
+    expect(describeEffect(taken({}), i18n.t.bind(i18n))).toBe('When you take damage: whoever dealt it becomes poisoned.');
+    expect(describeEffect(taken({ do: { do: 'extraDamage', dice: '1d4', damageType: 'piercing' } }), i18n.t.bind(i18n))).toBe('When you take damage: whoever dealt it takes 1d4 piercing damage.');
+  });
+
+  it.each([
+    [{ is: 'targetWithin', feet: 5 }, 'quem causou o dano estiver a até 1,5 m', 'whoever dealt it is within 5 ft'],
+    [{ is: 'targetConcentrating' }, 'quem causou o dano estiver concentrando', 'whoever dealt it is concentrating'],
+    [{ is: 'targetHasCondition', condition: 'prone' }, 'quem causou o dano estiver caído', 'whoever dealt it is prone'],
+    [{ is: 'targetCreatureType', creatureType: 'undead' }, 'quem causou o dano for um morto-vivo', 'whoever dealt it is an undead'],
+  ] as [ItemEffect['if'][number], string, string][])('asks of them: %j', async (condition, pt, en) => {
+    const effect = taken({ if: [condition], do: { do: 'heal', amount: '2', temporary: false } });
+    expect(await say(effect)).toBe(`Ao receber dano, se ${pt}: recupera 2 PV.`);
+    expect(describeEffect(effect, i18n.t.bind(i18n))).toBe(`When you take damage, if ${en}: regain 2 HP.`);
+  });
+
+  it('names them once in a list, and the target stays the target at other moments', async () => {
+    const near: ItemEffect['if'] = [{ is: 'targetConcentrating' }, { is: 'targetWithin', feet: 5 }];
+    expect(await say(taken({ if: near }))).toBe('Ao receber dano, se quem causou o dano estiver concentrando e estiver a até 1,5 m: quem causou o dano fica envenenado.');
+    expect(await say(taken({ if: near, when: { on: 'kill' }, do: { do: 'heal', amount: '2', temporary: false } }))).toBe(
+      'Ao derrubar um inimigo, se o alvo estiver concentrando e estiver a até 1,5 m: recupera 2 PV.',
+    );
+  });
+});
+
 describe('labels', () => {
   it('names kinds and rarities', async () => {
     await inPortuguese(() => {
@@ -123,4 +153,39 @@ it('writes a distance in metres in Portuguese and in feet in English', async () 
   expect(await say(effect(10))).toBe('Sempre: +3 m de deslocamento.');
   expect(await say(effect(-5))).toBe('Sempre: -1,5 m de deslocamento.');
   expect(describeEffect(effect(10), i18n.t.bind(i18n))).toBe('Always: +10 ft of speed.');
+});
+
+describe('charges the effects of an item share', () => {
+  it('are said to be those of the item', async () => {
+    const shared = (max: number, recharge: 'long' | 'none') => ({ kind: 'charges', max, recharge, shared: true }) as const;
+    const heal = { ...base, when: { on: 'use', cost: 'action' }, do: { do: 'heal', amount: '1d4', temporary: false } } as const;
+    expect(await say({ ...heal, limit: shared(10, 'long') })).toBe('Ao usar (ação): recupera 1d4 PV (gasta 1 das 10 cargas do item, que recarregam no descanso longo).');
+    expect(await say({ ...heal, limit: shared(10, 'none') })).toBe('Ao usar (ação): recupera 1d4 PV (gasta 1 das 10 cargas do item).');
+    const grant = { ...base, when: { on: 'always' }, do: { do: 'grantSpell', spell: { bookId: 'b', slug: 's', name: 'Névoa' }, chargeCost: 3 } } as const;
+    expect(await say({ ...grant, limit: shared(10, 'long') })).toBe('Sempre: pode conjurar Névoa gastando 3 cargas (das 10 cargas do item, que recarregam no descanso longo).');
+  });
+});
+
+it('says the attacks of each scope', async () => {
+  const hit = (scope: 'unarmed' | 'thrown' | 'rangedWeapon') => say({ ...base, when: { on: 'hit', scope }, do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } });
+  expect([await hit('unarmed'), await hit('thrown'), await hit('rangedWeapon')]).toEqual([
+    'Ao acertar com um ataque desarmado: +1 de dano.', 'Ao acertar com uma arma arremessada: +1 de dano.', 'Ao acertar com uma arma à distância: +1 de dano.',
+  ]);
+});
+
+it('says immunity to critical hits', async () => {
+  expect(await say({ ...base, when: { on: 'always' }, do: { do: 'critImmunity' }, limit: { kind: 'always' } })).toBe('Sempre: acertos críticos contra você viram acertos normais.');
+});
+
+it('calls the other creature who attacks you on what protects the wearer at all times, and the target elsewhere', async () => {
+  const always = (action: ItemEffect['do'], conditions: ItemEffect['if']) => say({ ...base, when: { on: 'always' }, if: conditions, do: action, limit: { kind: 'always' } });
+  const near = { is: 'targetWithin', feet: 5 } as const;
+  const undead = { is: 'targetCreatureType', creatureType: 'undead' } as const;
+  const ac = { do: 'bonus', to: 'ac', amount: 1 } as const;
+  expect(await always(ac, [near])).toBe('Sempre, se quem ataca você estiver a até 1,5 m: +1 de CA.');
+  expect(await always(ac, [undead, { is: 'targetConcentrating' }])).toBe('Sempre, se quem ataca você for um morto-vivo e estiver concentrando: +1 de CA.');
+  expect(await always({ do: 'damageDefense', defense: 'resistance', damageType: 'fire' }, [{ is: 'targetHasCondition', condition: 'prone' }])).toBe('Sempre, se quem ataca você estiver caído: resistência a dano de fogo.');
+  expect(await always({ do: 'bonus', to: 'save', amount: 1 }, [near])).toMatch(/se quem ataca você estiver/);
+  expect(await always({ do: 'critImmunity' }, [near])).toMatch(/se quem ataca você estiver/);
+  expect(await always({ do: 'bonus', to: 'damage', amount: 1 }, [near])).toMatch(/se o alvo estiver/);
 });

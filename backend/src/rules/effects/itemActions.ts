@@ -12,7 +12,7 @@
 import type { Item } from '../../utils/inventory';
 import type { EffectAction, ItemEffect, LibraryItemKind } from '../../utils/itemEffects';
 import { asksOfTarget } from './aboutTarget';
-import { usesLeft } from './collect';
+import { effectUsesLeft } from './collect';
 import { conditionsHold } from './conditions';
 import type { ActiveEffect, CreatureFacts, LibraryEffects } from './types';
 
@@ -86,7 +86,7 @@ const carried = (inventory: Item[], library: Map<string, KnownItem>) => inventor
 const activeOf = (effect: ItemEffect, { entry, entryId, item, consumes }: ReturnType<typeof carried>[number]): ActiveEffect => ({
   source: { itemId: entryId, itemName: item.name, effectId: effect.id },
   effect,
-  usesLeft: consumes && effect.limit.kind === 'charges' ? null : usesLeft(effect.limit, entry.effectUses?.[effect.id] ?? 0),
+  usesLeft: consumes && effect.limit.kind === 'charges' ? null : effectUsesLeft(effect, entry.effectUses),
 });
 
 /** `library` holds the campaign's items by id. */

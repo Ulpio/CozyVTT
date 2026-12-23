@@ -265,7 +265,7 @@ const inventoryItemSchema = z.object({
   compendiumRef: compendiumRefSchema.optional(),
   /** The campaign library item this entry is. */
   campaignItemId: z.string().max(64).optional(),
-  /** Uses spent of the library item's effects, by effect id. */
+  /** Uses spent of the library item's effects, by effect id, and of the charges they share (ITEM_CHARGES). */
   effectUses: z
     .record(z.string().min(1).max(40), z.number().int().min(0).max(99))
     .refine((uses) => Object.keys(uses).length <= 40, 'Usos demais.')

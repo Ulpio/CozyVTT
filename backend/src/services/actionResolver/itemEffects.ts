@@ -17,14 +17,14 @@ import { sameCondition } from '../../rules/effects/conditions';
 import { effectiveSheet, originOf, type EffectChange } from '../../rules/effects/effectiveSheet';
 import { saveModifiers } from '../../rules/effects/modifiers';
 import { withModifiers } from '../../rules/effects/sheetChecks';
-import type { ActiveEffect, ArmourFacts, CreatureFacts, EffectSource, LibraryEffects } from '../../rules/effects/types';
+import type { ActiveEffect, ArmourFacts, CreatureFacts, LibraryEffects } from '../../rules/effects/types';
 import type { ActionCardTarget, CardModifier, UndoRecord } from '../../rules/actions/actionCard';
 import type { Ability } from '../../rules/actions/monsterActions';
 import { ABILITY_NAMES, characterSaveBonus } from '../../rules/actions/savingThrow';
 import type { RollMode } from '../../rules/actions/types';
 import { extractCharacterHp } from '../../utils/characterHp';
 import type { Item } from '../../utils/inventory';
-import type { ItemEffect, LibraryItemKind } from '../../utils/itemEffects';
+import { usesKey, type ItemEffect, type LibraryItemKind } from '../../utils/itemEffects';
 import { sheetAbilityModifier, spellcastingAbilityKey, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
 import { runningStates, statesInArmour, type ActorFeature } from '../../rules/actions/features';
@@ -274,8 +274,9 @@ function changeEffectUses(held: HeldSheet, itemId: string, effectId: string, del
   return true;
 }
 
-/** Spends uses of an item's effect on the held sheet, recorded on `undo`. */
-export function useEffect(held: HeldSheet, { itemId, effectId }: EffectSource, undo: UndoRecord, amount = 1): void {
+/** Spends uses of an item's effect, or of the item's own charges when it shares them, on the held sheet, recorded on `undo`. */
+export function useEffect(held: HeldSheet, { source: { itemId }, effect }: Pick<ActiveEffect, 'source' | 'effect'>, undo: UndoRecord, amount = 1): void {
+  const effectId = usesKey(effect);
   if (!changeEffectUses(held, itemId, effectId, amount)) return;
   undo.effectUses = [...(undo.effectUses ?? []), { characterId: held.character.id, itemId, effectId, amount }];
 }

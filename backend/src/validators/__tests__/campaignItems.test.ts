@@ -80,8 +80,9 @@ describe('CampaignItemInputSchema', () => {
     expect(ok(item({ effects: [c(20)] }))).toBe(true);
   });
 
-  it('rejects a base weapon on a non-weapon', () => {
-    expect(ok(item({ kind: 'ring' }))).toBe(false);
+  it('takes a base weapon on a weapon or a staff only', () => {
+    expect(ok(item({ kind: 'staff' }))).toBe(true);
+    for (const kind of ['ring', 'gloves', 'ammo', 'other']) expect(ok(item({ kind }))).toBe(false);
   });
 
   it('allows a base armor only on armor', () => {
@@ -114,5 +115,28 @@ describe('CampaignItemInputSchema', () => {
   it('rejects two effects with the same id', () => {
     expect(ok(item({ effects: [effect({ id: 'e1' }), effect({ id: 'e1' })] }))).toBe(false);
     expect(ok(item({ effects: [effect({ id: 'e1' }), effect({ id: 'e2' })] }))).toBe(true);
+  });
+
+  it('takes charges the effects of the item share, of one size and recharge, and keeps their count to no effect', () => {
+    const limit = (over: object = {}) => ({ kind: 'charges', max: 10, recharge: 'long', shared: true, ...over });
+    const pair = (a: unknown, b: unknown) => item({ effects: [effect({ id: 'a', limit: a }), effect({ id: 'b', limit: b })] });
+    const parsed = CampaignItemInputSchema.safeParse(pair(limit(), limit()));
+    expect(parsed.data?.effects.map((e) => e.limit)).toEqual([limit(), limit()]);
+    expect(ok(pair(limit(), limit({ max: 9 })))).toBe(false);
+    expect(ok(pair(limit(), limit({ recharge: 'short' })))).toBe(false);
+    expect(ok(pair(limit(), { kind: 'charges', max: 3, recharge: 'short' }))).toBe(true);
+    expect(ok(item({ effects: [effect({ limit: limit({ shared: false }) })] }))).toBe(false);
+    expect(ok(item({ effects: [effect({ id: '*' })] }))).toBe(false);
+  });
+
+  it('takes every attack scope', () => {
+    for (const scope of ['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'rangedWeapon', 'thrown', 'unarmed', 'spell', 'any']) {
+      expect(ok(item({ effects: [effect({ when: { on: 'hit', scope } })] }))).toBe(true);
+    }
+    expect(ok(item({ effects: [effect({ when: { on: 'hit', scope: 'reach' } })] }))).toBe(false);
+  });
+
+  it('takes immunity to critical hits', () => {
+    expect(ok(item({ effects: [effect({ when: { on: 'always' }, do: { do: 'critImmunity' } })] }))).toBe(true);
   });
 });

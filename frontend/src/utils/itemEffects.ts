@@ -12,7 +12,11 @@ export const RARITIES = ['common', 'uncommon', 'rare', 'veryRare', 'legendary', 
 export type Rarity = (typeof RARITIES)[number];
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 export type AbilityKey = (typeof ABILITIES)[number];
-export type AttackScope = 'thisWeapon' | 'anyWeapon' | 'melee' | 'ranged' | 'spell' | 'any';
+/**
+ * Which attacks an effect is for. `melee` and `ranged` are the kinds of attack
+ * roll, spells included; `rangedWeapon`, `thrown` and `unarmed` never are a spell.
+ */
+export type AttackScope = 'thisWeapon' | 'anyWeapon' | 'melee' | 'ranged' | 'rangedWeapon' | 'thrown' | 'unarmed' | 'spell' | 'any';
 
 export type EffectTrigger =
   | { on: 'always' }
@@ -45,15 +49,30 @@ export type EffectAction =
   | { do: 'grantSpell'; spell: { bookId: string; slug: string; name: string }; dc?: number | 'wearer'; attackBonus?: number | 'wearer'; chargeCost: number }
   | { do: 'speed'; amount: number }
   | { do: 'critRange'; min: 18 | 19 }
+  /** A critical hit on the wearer is a plain hit. */
+  | { do: 'critImmunity' }
   | { do: 'note'; text: string };
 
 export type EffectLimit =
   | { kind: 'always' }
-  | { kind: 'charges'; max: number; recharge: 'short' | 'long' | 'none' }
+  /** `shared`: the charges are the item's, one count for every effect that says so, all with the same size and recharge. */
+  | { kind: 'charges'; max: number; recharge: 'short' | 'long' | 'none'; shared?: true }
   | { kind: 'oncePerTurn' }
   | { kind: 'oncePerRest'; rest: 'short' | 'long' };
 
 export interface ItemEffect { id: string; when: EffectTrigger; if: EffectCondition[]; do: EffectAction; limit: EffectLimit }
+
+/** The kinds that may be built on a weapon of the books, and attack as it does. */
+export const takesBaseWeapon = (kind: LibraryItemKind): boolean => kind === 'weapon' || kind === 'staff';
+
+/** What the item's own charges are counted under in an entry's `effectUses`; no effect may have it as its id. */
+export const ITEM_CHARGES = '*';
+
+/** Whether an effect spends the charges of the item, not its own. */
+export const sharesCharges = (limit: EffectLimit): boolean => limit.kind === 'charges' && limit.shared === true;
+
+/** What the uses of an effect are counted under in an entry's `effectUses`. */
+export const usesKey = ({ id, limit }: Pick<ItemEffect, 'id' | 'limit'>): string => (sharesCharges(limit) ? ITEM_CHARGES : id);
 
 /** The body slots a kind may go in; empty when it is never worn. */
 export function slotsForKind(kind: LibraryItemKind): string[] {

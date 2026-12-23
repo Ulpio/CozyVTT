@@ -63,6 +63,14 @@ describe('items on an action card', () => {
     ]));
   });
 
+  it('says which item made a critical a plain hit, to who is sent it, and draws the attack with no dice for the others', async () => {
+    const plain = { d20s: [], natural: undefined, total: 25 };
+    expect(await read(card({ attack: hit({ d20s: [20], natural: 20, total: 25, critStoppedBy: 'Couraça Surda' }) }))).toContain('O crítico virou um acerto normal (Couraça Surda)');
+    const lines = await read(card({ attack: hit(plain) }));
+    expect(lines).toContain('Ataque 25 · Acertou');
+    expect(lines.join()).not.toContain('crítico');
+  });
+
   it('says what a defense took of the damage, and names it, a state too', async () => {
     const lines = await read(card({
       damage: [

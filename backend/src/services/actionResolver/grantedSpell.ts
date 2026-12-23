@@ -81,7 +81,7 @@ export async function holdGrant(
       // The uses left of an effect chosen for the cast would tell whether there was a roll or a hit.
       if (masked.length > 0) use.spendUnmet(use.active.map((a) => a.source));
       use.onceKeys.push(...onceKeys);
-      if (now.spends > 0) useEffect(held, source, use.undo, now.spends);
+      if (now.spends > 0) useEffect(held, now.effect, use.undo, now.spends);
       if (now.consumes) consumeOne(held, now.entryId, use.undo);
     },
   };

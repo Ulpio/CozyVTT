@@ -16,7 +16,7 @@ import { damageTypeLabel } from '../../rules/effects/conditions';
 import type { Rng } from '../../rules/actions/types';
 import type { ActiveEffect, EffectSource, MomentContext, Sourced } from '../../rules/effects/types';
 import { rollDice } from '../../utils/dice-parser';
-import type { ItemEffect } from '../../utils/itemEffects';
+import { sharesCharges, type ItemEffect } from '../../utils/itemEffects';
 import type { Token } from '../../websocket/shared';
 import { changeHitPoints, raiseTemporaryHitPoints, type HeldSheet, type TokenEdits } from './common';
 import type { ApplyCondition } from './itemConditions';
@@ -46,6 +46,10 @@ export class ItemUse {
   /** Marks to make for the once-a-turn effects used. */
   readonly onceKeys: string[] = [];
   private readonly left: Map<string, ActiveEffect>;
+  /** The effects of what is being used, or of one moment: those of one item are one use, and take one of the item's own charges. */
+  private readonly using: Set<string>;
+  /** The items that charge has been taken from. */
+  private readonly chargeTaken = new Set<string>();
   /** The chosen effects spent with nothing to show for it. */
   private readonly spentInVain: (ActiveEffect & { unmet?: true })[] = [];
   /** The chosen effects whose being unused tells something players may not know. */
@@ -65,8 +69,8 @@ export class ItemUse {
     /** The effects of the item being used: those of one in the backpack are not in force on the sheet. */
     using: ActiveEffect[] = [],
   ) {
-    const keys = new Set(using.map((a) => effectKey(a.source)));
-    this.active = [...(held?.active ?? []).filter((a) => !keys.has(effectKey(a.source))), ...using];
+    this.using = new Set(using.map((a) => effectKey(a.source)));
+    this.active = [...(held?.active ?? []).filter((a) => !this.using.has(effectKey(a.source))), ...using];
     this.left = new Map(chosen.map((a) => [effectKey(a.source), a]));
   }
 
@@ -83,7 +87,13 @@ export class ItemUse {
       if (!chosen || !this.held) continue;
       this.left.delete(key);
       if (chosen.effect.limit.kind === 'oncePerTurn') this.onceKeys.push(key);
-      else if (chosen.usesLeft !== null) useEffect(this.held, source, this.undo);
+      else if (chosen.usesLeft !== null) {
+        if (this.using.has(key) && sharesCharges(chosen.effect.limit)) {
+          if (this.chargeTaken.has(source.itemId)) continue;
+          this.chargeTaken.add(source.itemId);
+        }
+        useEffect(this.held, chosen, this.undo);
+      }
     }
   }
 

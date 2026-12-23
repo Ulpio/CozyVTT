@@ -14,6 +14,17 @@ export interface EffectSource {
   effectId: string;
 }
 
+/**
+ * What an attack roll is to the effects. `form`: made with a ranged weapon,
+ * with one that is thrown, or unarmed; absent when it is none of these.
+ */
+export interface AttackFacts {
+  itemId?: string;
+  kind: 'melee' | 'ranged';
+  spell: boolean;
+  form?: ('ranged' | 'thrown' | 'unarmed')[];
+}
+
 /** An effect of an item worn now; `usesLeft` is null when nothing counts its uses. */
 export interface ActiveEffect {
   source: EffectSource;
@@ -41,7 +52,7 @@ export interface MomentContext {
   self: CreatureFacts;
   target?: CreatureFacts;
   distanceFeet?: number;
-  attack?: { itemId?: string; kind: 'melee' | 'ranged'; spell: boolean };
+  attack?: AttackFacts;
   rollMode?: 'normal' | 'advantage' | 'disadvantage';
   damageTypes?: string[];
   saveAbility?: AbilityKey;

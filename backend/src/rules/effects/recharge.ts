@@ -3,7 +3,7 @@
  * entry of the inventory, worn or not: a wand in the backpack recharges too.
  */
 
-import type { EffectLimit } from '../../utils/itemEffects';
+import { usesKey, type EffectLimit } from '../../utils/itemEffects';
 import { effectKey, type InventoryEntry } from './collect';
 import type { LibraryEffects } from './types';
 
@@ -17,7 +17,7 @@ function rechargedMax(limit: EffectLimit, kind: 'short' | 'long'): number | null
 
 /**
  * The inventory after a rest, the names of the items that got uses back (each
- * once) and how many uses each effect given back holds, by effectKey.
+ * once) and how many uses each count given back holds, by effectKey.
  * `library` holds the campaign's items by id; an entry whose item is not
  * there, and an effect the item no longer has, keep their counts.
  */
@@ -35,10 +35,11 @@ export function rechargeItems(
     const left = { ...effectUses };
     for (const effect of item.effects) {
       const max = rechargedMax(effect.limit, kind);
-      if (max === null || !(left[effect.id] > 0)) continue;
-      delete left[effect.id];
+      const key = usesKey(effect);
+      if (max === null || !(left[key] > 0)) continue;
+      delete left[key];
       names.add(item.name);
-      usesMax[effectKey({ itemId: entry.id, itemName: item.name, effectId: effect.id })] = max;
+      usesMax[effectKey({ itemId: entry.id, itemName: item.name, effectId: key })] = max;
     }
     return { ...rest, ...(Object.keys(left).length > 0 ? { effectUses: left } : {}) };
   });

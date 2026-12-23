@@ -2,6 +2,7 @@
 
 import { useTranslation } from 'react-i18next';
 import { ABILITIES, type AbilityKey, type EffectAction, type EffectTrigger } from '@/utils/itemEffects';
+import { actionName } from '@/utils/itemEffectText';
 import { ACTIONS, BONUS_TARGETS, CONDITIONS, SKILLS } from './effectShapes';
 import { DAMAGE_TYPES } from '@/constants/damageTypes';
 import { isDice, isHealAmount } from './effectProblem';
@@ -28,7 +29,7 @@ export default function DoPart({ value, when, onChange, campaignId }: DoPartProp
           value={value.do}
           options={offeredActions(when)}
           known={ACTIONS}
-          labelOf={(kind) => t(`items.editor.doIs.${kind}`)}
+          labelOf={(kind) => actionName(kind, when, t)}
           onChange={(kind) => onChange(startingAction(kind, when))}
         />
         <ActionFields value={value} when={when} onChange={onChange} />
@@ -206,6 +207,7 @@ function ActionFields({ value, when, onChange }: { value: EffectAction; when: Ef
           onChange={(min) => onChange({ do: 'critRange', min: min === '18' ? 18 : 19 })}
         />
       );
+    case 'critImmunity':
     case 'grantSpell':
     case 'note':
       return null;
