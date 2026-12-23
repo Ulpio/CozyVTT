@@ -86,7 +86,7 @@ describe('Give back', () => {
     fight({ h: { ...freshSpend(), action: true }, g: freshSpend() });
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByRole('button', { name: 'Give back for Hero' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Action' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Action' }));
     expect(emitCombatRestore).toHaveBeenCalledWith({ tokenId: 'h', what: 'action' });
   });
 
@@ -94,8 +94,8 @@ describe('Give back', () => {
     fight({ h: freshSpend(), g: freshSpend() });
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByRole('button', { name: 'Give back for Hero' }));
-    expect(screen.getAllByRole('menuitem').map((m) => m.textContent)).toEqual(['Action', 'Bonus action', 'Reaction', 'Movement', 'Attack', 'Object interaction']);
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Object interaction' }));
+    expect([...document.querySelectorAll('div.fixed.z-50 button')].map((m) => m.textContent)).toEqual(['Action', 'Bonus action', 'Reaction', 'Movement', 'Attack', 'Object interaction']);
+    fireEvent.click(screen.getByRole('button', { name: 'Object interaction' }));
     expect(emitCombatRestore).toHaveBeenCalledWith({ tokenId: 'h', what: 'interaction' });
   });
 });
@@ -114,7 +114,7 @@ describe('Rest for the party', () => {
     fight({}, false);
     render(<InitiativeTracker />);
     fireEvent.click(screen.getByRole('button', { name: 'Rest for the party' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Long rest' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
     fireEvent.click(screen.getByRole('button', { name: 'Take the long rest' }));
     expect(takeRest).toHaveBeenCalledWith({ characterIds: ['c-bob', 'c-ann'], kind: 'long' });
   });

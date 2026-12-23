@@ -13,7 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
-import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react';
+import React, { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useId } from 'react';
 import {
   Swords,
   ChevronDown,
@@ -62,6 +62,7 @@ import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharac
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { playedGameSystem } from '@/constants/game-systems';
 import { useTranslation } from 'react-i18next';
+import { useReducedMotionConfig } from 'framer-motion';
 import { feetToMetresLabel, type TurnSpend } from '@/utils/turnEconomy';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { advanceTurn } from '@/utils/advanceTurn';
@@ -188,8 +189,15 @@ function AddCombatantModal({ open, tokens, combatantIds, isDown, addingAll, onAd
 // CombatantRow
 // ---------------------------------------------------------------------------
 
+/** How long after the list was last scrolled by hand a passing turn leaves it alone. */
+const HAND_SCROLL_MS = 600;
+const justScrolled = (at: number): boolean => Date.now() - at < HAND_SCROLL_MS;
+
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down';
+
+/** The panel's menus, of which one is open at a time. */
+type PanelMenu = 'combatant' | 'giveBack' | 'partyRest';
 
 interface CombatantRowProps {
   entry: CombatantEntry;
@@ -227,7 +235,9 @@ interface CombatantRowProps {
   hasMenu: boolean;
   /** What this viewer was sent of the combatant's turn (a player only their own; the GM all); none outside a fight. */
   spend?: TurnSpend;
-  onRestore?: (tokenId: string, what: RestorePart) => void;
+  /** The GM's "Give back" menu is open on this row. */
+  givingBack: boolean;
+  onOpenGiveBack: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
   /** Double-clicking the row opens the combatant's character sheet. */
   hasSheet: boolean;
   /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
@@ -305,7 +315,7 @@ function TurnPips({ spend }: { spend: TurnSpend }) {
     [t('actionBar.turn.reaction'), spend.reaction],
   ];
   return (
-    <div className="flex items-center gap-1.5 text-xs text-stone-gray" data-testid="combatant-turn">
+    <div className="flex items-center gap-1 text-xs text-stone-gray" data-testid="combatant-turn">
       {pips.map(([label, used]) => (
         <span
           key={label}
@@ -320,46 +330,11 @@ function TurnPips({ spend }: { spend: TurnSpend }) {
   );
 }
 
-function GiveBackMenu({ tokenId, name, onRestore }: { tokenId: string; name: string; onRestore: (tokenId: string, what: RestorePart) => void }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="relative">
-      <button
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={t('actionBar.restore.menu', { name })}
-        title={t('actionBar.restore.menu', { name })}
-        onClick={() => setOpen((o) => !o)}
-        className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors"
-      >
-        <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
-      </button>
-      {open && (
-        <div role="menu" className="absolute right-0 z-20 mt-1 w-36 rounded-lg border border-moss-green/30 bg-soft-cream p-1 shadow-md">
-          {RESTORE_PARTS.map((part) => (
-            <button
-              key={part}
-              type="button"
-              role="menuitem"
-              onClick={() => { onRestore(tokenId, part); setOpen(false); }}
-              className="block w-full rounded-sm px-2 py-1 text-left text-xs text-brand-ink hover:bg-moss-green/10"
-            >
-              {t(`actionBar.restore.${part}`)}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
 function CombatantRow({
   entry, isActive, stillToAct, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onRemove,
   onDragStart, onDragOver, onDrop, onDragEnd, onMove, isFirst, isLast,
-  hasMenu, hasSheet, onOpenMenu, onOpenSheet, spend, onRestore,
+  hasMenu, hasSheet, onOpenMenu, onOpenSheet, spend, givingBack, onOpenGiveBack,
 }: CombatantRowProps) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState(false);
@@ -403,6 +378,8 @@ function CombatantRow({
 
   return (
     <div
+      data-combatant-row={entry.tokenId}
+      aria-current={isActive ? 'true' : undefined}
       draggable={rowDrags}
       onDragStart={isGM ? (e) => {
         showRowWhileDraggedByGrip(e);
@@ -431,12 +408,13 @@ function CombatantRow({
         if ((e.target as Element).closest('input, button:not([data-combatant-name])')) return;
         onOpenSheet(entry.tokenId);
       } : undefined}
-      // The buttons do not fit beside everything else in a narrow rail, least
-      // of all on a touch screen, where each is 44 pixels: when they do not,
-      // they go to a line of their own, on the right.
+      // Two lines beside the picture: the name with the value, then the hit
+      // points and the turn with the buttons, so neither takes the name's
+      // room in a narrow rail. On a touch screen, where each button is 44
+      // pixels, the buttons have a third line to themselves.
       // No text selection or callout from a held finger; a value being
       // typed stays selectable.
-      className={`group/combatant flex items-center gap-2 p-2 rounded-lg transition-colors flex-wrap select-none [-webkit-touch-callout:none] [&_input]:select-text ${
+      className={`group/combatant grid grid-cols-[auto_auto_minmax(0,1fr)_auto] items-center gap-x-1.5 py-1 px-1.5 rounded-lg transition-colors select-none [-webkit-touch-callout:none] [&_input]:select-text ${
         isDragOver
           ? 'border-t-2 border-moss-green'
           : isActive
@@ -467,23 +445,20 @@ function CombatantRow({
                 onMove(entry.tokenId, e.key === 'ArrowUp' ? -1 : 1, 'grip');
               }
             }}
-            className="shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
+            className="row-span-2 shrink-0 touch-target inline-flex items-center justify-center rounded-sm cursor-grab active:cursor-grabbing focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50"
           >
             <GripVertical className="w-3.5 h-3.5 text-stone-gray/40 hover:text-stone-gray transition-colors" aria-hidden="true" />
           </button>
         )
-        : <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />
+        : <div className={`row-span-2 w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />
       }
 
-      {/* Active dot always shown for GM too, alongside grip */}
-      {isGM && <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${isActive ? 'bg-warm-amber' : 'bg-transparent'}`} />}
-
-      {/* Token image */}
-      <div className="relative shrink-0">
+      {/* Token image, with the disposition in its corner */}
+      <div className="relative row-span-2 shrink-0">
         {entry.imageUrl ? (
           <img
             src={entry.imageUrl}
-            alt={entry.name}
+            alt={name}
             // A picture is a drag of its own to a browser: on a touch screen
             // only the grip drags.
             draggable={coarsePointer ? false : undefined}
@@ -498,6 +473,9 @@ function CombatantRow({
             <User className="w-4 h-4 text-stone-gray" />
           </div>
         )}
+        <span className={`absolute -bottom-1 -right-1 rounded-full bg-soft-cream p-0.5 ${dispositionColor(entry)}`}>
+          {dispositionIcon(entry)}
+        </span>
         {/* With a mouse, the GM's Up and Down buttons cover the picture while
             a button in the row has the keyboard's focus, so they take no room
             and nothing moves when they show. A mouse click gives a button no
@@ -518,9 +496,8 @@ function CombatantRow({
         )}
       </div>
 
-      {/* Name + disposition. The name keeps 96 pixels (80 on a touch screen)
-          before the buttons go to a line of their own. */}
-      <div className="flex-1 min-w-0 basis-24 pointer-coarse:basis-20">
+      {/* The name, cut short before it pushes the value out */}
+      <div data-row-line="name" className="col-span-2 flex min-w-0 items-center justify-between gap-1.5">
         {hasMenu ? (
           // A button, so the menu opens from a click, a tap or the keyboard,
           // under the name. From the keyboard (a click with no mouse button
@@ -535,15 +512,53 @@ function CombatantRow({
               const rect = e.currentTarget.getBoundingClientRect();
               onOpenMenu(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
             }}
-            className={`block max-w-full touch-target text-left text-sm font-medium truncate rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
+            className={`block min-w-0 touch-target text-left text-sm font-medium truncate rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}
           >
             {name}
           </button>
         ) : (
-          <div className={`text-sm font-medium truncate ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
+          <div className={`min-w-0 text-sm font-medium truncate ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
             {name}
           </div>
         )}
+        {/* Initiative value — editable for GM */}
+        <div className="shrink-0 text-right">
+          {isGM && editing ? (
+            <input
+              ref={inputRef}
+              type="number"
+              value={inputVal}
+              onChange={(e) => setInputVal(e.target.value)}
+              onBlur={commitEdit}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') { refocusValue.current = true; commitEdit(); }
+                if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
+              }}
+              aria-label={t('initiative.valueLabel', { name })}
+              className="w-12 text-center text-sm font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
+            />
+          ) : isGM ? (
+            <button
+              ref={valueButtonRef}
+              type="button"
+              className={`touch-target min-w-6 text-right text-sm font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
+              onClick={() => setEditing(true)}
+              aria-label={t('initiative.valueEditLabel', { name, value: entry.initiative !== null ? entry.initiative : t('initiative.valueNone') })}
+              title={t('initiative.valueEditTitle')}
+            >
+              {entry.initiative !== null ? entry.initiative : '—'}
+            </button>
+          ) : (
+            <span className={`text-sm font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
+              {entry.initiative !== null ? entry.initiative : '—'}
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* The hit points and the turn. The buttons beside them stay on the
+          right with nothing here. */}
+      <div data-row-line="facts" className="col-start-3 flex min-w-0 flex-wrap items-center gap-x-1.5 pointer-coarse:col-span-2">
         {entry.hp && (
           <div className="text-xs text-stone-gray whitespace-nowrap">
             {t('initiative.hp', { current: entry.hp.current, max: entry.hp.max })}
@@ -553,49 +568,10 @@ function CombatantRow({
         {stillToAct && <div className="text-xs font-medium text-accent-ink">{t('initiative.stillToAct')}</div>}
       </div>
 
-      {/* Disposition icon */}
-      <span className={`shrink-0 ${dispositionColor(entry)}`}>
-        {dispositionIcon(entry)}
-      </span>
-
-      {/* Initiative value — editable for GM */}
-      <div className="shrink-0 w-12 text-right">
-        {isGM && editing ? (
-          <input
-            ref={inputRef}
-            type="number"
-            value={inputVal}
-            onChange={(e) => setInputVal(e.target.value)}
-            onBlur={commitEdit}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') { refocusValue.current = true; commitEdit(); }
-              if (e.key === 'Escape') { refocusValue.current = true; setEditing(false); }
-            }}
-            aria-label={t('initiative.valueLabel', { name })}
-            className="w-12 text-center text-sm font-bold bg-paper/70 text-ink border border-warm-amber/50 rounded-sm px-1 py-0.5 focus:outline-hidden focus:ring-1 focus:ring-warm-amber"
-          />
-        ) : isGM ? (
-          <button
-            ref={valueButtonRef}
-            type="button"
-            className={`text-sm font-bold cursor-pointer rounded-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand/50 ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}
-            onClick={() => setEditing(true)}
-            aria-label={t('initiative.valueEditLabel', { name, value: entry.initiative !== null ? entry.initiative : t('initiative.valueNone') })}
-            title={t('initiative.valueEditTitle')}
-          >
-            {entry.initiative !== null ? entry.initiative : '—'}
-          </button>
-        ) : (
-          <span className={`text-sm font-bold cursor-default ${isActive ? 'text-accent-ink' : 'text-stone-gray'}`}>
-            {entry.initiative !== null ? entry.initiative : '—'}
-          </span>
-        )}
-      </div>
-
       {/* Actions. Rolling and removing are gated separately: a player may roll
           for their own combatant, but only the GM decides who is in the fight. */}
       {(canRoll || isGM) && (
-        <div className="flex items-center gap-1 shrink-0 ml-auto">
+        <div className="flex shrink-0 items-center gap-0.5 justify-self-end pointer-coarse:col-span-full">
           {/* The grip's Up and Down arrow keys, as buttons, where a finger is
               the pointer: a drag by touch may not work in every browser. */}
           {isGM && coarsePointer && (
@@ -608,7 +584,23 @@ function CombatantRow({
               className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors disabled:opacity-40"
             />
           )}
-          {isGM && spend && onRestore && <GiveBackMenu tokenId={entry.tokenId} name={name} onRestore={onRestore} />}
+          {isGM && spend && (
+            <button
+              type="button"
+              data-give-back={entry.tokenId}
+              aria-haspopup="menu"
+              aria-expanded={givingBack}
+              aria-label={t('actionBar.restore.menu', { name })}
+              title={t('actionBar.restore.menu', { name })}
+              onClick={(e) => {
+                const rect = e.currentTarget.getBoundingClientRect();
+                onOpenGiveBack(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
+              }}
+              className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors"
+            >
+              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
           {canRoll && (
             <button
               type="button"
@@ -672,6 +664,8 @@ export default function InitiativeTracker() {
   const [moveAnnouncement, setMoveAnnouncement] = useState('');
   const refocusAfterMove = useRef<{ tokenId: string; from: MoveControl } | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  /** What scrolls in the panel: the list and what stands under it. */
+  const scrollerRef = useRef<HTMLDivElement>(null);
   const reorderHintId = useId();
 
   const isGM = userRole === 'GM';
@@ -693,8 +687,15 @@ export default function InitiativeTracker() {
   // `opening` counts the menus opened, so each is a menu of its own, placed
   // at its point: a long-press on another row brings no mousedown to close
   // the one open.
-  const [menu, setMenu] = useState<{ tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
+  // Drawn on the body, where the scrolling list cannot cut one off: a
+  // combatant's own menu, what the GM gives back of its turn, and the party's
+  // rest, which is no combatant's.
+  const [menu, setMenu] = useState<{ of: PanelMenu; tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
   const menuOpenings = useRef(0);
+  const openMenu = (of: PanelMenu, tokenId: string, x: number, y: number, byKeyboard: boolean) => {
+    menuOpenings.current += 1;
+    setMenu({ of, tokenId, x, y, byKeyboard, opening: menuOpenings.current });
+  };
   const [sheet, setSheet] = useState<{ character: Character; tokenId: string } | null>(null);
   const [characterRolls, setCharacterRolls] = useState<{ tokenId: string; characterId: string; x: number; y: number } | null>(null);
   const [creatureRolls, setCreatureRolls] = useState<{ tokenId: string; x: number; y: number } | null>(null);
@@ -754,10 +755,11 @@ export default function InitiativeTracker() {
   const closeMenu = () => {
     const opened = menu;
     setMenu(null);
-    // From the keyboard, the cursor goes back to the name it came from.
-    if (opened?.byKeyboard) {
-      listRef.current?.querySelector<HTMLElement>(`[data-combatant-name="${CSS.escape(opened.tokenId)}"]`)?.focus();
-    }
+    // From the keyboard, the cursor goes back to the button it came from.
+    if (!opened?.byKeyboard) return;
+    const id = CSS.escape(opened.tokenId);
+    const from = opened.of === 'partyRest' ? '[data-party-rest]' : opened.of === 'giveBack' ? `[data-give-back="${id}"]` : `[data-combatant-name="${id}"]`;
+    scrollerRef.current?.querySelector<HTMLElement>(from)?.focus();
   };
 
   /**
@@ -885,11 +887,9 @@ export default function InitiativeTracker() {
     return hp !== null && hp.current <= 0;
   };
 
-  const [partyMenu, setPartyMenu] = useState(false);
   const [askLongRest, setAskLongRest] = useState(false);
   const [resting, setResting] = useState(false);
   const restTheParty = async (kind: 'short' | 'long') => {
-    setPartyMenu(false);
     if (!socket) return;
     setResting(true);
     const answer = await socket.takeRest({ characterIds: partyCharacterIds, kind });
@@ -900,7 +900,6 @@ export default function InitiativeTracker() {
   };
   const pickPartyRest = (kind: 'short' | 'long') => {
     if (kind === 'short') { void restTheParty(kind); return; }
-    setPartyMenu(false);
     setAskLongRest(true);
   };
 
@@ -995,6 +994,40 @@ export default function InitiativeTracker() {
     if (target && document.activeElement !== target) target.focus();
   }, [combatState.combatants]);
 
+  // The combatant whose turn comes up is brought into view, with the one
+  // beside it, as the turn passes; so is the current one as the list is first
+  // shown. Nothing else moves the list, and a turn that passes under a hand
+  // that is scrolling, dragging a row or typing a value leaves it alone: the
+  // line above the list says whose turn it is. Only the list moves, never the
+  // page or a sheet around it, as scrollIntoView might.
+  const handScrolledAt = useRef(0);
+  const scrolledByHand = () => { handScrolledAt.current = Date.now(); };
+  const reducedMotion = useReducedMotionConfig();
+  const listShown = compact || !collapsed;
+  const turnTokenId = combatState.active ? combatState.currentTokenId : null;
+  const followedTurn = useRef<string | null>(null);
+  const showTurn = useEffectEvent((tokenId: string, smooth: boolean) => {
+    const scroller = scrollerRef.current;
+    const row = scroller?.querySelector(`[data-combatant-row="${CSS.escape(tokenId)}"]`);
+    if (!scroller || !row || dragTokenId.current !== null || justScrolled(handScrolledAt.current)) return;
+    if (document.activeElement instanceof HTMLInputElement && scroller.contains(document.activeElement)) return;
+    const box = scroller.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    const above = at.top - at.height - box.top;
+    const below = at.bottom + at.height - box.bottom;
+    const by = above < 0 ? above : Math.max(0, below);
+    const top = Math.max(0, scroller.scrollTop + by);
+    if (top !== scroller.scrollTop) scroller.scrollTo({ top, behavior: smooth && !reducedMotion ? 'smooth' : 'auto' });
+  });
+  useEffect(() => {
+    if (!listShown || turnTokenId === null) {
+      followedTurn.current = null;
+      return;
+    }
+    showTurn(turnTokenId, followedTurn.current !== null);
+    followedTurn.current = turnTokenId;
+  }, [listShown, turnTokenId]);
+
   const handleDragEnd = useCallback(() => {
     dragTokenId.current = null;
     setDragOverTokenId(null);
@@ -1030,7 +1063,9 @@ export default function InitiativeTracker() {
 
   return (
     <>
-      <div className="bg-soft-cream border border-moss-green/20 rounded-xl shadow-xs overflow-hidden">
+      {/* No taller than its place: the list scrolls inside, between the turn's
+          line and the turn's buttons, which stay in view. */}
+      <div className="flex max-h-full flex-col bg-soft-cream border border-moss-green/20 rounded-xl shadow-xs overflow-hidden">
         {isGM && (
           <>
             <p id={reorderHintId} className="sr-only">
@@ -1044,14 +1079,16 @@ export default function InitiativeTracker() {
             count ready, stands alone. */}
         {compact ? (
           (combatState.active || hasCombatants) && (
-            <div className="flex items-center gap-2 px-3 pt-3">
+            <div className="flex shrink-0 items-center gap-2 px-3 pt-3">
               {statusBadges}
             </div>
           )
         ) : (
         <button
+          type="button"
+          aria-expanded={!collapsed}
           onClick={() => setCollapsed((c) => !c)}
-          className="w-full flex items-center justify-between px-4 py-3 bg-parchment/40 hover:bg-parchment/60 transition-colors"
+          className="w-full shrink-0 flex items-center justify-between px-4 py-3 bg-parchment/40 hover:bg-parchment/60 transition-colors"
         >
           <div className="flex items-center gap-2">
             <Swords className="w-4 h-4 text-brand-ink" />
@@ -1067,10 +1104,10 @@ export default function InitiativeTracker() {
         )}
 
         {(compact || !collapsed) && (
-          <div className="p-3 space-y-3">
+          <>
             {/* Active turn banner */}
             {combatState.active && currentCombatant && (
-              <div className="flex items-center gap-2 px-3 py-2 bg-warm-amber/10 border border-warm-amber/30 rounded-lg">
+              <div className="mx-2 mt-2 flex shrink-0 items-center gap-2 px-3 py-1.5 bg-warm-amber/10 border border-warm-amber/30 rounded-lg">
                 <div className="w-2 h-2 rounded-full bg-warm-amber animate-pulse shrink-0" />
                 <span className="text-xs font-semibold text-accent-ink truncate">
                   {t('initiative.turnOf', { name: tokenDisplayName(currentCombatant) })}
@@ -1079,160 +1116,162 @@ export default function InitiativeTracker() {
             )}
 
             {/* A player's own turn: they end it themselves. */}
-            <EndTurnButton className="w-full" />
+            <EndTurnButton className="mx-2 mt-2 shrink-0" />
 
-            {/* Combatant list */}
-            {hasCombatants ? (
-              <div ref={listRef} className="space-y-1">
-                {combatState.combatants.map((entry, index) => (
-                  <CombatantRow
-                    key={entry.tokenId}
-                    isFirst={index === 0}
-                    isLast={index === combatState.combatants.length - 1}
-                    entry={entry}
-                    isActive={combatState.active && entry.tokenId === combatState.currentTokenId}
-                    stillToAct={isStillToAct(entry.tokenId, index)}
-                    isPeeked={entry.tokenId === peekTokenId}
-                    isGM={isGM}
-                    coarsePointer={coarsePointer}
-                    canRoll={canRollFor(entry.tokenId)}
-                    mapId={mapId}
-                    isDragOver={isGM && dragOverTokenId === entry.tokenId}
-                    reorderHintId={reorderHintId}
-                    onSetInitiative={handleSetInitiative}
-                    onRoll={handleRollForToken}
-                    onRemove={handleRemove}
-                    onDragStart={handleDragStart}
-                    onDragOver={handleDragOver}
-                    onDrop={handleDrop}
-                    onDragEnd={handleDragEnd}
-                    onMove={moveCombatant}
-                    spend={combatState.active ? combatState.spend?.[entry.tokenId] : undefined}
-                    onRestore={handleRestore}
-                    hasMenu={combatantMenuItems(entry).length > 0}
-                    hasSheet={offersSheet(entry)}
-                    onOpenMenu={(tokenId, x, y, byKeyboard) => {
-                      menuOpenings.current += 1;
-                      setMenu({ tokenId, x, y, byKeyboard, opening: menuOpenings.current });
-                    }}
-                    onOpenSheet={(tokenId) => {
-                      // A double-click on the name: its first click opened the menu.
-                      setMenu(null);
-                      void openSheet(tokenId);
-                    }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="text-center py-4 text-stone-gray">
-                <Swords className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                <p className="text-xs">{t('initiative.empty')}</p>
-                {isGM && (
-                  <p className="text-xs mt-1">{t('initiative.emptyHint')}</p>
-                )}
-              </div>
-            )}
+            {/* What scrolls: the list, and what is not needed on every turn. */}
+            <div
+              ref={scrollerRef}
+              onWheel={scrolledByHand}
+              onTouchMove={scrolledByHand}
+              // The scroll bar itself, not something in the list.
+              onPointerDown={(e) => { if (e.target === e.currentTarget) scrolledByHand(); }}
+              className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-2"
+            >
+              {/* Combatant list */}
+              {hasCombatants ? (
+                <div ref={listRef} className="space-y-1">
+                  {combatState.combatants.map((entry, index) => (
+                    <CombatantRow
+                      key={entry.tokenId}
+                      isFirst={index === 0}
+                      isLast={index === combatState.combatants.length - 1}
+                      entry={entry}
+                      isActive={combatState.active && entry.tokenId === combatState.currentTokenId}
+                      stillToAct={isStillToAct(entry.tokenId, index)}
+                      isPeeked={entry.tokenId === peekTokenId}
+                      isGM={isGM}
+                      coarsePointer={coarsePointer}
+                      canRoll={canRollFor(entry.tokenId)}
+                      mapId={mapId}
+                      isDragOver={isGM && dragOverTokenId === entry.tokenId}
+                      reorderHintId={reorderHintId}
+                      onSetInitiative={handleSetInitiative}
+                      onRoll={handleRollForToken}
+                      onRemove={handleRemove}
+                      onDragStart={handleDragStart}
+                      onDragOver={handleDragOver}
+                      onDrop={handleDrop}
+                      onDragEnd={handleDragEnd}
+                      onMove={moveCombatant}
+                      spend={combatState.active ? combatState.spend?.[entry.tokenId] : undefined}
+                      givingBack={menu?.of === 'giveBack' && menu.tokenId === entry.tokenId}
+                      onOpenGiveBack={(tokenId, x, y, byKeyboard) => openMenu('giveBack', tokenId, x, y, byKeyboard)}
+                      hasMenu={combatantMenuItems(entry).length > 0}
+                      hasSheet={offersSheet(entry)}
+                      onOpenMenu={(tokenId, x, y, byKeyboard) => openMenu('combatant', tokenId, x, y, byKeyboard)}
+                      onOpenSheet={(tokenId) => {
+                        // A double-click on the name: its first click opened the menu.
+                        setMenu(null);
+                        void openSheet(tokenId);
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="text-center py-4 text-stone-gray">
+                  <Swords className="w-8 h-8 mx-auto mb-2 opacity-30" />
+                  <p className="text-xs">{t('initiative.empty')}</p>
+                  {isGM && (
+                    <p className="text-xs mt-1">{t('initiative.emptyHint')}</p>
+                  )}
+                </div>
+              )}
 
-            {/* GM controls */}
-            {isGM && (
-              <div className="space-y-2 pt-1 border-t border-moss-green/10">
-                {/* Add combatant */}
-                {viewedMapId && (
-                  <button
-                    onClick={() => setShowAddModal(true)}
-                    className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-dashed border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    {t('initiative.addCombatant')}
-                  </button>
-                )}
+              {/* GM controls */}
+              {isGM && (
+                <div className="space-y-2 pt-1 border-t border-moss-green/10">
+                  {/* Add combatant */}
+                  {viewedMapId && (
+                    <button
+                      onClick={() => setShowAddModal(true)}
+                      className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-dashed border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      {t('initiative.addCombatant')}
+                    </button>
+                  )}
 
-                {/* Rest for the party: only between fights, as the server refuses one during. */}
-                {!combatState.active && (
-                  <div className="relative">
+                  {/* Rest for the party: only between fights, as the server refuses one during. */}
+                  {!combatState.active && (
                     <button
                       type="button"
+                      data-party-rest
                       disabled={partyCharacterIds.length === 0}
                       aria-haspopup="menu"
-                      aria-expanded={partyMenu}
-                      onClick={() => setPartyMenu((o) => !o)}
+                      aria-expanded={menu?.of === 'partyRest'}
+                      onClick={(e) => {
+                        const rect = e.currentTarget.getBoundingClientRect();
+                        openMenu('partyRest', '', rect.left, rect.bottom, e.detail === 0);
+                      }}
                       className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors disabled:opacity-50"
                     >
                       <Moon className="w-3.5 h-3.5" aria-hidden="true" />
                       {t('actionBar.rest.party')}
                     </button>
-                    {partyMenu && (
-                      <div role="menu" className="absolute inset-x-0 z-20 mt-1 rounded-lg border border-moss-green/30 bg-soft-cream p-1 shadow-md">
-                        {(['short', 'long'] as const).map((kind) => (
-                          <button key={kind} type="button" role="menuitem" onClick={() => pickPartyRest(kind)} className="block w-full rounded-sm px-2 py-1 text-left text-xs text-brand-ink hover:bg-moss-green/10">
-                            {t(`actionBar.rest.${kind}`)}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
+                  )}
 
-                {unrolled.length > 0 && (
+                  {unrolled.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => rollMissing(false)}
+                      className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors"
+                    >
+                      <Dices className="w-3.5 h-3.5" aria-hidden="true" />
+                      {t('initiative.rollMissing')}
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Initiative hint for GM */}
+              {isGM && hasCombatants && !combatState.active && (
+                <p className="text-xs text-stone-gray text-center">
+                  {t('initiative.gmHintBefore')}<Dices className="w-3 h-3 inline" />{t('initiative.gmHintAfter')}
+                </p>
+              )}
+
+              {/* The same nudge for a player who has a combatant of their own and
+                  has not rolled yet — the die is small and easy to miss. */}
+              {!isGM && hasCombatants && !combatState.active && playerNeedsToRoll && (
+                <p className="text-xs text-stone-gray text-center">
+                  <Dices className="w-3 h-3 inline" />{t('initiative.playerHintAfter')}
+                </p>
+              )}
+            </div>
+
+            {/* Start / Next / End: below the list, always in view. */}
+            {isGM && hasCombatants && (
+              <div className="flex shrink-0 gap-2 border-t border-moss-green/20 p-2">
+                {!combatState.active ? (
                   <button
-                    type="button"
-                    onClick={() => rollMissing(false)}
-                    className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors"
+                    onClick={handleStart}
+                    className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-moss-green text-brand-text rounded-lg hover:bg-brand-hover transition-colors"
                   >
-                    <Dices className="w-3.5 h-3.5" aria-hidden="true" />
-                    {t('initiative.rollMissing')}
+                    <Play className="w-3.5 h-3.5" />
+                    {t('initiative.start')}
                   </button>
-                )}
-
-                {/* Start / Next / End */}
-                {hasCombatants && (
-                  <div className="flex gap-2">
-                    {!combatState.active ? (
-                      <button
-                        onClick={handleStart}
-                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-moss-green text-brand-text rounded-lg hover:bg-brand-hover transition-colors"
-                      >
-                        <Play className="w-3.5 h-3.5" />
-                        {t('initiative.start')}
-                      </button>
-                    ) : (
-                      <>
-                        <button
-                          onClick={handleNext}
-                          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-accent text-accent-text rounded-lg hover:bg-accent-hover transition-colors"
-                        >
-                          <SkipForward className="w-3.5 h-3.5" />
-                          {t('initiative.next')}
-                        </button>
-                        <button
-                          onClick={handleEnd}
-                          className="flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold border border-danger/30 text-danger-ink rounded-lg hover:bg-danger/10 transition-colors"
-                          title={t('initiative.endTooltip')}
-                        >
-                          <XCircle className="w-3.5 h-3.5" />
-                        </button>
-                      </>
-                    )}
-                  </div>
+                ) : (
+                  <>
+                    <button
+                      onClick={handleNext}
+                      className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold bg-accent text-accent-text rounded-lg hover:bg-accent-hover transition-colors"
+                    >
+                      <SkipForward className="w-3.5 h-3.5" />
+                      {t('initiative.next')}
+                    </button>
+                    <button
+                      onClick={handleEnd}
+                      className="flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold border border-danger/30 text-danger-ink rounded-lg hover:bg-danger/10 transition-colors"
+                      aria-label={t('initiative.endTooltip')}
+                      title={t('initiative.endTooltip')}
+                    >
+                      <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </>
                 )}
               </div>
             )}
-
-            {/* Initiative hint for GM */}
-            {isGM && hasCombatants && !combatState.active && (
-              <p className="text-xs text-stone-gray text-center">
-                {t('initiative.gmHintBefore')}<Dices className="w-3 h-3 inline" />{t('initiative.gmHintAfter')}
-              </p>
-            )}
-
-            {/* The same nudge for a player who has a combatant of their own and
-                has not rolled yet — the die is small and easy to miss. */}
-            {!isGM && hasCombatants && !combatState.active && playerNeedsToRoll && (
-              <p className="text-xs text-stone-gray text-center">
-                <Dices className="w-3 h-3 inline" />{t('initiative.playerHintAfter')}
-              </p>
-            )}
-          </div>
+          </>
         )}
       </div>
 
@@ -1249,19 +1288,23 @@ export default function InitiativeTracker() {
       />
 
       {menu && (() => {
+        const place = { x: menu.x, y: menu.y, autoFocus: menu.byKeyboard, onClose: closeMenu };
+        if (menu.of === 'partyRest') {
+          const kinds: FlatMenuItem[] = (['short', 'long'] as const).map((kind) => ({
+            kind: 'command', id: kind, label: t(`actionBar.rest.${kind}`), run: () => pickPartyRest(kind),
+          }));
+          return <CharacterContextMenu key={menu.opening} {...place} items={kinds} title={t('actionBar.rest.party')} />;
+        }
         const entry = combatantOf(menu.tokenId);
         if (!entry) return null;
-        return (
-          <CharacterContextMenu
-            key={menu.opening}
-            x={menu.x}
-            y={menu.y}
-            autoFocus={menu.byKeyboard}
-            items={combatantMenuItems(entry)}
-            onClose={closeMenu}
-            title={tokenDisplayName(tokenOf(menu.tokenId) ?? entry)}
-          />
-        );
+        const name = tokenDisplayName(tokenOf(menu.tokenId) ?? entry);
+        if (menu.of === 'giveBack') {
+          const parts: FlatMenuItem[] = RESTORE_PARTS.map((part) => ({
+            kind: 'command', id: part, label: t(`actionBar.restore.${part}`), run: () => handleRestore(entry.tokenId, part),
+          }));
+          return <CharacterContextMenu key={menu.opening} {...place} items={parts} title={t('actionBar.restore.menu', { name })} />;
+        }
+        return <CharacterContextMenu key={menu.opening} {...place} items={combatantMenuItems(entry)} title={name} />;
       })()}
 
       {sheet && campaign && membership && (

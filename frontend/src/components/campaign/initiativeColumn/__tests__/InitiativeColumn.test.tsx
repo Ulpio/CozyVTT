@@ -1,4 +1,4 @@
-import { it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import InitiativeColumn from '../InitiativeColumn';
 import { useGameStore } from '@/stores/gameStore';
@@ -147,4 +147,35 @@ it('keeps a stored choice across a layout switch', () => {
   const { rerender } = render(<InitiativeColumn compact={false} />);
   rerender(<InitiativeColumn compact />);
   expect(screen.getByText('Goblin')).toBeTruthy();
+});
+
+// A creature the GM masked comes to a player with its name and picture blanked.
+describe('a masked creature', () => {
+  const maskedFight = () => useGameStore.getState().setCombatState({
+    active: true, round: 1, currentTokenId: 'x', spend: {},
+    combatants: [{ ...entry('x', '', 15, 'npc'), hp: null }, entry('a', 'Aria', 9, 'player')],
+  });
+
+  it('is shown and announced as an unknown creature, with a question mark for its picture', () => {
+    maskedFight();
+    render(<InitiativeColumn compact={false} />);
+    const row = screen.getByRole('button', { name: /^Unknown creature\s*15$/ });
+    expect(row.textContent).toBe('?Unknown creature15');
+  });
+
+  it('is named the same with the column collapsed', () => {
+    maskedFight();
+    render(<InitiativeColumn compact />);
+    const row = screen.getByRole('button', { name: 'Unknown creature, 15' });
+    expect(row).toHaveAttribute('title', 'Unknown creature');
+    expect(row.textContent).toBe('?15');
+  });
+
+  it('is named in Portuguese', async () => {
+    await inPortuguese(() => {
+      maskedFight();
+      render(<InitiativeColumn compact={false} />);
+      expect(screen.getByText('criatura desconhecida')).toBeTruthy();
+    });
+  });
 });

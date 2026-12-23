@@ -78,7 +78,8 @@ export default function SessionPanels() {
   // A panel that scrolls inside itself clips what is taller than it: the
   // four not shown stay in the page, only invisible, and one taller than the
   // sheet made the sheet itself scroll on past its content, whichever tab was
-  // open. Initiative and Session scroll as a whole instead.
+  // open. Session scrolls as a whole instead. So may Initiative, though the
+  // tracker keeps to the panel's height and scrolls its own list.
   const clipped = 'overflow-hidden';
 
   return (

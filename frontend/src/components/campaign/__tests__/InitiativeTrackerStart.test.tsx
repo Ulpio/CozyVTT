@@ -118,7 +118,7 @@ describe('a combatant above the current one', () => {
 });
 
 describe('Rest for the party', () => {
-  const choose = (kind: string) => { press('Rest for the party'); fireEvent.click(screen.getByRole('menuitem', { name: kind })); };
+  const choose = (kind: string) => { press('Rest for the party'); fireEvent.click(screen.getByRole('button', { name: kind })); };
 
   it('asks before a long rest, and says when it is done', async () => {
     show({});
@@ -154,13 +154,12 @@ describe('Rest for the party', () => {
 });
 
 describe('the GM\'s row in a narrow column', () => {
-  // jsdom lays nothing out: these are the classes that send the buttons to a line of their own.
-  it('keeps room for the name and wraps its buttons, with a mouse too', () => {
+  // jsdom lays nothing out: these are the classes that keep the name's line free of the buttons.
+  it('gives the name a line without the buttons, with a mouse too', () => {
     show({ combatants: [{ ...entry('g', 'Goblin', 3), hp: { current: 7, max: 7, temp: 0 } }] });
-    const row = screen.getByText('Goblin').closest('div[class*="group/combatant"]') as HTMLElement;
-    expect(row.className.split(/\s+/)).toContain('flex-wrap');
-    expect(screen.getByText('Goblin').closest('div[class*="min-w-0"]')!.className.split(/\s+/)).toContain('basis-24');
-    expect(screen.getByRole('button', { name: 'Remove Goblin from initiative' }).parentElement!.className.split(/\s+/)).toContain('ml-auto');
+    const line = screen.getByText('Goblin').closest('[data-row-line="name"]') as HTMLElement;
+    expect(line.className.split(/\s+/)).toContain('col-span-2');
+    expect(line).not.toContainElement(screen.getByRole('button', { name: 'Remove Goblin from initiative' }));
     expect(screen.getByText('HP 7/7').className).toContain('whitespace-nowrap');
   });
 });

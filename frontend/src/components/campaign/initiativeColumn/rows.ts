@@ -1,9 +1,13 @@
 import type { CombatState } from '@/types';
+import { tokenDisplayName } from '@/utils/tokenDisplayName';
 
 export interface InitiativeRow {
   tokenId: string;
   mapId: string;
+  /** What this viewer may call it: a masked creature comes with a blank name, and is an unknown one here. */
   name: string;
+  /** Drawn where there is no picture; a question mark for a creature with no name, as on the map. */
+  initial: string;
   imageUrl: string;
   /** The rolled value as text, or '–' when the combatant has not rolled. */
   value: string;
@@ -18,7 +22,8 @@ export function initiativeRows(combat: CombatState, viewer: { isGM: boolean }): 
   return combat.combatants.map(c => ({
     tokenId: c.tokenId,
     mapId: c.mapId,
-    name: c.name,
+    name: tokenDisplayName(c),
+    initial: c.name.trim().charAt(0).toUpperCase() || '?',
     imageUrl: c.imageUrl,
     value: c.initiative === null ? '–' : String(c.initiative),
     current: c.tokenId === combat.currentTokenId,
