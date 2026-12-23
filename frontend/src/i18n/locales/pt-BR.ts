@@ -3346,6 +3346,7 @@ const ptBR: Messages = {
       saving: 'Salvando…',
       cancel: 'Cancelar',
       saveFailed: 'Não foi possível salvar o item.',
+      staffBase: 'Opcional: com uma arma base, ele também ataca, como uma arma.',
       missingTitle: 'Antes de salvar:',
       nameMissing: 'Dê um nome ao item.',
       weightError: 'O peso precisa ser um número, como 2 ou 2,5.',
@@ -3373,6 +3374,8 @@ const ptBR: Messages = {
         castCondition: 'Este efeito nunca vale: aplicar uma condição ao conjurar ainda não funciona. Use "Ao acertar".',
         notWorn: 'Este efeito nunca vale neste tipo de item: ele não é equipado, então só funciona o que acontece "Ao usar" e as magias que ele concede. Troque "Quando" para "Ao usar" ou mude o tipo do item.',
         chargeCost: 'Esta magia nunca pode ser conjurada: ela gasta mais cargas do que o item tem. Diminua o custo ou aumente as cargas.',
+        thisWeapon: 'Este efeito nunca vale: este tipo de item não tem um ataque próprio. No "Recorte", troque "com esta arma" por "com qualquer arma" ou outro que sirva.',
+        noBaseWeapon: 'Este efeito nunca vale: sem arma base, o item não tem um ataque próprio. Escolha a arma base ou, no "Recorte", troque "com esta arma" por "com qualquer arma".',
         condition: 'Este efeito nunca vale: nesse momento não há alvo, rolagem ou dano para comparar com uma das condições do "Se". Tire a condição ou troque "Quando".',
       },
       useReach: {

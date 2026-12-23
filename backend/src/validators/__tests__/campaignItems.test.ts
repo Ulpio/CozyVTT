@@ -80,8 +80,9 @@ describe('CampaignItemInputSchema', () => {
     expect(ok(item({ effects: [c(20)] }))).toBe(true);
   });
 
-  it('rejects a base weapon on a non-weapon', () => {
-    expect(ok(item({ kind: 'ring' }))).toBe(false);
+  it('takes a base weapon on a weapon or a staff only', () => {
+    expect(ok(item({ kind: 'staff' }))).toBe(true);
+    for (const kind of ['ring', 'gloves', 'ammo', 'other']) expect(ok(item({ kind }))).toBe(false);
   });
 
   it('allows a base armor only on armor', () => {

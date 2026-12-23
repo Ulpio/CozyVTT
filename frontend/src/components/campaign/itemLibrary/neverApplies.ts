@@ -11,7 +11,7 @@
  * too: one no slot takes is never worn, so only its use and its spells work.
  */
 
-import { slotsForKind, type BonusTarget, type EffectAction, type EffectCondition, type EffectTrigger, type ItemEffect, type LibraryItemKind } from '@/utils/itemEffects';
+import { slotsForKind, takesBaseWeapon, type BonusTarget, type EffectAction, type EffectCondition, type EffectTrigger, type ItemEffect, type LibraryItemKind } from '@/utils/itemEffects';
 import { ACTIONS, BONUS_TARGETS, LIMITS, TRIGGERS, defaultAction } from './effectShapes';
 
 type Trigger = EffectTrigger['on'];
@@ -103,10 +103,10 @@ function nothingToCompare(condition: EffectCondition, on: Trigger): boolean {
   }
 }
 
-export type NeverApplies = 'limit' | 'trigger' | 'castCondition' | 'notWorn' | 'chargeCost' | 'condition';
+export type NeverApplies = 'limit' | 'trigger' | 'castCondition' | 'notWorn' | 'chargeCost' | 'thisWeapon' | 'noBaseWeapon' | 'condition';
 
-/** Why the effect can never apply, or null when it can; `kind` is the item's, when known. */
-export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> & Partial<Pick<ItemEffect, 'if'>>, kind?: LibraryItemKind): NeverApplies | null {
+/** Why the effect can never apply, or null when it can; `kind` is the item's, when known, and `hasBase` whether a weapon of the books is chosen for it. */
+export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> & Partial<Pick<ItemEffect, 'if'>>, kind?: LibraryItemKind, hasBase = true): NeverApplies | null {
   const { when, limit } = effect;
   if (effect.do.do === 'applyCondition' && when.on === 'castSpell') return 'castCondition';
   const moments = readAt(effect.do);
@@ -116,6 +116,10 @@ export function neverApplies(effect: Pick<ItemEffect, 'when' | 'do' | 'limit'> &
     return limit.kind === 'charges' && effect.do.chargeCost > limit.max && kind !== 'consumable' ? 'chargeCost' : null;
   }
   if (kind && when.on !== 'use' && slotsForKind(kind).length === 0) return 'notWorn';
+  if (kind && 'scope' in when && when.scope === 'thisWeapon') {
+    if (!takesBaseWeapon(kind)) return 'thisWeapon';
+    if (!hasBase) return 'noBaseWeapon';
+  }
   return effect.if?.some((c) => nothingToCompare(c, when.on)) ? 'condition' : null;
 }
 

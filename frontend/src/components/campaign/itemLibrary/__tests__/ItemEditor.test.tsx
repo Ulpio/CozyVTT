@@ -480,3 +480,21 @@ describe('charges the effects of an item share', () => {
     expect(api.updateCampaignItem.mock.calls[0][2].effects.map((e: { limit: unknown }) => e.limit)).toEqual([limit, limit]);
   });
 });
+
+it('takes a base weapon on a staff, and warns on "with this weapon" where the item has no attack', async () => {
+  const user = userEvent.setup();
+  const effects: CampaignItem['effects'] = [{ id: 'a', when: { on: 'hit', scope: 'thisWeapon' }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } }];
+  editor(stored({ kind: 'staff', baseWeaponRef: null, effects }));
+  const warning = () => within(screen.getByRole('group', { name: 'Efeito 1' })).queryByRole('note');
+  expect(warning()).toHaveTextContent('Escolha a arma base');
+  expect(warning()).toHaveTextContent('"com qualquer arma"');
+  await user.type(screen.getByRole('searchbox', { name: 'Arma base' }), 'espada');
+  await user.click(await screen.findByRole('button', { name: /Espada Longa/ }));
+  expect(warning()).toBeNull();
+  await user.selectOptions(screen.getByLabelText('Tipo'), 'gloves');
+  expect(warning()).toHaveTextContent('"com qualquer arma"');
+  expect(warning()).not.toHaveTextContent('Escolha a arma base');
+  await user.selectOptions(screen.getByLabelText('Tipo'), 'staff');
+  await user.click(screen.getByRole('button', { name: 'Salvar' }));
+  await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalledWith('campaign-1', 'item-1', expect.objectContaining({ kind: 'staff', baseWeaponRef: { bookId: 'phb', slug: 'espada-longa' } })));
+});

@@ -3345,6 +3345,7 @@ const en = {
       saving: 'Saving…',
       cancel: 'Cancel',
       saveFailed: 'The item could not be saved.',
+      staffBase: 'Optional: with a base weapon it attacks too, as a weapon does.',
       missingTitle: 'Before saving:',
       nameMissing: 'Give the item a name.',
       weightError: 'The weight must be a number, such as 2 or 2.5.',
@@ -3372,6 +3373,8 @@ const en = {
         castCondition: 'This effect never applies: applying a condition when casting does not work yet. Use "On a hit".',
         notWorn: 'This effect never applies on this kind of item: it is never equipped, so only what happens "On use" and the spells it grants work. Change "When" to "On use" or change the kind of item.',
         chargeCost: 'This spell can never be cast: it spends more charges than the item has. Lower the cost or raise the charges.',
+        thisWeapon: 'This effect never applies: this kind of item has no attack of its own. Under "Scope", change "with this weapon" to "with any weapon" or another that fits.',
+        noBaseWeapon: 'This effect never applies: with no base weapon, the item has no attack of its own. Choose the base weapon or, under "Scope", change "with this weapon" to "with any weapon".',
         condition: 'This effect never applies: at this moment there is no target, roll or damage to compare with one of the "If" conditions. Remove the condition or change "When".',
       },
       useReach: {

@@ -27,6 +27,8 @@ interface EffectRowProps {
   campaignId: string;
   /** The item's kind: one that is never worn has only its use and its spells. */
   kind: LibraryItemKind;
+  /** Whether a weapon of the books is chosen for it, whose attack "with this weapon" is. */
+  hasBaseWeapon: boolean;
   /** The charges its effects may share. */
   itemCharges: ItemCharges;
   onChange: (effect: ItemEffect) => void;
@@ -46,10 +48,10 @@ function reachOfUse({ when, if: conditions, do: action }: ItemEffect): { who: 'c
   return asked.length > 0 ? { who: 'creatureAsked', feet: Math.min(...asked) } : { who: 'creature', feet: USE_FEET };
 }
 
-export default function EffectRow({ effect, number, campaignId, kind, itemCharges, onChange, onRemove }: EffectRowProps) {
+export default function EffectRow({ effect, number, campaignId, kind, hasBaseWeapon, itemCharges, onChange, onRemove }: EffectRowProps) {
   const { t } = useTranslation();
   const problem = effectProblem(effect);
-  const useless = neverApplies(effect, kind);
+  const useless = neverApplies(effect, kind, hasBaseWeapon);
   const reach = reachOfUse(effect);
   const limits = offeredLimits(effect.do);
   // What the GM last chose under "Faz" and "Limite", which another part's change may have replaced.

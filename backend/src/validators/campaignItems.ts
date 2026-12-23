@@ -8,7 +8,7 @@
  */
 
 import { z } from 'zod';
-import { ABILITIES, ITEM_CHARGES, ITEM_KINDS, RARITIES, sharesCharges } from '../utils/itemEffects';
+import { ABILITIES, ITEM_CHARGES, ITEM_KINDS, RARITIES, sharesCharges, takesBaseWeapon } from '../utils/itemEffects';
 
 export const ITEM_INPUT_INVALID = 'Item inválido.';
 
@@ -138,7 +138,7 @@ export const CampaignItemInputSchema = z
     baseArmorRef: bookRef.optional(),
     effects: z.array(effect).max(MAX_EFFECTS),
   })
-  .refine((item) => item.baseWeaponRef === undefined || item.kind === 'weapon', {
+  .refine((item) => item.baseWeaponRef === undefined || takesBaseWeapon(item.kind), {
     path: ['baseWeaponRef'],
   })
   .refine((item) => item.baseArmorRef === undefined || item.kind === 'armor', {

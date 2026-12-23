@@ -56,6 +56,9 @@ export type EffectLimit =
 
 export interface ItemEffect { id: string; when: EffectTrigger; if: EffectCondition[]; do: EffectAction; limit: EffectLimit }
 
+/** The kinds that may be built on a weapon of the books, and attack as it does. */
+export const takesBaseWeapon = (kind: LibraryItemKind): boolean => kind === 'weapon' || kind === 'staff';
+
 /** What the item's own charges are counted under in an entry's `effectUses`; no effect may have it as its id. */
 export const ITEM_CHARGES = '*';
 

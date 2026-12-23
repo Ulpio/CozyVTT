@@ -13,7 +13,7 @@ import { Loader2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
-import { ITEM_KINDS, RARITIES, sharesCharges, type ItemEffect, type LibraryItemKind, type Rarity } from '@/utils/itemEffects';
+import { ITEM_KINDS, RARITIES, sharesCharges, takesBaseWeapon, type ItemEffect, type LibraryItemKind, type Rarity } from '@/utils/itemEffects';
 import { poundsToShown, shownToPounds } from '@/utils/weightUnit';
 import ItemDetail from '@/components/character-sheets/fifth-edition/components/ItemDetail';
 import { kindLabel, rarityLabel } from '@/utils/itemEffectText';
@@ -100,7 +100,7 @@ export default function ItemEditor({ campaignId, item, start, showWeight, onSave
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   const input = (): CampaignItemInput => {
-    const baseWeaponRef = kind === 'weapon' ? refOf(baseWeapon) : undefined;
+    const baseWeaponRef = takesBaseWeapon(kind) ? refOf(baseWeapon) : undefined;
     const baseArmorRef = kind === 'armor' ? refOf(baseArmor) : undefined;
     return {
       name: name.trim(),
@@ -172,8 +172,11 @@ export default function ItemEditor({ campaignId, item, start, showWeight, onSave
           {t('items.editor.attunement')}
         </label>
 
-        {kind === 'weapon' && (
-          <CompendiumPicker label={t('items.editor.baseWeapon')} type="weapon" campaignId={campaignId} value={baseWeapon} onChange={setBaseWeapon} />
+        {takesBaseWeapon(kind) && (
+          <div>
+            <CompendiumPicker label={t('items.editor.baseWeapon')} type="weapon" campaignId={campaignId} value={baseWeapon} onChange={setBaseWeapon} />
+            {kind === 'staff' && <p className="text-[10px] lg:text-xs text-stone-gray">{t('items.editor.staffBase')}</p>}
+          </div>
         )}
         {kind === 'armor' && (
           <CompendiumPicker label={t('items.editor.baseArmor')} type="armor" campaignId={campaignId} value={baseArmor} onChange={setBaseArmor} />
@@ -227,6 +230,7 @@ export default function ItemEditor({ campaignId, item, start, showWeight, onSave
               number={index + 1}
               campaignId={campaignId}
               kind={kind}
+              hasBaseWeapon={baseWeapon !== null}
               itemCharges={itemCharges}
               onChange={(next) => setEffects((list) => list.map((e) => (e.id === effect.id ? withCharges(next) : e)))}
               onRemove={() => setEffects((list) => list.filter((e) => e.id !== effect.id))}

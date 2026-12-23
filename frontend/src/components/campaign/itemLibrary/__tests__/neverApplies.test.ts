@@ -177,4 +177,16 @@ describe('neverApplies', () => {
     // A granted spell leaves out what it cannot ask.
     expect(neverApplies({ when: { on: 'turnStart' }, if: [mode], do: defaultAction('grantSpell'), limit: FREE })).toBeNull();
   });
+
+  it('warns on "with this weapon" when the item has no attack of its own', () => {
+    const effect = { when: { on: 'hit', scope: 'thisWeapon' }, do: bonus('damage'), limit: FREE } as const;
+    for (const kind of ['ring', 'gloves', 'ammo', 'shield'] as const) expect(neverApplies(effect, kind, true), kind).toBe('thisWeapon');
+    for (const kind of ['weapon', 'staff'] as const) {
+      expect(neverApplies(effect, kind, false), kind).toBe('noBaseWeapon');
+      expect(neverApplies(effect, kind, true), kind).toBeNull();
+    }
+    expect(neverApplies({ ...effect, when: { on: 'hit', scope: 'anyWeapon' } }, 'ring', false)).toBeNull();
+    // Never worn at all comes first.
+    expect(neverApplies(effect, 'consumable', false)).toBe('notWorn');
+  });
 });

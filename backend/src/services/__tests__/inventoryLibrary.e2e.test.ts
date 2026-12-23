@@ -11,6 +11,8 @@ import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns, TEST_PASSWORD } from '../../__tests__/helpers/db';
 import { createTestApp } from '../../__tests__/helpers/test-app';
+import { characterActions } from '../../rules/actions/catalogue';
+import { scopeMatches } from '../../rules/effects/conditions';
 import { attuneItem, ATTUNE_LIMIT, NO_ATTUNEMENT, equipItem, giveItem, normalizedSheet, ITEM_ARCHIVED, COMPENDIUM_ITEM_NOT_FOUND, GIVE_ONE_OF, ATTACKS_FULL } from '../inventory';
 import { catalogueFor } from '../actionResolver/catalogueFor';
 import { NOT_YOUR_TOKEN } from '../actionResolver/common';
@@ -490,6 +492,21 @@ describe('giving a library item', () => {
     const inv = (await data()).inventory;
     expect(inv).toHaveLength(1);
     expect(inv[0]).toMatchObject({ campaignItemId: potion, quantity: 5 });
+  });
+
+  it('a staff with a base attacks as a weapon does, and "with this weapon" is that attack', async () => {
+    const only = { id: 'only', when: { on: 'hit', scope: 'thisWeapon' }, if: [], do: { do: 'bonus', to: 'damage', amount: 2 }, limit: { kind: 'always' } };
+    const staff = await libraryItem('staff', { name: 'Cajado do Musgo', baseWeaponRef: { bookId: BOOK, slug: 'espada-longa' }, effects: [only] });
+    const { itemId } = ok(await giveItem(campaignId, gm, characterId, { campaignItemId: staff }, 1));
+    ok(await equipItem(campaignId, player, characterId, itemId, 'main'));
+    const sheet = await data();
+    expect(sheet.attacks).toEqual([expect.objectContaining({ name: 'Cajado do Musgo', damageRoll: '1d8', itemId })]);
+    const spec = characterActions(sheet, new Map(), new Map()).find((s) => s.option.id === 'attack:0');
+    expect(scopeMatches('thisWeapon', { itemId, itemName: '', effectId: 'only' }, spec?.attack)).toBe(true);
+    await setInventory([]);
+    const plain = await libraryItem('staff', { name: 'Cajado Liso' });
+    ok(await giveItem(campaignId, gm, characterId, { campaignItemId: plain }, 1));
+    expect((await data()).attacks).toEqual([]);
   });
 
   it('a weapon with a base also gets one attack row linked by itemId, and never stacks', async () => {
