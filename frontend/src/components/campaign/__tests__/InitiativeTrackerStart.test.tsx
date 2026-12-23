@@ -118,7 +118,7 @@ describe('a combatant above the current one', () => {
 });
 
 describe('Rest for the party', () => {
-  const choose = (kind: string) => { press('Rest for the party'); fireEvent.click(screen.getByRole('menuitem', { name: kind })); };
+  const choose = (kind: string) => { press('Rest for the party'); fireEvent.click(screen.getByRole('button', { name: kind })); };
 
   it('asks before a long rest, and says when it is done', async () => {
     show({});

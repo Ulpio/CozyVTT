@@ -1197,7 +1197,7 @@ A screen reader calls a row's dice button **Roll initiative for** and the combat
 
 To change a value from the keyboard, Tab to the number, press **Enter**, type the new value and press **Enter** again (**Escape** leaves it as it was).
 
-Click **Next Turn** to advance to the next combatant in the order. If its token is off your screen, the map moves to it, unless you are in the middle of something on the map: dragging it, holding a token, picking a target, drawing, measuring or using a tool.
+Click **Next Turn** to advance to the next combatant in the order. The button stays at the foot of the Initiative tab however long the order is, and the list moves to the combatant whose turn it is. If its token is off your screen, the map moves to it, unless you are in the middle of something on the map: dragging it, holding a token, picking a target, drawing, measuring or using a tool.
 
 The active combatant is highlighted in two places, for everyone at the table:
 
