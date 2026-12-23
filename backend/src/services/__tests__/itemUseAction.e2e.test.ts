@@ -651,6 +651,21 @@ describe('the item of an obscured user', () => {
     expect(await told(messageId, card, p2)).not.toMatch(/Varinha|Heroína|unnamed/);
   });
 
+  it('is not told by an attack with a library weapon, and is by one with another', async () => {
+    const blade = { ...(await wand([])), name: 'Lâmina do Broto', campaignItemId: await libraryItem('Lâmina do Broto', [], 'weapon') };
+    const rows = [
+      { name: 'Lâmina do Broto', attackBonus: 5, damageRoll: '1d8+2', damageType: 'cortante', itemId: 'wand' },
+      { name: 'Clava', attackBonus: 5, damageRoll: '1d4+2', damageType: 'contundente', itemId: 'club' },
+    ];
+    await setSheet(heroId, sheetWith([blade, { id: 'club', name: 'Clava', quantity: 1, slot: 'off', equipped: true }], { attacks: rows }));
+    await obscure(beast('near', 11), allyToken());
+    const { card, messageId } = ok(await use('attack:0', seq(15, 4), { targetTokenId: 'near' }));
+    expect([gm, p1, p2].map((v) => projectActionCard(card, v).actionName)).toEqual(['Lâmina do Broto', 'Lâmina do Broto', 'Um item']);
+    expect(await told(messageId, card, p2)).not.toMatch(/Lâmina/);
+    const plain = ok(await use('attack:1', seq(15, 4), { targetTokenId: 'near' }));
+    expect(await told(plain.messageId, plain.card, p2)).toContain('Algo → Fera near: Clava');
+  });
+
   it('stays on the card of one that is not', async () => {
     await carry(await wand([onUse('b', burn)]));
     const { card, messageId } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }));

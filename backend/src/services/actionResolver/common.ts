@@ -195,6 +195,10 @@ export const UNNAMED_ITEM = 'Um item';
 /** The mark of an obscured actor's card, `action` being what players read in place of its action's name. */
 export const unnamedFor = (token: Token, action: string): Pick<ActionCard, 'unnamed'> => (token.obscured === true ? { unnamed: action } : {});
 
+/** What an action is called on an obscured actor's card: an attack with a library weapon, whose name is the item's, by a name of no item. */
+export const unnamedAction = ({ option, attack }: ResolvedActionSpec, sheet: Sheet | null): string =>
+  (attack?.itemId !== undefined && sheet?.inventory?.find((i) => i.id === attack.itemId)?.campaignItemId ? UNNAMED_ITEM : option.name);
+
 /** The action's name for the chat line, which every reader receives as stored. */
 export const chatAction = (card: Pick<ActionCard, 'actionName' | 'unnamed'>): string => card.unnamed ?? card.actionName;
 

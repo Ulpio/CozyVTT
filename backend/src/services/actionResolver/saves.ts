@@ -68,6 +68,7 @@ import {
   changeHitPoints,
   chatAction,
   chatName,
+  unnamedAction,
   unnamedFor,
   combineModes,
   damageLines,
@@ -388,7 +389,7 @@ export async function resolveTargetedAction(
     if (typeof chosen === 'string') return refuse(chosen);
 
     const edits = tokenEdits(tokens);
-    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), ...unnamedFor(actorToken, spec.option.name), mode, targets: [], undo };
+    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), ...unnamedFor(actorToken, unnamedAction(spec, actor.sheet)), mode, targets: [], undo };
     // A monster's recharge is spent on its token until it is rolled back.
     if (option.recharge) {
       if (actorToken.rechargeSpent?.includes(option.id)) return refuse(RECHARGE_SPENT);
