@@ -377,3 +377,22 @@ describe('ItemEditor', () => {
     expect(within(icons).getByText('Escolhido: Escudo')).toBeInTheDocument();
   });
 });
+
+it('calls the other creature who dealt the damage on damage taken, and the target at any other moment', async () => {
+  const user = userEvent.setup();
+  editor(stored({
+    kind: 'ring', baseWeaponRef: null,
+    effects: [{ id: 'a', when: { on: 'takeDamage' }, if: [{ is: 'targetWithin', feet: 5 }], do: { do: 'applyCondition', condition: 'poisoned' }, limit: { kind: 'always' } }],
+  }));
+  const row = within(screen.getByRole('group', { name: 'Efeito 1' }));
+  const chosen = (label: string) => (row.getByLabelText(label) as HTMLSelectElement).selectedOptions[0].textContent;
+  const offered = (label: string) => within(row.getByLabelText(label)).getAllByRole('option').map((o) => o.textContent);
+  expect([chosen('Se'), chosen('Faz')]).toEqual(['Quem causou o dano está a até uma distância', 'Aplicar uma condição em quem causou o dano']);
+  expect(offered('Faz')).toContain('Causar dano a quem causou o dano');
+  expect([...offered('Se'), ...offered('Faz')].join()).not.toMatch(/alvo/);
+
+  await user.selectOptions(row.getByLabelText('Quando'), 'hit');
+  expect([chosen('Se'), chosen('Faz')]).toEqual(['O alvo está a até uma distância', 'Aplicar uma condição no alvo']);
+  expect(offered('Faz')).toContain('Dano extra');
+  expect(row.queryByText(/quem causou o dano/i)).not.toBeInTheDocument();
+});

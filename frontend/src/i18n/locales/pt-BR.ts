@@ -3149,6 +3149,11 @@ const ptBR: Messages = {
       targetWithin: 'o alvo estiver a até {{feet, metres}} m',
       targetWithinNext: 'estiver a até {{feet, metres}} m',
       damageType: 'o dano for {{type}}',
+      /** On damage taken, the other creature is who dealt it. */
+      dealerConcentrating: 'quem causou o dano estiver concentrando',
+      dealerHasCondition: 'quem causou o dano estiver {{condition}}',
+      dealerCreatureType: 'quem causou o dano for {{type}}',
+      dealerWithin: 'quem causou o dano estiver a até {{feet, metres}} m',
       join: ' e ',
       prefix: ', se {{conditions}}',
     },
@@ -3181,6 +3186,8 @@ const ptBR: Messages = {
       advantageSkillOf: 'vantagem em testes de {{skill}}',
       disadvantageSkillOf: 'desvantagem em testes de {{skill}}',
       applyCondition: 'o alvo fica {{condition}}{{rounds}}{{save}}',
+      dealerExtraDamage: 'quem causou o dano sofre {{dice}} de dano {{type}}',
+      dealerApplyCondition: 'quem causou o dano fica {{condition}}{{rounds}}{{save}}',
       applyRounds_other: ' por {{count}} rodadas',
       applyRounds_one: ' por {{count}} rodada',
       applySave: ' (teste de {{ability}} CD {{dc}})',
@@ -3366,6 +3373,11 @@ const ptBR: Messages = {
         rollMode: 'O ataque tem vantagem ou desvantagem', targetWithin: 'O alvo está a até uma distância',
         damageType: 'O dano é de um tipo',
       },
+      /** The same on damage taken, when the other creature is who dealt it. */
+      ifIsDealer: {
+        targetConcentrating: 'Quem causou o dano está concentrando', targetHasCondition: 'Quem causou o dano está com uma condição',
+        targetCreatureType: 'Quem causou o dano é de um tipo de criatura', targetWithin: 'Quem causou o dano está a até uma distância',
+      },
       bandOption: { full: 'cheia', belowHalf: 'abaixo da metade', zero: 'em 0' },
       modeOption: { advantage: 'vantagem', disadvantage: 'desvantagem' },
       doIs: {
@@ -3374,6 +3386,7 @@ const ptBR: Messages = {
         heal: 'Curar ou dar PV temporários', ability: 'Atributo', grantSpell: 'Conceder uma magia', speed: 'Deslocamento',
         critRange: 'Margem de crítico', note: 'Nota (o mestre decide)',
       },
+      doIsDealer: { extraDamage: 'Causar dano a quem causou o dano', applyCondition: 'Aplicar uma condição em quem causou o dano' },
       bonusToOption: {
         attack: 'jogada de ataque', damage: 'dano', ac: 'CA', save: 'salvaguardas', spellDc: 'CD de magia',
         spellAttack: 'ataque com magia', skill: 'testes de perícia', initiative: 'iniciativa',

@@ -3148,6 +3148,11 @@ const en = {
       targetWithin: 'the target is within {{feet}} ft',
       targetWithinNext: 'is within {{feet}} ft',
       damageType: 'the damage is {{type}}',
+      /** On damage taken, the other creature is who dealt it. */
+      dealerConcentrating: 'whoever dealt it is concentrating',
+      dealerHasCondition: 'whoever dealt it is {{condition}}',
+      dealerCreatureType: 'whoever dealt it is {{type}}',
+      dealerWithin: 'whoever dealt it is within {{feet}} ft',
       join: ' and ',
       prefix: ', if {{conditions}}',
     },
@@ -3180,6 +3185,8 @@ const en = {
       advantageSkillOf: 'advantage on {{skill}} checks',
       disadvantageSkillOf: 'disadvantage on {{skill}} checks',
       applyCondition: 'the target becomes {{condition}}{{rounds}}{{save}}',
+      dealerExtraDamage: 'whoever dealt it takes {{dice}} {{type}} damage',
+      dealerApplyCondition: 'whoever dealt it becomes {{condition}}{{rounds}}{{save}}',
       applyRounds_one: ' for {{count}} round',
       applyRounds_other: ' for {{count}} rounds',
       applySave: ' ({{ability}} save DC {{dc}})',
@@ -3365,6 +3372,11 @@ const en = {
         rollMode: 'The attack has advantage or disadvantage', targetWithin: 'The target is within a distance',
         damageType: 'The damage is of a type',
       },
+      /** The same on damage taken, when the other creature is who dealt it. */
+      ifIsDealer: {
+        targetConcentrating: 'Whoever dealt the damage is concentrating', targetHasCondition: 'Whoever dealt the damage has a condition',
+        targetCreatureType: 'Whoever dealt the damage is a creature type', targetWithin: 'Whoever dealt the damage is within a distance',
+      },
       bandOption: { full: 'full', belowHalf: 'below half', zero: 'at 0' },
       modeOption: { advantage: 'advantage', disadvantage: 'disadvantage' },
       doIs: {
@@ -3373,6 +3385,7 @@ const en = {
         heal: 'Heal or give temporary HP', ability: 'Ability score', grantSpell: 'Grant a spell', speed: 'Speed',
         critRange: 'Critical range', note: 'Note (the GM decides)',
       },
+      doIsDealer: { extraDamage: 'Damage whoever dealt the damage', applyCondition: 'Apply a condition to whoever dealt the damage' },
       bonusToOption: {
         attack: 'attack roll', damage: 'damage', ac: 'AC', save: 'saving throws', spellDc: 'spell DC',
         spellAttack: 'spell attack', skill: 'skill checks', initiative: 'initiative',

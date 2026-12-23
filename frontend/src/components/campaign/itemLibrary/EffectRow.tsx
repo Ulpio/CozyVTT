@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AlertTriangle, Trash2 } from 'lucide-react';
 import type { EffectAction, ItemEffect, LibraryItemKind } from '@/utils/itemEffects';
-import { describeEffect } from '@/utils/itemEffectText';
+import { actionName, describeEffect } from '@/utils/itemEffectText';
 import { cn } from '@/utils/cn';
 import { ACTIONS, LIMITS, defaultLimit } from './effectShapes';
 import { effectProblem } from './effectProblem';
@@ -53,7 +53,7 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
   // What the GM last chose under "Faz" and "Limite", which another part's change may have replaced.
   const [wanted, setWanted] = useState(effect.do);
   const [wantedLimit, setWantedLimit] = useState(effect.limit);
-  const [replaced, setReplaced] = useState<EffectAction | null>(null);
+  const [replaced, setReplaced] = useState<{ action: EffectAction; when: ItemEffect['when'] } | null>(null);
   const [limitDropped, setLimitDropped] = useState(false);
   const someHidden = limits.length < LIMITS.length || offeredActions(effect.when).length < ACTIONS.length;
 
@@ -75,11 +75,11 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
   };
   const setWhen = (when: ItemEffect['when']) => {
     const action = actionAt(when, wanted);
-    setReplaced(action === wanted ? null : wanted);
+    setReplaced(action === wanted ? null : { action: wanted, when: effect.when });
     change({ ...effect, when, do: action });
   };
-  const nameOf = (action: EffectAction) => {
-    const name = t(`items.editor.doIs.${action.do}`);
+  const nameOf = (action: EffectAction, when: ItemEffect['when']) => {
+    const name = actionName(action.do, when, t);
     if (action.do === 'bonus') return `${name}: ${t(`items.editor.bonusToOption.${action.to}`)}`;
     return action.do === 'rollMode' ? `${name}: ${t(`items.editor.rollOnOption.${action.on}`)}` : name;
   };
@@ -109,12 +109,12 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
         </p>
       )}
       <WhenPart value={effect.when} onChange={setWhen} />
-      <IfPart value={effect.if} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
+      <IfPart value={effect.if} when={effect.when} onChange={(conditions) => onChange({ ...effect, if: conditions })} />
       <DoPart value={effect.do} when={effect.when} campaignId={campaignId} onChange={setAction} />
       {(replaced || limitDropped) && (
         <p role="status" className="text-xs text-ink bg-moss-green/10 rounded-sm px-2 py-1">
           {[
-            replaced && t('items.editor.actionChanged', { from: nameOf(replaced), to: nameOf(effect.do) }),
+            replaced && t('items.editor.actionChanged', { from: nameOf(replaced.action, replaced.when), to: nameOf(effect.do, effect.when) }),
             limitDropped && t('items.editor.limitDropped', { limit: t(`items.editor.limitKind.${wantedLimit.kind}`) }),
           ].filter(Boolean).join(' ')}
         </p>

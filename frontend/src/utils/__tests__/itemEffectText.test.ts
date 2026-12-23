@@ -84,6 +84,36 @@ describe('describeEffect', () => {
   });
 });
 
+describe('on damage taken, the other creature is who dealt it', () => {
+  const taken = (over: Partial<ItemEffect>): ItemEffect => ({ ...base, when: { on: 'takeDamage' }, do: { do: 'applyCondition', condition: 'poisoned' }, ...over });
+
+  it('lands the condition and the damage on them', async () => {
+    expect(await say(taken({}))).toBe('Ao receber dano: quem causou o dano fica envenenado.');
+    expect(await say(taken({ do: { do: 'extraDamage', dice: '1d4', damageType: 'piercing' } }))).toBe('Ao receber dano: quem causou o dano sofre 1d4 de dano perfurante.');
+    expect(describeEffect(taken({}), i18n.t.bind(i18n))).toBe('When you take damage: whoever dealt it becomes poisoned.');
+    expect(describeEffect(taken({ do: { do: 'extraDamage', dice: '1d4', damageType: 'piercing' } }), i18n.t.bind(i18n))).toBe('When you take damage: whoever dealt it takes 1d4 piercing damage.');
+  });
+
+  it.each([
+    [{ is: 'targetWithin', feet: 5 }, 'quem causou o dano estiver a até 1,5 m', 'whoever dealt it is within 5 ft'],
+    [{ is: 'targetConcentrating' }, 'quem causou o dano estiver concentrando', 'whoever dealt it is concentrating'],
+    [{ is: 'targetHasCondition', condition: 'prone' }, 'quem causou o dano estiver caído', 'whoever dealt it is prone'],
+    [{ is: 'targetCreatureType', creatureType: 'undead' }, 'quem causou o dano for um morto-vivo', 'whoever dealt it is an undead'],
+  ] as [ItemEffect['if'][number], string, string][])('asks of them: %j', async (condition, pt, en) => {
+    const effect = taken({ if: [condition], do: { do: 'heal', amount: '2', temporary: false } });
+    expect(await say(effect)).toBe(`Ao receber dano, se ${pt}: recupera 2 PV.`);
+    expect(describeEffect(effect, i18n.t.bind(i18n))).toBe(`When you take damage, if ${en}: regain 2 HP.`);
+  });
+
+  it('names them once in a list, and the target stays the target at other moments', async () => {
+    const near: ItemEffect['if'] = [{ is: 'targetConcentrating' }, { is: 'targetWithin', feet: 5 }];
+    expect(await say(taken({ if: near }))).toBe('Ao receber dano, se quem causou o dano estiver concentrando e estiver a até 1,5 m: quem causou o dano fica envenenado.');
+    expect(await say(taken({ if: near, when: { on: 'kill' }, do: { do: 'heal', amount: '2', temporary: false } }))).toBe(
+      'Ao derrubar um inimigo, se o alvo estiver concentrando e estiver a até 1,5 m: recupera 2 PV.',
+    );
+  });
+});
+
 describe('labels', () => {
   it('names kinds and rarities', async () => {
     await inPortuguese(() => {

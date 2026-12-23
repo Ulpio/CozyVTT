@@ -1,7 +1,9 @@
 /**
  * Item effects written as one Portuguese sentence:
  * `<Quando>[, se <cond> e <cond>]: <Faz>[ (<Limite>)].`
- * Every word comes from the `items.*` i18n keys.
+ * Every word comes from the `items.*` i18n keys. The other creature is "o alvo",
+ * but on damage taken, when it is who dealt the damage (the rules engine's
+ * triggeredBy, backend/src/rules/effects/triggers.ts).
  */
 
 import type { TFunction } from 'i18next';
@@ -21,6 +23,9 @@ function damage(t: TFunction, type: string): string {
 }
 
 const signed = (n: number) => (n < 0 ? `-${-n}` : `+${n}`);
+
+/** Whether the other creature of the moment is who dealt the damage, not a target. */
+const otherIsDealer = (when: EffectTrigger): boolean => when.on === 'takeDamage';
 
 function when(trigger: EffectTrigger, t: TFunction): string {
   switch (trigger.on) {
@@ -49,9 +54,21 @@ function when(trigger: EffectTrigger, t: TFunction): string {
   }
 }
 
-/** One condition clause; after the first target condition the subject is dropped. */
-function condition(c: EffectCondition, t: TFunction, followsTarget: boolean): { text: string; target: boolean } {
+/** One condition clause; after the first target condition the subject is dropped. `dealer`: the other creature is who dealt the damage. */
+function condition(c: EffectCondition, t: TFunction, followsTarget: boolean, dealer: boolean): { text: string; target: boolean } {
   const next = followsTarget ? 'Next' : '';
+  if (dealer && !followsTarget) {
+    switch (c.is) {
+      case 'targetConcentrating':
+        return { text: t('items.if.dealerConcentrating'), target: true };
+      case 'targetHasCondition':
+        return { text: t('items.if.dealerHasCondition', { condition: word(t, 'condition', c.condition) }), target: true };
+      case 'targetCreatureType':
+        return { text: t('items.if.dealerCreatureType', { type: word(t, 'creatureType', c.creatureType) }), target: true };
+      case 'targetWithin':
+        return { text: t('items.if.dealerWithin', { feet: c.feet }), target: true };
+    }
+  }
   switch (c.is) {
     case 'targetConcentrating':
       return { text: t(`items.if.targetConcentrating${next}`), target: true };
@@ -74,12 +91,12 @@ function condition(c: EffectCondition, t: TFunction, followsTarget: boolean): { 
   }
 }
 
-function conditions(list: EffectCondition[], t: TFunction): string {
+function conditions(list: EffectCondition[], t: TFunction, dealer: boolean): string {
   if (list.length === 0) return '';
   const parts: string[] = [];
   let lastWasTarget = false;
   for (const c of list) {
-    const part = condition(c, t, lastWasTarget);
+    const part = condition(c, t, lastWasTarget, dealer);
     parts.push(part.text);
     lastWasTarget = part.target;
   }
@@ -107,12 +124,14 @@ function rollMode(a: Extract<EffectAction, { do: 'rollMode' }>, t: TFunction): s
   return a.skill ? t(`items.do.${adv}SkillOf`, { skill: word(t, 'skill', a.skill) }) : t(`items.do.${adv}Skill`);
 }
 
-function does(a: EffectAction, t: TFunction): string {
+function does(a: EffectAction, t: TFunction, dealer: boolean): string {
   switch (a.do) {
     case 'bonus':
       return bonus(a, t);
     case 'extraDamage':
-      return t('items.do.extraDamage', { dice: `+${a.dice}`, type: damage(t, a.damageType) });
+      return dealer
+        ? t('items.do.dealerExtraDamage', { dice: a.dice, type: damage(t, a.damageType) })
+        : t('items.do.extraDamage', { dice: `+${a.dice}`, type: damage(t, a.damageType) });
     case 'damageDefense':
       return t(`items.do.${a.defense}`, { type: damage(t, a.damageType) });
     case 'conditionImmunity':
@@ -127,7 +146,7 @@ function does(a: EffectAction, t: TFunction): string {
             dc: a.save.dc === 'wearer' ? t('items.do.applySaveWearer') : a.save.dc,
           })
         : '';
-      return t('items.do.applyCondition', { condition: word(t, 'condition', a.condition), rounds, save });
+      return t(dealer ? 'items.do.dealerApplyCondition' : 'items.do.applyCondition', { condition: word(t, 'condition', a.condition), rounds, save });
     }
     case 'heal':
       return t(a.temporary ? 'items.do.healTemporary' : 'items.do.heal', { amount: a.amount });
@@ -164,7 +183,22 @@ function limit(l: EffectLimit, t: TFunction): string {
 /** The effect as one sentence; a note is its text alone. */
 export function describeEffect(effect: ItemEffect, t: TFunction): string {
   if (effect.do.do === 'note') return effect.do.text;
-  return `${when(effect.when, t)}${conditions(effect.if, t)}: ${does(effect.do, t)}${limit(effect.limit, t)}.`;
+  const dealer = otherIsDealer(effect.when);
+  return `${when(effect.when, t)}${conditions(effect.if, t, dealer)}: ${does(effect.do, t, dealer)}${limit(effect.limit, t)}.`;
+}
+
+/** What the "Se" menu calls a condition at this moment. */
+export function conditionName(is: EffectCondition['is'], when: EffectTrigger, t: TFunction): string {
+  if (otherIsDealer(when) && (is === 'targetConcentrating' || is === 'targetHasCondition' || is === 'targetCreatureType' || is === 'targetWithin')) {
+    return t(`items.editor.ifIsDealer.${is}`);
+  }
+  return t(`items.editor.ifIs.${is}`);
+}
+
+/** What the "Faz" menu calls an action at this moment. */
+export function actionName(kind: EffectAction['do'], when: EffectTrigger, t: TFunction): string {
+  if (otherIsDealer(when) && (kind === 'extraDamage' || kind === 'applyCondition')) return t(`items.editor.doIsDealer.${kind}`);
+  return t(`items.editor.doIs.${kind}`);
 }
 
 export function kindLabel(kind: LibraryItemKind, t: TFunction): string {
