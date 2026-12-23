@@ -1022,6 +1022,7 @@ const en = {
     spendsCharge: 'Spends 1 charge.',
     use: 'Use',
     decline: "Don't use",
+    declineAll: 'Use none ({{total}})',
     more_one: '{{count}} more question after this one',
     more_other: '{{count}} more questions after this one',
     used: 'Used: {{item}}',

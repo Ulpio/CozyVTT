@@ -1024,6 +1024,7 @@ const ptBR: Messages = {
     spendsCharge: 'Gasta 1 carga.',
     use: 'Usar',
     decline: 'Não usar',
+    declineAll: 'Não usar nenhum ({{total}})',
     more_one: 'Mais {{count}} pergunta depois desta',
     more_other: 'Mais {{count}} perguntas depois desta',
     used: 'Usado: {{item}}',

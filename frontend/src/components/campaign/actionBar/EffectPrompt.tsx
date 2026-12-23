@@ -9,6 +9,9 @@
 //
 // A player is asked about their own characters, the only ones they are sent.
 // The GM is asked what no player can answer; the rest waits on the card.
+//
+// With two or more waiting, "Use none" declines the ones it counted; one that
+// arrives after the press is asked as any other.
 // ============================================
 
 import { useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
@@ -50,7 +53,7 @@ export function useAnswerPrompt(sayOutcome = false) {
       if (sayOutcome) showToast(promptOutcomeText(t, prompt.itemName, standing) ?? '', 'info');
     } else if (!ack.ok) showToast(t(actionErrorKey(ack.error)), 'error');
   };
-  return { press, left, toastElement: <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} /> };
+  return { press, left, strayed, showToast, toastElement: <Toast message={toast.message} type={toast.type} show={toast.show} onClose={hideToast} /> };
 }
 
 /** For the area questions are drawn in: when a focused button leaves with its question, the area takes the focus, so the keyboard goes on from there. */
@@ -69,6 +72,11 @@ export function useKeptFocus() {
   };
 }
 
+/** Held down, Enter would go on to press what comes next. */
+const ignoreHeldKey = (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
+
+const DECLINE_BUTTON = `${BUTTON} border-moss-green/30 bg-paper/60 text-ink-secondary hover:bg-moss-green/10`;
+
 /** One question with its two buttons. */
 export function EffectQuestion({ messageId, prompt, onAnswer }: { messageId: string; prompt: ActionCardPrompt; onAnswer: (use: boolean, event: MouseEvent) => void }) {
   const { t } = useTranslation();
@@ -80,8 +88,7 @@ export function EffectQuestion({ messageId, prompt, onAnswer }: { messageId: str
   const button = {
     type: 'button' as const,
     'aria-disabled': sending || undefined,
-    // Held down, Enter would go on to press what comes next.
-    onKeyDown: (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); },
+    onKeyDown: ignoreHeldKey,
   };
   return (
     <div role="group" aria-label={title} className="space-y-1.5">
@@ -90,7 +97,7 @@ export function EffectQuestion({ messageId, prompt, onAnswer }: { messageId: str
       {prompt.effect.limit.kind === 'charges' && <p className="text-xs">{t('effectPrompt.spendsCharge')}</p>}
       <div className="flex flex-wrap gap-2">
         <button {...button} onClick={(e) => onAnswer(true, e)} className={`${BUTTON} border-brand/40 bg-brand/15 text-brand-ink hover:bg-brand/25`}>{t('effectPrompt.use')}</button>
-        <button {...button} onClick={(e) => onAnswer(false, e)} className={`${BUTTON} border-moss-green/30 bg-paper/60 text-ink-secondary hover:bg-moss-green/10`}>{t('effectPrompt.decline')}</button>
+        <button {...button} onClick={(e) => onAnswer(false, e)} className={DECLINE_BUTTON}>{t('effectPrompt.decline')}</button>
       </div>
     </div>
   );
@@ -98,18 +105,23 @@ export function EffectQuestion({ messageId, prompt, onAnswer }: { messageId: str
 
 const noPlayerCanAnswer = ({ asked }: ActionCardPrompt) => !!asked && (asked.gmOnly === true || asked.controllerUserIds.length === 0);
 
+/** The press guard's name for the button that declines all. */
+const ALL = 'all';
+
 export default function EffectPrompt({ className = '' }: { className?: string }) {
   const { t } = useTranslation();
   const { userRole } = useCampaign();
   const targeting = useActionStore((s) => s.pending !== null);
   const entries = useEffectPromptStore((s) => s.entries);
   const answers = useEffectPromptStore((s) => s.answers);
-  const { press, left, toastElement } = useAnswerPrompt(true);
+  const { press, left, strayed, showToast, toastElement } = useAnswerPrompt(true);
+  /** The questions a press on "Use none" is declining, no longer asked here. */
+  const [declining, setDeclining] = useState<ReadonlySet<string>>(new Set());
   const { area, ...keptFocus } = useKeptFocus();
 
   const waiting = useMemo(() => entries.flatMap(({ messageId, prompts }) => prompts
     .map((prompt) => ({ key: promptKey(messageId, prompt.id), messageId, prompt }))
-    .filter(({ key, prompt }) => promptStanding(prompt, answers[key]).status === 'open' && (userRole === 'PLAYER' || (userRole === 'GM' && noPlayerCanAnswer(prompt))))), [entries, answers, userRole]);
+    .filter(({ key, prompt }) => !declining.has(key) && promptStanding(prompt, answers[key]).status === 'open' && (userRole === 'PLAYER' || (userRole === 'GM' && noPlayerCanAnswer(prompt))))), [entries, answers, userRole, declining]);
   // The question last shown, which another never takes the place of while it waits.
   const [shown, setShown] = useState<string | null>(null);
   const current = waiting.find(({ key }) => key === shown) ?? waiting[0];
@@ -122,6 +134,27 @@ export default function EffectPrompt({ className = '' }: { className?: string })
     before.current = shown;
   }, [shown, left]);
 
+  // A question that has just come is in the count before anyone has read it:
+  // a press on "Use none" made then was for the ones before.
+  const { left: arrived, strayed: justArrived } = usePressGuard();
+  const counted = useRef<ReadonlySet<string>>(new Set());
+  useLayoutEffect(() => {
+    if (waiting.some(({ key }) => !counted.current.has(key))) arrived('arrival');
+    counted.current = new Set([...counted.current, ...waiting.map(({ key }) => key)]);
+  }, [waiting, arrived]);
+
+  const declineAll = async (event: MouseEvent) => {
+    if (strayed(ALL, event) || justArrived(ALL, event)) return;
+    left(ALL);
+    const keys = waiting.map(({ key }) => key);
+    setDeclining((now) => new Set([...now, ...keys]));
+    const error = await useEffectPromptStore.getState().declineEach(waiting.map(({ messageId, prompt }) => ({ messageId, promptId: prompt.id })));
+    setDeclining((now) => new Set([...now].filter((key) => !keys.includes(key))));
+    if (error === null) return;
+    left(ALL); // those left are asked again, under where the pointer may be
+    showToast(t(actionErrorKey(error)), 'error');
+  };
+
   return (
     <>
       {/* Always there, so that what appears in it is announced; it takes no room while empty. */}
@@ -129,7 +162,12 @@ export default function EffectPrompt({ className = '' }: { className?: string })
         {current && !targeting && (
           <div role="region" aria-label={t('effectPrompt.label')} className={`rounded-cozy border border-brand/40 bg-parchment/95 px-3 py-2 text-sm text-ink shadow-md ${className}`}>
             <EffectQuestion key={current.key} messageId={current.messageId} prompt={current.prompt} onAnswer={(use, event) => void press(current.messageId, current.prompt, use, event)} />
-            {waiting.length > 1 && <p className="mt-1 text-xs text-ink-muted">{t('effectPrompt.more', { count: waiting.length - 1 })}</p>}
+            {waiting.length > 1 && (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-moss-green/20 pt-2">
+                <p className="text-xs text-ink-muted">{t('effectPrompt.more', { count: waiting.length - 1 })}</p>
+                <button type="button" onKeyDown={ignoreHeldKey} onClick={(e) => void declineAll(e)} className={DECLINE_BUTTON}>{t('effectPrompt.declineAll', { total: waiting.length })}</button>
+              </div>
+            )}
           </div>
         )}
       </div>

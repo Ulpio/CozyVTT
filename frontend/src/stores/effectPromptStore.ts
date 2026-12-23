@@ -6,7 +6,8 @@
 // `apply` follows each new or changed card of the chat. An answer is kept
 // here as the server gave it: the card is sent again only to readers it
 // changed for, and one that had closed already is not. The notice over the
-// map (EffectPrompt) and the card's own buttons answer through `answer`.
+// map (EffectPrompt) and the card's own buttons answer through `answer`, and
+// the notice declines several in one press through `declineEach`.
 // ============================================
 
 import { create } from 'zustand';
@@ -27,8 +28,17 @@ interface EffectPromptState {
   take: (cards: PendingSaveCard[]) => void;
   apply: (messageId: string, metadata: unknown) => void;
   answer: (messageId: string, promptId: string, use: boolean) => Promise<PromptAnswerAck>;
+  /**
+   * Declines these questions one after another, passing over any that is no
+   * longer open or is being answered. Stops at the first that could not be
+   * answered and can be pressed again, and gives the error; null when done.
+   */
+  declineEach: (questions: readonly { messageId: string; promptId: string }[]) => Promise<string | null>;
   clear: () => void;
 }
+
+/** Between one answer and the next of `declineEach`: the server takes 10 a second. */
+const DECLINE_PACE_MS = 120;
 
 /** The server's words for "not yours to answer": the character changed hands, the question is not there for this reader, or they only watch. */
 const NOT_THEIRS = ['Not your token', 'Ação não encontrada.', 'Espectadores não podem usar ações.'];
@@ -48,7 +58,7 @@ function openPrompts(metadata: unknown): ActionCardPrompt[] {
   return card.prompts.filter((p) => p.status === 'open');
 }
 
-export const useEffectPromptStore = create<EffectPromptState>((set) => ({
+export const useEffectPromptStore = create<EffectPromptState>((set, get) => ({
   entries: [],
   answers: {},
   sending: {},
@@ -82,6 +92,21 @@ export const useEffectPromptStore = create<EffectPromptState>((set) => ({
         return { sending, ...(standing ? { answers: { ...state.answers, [key]: standing } } : {}) };
       });
     }
+  },
+
+  declineEach: async (questions) => {
+    let sent = 0;
+    for (const { messageId, promptId } of questions) {
+      if (sent > 0) await new Promise((resolve) => setTimeout(resolve, DECLINE_PACE_MS));
+      const key = promptKey(messageId, promptId);
+      const { entries, answers, sending, answer } = get();
+      const prompt = entries.find((e) => e.messageId === messageId)?.prompts.find((p) => p.id === promptId);
+      if (!prompt || sending[key] || promptStanding(prompt, answers[key]).status !== 'open') continue;
+      sent += 1;
+      const ack = await answer(messageId, promptId, false);
+      if (!ack.ok && promptStanding(prompt, get().answers[key]).status === 'open') return ack.error;
+    }
+    return null;
   },
 
   clear: () => set({ entries: [], answers: {}, sending: {} }),

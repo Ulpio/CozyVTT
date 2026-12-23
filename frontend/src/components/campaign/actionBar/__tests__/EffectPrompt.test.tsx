@@ -182,6 +182,106 @@ describe('the notice of an open question', () => {
     });
   });
 
+  describe('using none of those waiting', () => {
+    const none = () => within(notice()!).queryByRole('button', { name: /^Não usar nenhum/ });
+    const arrive = (n: number, itemName = `Item ${n}`) => live(`m${n}`, card(prompt({ id: `p${n}`, itemName })));
+    /** Questions 1 to `count`, seen for a while. */
+    const waiting = async (count: number) => {
+      await ready();
+      for (let n = 1; n <= count; n += 1) arrive(n);
+      vi.advanceTimersByTime(2000);
+    };
+    const pressNone = (detail = 1) => act(async () => { fireEvent.click(none()!, { detail }); await vi.advanceTimersByTimeAsync(0); });
+    const settle = () => act(async () => { await vi.advanceTimersByTimeAsync(5000); });
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['performance', 'setTimeout', 'clearTimeout'] });
+      h.answer.mockResolvedValue({ ok: true, status: 'declined' });
+    });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('is offered from two up, with how many', async () => {
+      await waiting(1);
+      expect(none()).toBeNull();
+      arrive(2);
+      expect(none()).toHaveAccessibleName('Não usar nenhum (2)');
+    });
+
+    it('declines each once, in order, within what the server takes a second', async () => {
+      await waiting(11);
+      await pressNone();
+      expect(notice()).toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(990); });
+      expect(h.answer.mock.calls.length).toBeLessThanOrEqual(10);
+      await settle();
+      expect(h.answer.mock.calls).toEqual(Array.from({ length: 11 }, (_, i) => [`m${i + 1}`, `p${i + 1}`, false]));
+    });
+
+    it('leaves alone a question that arrives meanwhile, which can be answered at once', async () => {
+      await waiting(3);
+      await pressNone();
+      arrive(4, 'Broche');
+      expect(within(notice()!).getByRole('group', { name: 'Mara: usar Broche?' })).toBeInTheDocument();
+      await settle();
+      expect(h.answer).toHaveBeenCalledTimes(3);
+      expect(within(notice()!).getByRole('group', { name: 'Mara: usar Broche?' })).toBeInTheDocument();
+    });
+
+    it('drops a press made as one more arrives, or right after another answer', async () => {
+      await waiting(2);
+      arrive(3);
+      vi.advanceTimersByTime(100);
+      await pressNone();
+      expect(h.answer).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(2000);
+      await act(async () => { fireEvent.click(within(notice()!).getByRole('button', { name: 'Não usar' }), { detail: 1 }); });
+      vi.advanceTimersByTime(100);
+      await pressNone(2);
+      expect(h.answer).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips one that closed, or was answered elsewhere, before its turn', async () => {
+      await waiting(3);
+      await pressNone();
+      updated('m2', card(prompt({ id: 'p2', status: 'used' })));
+      await settle();
+      expect(h.answer.mock.calls.map(([id]) => id)).toEqual(['m1', 'm3']);
+    });
+
+    it('stops and says so when an answer never arrives, with the rest still waiting', async () => {
+      await waiting(3);
+      h.answer.mockResolvedValueOnce({ ok: true, status: 'declined' }).mockResolvedValue({ ok: false, error: 'Not connected to server' });
+      await pressNone();
+      await settle();
+      expect(h.answer).toHaveBeenCalledTimes(2);
+      expect(none()).toHaveAccessibleName('Não usar nenhum (2)');
+      expect(screen.getByRole('group', { name: 'Mara: usar Item 2?' })).toBeInTheDocument();
+      expect(h.answer.mock.calls[1]).toEqual(['m2', 'p2', false]);
+    });
+
+    it("leaves the GM's hands off what a player can answer", async () => {
+      h.role = 'GM';
+      await ready();
+      live('m1', card(prompt({ asked: { controllerUserIds: ['u1'] } })));
+      for (const n of [2, 3]) live(`m${n}`, card(prompt({ id: `p${n}`, asked: { controllerUserIds: [] } })));
+      vi.advanceTimersByTime(2000);
+      expect(none()).toHaveAccessibleName('Não usar nenhum (2)');
+      await pressNone();
+      await settle();
+      expect(h.answer.mock.calls.map(([id]) => id)).toEqual(['m2', 'm3']);
+    });
+
+    it('keeps the keyboard in the notice', async () => {
+      const { container } = render(<OnThePage />);
+      await act(async () => {});
+      arrive(1); arrive(2);
+      vi.advanceTimersByTime(2000);
+      act(() => none()!.focus());
+      await pressNone();
+      expect(document.activeElement).toBe(container.querySelector('[aria-live="polite"]'));
+      expect(fireEvent.keyDown(container, { key: 'Enter' })).toBe(true);
+    });
+  });
+
   it('is announced from an area that was there before it, which keeps the keyboard when the last question leaves', async () => {
     const { container } = render(<OnThePage />);
     await act(async () => {});
