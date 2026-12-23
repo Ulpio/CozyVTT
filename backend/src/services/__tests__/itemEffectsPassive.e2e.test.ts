@@ -242,6 +242,23 @@ describe('a library weapon built on a net', () => {
     expect(card.targets[0]).toMatchObject({ attack: { total: 15, hit: true }, hpAfter: 60, conditions: [{ name: 'Restrained', status: 'applied' }] });
     expect(card.targets[0].damage).toBeUndefined();
   });
+
+  it('follows a changed DEX and not a changed STR, as the book says of a net', async () => {
+    await net();
+    const bonusWith = async (ability: string) => {
+      const sheet = await stored(heroId);
+      sheet.inventory.push(worn(await libraryItem(ability, [always(ability, { do: 'ability', ability, mode: 'set', value: 20 })])));
+      return (await effectiveFor(campaignId, sheet)).sheet.attacks!.find((a) => a.name === 'Rede Viva')!.attackBonus;
+    };
+    expect(await bonusWith('str')).toBe(5);
+    expect(await bonusWith('dex')).toBe(8);
+    await prisma.campaignBook.delete({ where: { campaignId_bookId: { campaignId, bookId: BOOK } } });
+    try {
+      expect(await bonusWith('dex')).toBe(5);
+    } finally {
+      await prisma.campaignBook.create({ data: { campaignId, bookId: BOOK } });
+    }
+  });
 });
 
 describe('abilities, attacks and spells', () => {
