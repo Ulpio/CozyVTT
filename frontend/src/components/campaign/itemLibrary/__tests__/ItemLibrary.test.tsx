@@ -269,3 +269,12 @@ it('stays on the editor while its save is on the way', async () => {
   answer({ item: item({ name: 'Lâmina da Vigília!' }) });
   expect(await screen.findByText('Lâmina da Vigília!')).toBeInTheDocument();
 });
+
+it('on a wide screen gives the list a wider panel, with the actions of an item on one line', async () => {
+  open();
+  await screen.findByText('Lâmina da Vigília');
+  expect(screen.getByRole('dialog', { name: 'Biblioteca de itens' })).toHaveClass('max-w-md', 'lg:max-w-5xl');
+  const actions = within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Arquivar' }).parentElement!;
+  expect(within(actions).getAllByRole('button')).toHaveLength(4);
+  expect(actions).toHaveClass('lg:flex-nowrap');
+});

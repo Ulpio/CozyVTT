@@ -24,13 +24,13 @@ import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { useCombatState } from '@/stores/gameStore';
 import { useCampaignItems, type CampaignItemLookup } from '@/hooks/useCampaignItems';
 import { slotsForKind } from '@/utils/itemEffects';
-import { describeEffect, rarityLabel } from '@/utils/itemEffectText';
 import { carryingCapacity } from '@/utils/rules/fifthEdition';
 import { itemCategory } from '@/utils/itemIcons';
 import { wornSlotsForSlug, type InventorySlot } from '@/utils/inventory';
 import { serverText } from '@/utils/serverText';
 import { kilograms } from '@/utils/weightUnit';
 import type { FifthEditionInventoryItem as InventoryItem, FifthEditionCurrency as Currency } from '@/types/game-systems';
+import ItemDetail from './ItemDetail';
 import ItemIcon from './ItemIcon';
 import UseConsumable from './UseConsumable';
 import type { CharacterHpInfo } from '@/utils/characterHp';
@@ -295,38 +295,13 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
       {!opened && report?.inDetail && reportLine}
 
       {opened && (
-        <div className="space-y-2 rounded-lg border border-ink/20 bg-paper p-3">
-          <div className="flex items-center gap-2">
-            <ItemIcon item={opened} icon={iconOf(opened)} size={40} />
-            <span className="font-semibold text-ink">{t('inventoryPanel.quantity', { count: opened.quantity ?? 1, name: opened.name })}</span>
-            <button type="button" onClick={() => { setReport(null); setOpenId(null); }} className="ml-auto text-sm text-ink-muted hover:text-ink">{t('inventoryPanel.close')}</button>
-          </div>
-          {faithful && opened.weight != null && <p className="text-sm text-ink-secondary">{t('inventoryPanel.weight', { kg: number(kilograms(opened.weight * (opened.quantity ?? 1))) })}</p>}
-          {openedLibrary === 'removed' && <p className="text-sm italic text-ink-muted">{t('inventoryPanel.libraryRemoved')}</p>}
-          {openedFromLibrary && (
-            <div className="space-y-1">
-              <p className="text-xs font-medium text-spirit-ink">{rarityLabel(openedFromLibrary.rarity, t)}</p>
-              {openedFromLibrary.effects.length > 0 && (
-                <ul className="space-y-1 text-sm text-ink">
-                  {openedFromLibrary.effects.map((effect) => (
-                    <li key={effect.id}>
-                      <span>{describeEffect(effect, t)}</span>
-                      {effect.limit.kind === 'charges' && (
-                        <span className="ml-2 text-xs font-semibold text-brand-ink">
-                          {t('inventoryPanel.charges', {
-                            left: Math.max(0, effect.limit.max - (opened.effectUses?.[effect.id] ?? 0)),
-                            max: effect.limit.max,
-                          })}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          {opened.notes && <p className="text-sm text-ink-muted">{opened.notes}</p>}
-          {opened.slot === undefined && lacksAttunement(opened) && <p className="text-sm text-ink-secondary">{t('inventoryPanel.attuneToo')}</p>}
+        <ItemDetail
+          item={opened}
+          library={openedLibrary}
+          showWeight={faithful}
+          attuneToo={opened.slot === undefined && lacksAttunement(opened)}
+          onClose={() => { setReport(null); setOpenId(null); }}
+        >
           {mayAct && usedFromBar && <p className="text-sm text-ink-secondary">{t('inventoryPanel.whereUsed')}</p>}
           {report?.inDetail && reportLine}
           {mayAct && (
@@ -356,7 +331,7 @@ export function InventoryPanel({ characterId, campaignId, inventory = [], curren
               )}
             </div>
           )}
-        </div>
+        </ItemDetail>
       )}
 
       {attunedCount > 0 && <p className="text-sm text-spirit-ink">{t('inventoryPanel.attunement', { used: attunedCount })}</p>}

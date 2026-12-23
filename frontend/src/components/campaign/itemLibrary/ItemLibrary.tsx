@@ -6,6 +6,7 @@
  * where it can be restored; the copies characters carry keep working. An item
  * just saved is brought into view and marked.
  * Leaving the editor with unsaved changes asks first, whichever way out is taken.
+ * From `lg` up the panel is wide: a row's actions are on its line, and the editor has two columns.
  */
 
 import { createElement, useCallback, useEffect, useRef, useState } from 'react';
@@ -187,7 +188,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         onClose={() => askToLeave('library')}
         side="left"
         backdropClassName="bg-black/40"
-        className="max-w-md bg-paper-white shadow-2xl flex flex-col"
+        className="max-w-md lg:max-w-5xl bg-paper-white shadow-2xl flex flex-col"
       >
         <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
           <Gem className="w-5 h-5 text-brand-ink shrink-0" aria-hidden="true" />
@@ -259,12 +260,14 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                   {items.map((item) => (
                     <li key={item.id} ref={item.id === savedId ? bringIntoView : undefined} aria-label={item.name} className={cn('px-4 py-2.5 flex items-start gap-3', item.id === savedId && 'bg-brand/10')}>
                       <ItemGlyph icon={item.icon} />
-                      <div className="flex-1 min-w-0">
-                        <div className="text-sm font-medium text-ink-black break-words">{item.name}</div>
-                        <div className="text-[10px] text-stone-gray/70">{`${kindLabel(item.kind, t)} · ${rarityLabel(item.rarity, t)}`}</div>
-                        {item.effects.slice(0, EFFECTS_SHOWN).map((effect) => <p key={effect.id} className="mt-0.5 text-xs text-ink-secondary break-words">{describeEffect(effect, t)}</p>)}
-                        {item.effects.length > EFFECTS_SHOWN && <p className="text-xs text-ink-muted">{t('items.library.moreEffects', { count: item.effects.length - EFFECTS_SHOWN })}</p>}
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      <div className="flex-1 min-w-0 lg:flex lg:items-start lg:gap-4">
+                        <div className="lg:flex-1 lg:min-w-0">
+                          <div className="text-sm font-medium text-ink-black break-words">{item.name}</div>
+                          <div className="text-[10px] lg:text-xs text-stone-gray/70">{`${kindLabel(item.kind, t)} · ${rarityLabel(item.rarity, t)}`}</div>
+                          {item.effects.slice(0, EFFECTS_SHOWN).map((effect) => <p key={effect.id} className="mt-0.5 text-xs text-ink-secondary break-words">{describeEffect(effect, t)}</p>)}
+                          {item.effects.length > EFFECTS_SHOWN && <p className="text-xs text-ink-muted">{t('items.library.moreEffects', { count: item.effects.length - EFFECTS_SHOWN })}</p>}
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap gap-1.5 lg:mt-0 lg:shrink-0 lg:flex-nowrap">
                           {archived ? (
                             <RowButton
                               label={t('items.library.restore')}
@@ -339,7 +342,7 @@ function RowButton({ label, onClick, icon, disabled = false, danger = false }: {
       onClick={onClick}
       disabled={disabled}
       title={label}
-      className={`flex items-center gap-1 px-2 py-1 text-[10px] rounded-cozy border transition-colors disabled:opacity-50 ${
+      className={`flex items-center gap-1 whitespace-nowrap px-2 py-1 text-[10px] lg:text-xs rounded-cozy border transition-colors disabled:opacity-50 ${
         danger ? 'border-danger/20 text-danger-ink hover:bg-danger/10' : 'border-moss-green/20 text-brand-ink hover:bg-moss-green/10'
       }`}
     >

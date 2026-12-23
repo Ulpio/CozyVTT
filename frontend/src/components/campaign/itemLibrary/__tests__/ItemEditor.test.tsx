@@ -8,12 +8,14 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import userEvent from '@testing-library/user-event';
 import i18n from '@/i18n';
 import type { CampaignItem } from '@/types/campaignItems';
+import { InventoryPanel } from '@/components/character-sheets/fifth-edition/components/InventoryPanel';
 import ItemEditor from '../ItemEditor';
 
 const api = vi.hoisted(() => ({
   createCampaignItem: vi.fn(),
   updateCampaignItem: vi.fn(),
   searchCompendium: vi.fn(),
+  getCampaignItem: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
 
@@ -209,7 +211,7 @@ describe('ItemEditor', () => {
     fireEvent.change(speed, { target: { value: '4' } });
     fireEvent.blur(speed);
     expect(speed).toHaveValue(4.5);
-    expect(screen.getByText('Sempre: +4,5 m de deslocamento.')).toBeInTheDocument();
+    expect(within(screen.getByRole('group', { name: 'Efeito 2' })).getByText('Sempre: +4,5 m de deslocamento.')).toBeInTheDocument();
     fireEvent.change(speed, { target: { value: '90' } });
     expect(screen.getByText('De -18 a 36.')).toBeInTheDocument();
     fireEvent.change(speed, { target: { value: '4.5' } });
@@ -395,4 +397,57 @@ it('calls the other creature who dealt the damage on damage taken, and the targe
   expect([chosen('Se'), chosen('Faz')]).toEqual(['O alvo está a até uma distância', 'Aplicar uma condição no alvo']);
   expect(offered('Faz')).toContain('Dano extra');
   expect(row.queryByText(/quem causou o dano/i)).not.toBeInTheDocument();
+});
+
+describe('the preview of what the player will see', () => {
+  const preview = () => within(screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }));
+
+  it('follows the fields and the effects as they are written, and leaves the description out', async () => {
+    const { user } = await buildFlagship();
+    expect(preview().getByText(/Lâmina da Vigília/)).toBeInTheDocument();
+    expect(preview().getByText('raro')).toBeInTheDocument();
+    expect(preview().getByText('Ao acertar com esta arma, se o alvo estiver concentrando: +2 de dano.')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('Nome'));
+    expect(preview().getByText(/Item sem nome/)).toBeInTheDocument();
+    expect(preview().queryByText(/Peso/)).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('Peso (kg)'), '1,5');
+    expect(preview().getByText('Peso: 1,5 kg')).toBeInTheDocument();
+    expect(preview().queryByText(/sintonizar/)).not.toBeInTheDocument();
+    await user.click(screen.getByLabelText('Exige sintonização'));
+    expect(preview().getByText(/sintonizar/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Descrição'), 'Segredo do mestre');
+    expect(preview().queryByText('Segredo do mestre')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Descrição')).toHaveAccessibleDescription(/não aparece na ficha do jogador/);
+
+    await user.selectOptions(within(screen.getByRole('group', { name: 'Efeito 1' })).getByLabelText('Limite'), 'charges');
+    expect(preview().getByText('Cargas: 3/3')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Remover efeito' }));
+    expect(preview().queryByRole('listitem')).not.toBeInTheDocument();
+  });
+
+  it('reads as the inventory does', async () => {
+    const effects: CampaignItem['effects'] = [
+      { id: 'a', when: { on: 'takeDamage' }, if: [], do: { do: 'heal', amount: '2', temporary: false }, limit: { kind: 'charges', max: 2, recharge: 'long' } },
+    ];
+    const it = stored({ kind: 'ring', baseWeaponRef: null, name: 'Anel do Sereno', weight: 2, requiresAttunement: true, effects });
+    const shown = editor(it);
+    const written = screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }).lastElementChild!.textContent;
+    shown.unmount();
+    api.getCampaignItem.mockResolvedValue({ item: it });
+    const user = userEvent.setup();
+    const { container } = render(
+      <InventoryPanel characterId="c" campaignId="campaign-1" inventory={[{ id: 'r', name: 'Anel do Sereno', quantity: 1, weight: 2, requiresAttunement: true, campaignItemId: 'item-1' }]} />,
+    );
+    await user.click(screen.getByRole('button', { name: 'Anel do Sereno' }));
+    await screen.findByText('raro');
+    expect(container.textContent!.replace('Fechar', '')).toContain(written!);
+  });
+
+  it('stays in view with the save beside a long form, on a wide screen', () => {
+    editor();
+    const column = screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }).parentElement!;
+    expect(column).toHaveClass('lg:sticky');
+    expect(column).toContainElement(screen.getByRole('button', { name: 'Salvar' }));
+  });
 });
