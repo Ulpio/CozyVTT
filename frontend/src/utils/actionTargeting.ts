@@ -108,8 +108,10 @@ export function snapAreaAim(p: { x: number; y: number }, gridSize: number): { x:
 export const PICK_EVERY_RAY = 'Pick a target for every ray';
 export const PICK_A_TARGET = 'Pick at least one target';
 export const AIM_THE_AREA = 'Aim the area first';
+/** Another action's answer is still on its way (actionStore.send). */
+export const BUSY = 'Busy';
 
-type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'itemNotWorn' | 'itemNotAttuned' | 'itemUsedUp' | 'itemConditions' | 'alreadyAnswered' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'noHitDiceLeft' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'stateRunning' | 'stateNotRunning' | 'stateAtZero' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'generic';
+type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'itemNotWorn' | 'itemNotAttuned' | 'itemUsedUp' | 'itemConditions' | 'alreadyAnswered' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'noHitDiceLeft' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'stateRunning' | 'stateNotRunning' | 'stateAtZero' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'busy' | 'generic';
 
 const ERROR_KEYS: Record<string, ErrorKey> = {
   'Not your token': 'notYourToken',
@@ -144,6 +146,7 @@ const ERROR_KEYS: Record<string, ErrorKey> = {
   [PICK_EVERY_RAY]: 'pickEveryRay',
   [PICK_A_TARGET]: 'pickATarget',
   [AIM_THE_AREA]: 'aimTheArea',
+  [BUSY]: 'busy',
 };
 
 /** The i18n key for a server refusal; anything unknown gets the generic text. */

@@ -1000,6 +1000,7 @@ const ptBR: Messages = {
       pickEveryRay: 'Escolha antes um alvo para cada disparo.',
       pickATarget: 'Escolha antes pelo menos um alvo.',
       aimTheArea: 'Mire a área antes.',
+      busy: 'A ação anterior ainda não terminou. Tente de novo em instantes.',
       notSpent: 'Esta ação não está gasta.',
       actionSpent: 'Você já usou a ação neste turno.',
       bonusSpent: 'Você já usou a ação bônus neste turno.',

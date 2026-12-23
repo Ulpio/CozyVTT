@@ -24,7 +24,8 @@ export default function ConcentrationDialog() {
   const options = useActionOptions(currentMap?.id, request ? request.actorTokenId : null, sheet?.updatedAt);
   const next = options.find((o) => o.id === request?.actionId)?.name ?? '';
   const current = (sheet?.data as FifthEditionCharacterData | undefined)?.concentratingOn?.name ?? t('actionBar.concentration.anotherSpell');
-  const cancel = () => useActionStore.getState().cancel();
+  // An action picked since stays picked.
+  const cancel = () => useActionStore.setState({ concentrationConfirm: null });
 
   return (
     <Modal

@@ -259,3 +259,77 @@ describe('actionStore: riders and amounts', () => {
     expect(h.resolve).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('actionStore: a pick made while a request is out', () => {
+  const surge: ActionOption = { id: 'feature:surge', name: 'Surge', group: 'feature', resolution: 'feature', cost: 'none' };
+  const store = () => useActionStore.getState();
+  /** The sword sent, with its answer to be given. */
+  function swordOut() {
+    let answer = (_: unknown) => undefined as void;
+    h.resolve.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    store().begin({ actorTokenId: 'a1', option: sword });
+    const sent = store().resolvePending('g1');
+    return { sent, answer };
+  }
+
+  it.each([
+    ['succeeds', { ok: true }],
+    ['is refused', { ok: false, error: 'Out of range' }],
+    ['asks about concentration', { ok: false, code: 'needs-concentration-confirm' }],
+  ])('stays when the first %s', async (_, ack) => {
+    const { sent, answer } = swordOut();
+    store().begin({ actorTokenId: 'a1', option: { ...sword, id: 'weapon:axe' } });
+    answer(ack);
+    await sent;
+    expect(store().pending?.option.id).toBe('weapon:axe');
+  });
+
+  it('is still cleared when only its choices changed on the way', async () => {
+    const { sent, answer } = swordOut();
+    store().setItemEffect('flame', true);
+    answer({ ok: true });
+    await sent;
+    expect(store().pending).toBeNull();
+  });
+
+  it('is refused aloud, and let go, when it would be sent as it is picked', async () => {
+    const { sent, answer } = swordOut();
+    store().begin({ actorTokenId: 'a1', option: surge });
+    expect(store().lastError?.message).toBe('Busy');
+    expect(store().pending).toBeNull();
+    expect(h.resolve).toHaveBeenCalledTimes(1);
+    answer({ ok: true });
+    await sent;
+  });
+
+  it('says nothing of the second press of a double click', async () => {
+    const { sent, answer } = swordOut();
+    await store().resolvePending('g1');
+    expect(store().lastError).toBeNull();
+    answer({ ok: true });
+    await sent;
+
+    let done = (_: unknown) => undefined as void;
+    h.resolve.mockReturnValueOnce(new Promise((r) => { done = r; }));
+    store().begin({ actorTokenId: 'a1', option: surge });
+    store().begin({ actorTokenId: 'a1', option: surge });
+    expect(store().lastError).toBeNull();
+    expect(store().pending).toBeNull();
+    done({ ok: true });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.resolve).toHaveBeenCalledTimes(2);
+  });
+
+  it('is left alone by the answer to an earlier concentration question', async () => {
+    h.resolve.mockResolvedValueOnce({ ok: false, code: 'needs-concentration-confirm' });
+    store().begin({ actorTokenId: 'a1', option: sword });
+    await store().resolvePending('g1');
+    let answer = (_: unknown) => undefined as void;
+    h.resolve.mockReturnValueOnce(new Promise((r) => { answer = r; }));
+    const sent = store().confirmConcentration();
+    store().begin({ actorTokenId: 'a1', option: sword });
+    answer({ ok: true });
+    await sent;
+    expect(store().pending?.option.id).toBe(sword.id);
+  });
+});

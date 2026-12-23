@@ -998,6 +998,7 @@ const en = {
       pickEveryRay: 'Pick a target for every shot first.',
       pickATarget: 'Pick at least one target first.',
       aimTheArea: 'Aim the area first.',
+      busy: 'The last action has not finished yet. Try again in a moment.',
       notSpent: 'This action is not spent.',
       actionSpent: 'You already used your action this turn.',
       bonusSpent: 'You already used your bonus action this turn.',

@@ -18,7 +18,7 @@ import { create } from 'zustand';
 import type { CharacterHpInfo } from '@/utils/characterHp';
 import type { Token } from '@/types';
 import { actionsService } from '@/services/actions.service';
-import { AIM_THE_AREA, PICK_A_TARGET, PICK_EVERY_RAY, centredOnCaster } from '@/utils/actionTargeting';
+import { AIM_THE_AREA, BUSY, PICK_A_TARGET, PICK_EVERY_RAY, centredOnCaster } from '@/utils/actionTargeting';
 import type { Pt } from '@/utils/aoeGeometry';
 import { healDoubt, type HealDoubt } from '@/utils/healDoubt';
 import { useGameStore } from './gameStore';
@@ -153,31 +153,50 @@ export function pickAction(
 }
 
 let errorSeq = 0;
-/** A request is out: a second click waits for its answer instead of sending twice. */
-let inFlight = false;
+/** Which pick is waiting: each `begin` is another. */
+let pickNo = 0;
+/** The request out, and the pick it was sent for; none for the answer to a concentration question. */
+let inFlight: { pick: number | null; asked: string } | null = null;
 
 export const useActionStore = create<ActionState>((set, get) => {
-  /** Send a request and file the answer: refusals go to `lastError`, the concentration question to its confirm. */
-  async function send(request: ActionRequest): Promise<ResolveResult> {
-    if (inFlight) return { ok: false, error: 'Busy' };
-    inFlight = true;
+  /**
+   * One request at a time. The second press of a double click, for the same
+   * pick or asking the same, says nothing; anything else is refused aloud. An
+   * action sent as it is picked has nothing left to wait for, and is let go.
+   */
+  function busy(request: ActionRequest, out: { pick: number | null; asked: string }): ResolveResult {
+    const { pending } = get();
+    if (pending && out.pick !== pickNo && !waitsForTarget(pending.option)) set({ pending: null });
+    if (out.pick === pickNo || out.asked === JSON.stringify(request)) return { ok: false, error: BUSY };
+    return refuseLocally(BUSY);
+  }
+
+  /**
+   * Send a request and file the answer: refusals go to `lastError`, the
+   * concentration question to its confirm. Only the pick it was sent for is
+   * cleared by it, not one made while it was out.
+   */
+  async function send(request: ActionRequest, pick: number | null = pickNo): Promise<ResolveResult> {
+    if (inFlight) return busy(request, inFlight);
+    inFlight = { pick, asked: JSON.stringify(request) };
     let answer;
     try {
       answer = await actionsService.resolve(request);
     } finally {
-      inFlight = false;
+      inFlight = null;
     }
+    const cleared = pick === pickNo ? { pending: null } : {};
     if (answer.ok) {
-      set({ pending: null, concentrationConfirm: null });
+      set({ ...cleared, concentrationConfirm: null });
       return { ok: true };
     }
     if (answer.code === 'needs-concentration-confirm') {
-      set({ pending: null, concentrationConfirm: request });
+      set({ ...cleared, concentrationConfirm: request });
     } else {
       // A refusal keeps the pick (try another target or spot); an action aimed at nobody has nothing to retry.
       const pending = get().pending;
       const keep = pending !== null && !resolvesAtOnce(pending.option);
-      set({ ...(keep ? {} : { pending: null }), concentrationConfirm: null, lastError: { message: answer.error ?? '', seq: ++errorSeq } });
+      set({ ...(keep ? {} : cleared), concentrationConfirm: null, lastError: { message: answer.error ?? '', seq: ++errorSeq } });
     }
     return { ok: false, error: answer.error, code: answer.code };
   }
@@ -225,6 +244,7 @@ export const useActionStore = create<ActionState>((set, get) => {
     begin: (p) => {
       // An area centred on its caster is aimed already: where the pointer is does not move it.
       const area = centredOnCaster(p.option) ? { anchor: { x: 0, y: 0 } } : null;
+      pickNo += 1;
       set({ pending: { ...p, picked: [], area }, concentrationConfirm: null });
       if (resolvesAtOnce(p.option)) void get().resolvePending();
     },
@@ -327,7 +347,7 @@ export const useActionStore = create<ActionState>((set, get) => {
     confirmConcentration: async () => {
       const request = get().concentrationConfirm;
       if (!request) return { ok: false, error: 'Nothing to confirm' };
-      return send({ ...request, replaceConcentration: true });
+      return send({ ...request, replaceConcentration: true }, null);
     },
   };
 });
