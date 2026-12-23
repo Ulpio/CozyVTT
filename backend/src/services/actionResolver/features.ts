@@ -46,6 +46,7 @@ import {
   STATE_NOT_RUNNING,
   STATE_RUNNING,
   actingPlayer,
+  controllersOf,
   afterCommit,
   announce,
   boundCharacterTx,
@@ -335,7 +336,7 @@ export async function resolveFeature(
 
     const actorMask = maskFor(actorToken);
     if (actorMask) card.actor.maskedName = actorMask;
-    Object.assign(card, unnamedFor(actorToken, card.actionName));
+    Object.assign(card, unnamedFor(actorToken, card.actionName, controllersOf(actorToken, actor.character, roles)));
     const player = actingPlayer(actorToken, actor.character, roles);
     if (player) card.actor.userId = player;
     use.finish(card, action.kind === 'attacks' ? { attack: STRIKE } : {});

@@ -192,8 +192,9 @@ export function chatName(name: string, masked: MaskedName | undefined): string {
 /** What an obscured creature's use of an item is called to players, who would know it by the item. */
 export const UNNAMED_ITEM = 'Um item';
 
-/** The mark of an obscured actor's card, `action` being what players read in place of its action's name. */
-export const unnamedFor = (token: Token, action: string): Pick<ActionCard, 'unnamed'> => (token.obscured === true ? { unnamed: action } : {});
+/** The mark of an obscured actor's card: what players read in place of its action's name, but for `players`, who run it. */
+export const unnamedFor = (token: Token, action: string, players: string[]): Pick<ActionCard, 'unnamed' | 'namedToUserIds'> =>
+  (token.obscured === true ? { unnamed: action, namedToUserIds: players } : {});
 
 /** What an action is called on an obscured actor's card: an attack with a library weapon, whose name is the item's, by a name of no item. */
 export const unnamedAction = ({ option, attack }: ResolvedActionSpec, sheet: Sheet | null): string =>

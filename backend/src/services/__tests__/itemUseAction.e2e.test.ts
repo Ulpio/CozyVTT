@@ -666,6 +666,19 @@ describe('the item of an obscured user', () => {
     expect(await told(plain.messageId, plain.card, p2)).toContain('Algo → Fera near: Clava');
   });
 
+  it('is named to every player who runs its token, the owner of its character and the one it is lent to', async () => {
+    await carry(await wand([onUse('b', burn)]));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: [heroToken({ obscured: true, controlledBy: p2Id }), beast('near', 11)] } });
+    const { card } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }, p2));
+    for (const viewer of [p1, p2]) expect(projectActionCard(card, viewer)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    const stranger = projectActionCard(card, { role: 'PLAYER', userId: 'someone' });
+    expect(stranger.actionName).toBe('Um item');
+    expect(JSON.stringify(stranger)).not.toMatch(/Varinha|namedTo/);
+    // A card from before the players were written on it names it to its actor's own.
+    const { namedToUserIds: _, ...old } = card as typeof card & { namedToUserIds?: string[] };
+    expect([p1, p2].map((v) => projectActionCard(old, v).actionName)).toEqual(['Varinha do Broto', 'Um item']);
+  });
+
   it('stays on the card of one that is not', async () => {
     await carry(await wand([onUse('b', burn)]));
     const { card, messageId } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }));

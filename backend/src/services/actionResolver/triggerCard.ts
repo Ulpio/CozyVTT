@@ -201,7 +201,7 @@ export function buildTriggerCard(scene: Scene, effects: ActiveEffect[], on: Mome
     kind: 'action',
     actor: actorOf(scene),
     actionName: [...new Set(effects.map((a) => a.source.itemName))].join(', '),
-    ...unnamedFor(wearer.token, UNNAMED_ITEM),
+    ...unnamedFor(wearer.token, UNNAMED_ITEM, wearersPlayers(scene)),
     mode: 'normal',
     targets: at ? [at.entry] : [],
     trigger: on,

@@ -39,6 +39,7 @@ import {
   NO_USES,
   OUT_OF_RANGE,
   actingPlayer,
+  controllersOf,
   afterCommit,
   announce,
   boundCharacterTx,
@@ -269,7 +270,7 @@ export async function resolveItemUse(
     const items = new ItemUse(actorSheet, actorToken, effects, undo, effects);
     const edits = tokenEdits(tokens);
     const entry: ActionCardTarget | undefined = target ? newEntry(target, targetSheet, namedCharacter, roles) : undefined;
-    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: use.itemName, ...unnamedFor(actorToken, UNNAMED_ITEM), mode: 'normal', targets: entry ? [entry] : [], undo };
+    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: use.itemName, ...unnamedFor(actorToken, UNNAMED_ITEM, controllersOf(actorToken, character, roles)), mode: 'normal', targets: entry ? [entry] : [], undo };
 
     applyItemEffects(items, happening, target && entry ? { entry, token: target, sheet: targetSheet } : undefined, use.targeting === 'creature', { target: self, distanceFeet }, edits, rng);
     settleItems(items, card, target && entry ? [{ entry, token: target, sheet: targetSheet }] : [], edits, rng);

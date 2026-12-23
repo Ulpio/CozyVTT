@@ -341,6 +341,8 @@ export interface ActionCard {
    * the card names what brought a line of damage or a condition to them.
    */
   unnamed?: string;
+  /** GM-only, beside `unnamed`: every player who runs the actor, whom its items are named to. Absent on an older card, which names them to `actor.userId` alone. */
+  namedToUserIds?: string[];
   mode: RollMode;
   disadvantageReason?: 'long-range';
   slotLevel?: number;
@@ -618,8 +620,8 @@ function withoutItemNames(card: ActionCard, actionName: string): ActionCard {
 
 export function projectActionCard(stored: ActionCard, viewer: Viewer): PlayerActionCard | ActionCard {
   if (viewer.role === 'GM') return stored;
-  const ownActor = viewer.role === 'PLAYER' && stored.actor.userId === viewer.userId;
-  const card = stored.unnamed === undefined || ownActor ? stored : withoutItemNames(stored, stored.unnamed);
+  const named = viewer.role === 'PLAYER' && (stored.namedToUserIds?.includes(viewer.userId) ?? stored.actor.userId === viewer.userId);
+  const card = stored.unnamed === undefined || named ? stored : withoutItemNames(stored, stored.unnamed);
 
   const actor: PlayerActionCard['actor'] = { tokenId: card.actor.tokenId };
   if (card.actor.maskedName) actor.maskedName = card.actor.maskedName;
