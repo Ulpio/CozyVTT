@@ -218,6 +218,9 @@ const MAP_NOTE = 'bg-black/60 text-white text-xs px-3 py-1.5 rounded-full text-c
  */
 const DOCK_ROW = 'pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))]';
 
+/** How long the map takes to go to the token whose turn it is. */
+const TURN_GLIDE_MS = 400;
+
 /** The screen's pixel ratio; 1 where there is no window to ask. */
 function readDeviceRatio(): number {
   return typeof window === 'undefined' ? 1 : window.devicePixelRatio;
@@ -1221,8 +1224,20 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   }, [canvasSize]);
 
   // ============================================
-  // Centre on a token: a row tapped in the initiative column
+  // Centre on a token: a row tapped in the initiative column, or its turn
   // ============================================
+
+  /** The pan that brings a token's centre to the middle of the canvas, and whether that centre is on the canvas now. */
+  const wayToToken = (map: CampaignMap, token: Token) => {
+    const centre = tokenCentre(token, map.gridSize, map.height);
+    const x = centre.x * mapControls.zoom + mapControls.panOffset.x;
+    const y = centre.y * mapControls.zoom + mapControls.panOffset.y;
+    return {
+      dx: canvasSize.width / 2 - x,
+      dy: canvasSize.height / 2 - y,
+      onScreen: x >= 0 && y >= 0 && x <= canvasSize.width && y <= canvasSize.height,
+    };
+  };
 
   // Answers each request once: one made before this canvas mounted is old.
   const centreRequest = useGameStore((s) => s.centreRequest);
@@ -1237,11 +1252,8 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (store.tokensMapId !== currentMap.id) return;
     const token = store.tokens[centreRequest.tokenId];
     if (!token) return;
-    const centre = tokenCentre(token, currentMap.gridSize, currentMap.height);
-    mapControls.panBy(
-      canvasSize.width / 2 - (centre.x * mapControls.zoom + mapControls.panOffset.x),
-      canvasSize.height / 2 - (centre.y * mapControls.zoom + mapControls.panOffset.y),
-    );
+    const { dx, dy } = wayToToken(currentMap, token);
+    mapControls.panBy(dx, dy);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- answered once per request, by its nonce
   }, [centreRequest, currentMap, canvasSize.width, canvasSize.height]);
 
@@ -2529,6 +2541,55 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }));
   }, [currentMap, previewing, tokens, tokenView, mapControls.zoom, mapControls.panOffset, ruleFor, viewerOwn, previewControls, previewedPlane, viewerRevealed, gmShowSpiritTokens]);
   const drawnIds = useMemo(() => new Set(drawnTokens.map((t) => t.id)), [drawnTokens]);
+
+  // The turn passes to a token off the screen: the map goes to it, for the GM
+  // whoever it is, for a player only on their own turn. Only to a token the
+  // screen draws, so a turn never tells of one that is hidden, by a move of
+  // the map or later by its delay: a turn that finds no token to go to, or a
+  // viewer busy with the map, is let pass for good.
+
+  /** Every pointer now pressed, anywhere on the page. */
+  const pressedRef = useRef(new Set<number>());
+  useEffect(() => {
+    const pressed = pressedRef.current;
+    const onDown = (event: PointerEvent) => { pressed.add(event.pointerId); };
+    const onUp = (event: PointerEvent) => { pressed.delete(event.pointerId); };
+    const onBlur = () => pressed.clear();
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointerup', onUp, true);
+    window.addEventListener('pointercancel', onUp, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointerup', onUp, true);
+      window.removeEventListener('pointercancel', onUp, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, []);
+  /** Something is under way on the map that a move of it would spoil: a held token, a target or a ping to pick, a tool, a measure, an open menu. */
+  const mapInUse = draggedToken !== null || actionPending !== null || inputOwner !== null || showRuler || showAoE
+    || pingArmed || contextMenu !== null || doorContextMenu !== null;
+  const mapInUseRef = useRef(mapInUse);
+  useLayoutEffect(() => { mapInUseRef.current = mapInUse; });
+  const goToTurn = useEffectEvent((tokenId: string | null) => {
+    const token = drawnTokens.find((t) => t.id === tokenId);
+    if (!token || !currentMap || useGameStore.getState().tokensMapId !== currentMap.id) return;
+    if (!isGM && !isOwnToken(token)) return;
+    if (canvasSize.width === 0 || canvasSize.height === 0) return;
+    const keepStill = () => mapInUseRef.current || pressedRef.current.size > 0;
+    if (keepStill()) return;
+    const { dx, dy, onScreen } = wayToToken(currentMap, token);
+    if (onScreen) return;
+    if (prefersReducedMotion) mapControls.panBy(dx, dy);
+    else mapControls.glideBy(dx, dy, TURN_GLIDE_MS, keepStill);
+  });
+  // A turn already going as the map opens moves nothing.
+  const turnSeenRef = useRef(currentTurnTokenId);
+  useEffect(() => {
+    if (turnSeenRef.current === currentTurnTokenId) return;
+    turnSeenRef.current = currentTurnTokenId;
+    goToTurn(currentTurnTokenId);
+  }, [currentTurnTokenId]);
 
   /**
    * Check if a grid coordinate is within a token's bounds

@@ -558,7 +558,7 @@ You'll see:
 
 When it's your turn, your name is highlighted. Describe your actions in chat and move your token on the map.
 
-The GM controls when initiative advances — after your turn, they'll click **Next Turn** and the focus moves to the next combatant.
+The GM controls when initiative advances — after your turn, they'll click **Next Turn** and the focus moves to the next combatant. When it is your token's turn and it is off your screen, the map moves to it, unless you are dragging, measuring, drawing or picking a target.
 
 *Screenshot pending — Your name highlighted in the initiative order.*
 

@@ -1,11 +1,11 @@
 /**
  * A row tapped in the initiative column asks the map to centre on its token
- * (requestCentreOn). The stand-ins are MapCanvasNoTokenHint.test.tsx's; the
+ * (requestCentreOn), and the turn passing to a token off the screen moves it there. The stand-ins are MapCanvasNoTokenHint.test.tsx's; the
  * view is read from useMapControls, wrapped to keep its latest return.
  */
 
-import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { render, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
+import { render, act, fireEvent, screen } from '@testing-library/react';
 import { TokenLayer, TokenType, type CampaignMap, type Token } from '@/types';
 
 const controls = vi.hoisted(() => ({ current: null as null | { zoom: number; panOffset: { x: number; y: number }; panBy: (dx: number, dy: number) => void; zoomIn: (about?: { x: number; y: number }) => void } }));
@@ -115,6 +115,9 @@ vi.mock('@/hooks/useMapControls', async (importOriginal) => {
 import MapCanvasOnly from '../MapCanvas';
 import { LayoutProvider } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
+import { useActionStore } from '@/stores/actionStore';
+import { mouse } from '@/test/pointer';
+import { longsword } from '../actionBar/__tests__/barHarness';
 
 
 function mapWith(extra: Partial<CampaignMap> = {}): CampaignMap {
@@ -306,5 +309,148 @@ describe('centring the map on a combatant', () => {
     const before = { ...controls.current!.panOffset };
     act(() => { useGameStore.getState().requestCentreOn('there'); });
     expect(controls.current!.panOffset).toEqual(before);
+  });
+});
+
+describe('the map as the turn passes', () => {
+  /** Off the 800 by 600 canvas, and on it. */
+  const FAR = { position: { x: 17, y: 2 } };
+  const NEAR = { position: { x: 2, y: 17 } };
+  const mine = { controlledBy: 'me' };
+  const turnOf = (currentTokenId: string | null) => act(() => {
+    useGameStore.getState().setCombatState({ active: currentTokenId !== null, round: 1, currentTokenId, combatants: [], spend: {} });
+  });
+  const pan = () => ({ ...controls.current!.panOffset });
+  const centred = (t: Token) => {
+    const at = screenCentre(t);
+    expect(at.x).toBeCloseTo(CANVAS.width / 2, 1);
+    expect(at.y).toBeCloseTo(CANVAS.height / 2, 1);
+  };
+  let still = true;
+  const media = window.matchMedia;
+  const canvas = () => document.querySelector('canvas:last-of-type') as HTMLCanvasElement;
+  /** The map open with a turn already going, and these tokens on it. */
+  const table = (role: string, ...tokens: Token[]) => {
+    h.set({ userRole: role });
+    render(<MapCanvas />);
+    show(token('first', NEAR), ...tokens);
+    turnOf('first');
+  };
+  const wait = (ms: number) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+
+  beforeEach(() => {
+    still = true;
+    window.matchMedia = ((query: string) => ({
+      matches: still && query.includes('prefers-reduced-motion'), media: query,
+      addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {},
+    })) as unknown as typeof window.matchMedia;
+  });
+  afterEach(() => { window.matchMedia = media; useActionStore.setState({ pending: null }); });
+
+  it("goes to any drawn token off the GM's screen, and stays for one on it", () => {
+    const goblin = token('goblin', FAR);
+    table('GM', goblin, token('near', NEAR));
+    const before = pan();
+    turnOf('near');
+    expect(pan()).toEqual(before);
+    turnOf('goblin');
+    centred(goblin);
+  });
+
+  it("goes to a player's own token, and for no one else's turn", () => {
+    const own = token('own', { ...FAR, ...mine });
+    table('PLAYER', own, token('goblin', FAR));
+    const before = pan();
+    turnOf('goblin');
+    expect(pan()).toEqual(before);
+    turnOf('own');
+    centred(own);
+  });
+
+  it('gives nothing away of a token the player is not sent, on its turn or when it shows after', () => {
+    table('PLAYER');
+    const before = pan();
+    turnOf('unseen');
+    show(token('first', NEAR), token('unseen', { ...FAR, ...mine }));
+    expect(pan()).toEqual(before);
+  });
+
+  it('stays for a spectator, and for a turn already going as the map opens', () => {
+    act(() => { useGameStore.getState().setTokens([token('goblin', FAR)], 'map-a'); });
+    turnOf('goblin');
+    h.set({ userRole: 'GM' });
+    const { unmount } = render(<MapCanvas />);
+    expect(pan()).toEqual({ x: 0, y: 0 });
+    unmount();
+    table('SPECTATOR', token('own', { ...FAR, ...mine }));
+    turnOf('own');
+    expect(pan()).toEqual({ x: 0, y: 0 });
+  });
+
+  describe('stays while the GM', () => {
+    const goblin = token('goblin', FAR);
+    const unmoved = () => {
+      const before = pan();
+      turnOf('goblin');
+      expect(pan()).toEqual(before);
+    };
+    it('drags the map', () => {
+      table('GM', goblin);
+      mouse.down(canvas(), { clientX: 300, clientY: 300 });
+      unmoved();
+      mouse.up(canvas(), { clientX: 300, clientY: 300 });
+      turnOf('first');
+      turnOf('goblin');
+      centred(goblin);
+    });
+    it('holds a token', () => {
+      table('GM', goblin);
+      const at = { clientX: 125, clientY: 125 };
+      mouse.down(canvas(), at);
+      mouse.up(canvas(), at);
+      unmoved();
+    });
+    it('chooses a target', () => {
+      table('GM', goblin);
+      act(() => useActionStore.setState({ pending: { actorTokenId: 'first', option: longsword, picked: [], area: null } }));
+      unmoved();
+    });
+    it.each(['Ruler — measure distance', 'AoE Shape — area of effect overlay'])('measures (%s)', (title) => {
+      table('GM', goblin);
+      fireEvent.click(screen.getByTitle(title));
+      unmoved();
+    });
+    it('has a wall tool up', () => {
+      table('GM', goblin);
+      fireEvent.click(screen.getByText('Walls'));
+      fireEvent.click(screen.getByLabelText('Wall draw mode'));
+      unmoved();
+    });
+  });
+
+  it('glides there, and gives way to a pan or a press on the way', async () => {
+    still = false;
+    const goblin = token('goblin', FAR);
+    table('GM', goblin);
+    turnOf('goblin');
+    expect(pan()).toEqual({ x: 0, y: 0 });
+    await wait(900);
+    centred(goblin);
+
+    act(() => { controls.current!.panBy(2000, 0); });
+    turnOf('first');
+    turnOf('goblin');
+    act(() => { controls.current!.panBy(0, 700); });
+    const left = pan();
+    await wait(300);
+    expect(pan()).toEqual(left);
+
+    turnOf('first');
+    turnOf('goblin');
+    mouse.down(canvas(), { clientX: 300, clientY: 300 });
+    const pressed = pan();
+    await wait(300);
+    expect(pan()).toEqual(pressed);
+    mouse.up(canvas(), { clientX: 300, clientY: 300 });
   });
 });

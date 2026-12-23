@@ -3,7 +3,7 @@
 // Manages zoom, pan, and coordinate conversions for map canvas
 // ============================================
 
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { flipGridY } from '@/components/campaign/map/coords';
 
 interface MapControlsConfig {
@@ -220,6 +220,31 @@ export function useMapControls(config: MapControlsConfig) {
     setView(current, { x: pan.x + dx, y: pan.y + dy });
   }, [setView]);
 
+  const glideFrameRef = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(glideFrameRef.current), []);
+
+  /**
+   * Pan by `dx`, `dy` over `ms`, slowing to a stop. It gives way where it is
+   * to anything else that moves the view, and when `held` says the viewer has
+   * begun something the map must stay still for.
+   */
+  const glideBy = useCallback((dx: number, dy: number, ms: number, held: () => boolean) => {
+    cancelAnimationFrame(glideFrameRef.current);
+    const from = viewRef.current.pan;
+    let own = viewRef.current;
+    let startedAt: number | null = null;
+    const step = (now: number) => {
+      if (viewRef.current !== own || held()) return;
+      startedAt ??= now;
+      const left = 1 - Math.min(1, (now - startedAt) / ms);
+      const done = 1 - left ** 3;
+      setView(own.zoom, { x: from.x + dx * done, y: from.y + dy * done });
+      own = viewRef.current;
+      if (left > 0) glideFrameRef.current = requestAnimationFrame(step);
+    };
+    glideFrameRef.current = requestAnimationFrame(step);
+  }, [setView]);
+
   // The view the viewer last left, with the canvas size they left it in, and
   // the view the resizes since have made of it.
   const leftAtRef = useRef<{ size: CanvasSize; pan: PanOffset; view: object } | null>(null);
@@ -349,6 +374,7 @@ export function useMapControls(config: MapControlsConfig) {
 
     // Pan controls
     panBy,
+    glideBy,
     resizeCanvas,
     startDrag,
     handleDrag,
