@@ -66,7 +66,9 @@ import {
   announce,
   boundCharacterTx,
   changeHitPoints,
+  chatAction,
   chatName,
+  unnamedFor,
   combineModes,
   damageLines,
   defaultRng,
@@ -386,7 +388,7 @@ export async function resolveTargetedAction(
     if (typeof chosen === 'string') return refuse(chosen);
 
     const edits = tokenEdits(tokens);
-    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), mode, targets: [], undo };
+    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), ...unnamedFor(actorToken, spec.option.name), mode, targets: [], undo };
     // A monster's recharge is spent on its token until it is rolled back.
     if (option.recharge) {
       if (actorToken.rechargeSpent?.includes(option.id)) return refuse(RECHARGE_SPENT);
@@ -587,7 +589,7 @@ export async function resolveTargetedAction(
     const written = await writeSheets(tx, held);
     // The line every reader receives as stored names no target: a hidden one would show through.
     const message = await tx.message.create({
-      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
+      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${chatAction(card)}`, metadata: toJson(card) },
       select: { id: true },
     });
     return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };

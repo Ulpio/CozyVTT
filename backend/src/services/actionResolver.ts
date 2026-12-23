@@ -62,7 +62,9 @@ import {
   boundCharacterTx,
   cardOf,
   changeHitPoints,
+  chatAction,
   chatName,
+  unnamedFor,
   damageLines,
   defaultRng,
   footprint,
@@ -410,6 +412,7 @@ export async function resolveAction(
       kind: 'action',
       actor: { tokenId: actorToken.id, name: actorToken.name },
       actionName: cardName(spec),
+      ...unnamedFor(actorToken, option.name),
       mode: effectiveMode,
       targets: cardTargets,
       undo,
@@ -435,8 +438,8 @@ export async function resolveAction(
     const actorLabel = chatName(actorToken.name, actorMask);
     // The line every reader receives as stored names no target players are not sent.
     const content = cardTargets.length > 0 && !cardTargets[0].concealed && !cardTargets[0].seenBy
-      ? `${actorLabel} → ${chatName(cardTargets[0].name, cardTargets[0].maskedName)}: ${card.actionName}`
-      : `${actorLabel}: ${card.actionName}`;
+      ? `${actorLabel} → ${chatName(cardTargets[0].name, cardTargets[0].maskedName)}: ${chatAction(card)}`
+      : `${actorLabel}: ${chatAction(card)}`;
     const message = await tx.message.create({
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content, metadata: toJson(card) },
       select: { id: true },

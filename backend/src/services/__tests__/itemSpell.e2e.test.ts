@@ -422,6 +422,17 @@ describe('other shapes of spell', () => {
     expect(masked.selfHealing).toBe(6);
     expect(projectActionCard(masked, p1)).not.toHaveProperty('selfHealing');
   });
+
+  it('a spell from the item of an obscured caster is named to the others without the item', async () => {
+    await store(fighter([await wand(grants('dreno', charges(3)))]));
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: (tokens as any[]).map((t: any) => (t.id === 'hero' ? { ...t, obscured: true } : t)) } });
+    const { card, messageId } = ok(await cast(WAND, ['near'], seq(15, 4, 4, 4)));
+    expect(card.actionName).toMatch(/^Dreno \(.+\)$/);
+    expect(projectActionCard(card, p1)).toMatchObject({ actionName: card.actionName });
+    expect(projectActionCard(card, { role: 'PLAYER', userId: 'other' })).toMatchObject({ actionName: 'Dreno' });
+    expect((await prisma.message.findUniqueOrThrow({ where: { id: messageId } })).content).toMatch(/^Algo.*: Dreno$/);
+  });
 });
 
 describe('concentration', () => {

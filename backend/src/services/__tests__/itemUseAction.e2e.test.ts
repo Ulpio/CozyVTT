@@ -634,3 +634,27 @@ describe('the turn', () => {
     expect(spendOf().bonus).toBe(false);
   });
 });
+
+describe('the item of an obscured user', () => {
+  const told = async (messageId: string, card: Parameters<typeof projectActionCard>[0], viewer: Viewer) =>
+    JSON.stringify([projectActionCard(card, viewer), (await prisma.message.findUniqueOrThrow({ where: { id: messageId } })).content]);
+  const obscure = (...others: any[]) => prisma.map.update({ where: { id: mapId }, data: { tokens: [heroToken({ obscured: true }), ...others] } });
+
+  it('is named to the GM and its own player, and to nobody else, on the card or in the line', async () => {
+    await carry(await wand([onUse('b', burn), onUse('c', { do: 'applyCondition', condition: 'prone' })]));
+    await obscure(beast('near', 11), allyToken());
+    const { card, messageId } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }));
+    expect(projectActionCard(card, gm)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    expect(projectActionCard(card, p1)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    const other = projectActionCard(card, p2) as any;
+    expect(other).toMatchObject({ actionName: 'Um item', targets: [{ damage: [{ total: 9, type: 'fogo' }], conditions: [{ name: 'Prone', status: 'applied' }] }] });
+    expect(await told(messageId, card, p2)).not.toMatch(/Varinha|Heroína|unnamed/);
+  });
+
+  it('stays on the card of one that is not', async () => {
+    await carry(await wand([onUse('b', burn)]));
+    const { card, messageId } = ok(await use(WAND, seq(4, 5), { targetTokenId: 'near' }));
+    expect(projectActionCard(card, p2)).toMatchObject({ actionName: 'Varinha do Broto', targets: [{ damage: [{ label: 'Varinha do Broto' }] }] });
+    expect(await told(messageId, card, p2)).toContain('Heroína: Varinha do Broto');
+  });
+});

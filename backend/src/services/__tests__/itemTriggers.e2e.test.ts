@@ -251,8 +251,9 @@ describe('the start of a turn', () => {
       setState(campaignId, beginTurn({ active: true, round: 1, currentTokenId: null, combatants: [combatant('hero', 20, heroId), combatant('ally', 10, allyId)] }, 'hero'));
       await moves(nextTurn, 3);
       const [fired, asked] = await cards();
-      expect(fired).toMatchObject({ type: 'CHARACTER_ACTION', content: `${kind === 'masked' ? 'Algo' : 'Aliado'}: Anel de Seiva` });
-      if (kind === 'masked') expect(JSON.stringify([projectActionCard(fired.card, p1), fired.content])).not.toMatch(/Aliado|Vulto/);
+      expect(fired).toMatchObject({ type: 'CHARACTER_ACTION', content: kind === 'masked' ? 'Algo: Um item' : 'Aliado: Anel de Seiva' });
+      expect((projectActionCard(fired.card, gm) as ActionCard).actionName).toBe('Anel de Seiva');
+      if (kind === 'masked') expect(JSON.stringify([projectActionCard(fired.card, p1), fired.content])).not.toMatch(/Aliado|Vulto|Anel/);
       expect(asked).toMatchObject({ type: 'WHISPER', userId: gmId, card: { prompts: [{ status: 'open' }] } });
       ok(await answer(asked.id, asked.card.prompts![0].id, true, gm));
       expect(await hpOf(allyId)).toBe(25);

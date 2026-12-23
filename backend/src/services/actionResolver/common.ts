@@ -189,6 +189,15 @@ export function chatName(name: string, masked: MaskedName | undefined): string {
   return name;
 }
 
+/** What an obscured creature's use of an item is called to players, who would know it by the item. */
+export const UNNAMED_ITEM = 'Um item';
+
+/** The mark of an obscured actor's card, `action` being what players read in place of its action's name. */
+export const unnamedFor = (token: Token, action: string): Pick<ActionCard, 'unnamed'> => (token.obscured === true ? { unnamed: action } : {});
+
+/** The action's name for the chat line, which every reader receives as stored. */
+export const chatAction = (card: Pick<ActionCard, 'actionName' | 'unnamed'>): string => card.unnamed ?? card.actionName;
+
 /** A footprint in grid squares; tokens are stored in squares. */
 export const footprint = (t: Token) => ({ x: t.position.x, y: t.position.y, width: t.size?.width ?? 1, height: t.size?.height ?? 1 });
 

@@ -52,7 +52,9 @@ import {
   changeHitPoints,
   setCondition,
   takeDamage,
+  chatAction,
   chatName,
+  unnamedFor,
   defaultRng,
   footprint,
   holdSheets,
@@ -333,6 +335,7 @@ export async function resolveFeature(
 
     const actorMask = maskFor(actorToken);
     if (actorMask) card.actor.maskedName = actorMask;
+    Object.assign(card, unnamedFor(actorToken, card.actionName));
     const player = actingPlayer(actorToken, actor.character, roles);
     if (player) card.actor.userId = player;
     use.finish(card, action.kind === 'attacks' ? { attack: STRIKE } : {});
@@ -341,7 +344,7 @@ export async function resolveFeature(
     const written = await writeSheets(tx, held);
     // The line every reader receives as stored names no target: a hidden one would show through.
     const message = await tx.message.create({
-      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
+      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${chatAction(card)}`, metadata: toJson(card) },
       select: { id: true },
     });
     return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };

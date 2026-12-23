@@ -44,7 +44,10 @@ import {
   boundCharacterTx,
   cardOf,
   changeHitPoints,
+  UNNAMED_ITEM,
+  chatAction,
   chatName,
+  unnamedFor,
   footprint,
   markSeenBy,
   maskFor,
@@ -266,7 +269,7 @@ export async function resolveItemUse(
     const items = new ItemUse(actorSheet, actorToken, effects, undo, effects);
     const edits = tokenEdits(tokens);
     const entry: ActionCardTarget | undefined = target ? newEntry(target, targetSheet, namedCharacter, roles) : undefined;
-    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: use.itemName, mode: 'normal', targets: entry ? [entry] : [], undo };
+    const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: use.itemName, ...unnamedFor(actorToken, UNNAMED_ITEM), mode: 'normal', targets: entry ? [entry] : [], undo };
 
     applyItemEffects(items, happening, target && entry ? { entry, token: target, sheet: targetSheet } : undefined, use.targeting === 'creature', { target: self, distanceFeet }, edits, rng);
     settleItems(items, card, target && entry ? [{ entry, token: target, sheet: targetSheet }] : [], edits, rng);
@@ -291,7 +294,7 @@ export async function resolveItemUse(
     const written = await writeSheets(tx, held);
     // The line every reader receives as stored names no target: a hidden one would show through.
     const message = await tx.message.create({
-      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${card.actionName}`, metadata: toJson(card) },
+      data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(actorToken.name, actorMask)}: ${chatAction(card)}`, metadata: toJson(card) },
       select: { id: true },
     });
     return { ok: true as const, messageId: message.id, card, ...eventsOf(edits, actorToken.id, mapId), after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
