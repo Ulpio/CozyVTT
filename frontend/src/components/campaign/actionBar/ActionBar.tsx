@@ -22,6 +22,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { turnKeyOf, useGameStore, useCharacterHp } from '@/stores/gameStore';
 import { pickAction, useActionStore } from '@/stores/actionStore';
+import { Button } from '@/components/ui';
 import { useEffectiveSheet } from '@/hooks/useEffectiveSheet';
 import { effectiveAttack } from '@/utils/effectiveAttacks';
 import { useTableRoll } from '@/hooks/useTableRoll';
@@ -82,7 +83,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   const spentKey = (actor?.token.rechargeSpent ?? []).join(',');
   // The fight's turn and spend come with `initiative.state`: the bar is listed again when they change.
   const combatKey = useCombatKey();
-  const { options, combat, loading } = useActionList(currentMap?.id, actor?.token.id ?? null, `${sheet?.updatedAt ?? ''}|${spentKey}|${combatKey}|${itemChanges}`, actor?.token);
+  const { options, combat, loading, retry } = useActionList(currentMap?.id, actor?.token.id ?? null, `${sheet?.updatedAt ?? ''}|${spentKey}|${combatKey}|${itemChanges}`, actor?.token);
   const characterHp = useCharacterHp();
   const mode = useActionStore((s) => s.mode);
   const pending = useActionStore((s) => s.pending);
@@ -307,7 +308,13 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
         <ActorSummary token={token} hp={hp ? { current: hp.current, max: hp.max } : null} ac={ac} acWithItems={acChange !== undefined} candidates={candidates} onChoose={choose} restFor={characterId ? { characterId, hitDice: sheetData?.hitDice, con: changeOf('stats.constitution.modifier', storedCon)?.to ?? storedCon } : undefined} />
 
         <div className="flex min-w-0 basis-full flex-wrap items-center gap-1.5 lg:flex-1 lg:basis-0">
-          {options.length === 0 && !loading && <p className="text-sm text-ink-muted">{t('actionBar.noActions')}</p>}
+          {retry && (
+            <>
+              <p role="alert" className="text-sm text-danger-ink">{t('actionBar.listFailed')}</p>
+              <Button type="button" size="sm" variant="secondary" onClick={retry}>{t('common.tryAgain')}</Button>
+            </>
+          )}
+          {options.length === 0 && !loading && !retry && <p className="text-sm text-ink-muted">{t('actionBar.noActions')}</p>}
           {attacks.map((option) => option.recharge?.spent ? (
             <RechargeButtons key={option.id} option={option} isGm={userRole === 'GM'} onRoll={() => void recharge(option, 'roll')} onReset={() => void recharge(option, 'reset')} />
           ) : (

@@ -390,6 +390,32 @@ describe('the rest of the bar', () => {
     expect(screen.queryByText('Nothing to do with this token.')).toBeNull();
   });
 
+  it('says that the list failed, in the app language, and asks for it again on a press', async () => {
+    const i18n = (await import('@/i18n')).default;
+    await act(async () => { await i18n.changeLanguage('pt-BR'); });
+    vi.useFakeTimers();
+    try {
+      h.list.mockRejectedValue(new Error('403'));
+      render(<ActionBar />);
+      // In steps: what a timer sets is rendered only as its act ends.
+      const pass = async (seconds: number) => {
+        for (let s = 0; s < seconds; s += 1) await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+      };
+      await pass(5);
+      expect(screen.queryByText('Não foi possível carregar as ações.')).toBeNull();
+      await pass(5);
+      expect(screen.getByRole('alert')).toHaveTextContent('Não foi possível carregar as ações.');
+      expect(screen.queryByText('Nada a fazer com este token.')).toBeNull();
+      const before = h.list.mock.calls.length;
+      fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(h.list).toHaveBeenCalledTimes(before + 1);
+    } finally {
+      vi.useRealTimers();
+      await act(async () => { await i18n.changeLanguage('en'); });
+    }
+  });
+
   it('names the checks in the app language', async () => {
     const i18n = (await import('@/i18n')).default;
     await act(async () => { await i18n.changeLanguage('pt-BR'); });

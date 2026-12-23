@@ -945,6 +945,7 @@ const en = {
       interaction: 'Object interaction',
     },
     noActions: 'Nothing to do with this token.',
+    listFailed: 'Could not load the actions.',
     noSpells: 'No spells.',
     noItems: 'No items.',
     noChecks: 'No checks.',

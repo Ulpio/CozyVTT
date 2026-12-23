@@ -4,7 +4,8 @@
 // Fetched again when the actor token changes, when the connection comes back
 // to the campaign or when `refreshKey` changes (the character's sheet updated:
 // a spell learned, a slot spent). A list that fails is no empty one: the last
-// for the same actor stands, or none has come yet. While what is
+// for the same actor stands. When none has come yet it is asked for again a few
+// times (a refusal may be for good), then left to `retry`. While what is
 // listed has a recharge on it, also whenever the token object itself is new
 // (the map sent again): a player is never sent the spent mark, so this is how
 // their button follows the GM's roll. An answer for an actor no longer shown
@@ -57,17 +58,31 @@ export function useCarriedItemChanges(carried: string): number {
   return changes;
 }
 
-/** The options with the actor's turn when it is in a fight (`combat`), and `loading` until this actor's first answer; listed again when `refreshKey` changes. */
+/** How long after a first list that failed it is asked for again, and how many times at most. */
+const RETRY_MS = 3000;
+const MAX_RETRIES = 3;
+
+/**
+ * The options with the actor's turn when it is in a fight (`combat`), and
+ * `loading` until this actor's first answer; listed again when `refreshKey`
+ * changes. `retry` in place of `loading` when that answer never came: it asks
+ * once more.
+ */
 export function useActionList(
   mapId: string | null | undefined,
   actorTokenId: string | null,
   refreshKey: string | number | undefined,
   token?: object,
-): { options: ActionOption[]; combat?: ActionCombatTurn; loading?: true } {
+): { options: ActionOption[]; combat?: ActionCombatTurn; loading?: true; retry?: () => void } {
   const joinedEpoch = useOptionalWebSocket()?.joinedEpoch;
   const [answer, setAnswer] = useState<{ key: string; list: ActionList } | null>(null);
   const key = `${mapId}:${actorTokenId}`;
   const list = answer && answer.key === key ? answer.list : null;
+  // The first list's retries, counted anew for each actor; `byHand` counts the presses.
+  const [tries, setTries] = useState({ key, n: 0, byHand: 0, failed: false });
+  if (tries.key !== key) setTries({ key, n: 0, byHand: 0, failed: false });
+  const { n: tried, byHand } = tries;
+  const heldKey = useRef<string | null>(null);
   const options = useMemo(() => (list ? withTurnSpent(list) : []), [list]);
 
   // Counts the token objects seen while a recharge is listed.
@@ -80,12 +95,29 @@ export function useActionList(
   useEffect(() => {
     if (!mapId || !actorTokenId) return;
     let live = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     actionsService.list(mapId, actorTokenId)
-      .then((listed) => { if (live && listed) setAnswer({ key, list: listed }); })
-      .catch(() => { /* As for no list. */ });
-    return () => { live = false; };
-  }, [mapId, actorTokenId, key, refreshKey, tokenSeen, joinedEpoch]);
+      .catch(() => null)
+      .then((listed) => {
+        if (!live) return;
+        if (listed) {
+          heldKey.current = key;
+          setAnswer({ key, list: listed });
+        } else if (heldKey.current === key) {
+          // The last list stands.
+        } else if (tried < MAX_RETRIES) {
+          timer = setTimeout(() => setTries((was) => ({ ...was, n: was.n + 1 })), RETRY_MS);
+        } else {
+          setTries((was) => ({ ...was, failed: true }));
+        }
+      });
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [mapId, actorTokenId, key, refreshKey, tokenSeen, joinedEpoch, tried, byHand]);
 
+  if (!list && tries.failed) return { options, retry: () => setTries((was) => ({ ...was, byHand: was.byHand + 1 })) };
   if (!list) return { options, loading: true };
   return list.combat ? { options, combat: list.combat } : { options };
 }

@@ -947,6 +947,7 @@ const ptBR: Messages = {
       interaction: 'Interação com objeto',
     },
     noActions: 'Nada a fazer com este token.',
+    listFailed: 'Não foi possível carregar as ações.',
     noSpells: 'Sem magias.',
     noItems: 'Sem itens.',
     noChecks: 'Sem testes.',
