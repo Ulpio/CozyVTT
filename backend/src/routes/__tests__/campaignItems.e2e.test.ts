@@ -242,6 +242,19 @@ describe('/api/campaigns/:campaignId/items', () => {
     expect(archived.body.item.archivedAt).toEqual(expect.any(String));
   });
 
+  it('keeps the description, which is written for the GM, from a player who carries the item', async () => {
+    const gm = await login(emails.gm);
+    const player = await login(emails.player);
+    const id = (await gm.post(`/api/campaigns/${campaignId}/items`).send(body({ description: 'Quem a forjou volta para buscar.' }))).body.item.id;
+    const url = `/api/campaigns/${campaignId}/items/${id}`;
+    await carry(playerId, campaignId, id);
+    expect((await gm.get(url)).body.item.description).toBe('Quem a forjou volta para buscar.');
+    const seen = await player.get(url);
+    expect(seen.status).toBe(200);
+    expect(seen.body.item).not.toHaveProperty('description');
+    expect(JSON.stringify(seen.body)).not.toContain('forjou');
+  });
+
   it('answers 404 for an item that belongs to another campaign', async () => {
     const gm = await login(emails.gm);
     const id = (await gm.post(`/api/campaigns/${otherCampaignId}/items`).send(body())).body.item.id;

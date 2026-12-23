@@ -18,7 +18,8 @@ export interface CampaignItem {
   id: string;
   campaignId: string;
   name: string;
-  description: string;
+  /** The GM's own notes: a player's reading of the item comes without them. */
+  description?: string;
   kind: LibraryItemKind;
   rarity: Rarity;
   requiresAttunement: boolean;
