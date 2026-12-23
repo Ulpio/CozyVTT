@@ -3419,7 +3419,7 @@ const ptBR: Messages = {
       shortRestOnly: 'Só no descanso curto. Não acontece ao terminar um descanso longo.',
       typeOfCreaturesOnly: 'Personagens com ficha não têm tipo de criatura: a condição de tipo só vale com criaturas que têm um bloco de estatísticas.',
       itemCharges: 'Cargas do item',
-      itemChargesHint: 'Todos os efeitos com o limite "Cargas do item" gastam daqui. Um uso do item gasta 1, uma magia gasta o custo dela.',
+      itemChargesHint: 'Todos os efeitos com o limite "Cargas do item" gastam daqui. Gastam 1: um uso do item, cada efeito marcado num ataque e cada pergunta respondida com sim. Uma magia gasta o custo dela.',
       ownCharges: 'Estas cargas são só deste efeito. Para dividir com os outros efeitos, escolha "Cargas do item".',
       consumableCharges: 'Num consumível as cargas não contam: cada uso gasta um da mochila.',
       discardTitle: 'Descartar as mudanças?',

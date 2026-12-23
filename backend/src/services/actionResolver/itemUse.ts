@@ -46,7 +46,11 @@ export class ItemUse {
   /** Marks to make for the once-a-turn effects used. */
   readonly onceKeys: string[] = [];
   private readonly left: Map<string, ActiveEffect>;
-  /** The effects of what is being used, or of one moment: those of one item are one use, and take one of the item's own charges. */
+  /**
+   * The effects of the item being used, which together are one use and take one
+   * of the item's own charges, or the one a question answered yes is about.
+   * Those ticked on an attack are not here, and take one each.
+   */
   private readonly using: Set<string>;
   /** The items that charge has been taken from. */
   private readonly chargeTaken = new Set<string>();

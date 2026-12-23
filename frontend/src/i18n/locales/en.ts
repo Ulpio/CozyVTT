@@ -3418,7 +3418,7 @@ const en = {
       shortRestOnly: 'On a short rest only. It does not happen on finishing a long rest.',
       typeOfCreaturesOnly: 'Characters with a sheet have no creature type: the condition on it only works with creatures that have a stat block.',
       itemCharges: 'Item charges',
-      itemChargesHint: 'Every effect with the limit "Item charges" spends from here. One use of the item spends 1, a spell spends its own cost.',
+      itemChargesHint: 'Every effect with the limit "Item charges" spends from here. Each of these spends 1: a use of the item, each effect ticked on an attack and each question answered yes. A spell spends its own cost.',
       ownCharges: 'These charges are for this effect alone. To share them with the other effects, choose "Item charges".',
       consumableCharges: 'Charges do not count on a consumable: each use takes one from the backpack.',
       discardTitle: 'Discard the changes?',

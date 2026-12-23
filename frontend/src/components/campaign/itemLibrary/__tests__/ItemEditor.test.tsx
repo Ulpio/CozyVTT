@@ -621,3 +621,10 @@ it('names the attack of the sheet that counts as unarmed', async () => {
   await user.selectOptions(screen.getByLabelText('Recorte'), 'unarmed');
   expect(screen.getByText(/se chamar "Ataque Desarmado"/)).toBeInTheDocument();
 });
+
+it('says all that spends the charges of the item', () => {
+  editor(stored({ kind: 'ring', baseWeaponRef: null, effects: [{ id: 'a', when: { on: 'hit', scope: 'any' }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'charges', max: 5, recharge: 'long', shared: true } }] }));
+  const hint = screen.getByText(/gastam daqui/);
+  expect(hint).toHaveTextContent('cada efeito marcado num ataque');
+  expect(hint).toHaveTextContent('cada pergunta respondida com sim');
+});
