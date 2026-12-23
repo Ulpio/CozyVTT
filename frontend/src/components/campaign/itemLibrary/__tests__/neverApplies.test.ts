@@ -224,4 +224,12 @@ describe('neverApplies', () => {
     expect(why(bonus('damage'), { on: 'castSpell' })).toEqual([null, null, 'condition', null, null]);
     for (const action of [bonus('attack'), bonus('damage'), defaultAction('critRange'), defaultAction('extraDamage')]) expect(why(action), action.do).toEqual([null, null, null, null, null]);
   });
+
+  it('warns on a school of magic there is none of, and takes one written in Portuguese as the rules do', () => {
+    const cast = (school: string) => neverApplies({ when: { on: 'castSpell', school }, do: bonus('damage'), limit: FREE });
+    expect(cast('evocacão mágica')).toBe('school');
+    for (const school of ['evocation', 'Evocação', 'evocacao', ' NECROMANCIA ']) expect(cast(school), school).toBeNull();
+    // A granted spell is cast at any moment.
+    expect(neverApplies({ when: { on: 'castSpell', school: 'x' }, do: defaultAction('grantSpell'), limit: FREE })).toBeNull();
+  });
 });

@@ -558,3 +558,35 @@ describe('what the editor says plainly of an effect', () => {
     expect(row(hit)).not.toContain('Personagens com ficha');
   });
 });
+
+describe('the school of a spell cast', () => {
+  const casts = (school?: string): CampaignItem['effects'] =>
+    [{ id: 'a', when: { on: 'castSpell', ...(school ? { school } : {}) }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } }];
+  const school = () => screen.getByLabelText<HTMLSelectElement>('Escola');
+
+  it('is chosen among the eight, or any', async () => {
+    const user = userEvent.setup();
+    editor(stored({ kind: 'ring', baseWeaponRef: null, effects: casts() }));
+    expect(within(school()).getAllByRole('option').map((o) => o.textContent)).toEqual([
+      '(qualquer)', 'abjuração', 'adivinhação', 'conjuração', 'encantamento', 'evocação', 'ilusão', 'necromancia', 'transmutação',
+    ]);
+    await user.selectOptions(school(), 'evocação');
+    expect(screen.getAllByText('Ao conjurar uma magia de evocação: +1 de dano.').length).toBeGreaterThan(0);
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateCampaignItem.mock.calls[0][2].effects[0].when).toEqual({ on: 'castSpell', school: 'evocation' }));
+  });
+
+  it('keeps an older one: known by its Portuguese name, or as written with a warning', async () => {
+    const user = userEvent.setup();
+    const first = editor(stored({ kind: 'ring', baseWeaponRef: null, effects: casts('Ilusão') }));
+    expect(school().selectedOptions[0]).toHaveTextContent('ilusão');
+    expect(screen.queryByRole('note')).toBeNull();
+    first.unmount();
+    editor(stored({ kind: 'ring', baseWeaponRef: null, effects: casts('Evocasão') }));
+    expect(school().selectedOptions[0]).toHaveTextContent('Evocasão');
+    expect(screen.getByRole('note')).toHaveTextContent(/Escolha uma escola do menu/);
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled();
+    await user.selectOptions(school(), '(qualquer)');
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+});

@@ -8,6 +8,7 @@
 
 import type { TFunction } from 'i18next';
 import { DAMAGE_TYPES } from '@/constants/damageTypes';
+import { spellSchool } from './spellSchools';
 import { sharesCharges, type EffectAction, type EffectCondition, type EffectLimit, type EffectTrigger, type ItemEffect, type LibraryItemKind, type Rarity } from './itemEffects';
 
 /** Looks `value` up under `items.<group>`; free text the GM typed stays as written. */
@@ -37,7 +38,7 @@ function when(trigger: EffectTrigger, t: TFunction): string {
       return t(`items.when.${trigger.on}`, { scope: t(`items.scope.${trigger.scope}`) });
     case 'castSpell': {
       let details = '';
-      if (trigger.school) details += t('items.when.castSchool', { school: trigger.school });
+      if (trigger.school) details += t('items.when.castSchool', { school: word(t, 'school', spellSchool(trigger.school) ?? trigger.school) });
       if (trigger.damageType) details += t('items.when.castDamage', { type: damage(t, trigger.damageType) });
       if (trigger.minLevel) details += t('items.when.castLevel', { level: trigger.minLevel });
       return t('items.when.castSpell', { details });

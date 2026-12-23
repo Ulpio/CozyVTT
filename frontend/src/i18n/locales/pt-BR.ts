@@ -3114,6 +3114,10 @@ const ptBR: Messages = {
       elemental: 'um elemental', fey: 'uma fada', fiend: 'um ínfero', giant: 'um gigante', humanoid: 'um humanoide',
       monstrosity: 'uma monstruosidade', ooze: 'uma gosma', plant: 'uma planta', undead: 'um morto-vivo',
     },
+    school: {
+      abjuration: 'abjuração', divination: 'adivinhação', conjuration: 'conjuração', enchantment: 'encantamento',
+      evocation: 'evocação', illusion: 'ilusão', necromancy: 'necromancia', transmutation: 'transmutação',
+    },
     when: {
       always: 'Sempre',
       attack: 'Ao atacar{{scope}}',
@@ -3377,6 +3381,7 @@ const ptBR: Messages = {
         castCondition: 'Este efeito nunca vale: aplicar uma condição ao conjurar ainda não funciona. Use "Ao acertar".',
         notWorn: 'Este efeito nunca vale neste tipo de item: ele não é equipado, então só funciona o que acontece "Ao usar" e as magias que ele concede. Troque "Quando" para "Ao usar" ou mude o tipo do item.',
         chargeCost: 'Esta magia nunca pode ser conjurada: ela gasta mais cargas do que o item tem. Diminua o custo ou aumente as cargas.',
+        school: 'Este efeito nunca vale: não existe uma escola de magia com esse nome. Escolha uma escola do menu, ou "(qualquer)".',
         thisWeapon: 'Este efeito nunca vale: este tipo de item não tem um ataque próprio. No "Recorte", troque "com esta arma" por "com qualquer arma" ou outro que sirva.',
         noBaseWeapon: 'Este efeito nunca vale: sem arma base, o item não tem um ataque próprio. Escolha a arma base ou, no "Recorte", troque "com esta arma" por "com qualquer arma".',
         condition: 'Este efeito nunca vale: nesse momento não há alvo, rolagem ou dano para comparar com uma das condições do "Se". Tire a condição ou troque "Quando".',

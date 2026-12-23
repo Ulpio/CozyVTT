@@ -3113,6 +3113,10 @@ const en = {
       elemental: 'an elemental', fey: 'a fey', fiend: 'a fiend', giant: 'a giant', humanoid: 'a humanoid',
       monstrosity: 'a monstrosity', ooze: 'an ooze', plant: 'a plant', undead: 'an undead',
     },
+    school: {
+      abjuration: 'abjuration', divination: 'divination', conjuration: 'conjuration', enchantment: 'enchantment',
+      evocation: 'evocation', illusion: 'illusion', necromancy: 'necromancy', transmutation: 'transmutation',
+    },
     when: {
       always: 'Always',
       attack: 'When you attack{{scope}}',
@@ -3376,6 +3380,7 @@ const en = {
         castCondition: 'This effect never applies: applying a condition when casting does not work yet. Use "On a hit".',
         notWorn: 'This effect never applies on this kind of item: it is never equipped, so only what happens "On use" and the spells it grants work. Change "When" to "On use" or change the kind of item.',
         chargeCost: 'This spell can never be cast: it spends more charges than the item has. Lower the cost or raise the charges.',
+        school: 'This effect never applies: there is no school of magic by that name. Choose a school from the menu, or "(any)".',
         thisWeapon: 'This effect never applies: this kind of item has no attack of its own. Under "Scope", change "with this weapon" to "with any weapon" or another that fits.',
         noBaseWeapon: 'This effect never applies: with no base weapon, the item has no attack of its own. Choose the base weapon or, under "Scope", change "with this weapon" to "with any weapon".',
         condition: 'This effect never applies: at this moment there is no target, roll or damage to compare with one of the "If" conditions. Remove the condition or change "When".',
