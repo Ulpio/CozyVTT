@@ -945,6 +945,29 @@ describe('item effects to choose', () => {
     expect(screen.getByRole('checkbox', { name: /Ring/ }).closest('label')).toHaveTextContent('Once per turn.');
   });
 
+  it('that share the charges of one item stop when those ticked, and the spell being cast, take the last', async () => {
+    const shared = (id: string, key: string) => ({ ...flame, key: `item:${key}:${id}`, itemName: `Staff ${id}!`, usesLeft: 2, effect: { ...flame.effect, id, limit: { kind: 'charges' as const, max: 10, recharge: 'long' as const, shared: true as const } } });
+    const options = [shared('a', 'staff'), shared('b', 'staff'), shared('c', 'staff'), shared('d', 'other')];
+    await pickSword({ itemOptions: options });
+    const box = (id: string) => screen.getByRole('checkbox', { name: new RegExp(`Staff ${id}!`) });
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Staff a!/ }));
+    expect(box('c')).toBeEnabled();
+    fireEvent.click(box('b'));
+    expect(box('c')).toBeDisabled();
+    expect(box('c').closest('label')).toHaveTextContent('No uses left');
+    expect(box('a')).toBeEnabled();
+    expect(box('d')).toBeEnabled();
+    cleanup();
+
+    const bolt = { ...options[0].effect, id: 'bolt' };
+    h.options['tok-fighter'] = [{ id: 'spell:shield', name: 'Shield', group: 'spell', resolution: 'cast', cost: 'reaction', spellLevel: 0, itemOptions: options, chargeCost: 2, source: { itemId: 'staff', itemName: 'Staff' }, effects: [{ key: 'item:staff:bolt', effect: bolt, usesLeft: 2 }] }];
+    render(<ActionBar />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Spells' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Shield/ }));
+    expect(await screen.findByRole('checkbox', { name: /Staff a!/ })).toBeDisabled();
+    expect(box('d')).toBeEnabled();
+  });
+
   it('hold a spell with no target until Confirm, and a click on a token does not cast it', async () => {
     const resolve = await sent();
     resolve.mockClear();

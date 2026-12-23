@@ -11,8 +11,14 @@ import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { listActions, resolveAction, undoAction, type ActionRequest } from '../actionResolver';
 import { beginTurn, clearState, flushCombatWrites, getState, setState } from '../../websocket/initiativeState';
+import { takeRest } from '../rest';
 import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
+import type { UndoRecord } from '../../rules/actions/actionCard';
+import type { ActiveEffect } from '../../rules/effects/types';
+import type { Token } from '../../websocket/shared';
+import type { HeldSheet } from '../actionResolver/common';
+import { ItemUse } from '../actionResolver/itemUse';
 
 const BOOK = `fx-spell-${randomUUID().slice(0, 8)}`;
 const CLOSED = `${BOOK}-off`;
@@ -610,4 +616,100 @@ describe('what the effect asks of the target', () => {
     expect(partial).toBe(true);
     expect(projectActionCard(card, p1)).not.toHaveProperty('undoPartial');
   });
+});
+
+describe('charges the effects of an item share', () => {
+  const pool = (max: number, recharge = 'long') => ({ limit: { kind: 'charges', max, recharge, shared: true } });
+  /** A staff with a spell for one charge and one for three, damage on a hit and a use of two effects, all from its ten. */
+  const effectsOf = (max: number) => [
+    { ...grants('raio', pool(max)), id: 'bolt' },
+    { ...grants('dardos', pool(max), { chargeCost: 3 }), id: 'darts' },
+    { id: 'hit', when: { on: 'attack', scope: 'any' }, if: [], do: { do: 'extraDamage', dice: '1d6', damageType: 'fire' }, ...pool(max) },
+    { id: 'more', when: { on: 'attack', scope: 'any' }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, ...pool(max) },
+    { id: 'mend', when: { on: 'use', cost: 'bonus' }, if: [], do: { do: 'heal', amount: '2', temporary: false }, ...pool(max) },
+    { id: 'ward', when: { on: 'use', cost: 'bonus' }, if: [], do: { do: 'heal', amount: '3', temporary: true }, ...pool(max) },
+    { ...grants('onda', charges(1)), id: 'own' },
+  ];
+  const staff = async (spent = 0, max = 10) => ({
+    id: 'staff', name: 'Cajado', quantity: 1, slot: 'main', equipped: true, campaignItemId: await libraryItem('Cajado das Dez Folhas', effectsOf(max), 'staff'),
+    ...(spent > 0 ? { effectUses: { '*': spent } } : {}),
+  });
+  const uses = async () => (await entryOf('staff')).effectUses;
+  const spell = (id: string, targets: string[], rolls: number[], over: Partial<ActionRequest> = {}) => cast(`item-spell:staff:${id}`, targets, seq(...rolls), over);
+  const swing = (rolls: number[], itemEffects: string[]) => resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: 'attack:0', targetTokenId: 'near', mode: 'normal', itemEffects }, seq(...rolls));
+  const mend = () => resolveAction(campaignId, p1, { mapId, actorTokenId: 'hero', actionId: 'item-use:staff:bonus', mode: 'normal' }, seq());
+  const NONE = { ok: false, error: 'Sem usos restantes.' };
+
+  it('go down together, whatever spends them, and the undo of each gives back its own', async () => {
+    await store(fighter([await staff()]));
+    const left = async () => Object.fromEntries((await listed()).flatMap((o) => o.effects ?? []).map((e) => [e.key.split(':')[2], e.usesLeft]));
+    const darts = ok(await spell('darts', ['near', 'near', 'near'], [1, 1, 1]));
+    expect(await uses()).toEqual({ '*': 3 });
+    expect(await left()).toEqual({ bolt: 7, darts: 7, mend: 7, ward: 7, own: 1 });
+    ok(await spell('bolt', ['near'], [2]));
+    ok(await swing([15, 1, 1], ['item:staff:hit', 'item:staff:more']));
+    expect(await uses()).toEqual({ '*': 6 });
+    // One use is one charge, whatever it does.
+    const { card, messageId } = ok(await mend());
+    expect(card.targets[0]).toMatchObject({ healing: 2, temporaryHealing: 3 });
+    expect(await uses()).toEqual({ '*': 7 });
+    ok(await spell('own', ['near'], [1, 1, 20]));
+    expect(await uses()).toEqual({ '*': 7, own: 1 });
+    await undo(messageId);
+    await undo(darts.messageId);
+    expect(await uses()).toEqual({ '*': 3, own: 1 });
+  });
+
+  it('are refused when too few are left, for one cost and for several in one action', async () => {
+    await store(fighter([await staff(8)]));
+    expect((await listed()).find((o) => o.id === 'item-spell:staff:darts')).toMatchObject({ unavailable: 'charges', chargeCost: 3 });
+    expect(await spell('darts', ['near', 'near', 'near'], [])).toEqual(NONE);
+    await store(fighter([await staff(9)]));
+    expect(await swing([], ['item:staff:hit', 'item:staff:more'])).toEqual(NONE);
+    // The spell's own cost counts with what is chosen for its attack.
+    expect(await spell('bolt', ['near'], [], { itemEffects: ['item:staff:hit'] })).toEqual(NONE);
+    expect(await uses()).toEqual({ '*': 9 });
+    ok(await swing([15, 1, 1], ['item:staff:hit']));
+    expect(await uses()).toEqual({ '*': 10 });
+    expect(await spell('bolt', ['near'], [])).toEqual(NONE);
+    expect(await mend()).toEqual(NONE);
+  });
+
+  it('two spells at once with charges for one of them: one goes', async () => {
+    await store(fighter([await staff(5)]));
+    const darts = () => cast('item-spell:staff:darts', ['near', 'near', 'near'], () => 2);
+    const outs = await Promise.all([darts(), darts()]);
+    expect(outs.filter((o) => !o.ok)).toEqual([NONE]);
+    expect(await uses()).toEqual({ '*': 8 });
+  });
+
+  it('follow the size as the library has it now, and come back with the rest and its undo', async () => {
+    const item = await staff(9);
+    await store(fighter([item]));
+    const resize = (max: number) => prisma.campaignItem.update({ where: { id: item.campaignItemId }, data: { effects: effectsOf(max) as any } });
+    const boltLeft = async () => (await listed()).find((o) => o.id === 'item-spell:staff:bolt')!.effects![0].usesLeft;
+    await resize(5);
+    expect(await boltLeft()).toBe(0);
+    await resize(12);
+    expect(await boltLeft()).toBe(3);
+    const rested = ok(await takeRest(campaignId, gm, [heroId], 'long'));
+    expect(await uses()).toBeUndefined();
+    ok(await spell('bolt', ['near'], [2]));
+    await undo((rested as any).messageId);
+    expect(await uses()).toEqual({ '*': 10 });
+  });
+});
+
+it('effects of one item that fire at the same moment take one of the charges they share, and those of another item one of its own', () => {
+  const limit = { kind: 'charges', max: 2, recharge: 'long', shared: true } as const;
+  const fired = (itemId: string, id: string) => ({
+    source: { itemId, itemName: itemId, effectId: id }, usesLeft: 1,
+    effect: { id, when: { on: 'turnStart' }, if: [], do: { do: 'heal', amount: '1', temporary: false }, limit },
+  }) as ActiveEffect;
+  const effects = [fired('staff', 'a'), fired('staff', 'b'), fired('ring', 'c')];
+  const held = { character: { id: 'c' }, data: { inventory: [{ id: 'staff', effectUses: { '*': 1 } }, { id: 'ring', effectUses: { '*': 1 } }] } };
+  const undo: UndoRecord = {} as UndoRecord;
+  new ItemUse(held as unknown as HeldSheet, { id: 't' } as unknown as Token, effects, undo, effects).spend(effects.map((e) => e.source));
+  expect(held.data.inventory.map((i) => i.effectUses['*'])).toEqual([2, 2]);
+  expect(undo.effectUses).toHaveLength(2);
 });

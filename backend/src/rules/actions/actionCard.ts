@@ -248,7 +248,7 @@ export interface UndoRecord {
   conditions?: { tokenId: string; name: string }[];
   /** A shot's ammunition (Faithful): the stack it came off, and the item to recreate if the stack is gone by the undo. */
   ammo?: { characterId: string; itemId: string; slug: string; amount: number; label?: string; compendiumRef?: { bookId: string; slug: string } };
-  /** The uses of item effects the action spent (`effectUses` of the inventory entry `itemId`). */
+  /** The uses of item effects the action spent: `effectId` is the count in `effectUses` of the inventory entry `itemId`, an effect's or the item's own. */
   effectUses?: { characterId: string; itemId: string; effectId: string; amount: number }[];
   /** The consumables used up, one each: the whole inventory entry as it was with that one still there, to put back when none is left. */
   consumed?: { characterId: string; entryId: string; entry: Item }[];

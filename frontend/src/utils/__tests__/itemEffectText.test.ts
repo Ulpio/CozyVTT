@@ -154,3 +154,14 @@ it('writes a distance in metres in Portuguese and in feet in English', async () 
   expect(await say(effect(-5))).toBe('Sempre: -1,5 m de deslocamento.');
   expect(describeEffect(effect(10), i18n.t.bind(i18n))).toBe('Always: +10 ft of speed.');
 });
+
+describe('charges the effects of an item share', () => {
+  it('are said to be those of the item', async () => {
+    const shared = (max: number, recharge: 'long' | 'none') => ({ kind: 'charges', max, recharge, shared: true }) as const;
+    const heal = { ...base, when: { on: 'use', cost: 'action' }, do: { do: 'heal', amount: '1d4', temporary: false } } as const;
+    expect(await say({ ...heal, limit: shared(10, 'long') })).toBe('Ao usar (ação): recupera 1d4 PV (gasta 1 das 10 cargas do item, que recarregam no descanso longo).');
+    expect(await say({ ...heal, limit: shared(10, 'none') })).toBe('Ao usar (ação): recupera 1d4 PV (gasta 1 das 10 cargas do item).');
+    const grant = { ...base, when: { on: 'always' }, do: { do: 'grantSpell', spell: { bookId: 'b', slug: 's', name: 'Névoa' }, chargeCost: 3 } } as const;
+    expect(await say({ ...grant, limit: shared(10, 'long') })).toBe('Sempre: pode conjurar Névoa gastando 3 cargas (das 10 cargas do item, que recarregam no descanso longo).');
+  });
+});

@@ -13,7 +13,7 @@ import { Loader2 } from 'lucide-react';
 import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import Button from '@/components/ui/Button';
-import { ITEM_KINDS, RARITIES, type ItemEffect, type LibraryItemKind, type Rarity } from '@/utils/itemEffects';
+import { ITEM_KINDS, RARITIES, sharesCharges, type ItemEffect, type LibraryItemKind, type Rarity } from '@/utils/itemEffects';
 import { poundsToShown, shownToPounds } from '@/utils/weightUnit';
 import ItemDetail from '@/components/character-sheets/fifth-edition/components/ItemDetail';
 import { kindLabel, rarityLabel } from '@/utils/itemEffectText';
@@ -21,8 +21,9 @@ import type { BookRef, CampaignItem, CampaignItemInput } from '@/types/campaignI
 import EffectRow from './EffectRow';
 import IconPicker from './IconPicker';
 import CompendiumPicker, { type PickedEntry } from './CompendiumPicker';
-import { FieldError } from './effectFields';
-import { newEffect } from './effectShapes';
+import { FieldError, PartLine } from './effectFields';
+import { fromItemCharges, itemChargesOf, newEffect } from './effectShapes';
+import { ChargesFields } from './LimitPart';
 import { effectProblem } from './effectProblem';
 
 const MAX_EFFECTS = 40;
@@ -66,6 +67,9 @@ export default function ItemEditor({ campaignId, item, start, onSaved, onCancel,
   const [icon, setIcon] = useState(from?.icon ?? '');
   const [description, setDescription] = useState(from?.description ?? '');
   const [effects, setEffects] = useState<ItemEffect[]>(from?.effects ?? []);
+  const [itemCharges, setItemCharges] = useState(() => itemChargesOf(from?.effects ?? []));
+  /** An effect that spends the item's charges has them as they are now. */
+  const withCharges = (effect: ItemEffect, charges = itemCharges): ItemEffect => (sharesCharges(effect.limit) ? { ...effect, limit: fromItemCharges(charges) } : effect);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -199,6 +203,21 @@ export default function ItemEditor({ campaignId, item, start, onSaved, onCancel,
         <section className="space-y-2">
           <h4 className="text-[10px] font-semibold text-brand-ink uppercase tracking-wide">{t('items.editor.effects')}</h4>
           {effects.length === 0 && <p className="text-[10px] text-stone-gray/70">{t('items.editor.noEffects')}</p>}
+          {effects.some(({ limit }) => sharesCharges(limit)) && (
+            <div role="group" aria-label={t('items.editor.itemCharges')} className="rounded-cozy border border-moss-green/20 bg-paper-white/60 p-2 space-y-1">
+              <span className="text-[10px] font-semibold uppercase tracking-wide text-brand-ink">{t('items.editor.itemCharges')}</span>
+              <PartLine>
+                <ChargesFields
+                  value={itemCharges}
+                  onChange={(charges) => {
+                    setItemCharges(charges);
+                    setEffects((list) => list.map((e) => withCharges(e, charges)));
+                  }}
+                />
+              </PartLine>
+              <p className="text-xs text-stone-gray">{t('items.editor.itemChargesHint')}</p>
+            </div>
+          )}
           {effects.map((effect, index) => (
             <EffectRow
               key={effect.id}
@@ -206,7 +225,8 @@ export default function ItemEditor({ campaignId, item, start, onSaved, onCancel,
               number={index + 1}
               campaignId={campaignId}
               kind={kind}
-              onChange={(next) => setEffects((list) => list.map((e) => (e.id === effect.id ? next : e)))}
+              itemCharges={itemCharges}
+              onChange={(next) => setEffects((list) => list.map((e) => (e.id === effect.id ? withCharges(next) : e)))}
               onRemove={() => setEffects((list) => list.filter((e) => e.id !== effect.id))}
             />
           ))}

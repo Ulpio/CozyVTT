@@ -12,7 +12,7 @@ import { AlertTriangle, Trash2 } from 'lucide-react';
 import type { EffectAction, ItemEffect, LibraryItemKind } from '@/utils/itemEffects';
 import { actionName, describeEffect } from '@/utils/itemEffectText';
 import { cn } from '@/utils/cn';
-import { ACTIONS, LIMITS, defaultLimit } from './effectShapes';
+import { ACTIONS, LIMITS, defaultLimit, limitChoice, type ItemCharges } from './effectShapes';
 import { effectProblem } from './effectProblem';
 import { actionAt, neverApplies, offeredActions, offeredLimits } from './neverApplies';
 import WhenPart from './WhenPart';
@@ -27,6 +27,8 @@ interface EffectRowProps {
   campaignId: string;
   /** The item's kind: one that is never worn has only its use and its spells. */
   kind: LibraryItemKind;
+  /** The charges its effects may share. */
+  itemCharges: ItemCharges;
   onChange: (effect: ItemEffect) => void;
   onRemove: () => void;
 }
@@ -44,7 +46,7 @@ function reachOfUse({ when, if: conditions, do: action }: ItemEffect): { who: 'c
   return asked.length > 0 ? { who: 'creatureAsked', feet: Math.min(...asked) } : { who: 'creature', feet: USE_FEET };
 }
 
-export default function EffectRow({ effect, number, campaignId, kind, onChange, onRemove }: EffectRowProps) {
+export default function EffectRow({ effect, number, campaignId, kind, itemCharges, onChange, onRemove }: EffectRowProps) {
   const { t } = useTranslation();
   const problem = effectProblem(effect);
   const useless = neverApplies(effect, kind);
@@ -115,15 +117,16 @@ export default function EffectRow({ effect, number, campaignId, kind, onChange, 
         <p role="status" className="text-xs text-ink bg-moss-green/10 rounded-sm px-2 py-1">
           {[
             replaced && t('items.editor.actionChanged', { from: nameOf(replaced.action, replaced.when), to: nameOf(effect.do, effect.when) }),
-            limitDropped && t('items.editor.limitDropped', { limit: t(`items.editor.limitKind.${wantedLimit.kind}`) }),
+            limitDropped && t('items.editor.limitDropped', { limit: t(`items.editor.limitKind.${limitChoice(wantedLimit)}`) }),
           ].filter(Boolean).join(' ')}
         </p>
       )}
-      <LimitPart value={effect.limit} offered={limits} onChange={setLimit} />
+      <LimitPart value={effect.limit} offered={limits} itemCharges={itemCharges} onChange={setLimit} />
       {effect.when.on === 'always' && effect.do.do === 'heal' && !useless && (
         <p className="text-xs text-warning-ink">{t(effect.limit.kind === 'always' ? 'items.editor.healOnHit' : 'items.editor.healOnChosenHit')}</p>
       )}
       {reach && <p className="text-xs text-stone-gray">{t(`items.editor.useReach.${reach.who}`, { feet: reach.feet })}</p>}
+      {kind !== 'consumable' && limitChoice(effect.limit) === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.ownCharges')}</p>}
       {kind === 'consumable' && effect.limit.kind === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.consumableCharges')}</p>}
       {someHidden && <p className="text-[10px] text-stone-gray">
           {t('items.editor.someHidden')}{effect.when.on !== 'always' && ` ${t('items.editor.moreOnAlways')}`}

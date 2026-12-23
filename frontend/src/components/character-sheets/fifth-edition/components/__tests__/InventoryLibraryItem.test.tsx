@@ -302,3 +302,12 @@ describe('the count of attuned items', () => {
     await waitFor(() => expect(screen.queryByText(/Espaços de sintonia/)).toBeNull());
   });
 });
+
+it('shows once the charges the effects of an item share', async () => {
+  const limit = { kind: 'charges', max: 10, recharge: 'long', shared: true } as const;
+  library['ci-ten'] = libraryItem({ id: 'ci-ten', name: 'Cajado', kind: 'staff', effects: [{ ...STAFF.effects[0], id: 'a', limit }, { ...STAFF.effects[0], id: 'b', limit }] });
+  show([entry({ id: 'ten', name: 'Cajado', campaignItemId: 'ci-ten', effectUses: { '*': 4, a: 2 } })]);
+  fireEvent.click(screen.getByRole('button', { name: 'Cajado' }));
+  expect(await screen.findByText('Cargas do item: 6/10')).toBeInTheDocument();
+  expect(screen.queryByText(/^Cargas: /)).not.toBeInTheDocument();
+});

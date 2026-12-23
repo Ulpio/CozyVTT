@@ -8,7 +8,7 @@
 
 import type { TFunction } from 'i18next';
 import { DAMAGE_TYPES } from '@/constants/damageTypes';
-import type { EffectAction, EffectCondition, EffectLimit, EffectTrigger, ItemEffect, LibraryItemKind, Rarity } from './itemEffects';
+import { sharesCharges, type EffectAction, type EffectCondition, type EffectLimit, type EffectTrigger, type ItemEffect, type LibraryItemKind, type Rarity } from './itemEffects';
 
 /** Looks `value` up under `items.<group>`; free text the GM typed stays as written. */
 function word(t: TFunction, group: string, value: string): string {
@@ -165,11 +165,16 @@ function does(a: EffectAction, t: TFunction, dealer: boolean): string {
   }
 }
 
-function limit(l: EffectLimit, t: TFunction): string {
+function limit(l: EffectLimit, t: TFunction, action: EffectAction['do']): string {
   switch (l.kind) {
     case 'always':
       return '';
     case 'charges':
+      if (sharesCharges(l)) {
+        // A granted spell has already said how many it spends.
+        const rest = l.recharge === 'none' ? '' : t('items.limit.sharedRest', { count: l.max, rest: t(l.recharge === 'short' ? 'items.limit.short' : 'items.limit.long') });
+        return t(action === 'grantSpell' ? 'items.limit.sharedSpell' : 'items.limit.shared', { count: l.max, rest });
+      }
       return l.recharge === 'none'
         ? t('items.limit.chargesNone', { count: l.max })
         : t('items.limit.charges', { count: l.max, rest: t(l.recharge === 'short' ? 'items.limit.short' : 'items.limit.long') });
@@ -184,7 +189,7 @@ function limit(l: EffectLimit, t: TFunction): string {
 export function describeEffect(effect: ItemEffect, t: TFunction): string {
   if (effect.do.do === 'note') return effect.do.text;
   const dealer = otherIsDealer(effect.when);
-  return `${when(effect.when, t)}${conditions(effect.if, t, dealer)}: ${does(effect.do, t, dealer)}${limit(effect.limit, t)}.`;
+  return `${when(effect.when, t)}${conditions(effect.if, t, dealer)}: ${does(effect.do, t, dealer)}${limit(effect.limit, t, effect.do.do)}.`;
 }
 
 /** What the "Se" menu calls a condition at this moment. */

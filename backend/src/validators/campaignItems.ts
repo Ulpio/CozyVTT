@@ -8,7 +8,7 @@
  */
 
 import { z } from 'zod';
-import { ABILITIES, ITEM_KINDS, RARITIES } from '../utils/itemEffects';
+import { ABILITIES, ITEM_CHARGES, ITEM_KINDS, RARITIES, sharesCharges } from '../utils/itemEffects';
 
 export const ITEM_INPUT_INVALID = 'Item inválido.';
 
@@ -110,6 +110,7 @@ const limit = z.discriminatedUnion('kind', [
     kind: z.literal('charges'),
     max: z.number().int().min(1).max(20),
     recharge: z.enum(['short', 'long', 'none']),
+    shared: z.literal(true).optional(),
   }),
   z.object({ kind: z.literal('oncePerTurn') }),
   z.object({ kind: z.literal('oncePerRest'), rest: z.enum(['short', 'long']) }),
@@ -145,10 +146,16 @@ export const CampaignItemInputSchema = z
   })
   // Uses spent are counted by effect id: two effects under one id would share a count.
   .superRefine((item, ctx) => {
-    const seen = new Set<string>();
+    // The count of the item's own charges is no effect's.
+    const seen = new Set<string>([ITEM_CHARGES]);
+    const [pool] = item.effects.flatMap((e) => (e.limit.kind === 'charges' && sharesCharges(e.limit) ? [e.limit] : []));
     item.effects.forEach((e, index) => {
       if (seen.has(e.id)) ctx.addIssue({ code: 'custom', path: ['effects', index, 'id'], message: ITEM_INPUT_INVALID });
       seen.add(e.id);
+      // The item has one set of charges, whichever effect describes it.
+      if (e.limit.kind === 'charges' && sharesCharges(e.limit) && (e.limit.max !== pool.max || e.limit.recharge !== pool.recharge)) {
+        ctx.addIssue({ code: 'custom', path: ['effects', index, 'limit'], message: ITEM_INPUT_INVALID });
+      }
     });
   });
 

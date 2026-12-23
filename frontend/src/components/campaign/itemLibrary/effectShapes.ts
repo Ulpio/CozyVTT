@@ -9,13 +9,14 @@
  */
 
 import { DAMAGE_TYPES } from '@/constants/damageTypes';
-import type {
-  AttackScope,
-  EffectAction,
-  EffectCondition,
-  EffectLimit,
-  EffectTrigger,
-  ItemEffect,
+import {
+  sharesCharges,
+  type AttackScope,
+  type EffectAction,
+  type EffectCondition,
+  type EffectLimit,
+  type EffectTrigger,
+  type ItemEffect,
 } from '@/utils/itemEffects';
 import { randomId } from '@/utils/uuid';
 
@@ -31,6 +32,20 @@ export const ACTIONS = [
 ] as const;
 export const BONUS_TARGETS = ['attack', 'damage', 'ac', 'save', 'spellDc', 'spellAttack', 'skill', 'initiative'] as const;
 export const LIMITS = ['always', 'charges', 'oncePerTurn', 'oncePerRest'] as const;
+/** What the "Limite" menu offers: the limits, with the charges of the item beside those of the effect alone. */
+export const LIMIT_CHOICES = ['always', 'charges', 'itemCharges', 'oncePerTurn', 'oncePerRest'] as const;
+export type LimitChoice = (typeof LIMIT_CHOICES)[number];
+/** How many charges an item has and when they come back. */
+export type ItemCharges = Pick<Extract<EffectLimit, { kind: 'charges' }>, 'max' | 'recharge'>;
+
+export const limitChoice = (limit: EffectLimit): LimitChoice => (sharesCharges(limit) ? 'itemCharges' : limit.kind);
+/** The limit of an effect that spends the charges of the item. */
+export const fromItemCharges = ({ max, recharge }: ItemCharges): EffectLimit => ({ kind: 'charges', max, recharge, shared: true });
+/** The charges the effects of an item share; what a new set starts from when none does. */
+export function itemChargesOf(effects: ItemEffect[]): ItemCharges {
+  const [shared] = effects.flatMap(({ limit }) => (limit.kind === 'charges' && sharesCharges(limit) ? [limit] : []));
+  return { max: shared?.max ?? 10, recharge: shared?.recharge ?? 'long' };
+}
 
 export const CONDITIONS = [
   'blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified',

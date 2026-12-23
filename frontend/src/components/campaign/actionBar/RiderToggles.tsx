@@ -15,7 +15,8 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MAX_ITEM_EFFECTS, useActionStore } from '@/stores/actionStore';
 import { describeEffect } from '@/utils/itemEffectText';
-import type { ActionCombatTurn, ActionFeatureRider, ActionItemOption } from '@/types/actions';
+import { sharesCharges } from '@/utils/itemEffects';
+import type { ActionCombatTurn, ActionFeatureRider, ActionItemOption, ActionOption } from '@/types/actions';
 import type { FifthEditionSpellSlots } from '@/types/game-systems';
 import { riderGate } from './turnGate';
 
@@ -32,17 +33,22 @@ export function freeCircles(slots: Partial<FifthEditionSpellSlots> | undefined):
 interface RiderTogglesProps {
   riders: ActionFeatureRider[];
   itemOptions?: ActionItemOption[];
+  /** The spell of an item being cast, which may spend the same charges as its effects. */
+  casting?: ActionOption;
   slots: Partial<FifthEditionSpellSlots> | undefined;
   combat?: ActionCombatTurn;
 }
 
-export default function RiderToggles({ riders, itemOptions = [], slots, combat }: RiderTogglesProps) {
+export default function RiderToggles({ riders, itemOptions = [], casting, slots, combat }: RiderTogglesProps) {
   const { t } = useTranslation();
   const pendingRiders = useActionStore((s) => s.pending?.riders);
   const chosenItems = useActionStore((s) => s.pending?.itemEffects) ?? [];
   const chosen = pendingRiders ?? [];
   const circles = freeCircles(slots);
   const whyId = useId();
+  /** The charges of the item that what is ticked, and the spell being cast, already take. */
+  const taken = (itemId: string) => itemOptions.filter((o) => chosenItems.includes(o.key) && sharesCharges(o.effect.limit) && itemOf(o) === itemId).length
+    + (casting?.source?.itemId === itemId && casting.effects?.some(({ effect }) => sharesCharges(effect.limit)) ? casting.chargeCost ?? 0 : 0);
 
   return (
     <div role="group" aria-label={t(riders.length > 0 ? 'actionBar.riders.label' : 'actionBar.itemOptions')} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -80,18 +86,21 @@ export default function RiderToggles({ riders, itemOptions = [], slots, combat }
         );
       })}
       {itemOptions.map((option) => (
-        <ItemOptionToggle key={option.key} option={option} picked={chosenItems.includes(option.key)} full={chosenItems.length >= MAX_ITEM_EFFECTS} combat={combat} />
+        <ItemOptionToggle key={option.key} option={option} picked={chosenItems.includes(option.key)} taken={sharesCharges(option.effect.limit) ? taken(itemOf(option)) : 0} full={chosenItems.length >= MAX_ITEM_EFFECTS} combat={combat} />
       ))}
     </div>
   );
 }
 
-function ItemOptionToggle({ option, picked, full, combat }: { option: ActionItemOption; picked: boolean; full: boolean; combat?: ActionCombatTurn }) {
+/** The inventory entry an effect is of: its key is `item:<entry>:<effect>`. */
+const itemOf = ({ key }: ActionItemOption): string => key.slice('item:'.length, key.lastIndexOf(':'));
+
+function ItemOptionToggle({ option, picked, taken, full, combat }: { option: ActionItemOption; picked: boolean; taken: number; full: boolean; combat?: ActionCombatTurn }) {
   const { t } = useTranslation();
   const { key, itemName, effect, usesLeft } = option;
   const max = effect.limit.kind === 'charges' ? effect.limit.max : 1;
   // Once a turn is the turn's to refuse, in its own words.
-  const uses = usesLeft === null || effect.limit.kind === 'oncePerTurn' ? undefined : { left: usesLeft, max };
+  const uses = usesLeft === null || effect.limit.kind === 'oncePerTurn' ? undefined : { left: picked ? usesLeft : usesLeft - taken, max };
   const why = riderGate({ featureId: key, uses }, combat, t) ?? (full && !picked ? t('actionBar.itemLimit', { max: MAX_ITEM_EFFECTS }) : undefined);
   return (
     // One that ran out while ticked can still be unticked.
@@ -105,7 +114,7 @@ function ItemOptionToggle({ option, picked, full, combat }: { option: ActionItem
       />
       <span className="min-w-0 wrap-break-word">
         <span className="font-semibold">{itemName}</span>: {describeEffect(effect, t)}
-        {effect.limit.kind === 'charges' && usesLeft !== null && <> {t('inventoryPanel.charges', { left: usesLeft, max })}</>}
+        {effect.limit.kind === 'charges' && usesLeft !== null && <> {t(sharesCharges(effect.limit) ? 'inventoryPanel.itemCharges' : 'inventoryPanel.charges', { left: usesLeft, max })}</>}
         {why && <span className="font-semibold"> · {why}</span>}
       </span>
     </label>

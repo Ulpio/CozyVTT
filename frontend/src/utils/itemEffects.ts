@@ -49,11 +49,21 @@ export type EffectAction =
 
 export type EffectLimit =
   | { kind: 'always' }
-  | { kind: 'charges'; max: number; recharge: 'short' | 'long' | 'none' }
+  /** `shared`: the charges are the item's, one count for every effect that says so, all with the same size and recharge. */
+  | { kind: 'charges'; max: number; recharge: 'short' | 'long' | 'none'; shared?: true }
   | { kind: 'oncePerTurn' }
   | { kind: 'oncePerRest'; rest: 'short' | 'long' };
 
 export interface ItemEffect { id: string; when: EffectTrigger; if: EffectCondition[]; do: EffectAction; limit: EffectLimit }
+
+/** What the item's own charges are counted under in an entry's `effectUses`; no effect may have it as its id. */
+export const ITEM_CHARGES = '*';
+
+/** Whether an effect spends the charges of the item, not its own. */
+export const sharesCharges = (limit: EffectLimit): boolean => limit.kind === 'charges' && limit.shared === true;
+
+/** What the uses of an effect are counted under in an entry's `effectUses`. */
+export const usesKey = ({ id, limit }: Pick<ItemEffect, 'id' | 'limit'>): string => (sharesCharges(limit) ? ITEM_CHARGES : id);
 
 /** The body slots a kind may go in; empty when it is never worn. */
 export function slotsForKind(kind: LibraryItemKind): string[] {

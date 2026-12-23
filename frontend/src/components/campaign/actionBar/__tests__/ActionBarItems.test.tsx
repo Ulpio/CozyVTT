@@ -167,3 +167,11 @@ describe('the items the bar can use', () => {
     expect(sentAction.mock.calls[0][0]).not.toHaveProperty('slotLevel');
   });
 });
+
+it('writes once the charges the effects of an item share', async () => {
+  const shared: EffectLimit = { kind: 'charges', max: 10, recharge: 'long', shared: true };
+  const [a, b] = [{ ...zap, id: 'a', limit: shared }, { ...heal, id: 'b', limit: shared }];
+  h.options['tok-fighter'] = [longsword, itemUse('wand', 'Varinha', [{ effect: a, usesLeft: 4 }, { effect: b, usesLeft: 4 }], { reach: { kind: 'feet', normal: 60 } })];
+  const panel = await open();
+  expect(row(panel, /Varinha/).textContent!.match(/Cargas do item: 4\/10/g)).toHaveLength(1);
+});

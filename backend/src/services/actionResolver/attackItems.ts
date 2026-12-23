@@ -12,6 +12,7 @@ import type { Rng, RollMode } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
 import { armourModifiers, attackModifiers, attackTriggered, hitEffects, optionalEffects } from '../../rules/effects/modifiers';
 import type { ActiveEffect, MomentContext } from '../../rules/effects/types';
+import { sharesCharges } from '../../utils/itemEffects';
 import { MAX_ITEM_EFFECTS } from '../../validators/actions';
 import type { Token } from '../../websocket/shared';
 import { CANNOT_RESOLVE, NO_USES, armourClass, combineModes, sameJson, type HeldSheet } from './common';
@@ -44,7 +45,16 @@ export function chosenItemEffects(keys: string[] | undefined, held: HeldSheet | 
   const options = new Map(offered(held?.active ?? [], spec).map((a) => [effectKey(a.source), a]));
   const chosen = keys.map((key) => options.get(key));
   if (!chosen.every((a): a is ActiveEffect => a !== undefined)) return CANNOT_RESOLVE;
-  return chosen.some((a) => a.usesLeft === 0) ? NO_USES : chosen;
+  // Those that spend the charges of one item draw on the same ones, and so does the spell it is casting.
+  const wanted = new Map<string, number>();
+  const casting = spec.granted?.option;
+  if (casting && sharesCharges(casting.effect.effect.limit)) wanted.set(casting.entryId, casting.spends);
+  for (const { source, effect, usesLeft } of chosen) {
+    const taken = sharesCharges(effect.limit) ? wanted.get(source.itemId) ?? 0 : 0;
+    if (usesLeft !== null && usesLeft <= taken) return NO_USES;
+    if (sharesCharges(effect.limit)) wanted.set(source.itemId, taken + 1);
+  }
+  return chosen;
 }
 
 /** The marks of the once-a-turn effects among these. */

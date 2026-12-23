@@ -8,6 +8,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { describeEffect, rarityLabel } from '@/utils/itemEffectText';
+import { ITEM_CHARGES, sharesCharges } from '@/utils/itemEffects';
 import { kilograms } from '@/utils/weightUnit';
 import type { CampaignItem } from '@/types/campaignItems';
 import type { FifthEditionInventoryItem as InventoryItem } from '@/types/game-systems';
@@ -29,6 +30,7 @@ export function ItemDetail({ item, library, showWeight, attuneToo, onClose, chil
   const { t, i18n } = useTranslation();
   const number = (n: number) => n.toLocaleString(i18n.language, { maximumFractionDigits: 2 });
   const found = library && library !== 'removed' ? library : undefined;
+  const shared = found?.effects.find(({ limit }) => sharesCharges(limit));
   return (
     <div className="space-y-2 rounded-lg border border-ink/20 bg-paper p-3">
       <div className="flex items-center gap-2">
@@ -46,7 +48,7 @@ export function ItemDetail({ item, library, showWeight, attuneToo, onClose, chil
               {found.effects.map((effect) => (
                 <li key={effect.id}>
                   <span>{describeEffect(effect, t)}</span>
-                  {effect.limit.kind === 'charges' && (
+                  {effect.limit.kind === 'charges' && !sharesCharges(effect.limit) && (
                     <span className="ml-2 text-xs font-semibold text-brand-ink">
                       {t('inventoryPanel.charges', {
                         left: Math.max(0, effect.limit.max - (item.effectUses?.[effect.id] ?? 0)),
@@ -57,6 +59,11 @@ export function ItemDetail({ item, library, showWeight, attuneToo, onClose, chil
                 </li>
               ))}
             </ul>
+          )}
+          {shared?.limit.kind === 'charges' && (
+            <p className="text-xs font-semibold text-brand-ink">
+              {t('inventoryPanel.itemCharges', { left: Math.max(0, shared.limit.max - (item.effectUses?.[ITEM_CHARGES] ?? 0)), max: shared.limit.max })}
+            </p>
           )}
         </div>
       )}

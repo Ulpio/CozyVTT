@@ -115,4 +115,16 @@ describe('CampaignItemInputSchema', () => {
     expect(ok(item({ effects: [effect({ id: 'e1' }), effect({ id: 'e1' })] }))).toBe(false);
     expect(ok(item({ effects: [effect({ id: 'e1' }), effect({ id: 'e2' })] }))).toBe(true);
   });
+
+  it('takes charges the effects of the item share, of one size and recharge, and keeps their count to no effect', () => {
+    const limit = (over: object = {}) => ({ kind: 'charges', max: 10, recharge: 'long', shared: true, ...over });
+    const pair = (a: unknown, b: unknown) => item({ effects: [effect({ id: 'a', limit: a }), effect({ id: 'b', limit: b })] });
+    const parsed = CampaignItemInputSchema.safeParse(pair(limit(), limit()));
+    expect(parsed.data?.effects.map((e) => e.limit)).toEqual([limit(), limit()]);
+    expect(ok(pair(limit(), limit({ max: 9 })))).toBe(false);
+    expect(ok(pair(limit(), limit({ recharge: 'short' })))).toBe(false);
+    expect(ok(pair(limit(), { kind: 'charges', max: 3, recharge: 'short' }))).toBe(true);
+    expect(ok(item({ effects: [effect({ limit: limit({ shared: false }) })] }))).toBe(false);
+    expect(ok(item({ effects: [effect({ id: '*' })] }))).toBe(false);
+  });
 });

@@ -451,3 +451,31 @@ describe('the preview of what the player will see', () => {
     expect(column).toContainElement(screen.getByRole('button', { name: 'Salvar' }));
   });
 });
+
+describe('charges the effects of an item share', () => {
+  it('are of one size for every effect that spends them', async () => {
+    const user = userEvent.setup();
+    let n = 0;
+    vi.spyOn(crypto, 'randomUUID').mockImplementation(() => `id-${++n}` as ReturnType<typeof crypto.randomUUID>);
+    editor(stored({ kind: 'ring', baseWeaponRef: null }));
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    await user.click(screen.getByRole('button', { name: '+ efeito' }));
+    expect(screen.queryByRole('group', { name: 'Cargas do item' })).not.toBeInTheDocument();
+    const row = (i: number) => within(screen.getByRole('group', { name: `Efeito ${i}` }));
+    await user.selectOptions(row(1).getByLabelText('Limite'), 'Cargas');
+    expect(row(1).getByText(/só deste efeito/)).toBeInTheDocument();
+    await user.selectOptions(row(1).getByLabelText('Limite'), 'Cargas do item');
+    const pool = within(screen.getByRole('group', { name: 'Cargas do item' }));
+    expect(pool.getByText(/gastam daqui/)).toBeInTheDocument();
+    fireEvent.change(pool.getByLabelText('Cargas'), { target: { value: '10' } });
+    await user.selectOptions(pool.getByLabelText('Recarga'), 'short');
+    await user.selectOptions(row(2).getByLabelText('Limite'), 'Cargas do item');
+    // Another part changed afterwards keeps the size as it is now.
+    fireEvent.change(row(1).getByLabelText('Valor'), { target: { value: '2' } });
+    expect(row(1).queryByLabelText('Cargas')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.updateCampaignItem).toHaveBeenCalled());
+    const limit = { kind: 'charges', max: 10, recharge: 'short', shared: true };
+    expect(api.updateCampaignItem.mock.calls[0][2].effects.map((e: { limit: unknown }) => e.limit)).toEqual([limit, limit]);
+  });
+});
