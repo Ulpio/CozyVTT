@@ -285,6 +285,16 @@ it('stays on the editor while its save is on the way', async () => {
   expect(await screen.findByText('Lâmina da Vigília!')).toBeInTheDocument();
 });
 
+it('on a wide screen has the search, the filters and the buttons on one row', async () => {
+  open();
+  await screen.findByText('Lâmina da Vigília');
+  // The controls are as wide as the row unless told otherwise.
+  for (const name of ['Filtrar por tipo', 'Filtrar por raridade']) expect(screen.getByLabelText(name)).toHaveClass('lg:w-auto', 'lg:flex-none');
+  const bar = screen.getByLabelText('Filtrar por tipo').parentElement!;
+  for (const name of ['Arquivados', 'Exemplos', '+ Novo item']) expect(bar).toContainElement(screen.getByRole('button', { name }));
+  expect(bar).toContainElement(screen.getByRole('searchbox'));
+});
+
 it('on a wide screen gives the list a wider panel, with the actions of an item on one line', async () => {
   open();
   await screen.findByText('Lâmina da Vigília');

@@ -337,11 +337,11 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                   className="input-cozy w-full pl-8 text-sm"
                 />
               </div>
-              <select aria-label={t('items.library.filterKind')} value={kind} onChange={(e) => ask({ kind: e.target.value as Asked['kind'] })} className="input-cozy min-w-0 flex-1 text-xs lg:flex-none">
+              <select aria-label={t('items.library.filterKind')} value={kind} onChange={(e) => ask({ kind: e.target.value as Asked['kind'] })} className="input-cozy min-w-0 flex-1 text-xs lg:w-auto lg:flex-none">
                 <option value="">{t('items.library.anyKind')}</option>
                 {ITEM_KINDS.map((k) => <option key={k} value={k}>{kindLabel(k, t)}</option>)}
               </select>
-              <select aria-label={t('items.library.filterRarity')} value={rarity} onChange={(e) => ask({ rarity: e.target.value as Asked['rarity'] })} className="input-cozy min-w-0 flex-1 text-xs lg:flex-none">
+              <select aria-label={t('items.library.filterRarity')} value={rarity} onChange={(e) => ask({ rarity: e.target.value as Asked['rarity'] })} className="input-cozy min-w-0 flex-1 text-xs lg:w-auto lg:flex-none">
                 <option value="">{t('items.library.anyRarity')}</option>
                 {RARITIES.map((r) => <option key={r} value={r}>{rarityLabel(r, t)}</option>)}
               </select>
