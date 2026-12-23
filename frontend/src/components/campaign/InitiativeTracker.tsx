@@ -13,7 +13,7 @@
  *   both readers. Mutations still emit straight from here.
  */
 
-import React, { useState, useEffect, useEffectEvent, useLayoutEffect, useRef, useCallback, useId } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, useId } from 'react';
 import {
   Swords,
   ChevronDown,
@@ -62,13 +62,13 @@ import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharac
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { playedGameSystem } from '@/constants/game-systems';
 import { useTranslation } from 'react-i18next';
-import { useReducedMotionConfig } from 'framer-motion';
 import { feetToMetresLabel, type TurnSpend } from '@/utils/turnEconomy';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { advanceTurn } from '@/utils/advanceTurn';
 import { addCombatants } from '@/utils/addCombatants';
 import { visibleTokenHp } from './map/tokenHitTest';
 import EndTurnButton from '@/components/campaign/EndTurnButton';
+import { useListFollowsTurn } from './useListFollowsTurn';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -189,10 +189,6 @@ function AddCombatantModal({ open, tokens, combatantIds, isDown, addingAll, onAd
 // CombatantRow
 // ---------------------------------------------------------------------------
 
-/** How long after the list was last scrolled by hand a passing turn leaves it alone. */
-const HAND_SCROLL_MS = 600;
-const justScrolled = (at: number): boolean => Date.now() - at < HAND_SCROLL_MS;
-
 /** What moved a combatant one place, which keeps the cursor after the move. */
 type MoveControl = 'grip' | 'up' | 'down';
 
@@ -237,7 +233,8 @@ interface CombatantRowProps {
   spend?: TurnSpend;
   /** The GM's "Give back" menu is open on this row. */
   givingBack: boolean;
-  onOpenGiveBack: (tokenId: string, x: number, y: number, byKeyboard: boolean) => void;
+  /** Press of the "Give back" button: opens its menu, or closes it when it is open. */
+  onGiveBack: (tokenId: string, opener: HTMLElement) => void;
   /** Double-clicking the row opens the combatant's character sheet. */
   hasSheet: boolean;
   /** Open the row's menu at a point; `byKeyboard` puts the cursor in it. */
@@ -334,9 +331,11 @@ function CombatantRow({
   entry, isActive, stillToAct, isPeeked, isGM, coarsePointer, canRoll, isDragOver, reorderHintId,
   onSetInitiative, onRoll, onRemove,
   onDragStart, onDragOver, onDrop, onDragEnd, onMove, isFirst, isLast,
-  hasMenu, hasSheet, onOpenMenu, onOpenSheet, spend, givingBack, onOpenGiveBack,
+  hasMenu, hasSheet, onOpenMenu, onOpenSheet, spend, givingBack, onGiveBack,
 }: CombatantRowProps) {
   const { t } = useTranslation();
+  // The compact layout draws the menus as sheets.
+  const compact = useCompactLayout();
   const [editing, setEditing] = useState(false);
   const [inputVal, setInputVal] = useState(entry.initiative !== null ? String(entry.initiative) : '');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -517,7 +516,7 @@ function CombatantRow({
             {name}
           </button>
         ) : (
-          <div className={`min-w-0 text-sm font-medium truncate ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
+          <div title={name} className={`min-w-0 text-sm font-medium truncate ${isActive ? 'text-accent-ink' : 'text-brand-ink'}`}>
             {name}
           </div>
         )}
@@ -587,15 +586,11 @@ function CombatantRow({
           {isGM && spend && (
             <button
               type="button"
-              data-give-back={entry.tokenId}
-              aria-haspopup="menu"
+              aria-haspopup={compact ? 'dialog' : 'menu'}
               aria-expanded={givingBack}
               aria-label={t('actionBar.restore.menu', { name })}
               title={t('actionBar.restore.menu', { name })}
-              onClick={(e) => {
-                const rect = e.currentTarget.getBoundingClientRect();
-                onOpenGiveBack(entry.tokenId, rect.left, rect.bottom, e.detail === 0);
-              }}
+              onClick={(e) => onGiveBack(entry.tokenId, e.currentTarget)}
               className="p-1 touch-target inline-flex items-center justify-center rounded-sm hover:bg-moss-green/10 text-stone-gray hover:text-brand-ink transition-colors"
             >
               <Undo2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -690,11 +685,20 @@ export default function InitiativeTracker() {
   // Drawn on the body, where the scrolling list cannot cut one off: a
   // combatant's own menu, what the GM gives back of its turn, and the party's
   // rest, which is no combatant's.
-  const [menu, setMenu] = useState<{ of: PanelMenu; tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number } | null>(null);
+  const [menu, setMenu] = useState<{ of: PanelMenu; tokenId: string; x: number; y: number; byKeyboard: boolean; opening: number; opener?: HTMLElement } | null>(null);
   const menuOpenings = useRef(0);
-  const openMenu = (of: PanelMenu, tokenId: string, x: number, y: number, byKeyboard: boolean) => {
+  const openMenu = (of: PanelMenu, tokenId: string, x: number, y: number, byKeyboard: boolean, opener?: HTMLElement) => {
     menuOpenings.current += 1;
-    setMenu({ of, tokenId, x, y, byKeyboard, opening: menuOpenings.current });
+    setMenu({ of, tokenId, x, y, byKeyboard, opening: menuOpenings.current, opener });
+  };
+  /** A button's own menu, under it: the cursor goes in as it opens and back as it closes, and a second press closes it. */
+  const toggleMenu = (of: 'giveBack' | 'partyRest', tokenId: string, opener: HTMLElement) => {
+    if (menu?.opener === opener) {
+      closeMenu();
+      return;
+    }
+    const rect = opener.getBoundingClientRect();
+    openMenu(of, tokenId, rect.left, rect.bottom, true, opener);
   };
   const [sheet, setSheet] = useState<{ character: Character; tokenId: string } | null>(null);
   const [characterRolls, setCharacterRolls] = useState<{ tokenId: string; characterId: string; x: number; y: number } | null>(null);
@@ -757,9 +761,9 @@ export default function InitiativeTracker() {
     setMenu(null);
     // From the keyboard, the cursor goes back to the button it came from.
     if (!opened?.byKeyboard) return;
-    const id = CSS.escape(opened.tokenId);
-    const from = opened.of === 'partyRest' ? '[data-party-rest]' : opened.of === 'giveBack' ? `[data-give-back="${id}"]` : `[data-combatant-name="${id}"]`;
-    scrollerRef.current?.querySelector<HTMLElement>(from)?.focus();
+    const from = opened.opener
+      ?? listRef.current?.querySelector<HTMLElement>(`[data-combatant-name="${CSS.escape(opened.tokenId)}"]`);
+    from?.focus();
   };
 
   /**
@@ -994,39 +998,19 @@ export default function InitiativeTracker() {
     if (target && document.activeElement !== target) target.focus();
   }, [combatState.combatants]);
 
-  // The combatant whose turn comes up is brought into view, with the one
-  // beside it, as the turn passes; so is the current one as the list is first
-  // shown. Nothing else moves the list, and a turn that passes under a hand
-  // that is scrolling, dragging a row or typing a value leaves it alone: the
-  // line above the list says whose turn it is. Only the list moves, never the
-  // page or a sheet around it, as scrollIntoView might.
-  const handScrolledAt = useRef(0);
-  const scrolledByHand = () => { handScrolledAt.current = Date.now(); };
-  const reducedMotion = useReducedMotionConfig();
-  const listShown = compact || !collapsed;
-  const turnTokenId = combatState.active ? combatState.currentTokenId : null;
-  const followedTurn = useRef<string | null>(null);
-  const showTurn = useEffectEvent((tokenId: string, smooth: boolean) => {
-    const scroller = scrollerRef.current;
-    const row = scroller?.querySelector(`[data-combatant-row="${CSS.escape(tokenId)}"]`);
-    if (!scroller || !row || dragTokenId.current !== null || justScrolled(handScrolledAt.current)) return;
-    if (document.activeElement instanceof HTMLInputElement && scroller.contains(document.activeElement)) return;
-    const box = scroller.getBoundingClientRect();
-    const at = row.getBoundingClientRect();
-    const above = at.top - at.height - box.top;
-    const below = at.bottom + at.height - box.bottom;
-    const by = above < 0 ? above : Math.max(0, below);
-    const top = Math.max(0, scroller.scrollTop + by);
-    if (top !== scroller.scrollTop) scroller.scrollTo({ top, behavior: smooth && !reducedMotion ? 'smooth' : 'auto' });
-  });
+  // A combatant that leaves takes its row, which then never says its drag has ended.
   useEffect(() => {
-    if (!listShown || turnTokenId === null) {
-      followedTurn.current = null;
-      return;
-    }
-    showTurn(turnTokenId, followedTurn.current !== null);
-    followedTurn.current = turnTokenId;
-  }, [listShown, turnTokenId]);
+    if (dragTokenId.current === null || combatState.combatants.some((c) => c.tokenId === dragTokenId.current)) return;
+    dragTokenId.current = null;
+    setDragOverTokenId(null);
+  }, [combatState.combatants]);
+
+  const scrolling = useListFollowsTurn({
+    scrollerRef,
+    shown: compact || !collapsed,
+    turnTokenId: combatState.active ? combatState.currentTokenId : null,
+    draggedRef: dragTokenId,
+  });
 
   const handleDragEnd = useCallback(() => {
     dragTokenId.current = null;
@@ -1121,10 +1105,7 @@ export default function InitiativeTracker() {
             {/* What scrolls: the list, and what is not needed on every turn. */}
             <div
               ref={scrollerRef}
-              onWheel={scrolledByHand}
-              onTouchMove={scrolledByHand}
-              // The scroll bar itself, not something in the list.
-              onPointerDown={(e) => { if (e.target === e.currentTarget) scrolledByHand(); }}
+              {...scrolling}
               className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-2"
             >
               {/* Combatant list */}
@@ -1155,7 +1136,7 @@ export default function InitiativeTracker() {
                       onMove={moveCombatant}
                       spend={combatState.active ? combatState.spend?.[entry.tokenId] : undefined}
                       givingBack={menu?.of === 'giveBack' && menu.tokenId === entry.tokenId}
-                      onOpenGiveBack={(tokenId, x, y, byKeyboard) => openMenu('giveBack', tokenId, x, y, byKeyboard)}
+                      onGiveBack={(tokenId, opener) => toggleMenu('giveBack', tokenId, opener)}
                       hasMenu={combatantMenuItems(entry).length > 0}
                       hasSheet={offersSheet(entry)}
                       onOpenMenu={(tokenId, x, y, byKeyboard) => openMenu('combatant', tokenId, x, y, byKeyboard)}
@@ -1195,14 +1176,10 @@ export default function InitiativeTracker() {
                   {!combatState.active && (
                     <button
                       type="button"
-                      data-party-rest
                       disabled={partyCharacterIds.length === 0}
-                      aria-haspopup="menu"
+                      aria-haspopup={compact ? 'dialog' : 'menu'}
                       aria-expanded={menu?.of === 'partyRest'}
-                      onClick={(e) => {
-                        const rect = e.currentTarget.getBoundingClientRect();
-                        openMenu('partyRest', '', rect.left, rect.bottom, e.detail === 0);
-                      }}
+                      onClick={(e) => toggleMenu('partyRest', '', e.currentTarget)}
                       className="w-full flex items-center justify-center gap-2 py-1.5 px-3 text-xs font-medium text-brand-ink border border-moss-green/30 rounded-lg hover:bg-moss-green/5 transition-colors disabled:opacity-50"
                     >
                       <Moon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1288,7 +1265,7 @@ export default function InitiativeTracker() {
       />
 
       {menu && (() => {
-        const place = { x: menu.x, y: menu.y, autoFocus: menu.byKeyboard, onClose: closeMenu };
+        const place = { x: menu.x, y: menu.y, autoFocus: menu.byKeyboard, onClose: closeMenu, opener: menu.opener };
         if (menu.of === 'partyRest') {
           const kinds: FlatMenuItem[] = (['short', 'long'] as const).map((kind) => ({
             kind: 'command', id: kind, label: t(`actionBar.rest.${kind}`), run: () => pickPartyRest(kind),

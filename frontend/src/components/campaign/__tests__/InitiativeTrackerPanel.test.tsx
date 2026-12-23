@@ -45,7 +45,7 @@ const classesOf = (el: Element | null) => (el as HTMLElement).className.split(/\
 beforeEach(() => {
   seat.role = 'GM';
   socket.emitCombatRestore.mockReset();
-  useGameStore.getState().setTokens(TEN.map((c) => token(c.tokenId)));
+  useGameStore.getState().setTokens(TEN.map((c) => ({ ...token(c.tokenId), name: c.name })));
   useGameStore.getState().setCombatState(fight());
 });
 afterEach(() => vi.restoreAllMocks());
@@ -75,20 +75,20 @@ describe("the turn's buttons", () => {
   });
 });
 
-describe('the combatant whose turn comes up', () => {
-  /** Rows 50 px tall in a list that shows 200 px, scrolled by `scrollTop`. */
-  function laidOut() {
-    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      const id = this.getAttribute('data-combatant-row');
-      const list = document.querySelector('[data-combatant-row]')?.closest('[class*="overflow-y-auto"]');
-      const top = id ? Number(id.slice(1)) * 50 - (list?.scrollTop ?? 0) : 0;
-      const height = id ? 50 : this === list ? 200 : 0;
-      return { top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
-    });
-    return vi.spyOn(Element.prototype, 'scrollTo').mockImplementation((() => undefined) as never);
-  }
-  const wentTo = (scrollTo: ReturnType<typeof laidOut>) => scrollTo.mock.calls.map(([to]) => (to as unknown as ScrollToOptions).top);
+/** Rows 50 px tall in a list that shows 200 px, scrolled by `scrollTop`. */
+function laidOut() {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const id = this.getAttribute('data-combatant-row');
+    const list = document.querySelector('[data-combatant-row]')?.closest('[class*="overflow-y-auto"]');
+    const top = id ? Number(id.slice(1)) * 50 - (list?.scrollTop ?? 0) : 0;
+    const height = id ? 50 : this === list ? 200 : 0;
+    return { top, height, bottom: top + height, left: 0, right: 0, width: 0, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+  });
+  return vi.spyOn(Element.prototype, 'scrollTo').mockImplementation((() => undefined) as never);
+}
+const wentTo = (scrollTo: ReturnType<typeof laidOut>) => scrollTo.mock.calls.map(([to]) => (to as unknown as ScrollToOptions).top);
 
+describe('the combatant whose turn comes up', () => {
   it('is brought into view with the one after it, and back at the top of a new round', () => {
     const scrollTo = laidOut();
     render(<InitiativeTracker />);
@@ -140,6 +140,85 @@ describe('the combatant whose turn comes up', () => {
   });
 });
 
+describe("the GM's own scrolling", () => {
+  /** The list as `laidOut` has it, scrolled to `top` as a browser says it. */
+  const scrolls = (top: number) => { scroller().scrollTop = top; fireEvent.scroll(scroller()); };
+
+  it('counts by the scroll bar or the keyboard, and not when it was the panel that scrolled', () => {
+    const scrollTo = laidOut();
+    render(<InitiativeTracker />);
+    put(fight({ currentTokenId: 't5' }));
+    expect(wentTo(scrollTo)).toEqual([150]);
+    scrolls(80);
+    scrolls(150);
+    put(fight({ currentTokenId: 't6' }));
+    expect(wentTo(scrollTo)).toEqual([150, 200]);
+
+    scrolls(200);
+    scrolls(20);
+    put(fight({ currentTokenId: 't7' }));
+    expect(scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts for as long as the scroll bar is held, moving or not', () => {
+    const scrollTo = laidOut();
+    render(<InitiativeTracker />);
+    const now = Date.now();
+    fireEvent.pointerDown(scroller());
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now + 5000);
+    put(fight({ currentTokenId: 't5' }));
+    expect(scrollTo).not.toHaveBeenCalled();
+    // Some browsers say nothing of the release until the pointer moves.
+    fireEvent.pointerMove(window, { buttons: 0 });
+    clock.mockReturnValue(now + 10000);
+    put(fight({ currentTokenId: 't6' }));
+    expect(wentTo(scrollTo)).toEqual([200]);
+  });
+
+  it('is not taken for a drag that ended because the dragged combatant left', () => {
+    const scrollTo = laidOut();
+    render(<InitiativeTracker />);
+    fireEvent.dragStart(rowOf('Foe 9'), { dataTransfer: { setData: vi.fn(), setDragImage: vi.fn(), effectAllowed: 'none' } });
+    put(fight({ currentTokenId: 't5' }));
+    expect(scrollTo).not.toHaveBeenCalled();
+    put(fight({ currentTokenId: 't5', combatants: TEN.slice(0, 9) }));
+    put(fight({ currentTokenId: 't6', combatants: TEN.slice(0, 9) }));
+    expect(wentTo(scrollTo)).toEqual([200]);
+  });
+});
+
+describe("the panel's menus", () => {
+  const press = (button: HTMLElement) => { fireEvent.mouseDown(button); fireEvent.click(button, { detail: 1 }); };
+
+  it('close on a second press of their button', () => {
+    render(<InitiativeTracker />);
+    const giveBack = screen.getByRole('button', { name: 'Give back for Foe 2' });
+    press(giveBack);
+    expect(screen.getByRole('menu', { name: 'Give back for Foe 2' })).toBeInTheDocument();
+    press(giveBack);
+    expect(screen.queryByRole('menu')).toBeNull();
+    press(giveBack);
+    press(screen.getByRole('button', { name: 'Give back for Foe 3' }));
+    expect(screen.getAllByRole('menu')).toHaveLength(1);
+    expect(screen.getByRole('menu', { name: 'Give back for Foe 3' })).toBeInTheDocument();
+  });
+
+  it('are walked with the arrow keys, Home and End', () => {
+    render(<InitiativeTracker />);
+    press(screen.getByRole('button', { name: 'Give back for Foe 2' }));
+    const menu = screen.getByRole('menu');
+    const items = screen.getAllByRole('menuitem');
+    expect(items[0]).toHaveFocus();
+    const goes = (key: string, to: number) => { fireEvent.keyDown(document.activeElement ?? menu, { key }); expect(items[to]).toHaveFocus(); };
+    goes('ArrowDown', 1);
+    goes('ArrowUp', 0);
+    goes('ArrowUp', items.length - 1);
+    goes('ArrowDown', 0);
+    goes('End', items.length - 1);
+    goes('Home', 0);
+  });
+});
+
 describe('a row', () => {
   it('has its name and value on one line, and what is left beside its buttons on the next', () => {
     render(<InitiativeTracker />);
@@ -169,10 +248,10 @@ describe('a row', () => {
     const opener = screen.getByRole('button', { name: 'Give back for Foe 9' });
     fireEvent.click(opener);
     expect(opener).toHaveAttribute('aria-expanded', 'true');
-    const item = screen.getByRole('button', { name: 'Reaction' });
+    const item = screen.getByRole('menuitem', { name: 'Reaction' });
     expect(scroller()).not.toContainElement(item);
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(screen.queryByRole('button', { name: 'Reaction' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Reaction' })).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
 });
@@ -186,5 +265,7 @@ describe('a masked creature, to a player', () => {
     render(<InitiativeTracker />);
     expect(screen.getByText('Unknown creature')).toBeInTheDocument();
     expect(screen.getByText(/turn/i)).toHaveTextContent('Unknown creature');
+    // A name cut short is whole in its tooltip.
+    expect(screen.getByText('Foe 1')).toHaveAttribute('title', 'Foe 1');
   });
 });

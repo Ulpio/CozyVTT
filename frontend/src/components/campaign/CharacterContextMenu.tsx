@@ -7,10 +7,12 @@
  * On the compact layout the same items are an action sheet
  * (compact/ActionSheet.tsx), which closes itself: the popover's closers, a
  * press anywhere else and its own Escape, are off there.
+ * Given the button it belongs to (`opener`), it is that button's menu to a
+ * screen reader, walked with the arrow keys, Home and End.
  */
 
 import { useTranslation } from 'react-i18next';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { MENU_ROW_CLASSES, commandLook, flipOntoScreen, type FlatMenuItem, type MenuAction } from '@/components/ui/menu';
 import FloatingLayer from '@/components/ui/FloatingLayer';
 import { menuOpened, menuShown, whenMenuOpens } from '@/components/ui/openMenus';
@@ -27,6 +29,8 @@ interface CharacterContextMenuProps {
   autoFocus?: boolean;
   /** What the menu is on, the character or the combatant, which names it as an action sheet. */
   title?: string;
+  /** The button whose menu it is. A press on it closes nothing here: the button's click does. */
+  opener?: HTMLElement;
 }
 
 export default function CharacterContextMenu({
@@ -36,6 +40,7 @@ export default function CharacterContextMenu({
   onClose,
   autoFocus = false,
   title,
+  opener,
 }: CharacterContextMenuProps) {
   const { t } = useTranslation();
   const compact = useCompactLayout();
@@ -82,7 +87,7 @@ export default function CharacterContextMenu({
   useEffect(() => {
     if (compact) return;
     const handleClickOutside = (event: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node) && !opener?.contains(event.target as Node)) {
         onClose();
       }
     };
@@ -91,7 +96,7 @@ export default function CharacterContextMenu({
     return () => {
       document.removeEventListener('mousedown', handleClickOutside);
     };
-  }, [onClose, compact]);
+  }, [onClose, compact, opener]);
 
   // Close on Escape, which is used up: the map hears keys after this and
   // would otherwise also put its tool away on the same press.
@@ -123,10 +128,27 @@ export default function CharacterContextMenu({
     return `${plain ? text : `${text} ${hover}`}${dims ? ` ${dims}` : ''}`;
   };
 
+  const walk = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const rows = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    const now = rows.findIndex((row) => row === document.activeElement);
+    const next = {
+      ArrowDown: (now + 1) % rows.length,
+      ArrowUp: (now <= 0 ? rows.length : now) - 1,
+      Home: 0,
+      End: rows.length - 1,
+    }[event.key];
+    if (next === undefined) return;
+    // The map moves its selection on these keys at the window.
+    event.preventDefault();
+    event.stopPropagation();
+    rows[next]?.focus();
+  };
+
   return (
     <FloatingLayer>
       <div
         ref={menuRef}
+        {...(opener ? { role: 'menu', 'aria-label': title, onKeyDown: walk } : {})}
         // Never taller than the screen on a touch screen: with a finger's
         // 44-pixel items a long menu scrolls inside, where it would run off the
         // bottom. A mouse's menu fits, and keeps the sides of a keyboard's
@@ -151,6 +173,7 @@ export default function CharacterContextMenu({
               return (
                 <button
                   key={item.id}
+                  role={opener ? 'menuitem' : undefined}
                   title={item.title}
                   disabled={item.busy?.active}
                   onClick={() => {
