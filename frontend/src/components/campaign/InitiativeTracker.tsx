@@ -483,7 +483,7 @@ function CombatantRow({
         {entry.imageUrl ? (
           <img
             src={entry.imageUrl}
-            alt={entry.name}
+            alt={name}
             // A picture is a drag of its own to a browser: on a touch screen
             // only the grip drags.
             draggable={coarsePointer ? false : undefined}

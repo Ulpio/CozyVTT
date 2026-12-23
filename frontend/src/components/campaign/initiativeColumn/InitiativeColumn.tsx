@@ -23,7 +23,7 @@ function Portrait({ row }: { row: InitiativeRow }) {
       aria-hidden="true"
       className="h-8 w-8 shrink-0 rounded-full border border-moss-green/30 bg-soft-cream flex items-center justify-center text-sm font-semibold text-brand-ink"
     >
-      {row.name.trim().charAt(0).toUpperCase()}
+      {row.initial}
     </span>
   );
 }
