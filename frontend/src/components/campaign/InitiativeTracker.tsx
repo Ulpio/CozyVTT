@@ -1050,6 +1050,8 @@ export default function InitiativeTracker() {
           )
         ) : (
         <button
+          type="button"
+          aria-expanded={!collapsed}
           onClick={() => setCollapsed((c) => !c)}
           className="w-full flex items-center justify-between px-4 py-3 bg-parchment/40 hover:bg-parchment/60 transition-colors"
         >
@@ -1207,9 +1209,10 @@ export default function InitiativeTracker() {
                         <button
                           onClick={handleEnd}
                           className="flex items-center justify-center gap-1.5 py-1.5 px-3 text-xs font-semibold border border-danger/30 text-danger-ink rounded-lg hover:bg-danger/10 transition-colors"
+                          aria-label={t('initiative.endTooltip')}
                           title={t('initiative.endTooltip')}
                         >
-                          <XCircle className="w-3.5 h-3.5" />
+                          <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
                         </button>
                       </>
                     )}

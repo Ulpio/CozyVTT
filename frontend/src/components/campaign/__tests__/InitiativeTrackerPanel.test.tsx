@@ -1,7 +1,7 @@
 /** The tracker in a long fight: what its buttons are called, and what a masked creature is. */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import InitiativeTracker from '../InitiativeTracker';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatantEntry, CombatState, Token } from '@/types';
@@ -38,6 +38,18 @@ beforeEach(() => {
   useGameStore.getState().setCombatState(fight());
 });
 afterEach(() => vi.restoreAllMocks());
+
+describe("the turn's buttons", () => {
+  it('are named, icon and all, and the heading says whether it is open', () => {
+    render(<InitiativeTracker />);
+    for (const button of screen.getAllByRole('button')) expect(button).toHaveAccessibleName();
+    expect(screen.getByRole('button', { name: 'End combat' })).toHaveAttribute('aria-label', 'End combat');
+    const heading = screen.getByRole('button', { name: /Initiative Tracker/ });
+    expect(heading).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(heading);
+    expect(heading).toHaveAttribute('aria-expanded', 'false');
+  });
+});
 
 describe('a masked creature, to a player', () => {
   it('is an unknown creature in the list, the turn line and the picture', () => {
