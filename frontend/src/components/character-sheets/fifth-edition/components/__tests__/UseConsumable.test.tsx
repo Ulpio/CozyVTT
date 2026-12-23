@@ -14,9 +14,10 @@ const h = vi.hoisted(() => ({
   list: vi.fn(),
   resolve: vi.fn(),
   kind: 'consumable',
+  epoch: 1,
 }));
 vi.mock('@/contexts/CampaignContext', () => ({ useOptionalCampaign: () => h.table, useCampaign: () => h.table }));
-vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => (h.socket ? { socket: h.socket } : null) }));
+vi.mock('@/contexts/WebSocketContext', () => ({ useOptionalWebSocket: () => (h.socket ? { socket: h.socket, joinedEpoch: h.epoch } : null) }));
 vi.mock('@/services/actions.service', () => ({ actionsService: { list: (...a: unknown[]) => h.list(...a), resolve: (...a: unknown[]) => h.resolve(...a) } }));
 vi.mock('@/services/api', () => {
   const effects = [{ id: 'h', when: { on: 'use', cost: 'action' }, if: [], do: { do: 'heal', amount: '5', temporary: false }, limit: { kind: 'always' } }];
@@ -92,6 +93,16 @@ describe('using a consumable from the backpack', () => {
       await cast();
       expect(h.resolve).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it('is offered once the connection comes back, when the first list was lost', async () => {
+    h.list.mockResolvedValue(null);
+    await show();
+    expect(button()).toBeNull();
+    h.list.mockResolvedValue({ options: [potion] });
+    h.epoch += 1;
+    act(() => { useGameStore.getState().setTokens([token({ id: 't1', characterId: 'c1' })], 'map-1'); });
+    expect(await screen.findByRole('button', { name: /^Usar/ })).toBeEnabled();
   });
 
   it('selects the token for the GM', async () => {

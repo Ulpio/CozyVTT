@@ -1,8 +1,10 @@
 // ============================================
 // What the actor can do, as the server lists it
 //
-// Fetched again when the actor token changes or `refreshKey` does (the
-// character's sheet updated: a spell learned, a slot spent). While what is
+// Fetched again when the actor token changes, when the connection comes back
+// to the campaign or when `refreshKey` changes (the character's sheet updated:
+// a spell learned, a slot spent). A list that fails is no empty one: the last
+// for the same actor stands, or none has come yet. While what is
 // listed has a recharge on it, also whenever the token object itself is new
 // (the map sent again): a player is never sent the spent mark, so this is how
 // their button follows the GM's roll. An answer for an actor no longer shown
@@ -13,6 +15,7 @@
 // ============================================
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import socketClient from '@/services/socket';
 import type { CampaignItemChanged } from '@/types/campaignItems';
 import { actionsService } from '@/services/actions.service';
@@ -61,6 +64,7 @@ export function useActionList(
   refreshKey: string | number | undefined,
   token?: object,
 ): { options: ActionOption[]; combat?: ActionCombatTurn; loading?: true } {
+  const joinedEpoch = useOptionalWebSocket()?.joinedEpoch;
   const [answer, setAnswer] = useState<{ key: string; list: ActionList } | null>(null);
   const key = `${mapId}:${actorTokenId}`;
   const list = answer && answer.key === key ? answer.list : null;
@@ -77,10 +81,10 @@ export function useActionList(
     if (!mapId || !actorTokenId) return;
     let live = true;
     actionsService.list(mapId, actorTokenId)
-      .then((listed) => { if (live) setAnswer({ key, list: listed }); })
-      .catch(() => { if (live) setAnswer({ key, list: { options: [] } }); });
+      .then((listed) => { if (live && listed) setAnswer({ key, list: listed }); })
+      .catch(() => { /* As for no list. */ });
     return () => { live = false; };
-  }, [mapId, actorTokenId, key, refreshKey, tokenSeen]);
+  }, [mapId, actorTokenId, key, refreshKey, tokenSeen, joinedEpoch]);
 
   if (!list) return { options, loading: true };
   return list.combat ? { options, combat: list.combat } : { options };

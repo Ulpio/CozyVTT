@@ -10,7 +10,8 @@
 // campaign that is not 5e (the server resolves 5e sheets only) has no bar.
 //
 // `useActorSheet` reads the sheet of a character actor (its AC, its spell
-// slots, its checks), kept current from the table's live updates. Only the
+// slots, its checks), kept current from the table's live updates, and read
+// again when the connection comes back, for those missed. Only the
 // actor's own sheet is ever read, never another token's numbers.
 // ============================================
 
@@ -19,6 +20,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useGameStore } from '@/stores/gameStore';
 import { useActionStore } from '@/stores/actionStore';
+import { useOptionalWebSocket } from '@/contexts/WebSocketContext';
 import { api } from '@/services/api';
 import socketClient from '@/services/socket';
 import { optionalStorage } from '@/utils/optionalStorage';
@@ -115,6 +117,7 @@ export function useBarActor(): BarActor | null {
 
 /** The sheet of a character actor, fetched and kept current; null for an NPC or while unread. */
 export function useActorSheet(characterId: string | null): Character | null {
+  const joinedEpoch = useOptionalWebSocket()?.joinedEpoch;
   const [sheet, setSheet] = useState<{ id: string; character: Character } | null>(null);
 
   useEffect(() => {
@@ -137,7 +140,7 @@ export function useActorSheet(characterId: string | null): Character | null {
       socketClient.off('character.updated', onUpdated);
       socketClient.off('character.hp.updated', onHp);
     };
-  }, [characterId]);
+  }, [characterId, joinedEpoch]);
 
   return sheet && sheet.id === characterId ? sheet.character : null;
 }

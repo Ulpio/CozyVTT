@@ -10,10 +10,10 @@ import socketClient from './socket';
 import type { ActionList, ActionRequest, ActionResolveAck, ActionRollMode, PendingSaveCard, PromptAnswerAck } from '@/types/actions';
 
 export const actionsService = {
-  /** What the token can do and, in a fight, its turn; no options when the server refuses or does not answer. */
-  async list(mapId: string, actorTokenId: string): Promise<ActionList> {
+  /** What the token can do and, in a fight, its turn; null when the server refuses or does not answer, which is no empty list. */
+  async list(mapId: string, actorTokenId: string): Promise<ActionList | null> {
     const answer = await socketClient.listActions({ mapId, actorTokenId });
-    if (!answer.ok) return { options: [] };
+    if (!answer.ok) return null;
     return answer.combat ? { options: answer.options, combat: answer.combat } : { options: answer.options };
   },
 

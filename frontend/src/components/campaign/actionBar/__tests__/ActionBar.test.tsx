@@ -382,10 +382,12 @@ describe('the rest of the bar', () => {
     expect(await screen.findByText('Nothing to do with this token.')).toBeInTheDocument();
   });
 
-  it('survives a refused list', async () => {
+  it('never takes a list that failed for an empty one', async () => {
     h.list.mockRejectedValue(new Error('403'));
     render(<ActionBar />);
-    expect(await screen.findByText('Nothing to do with this token.')).toBeInTheDocument();
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(h.list).toHaveBeenCalled();
+    expect(screen.queryByText('Nothing to do with this token.')).toBeNull();
   });
 
   it('names the checks in the app language', async () => {
