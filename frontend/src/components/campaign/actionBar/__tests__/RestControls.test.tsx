@@ -114,6 +114,24 @@ describe('RestControls', () => {
 });
 
 describe('ActorSummary', () => {
+  it('leaves an open rest, and the dice chosen in it, behind when the bar goes to another character', () => {
+    const hitDice = [{ class: 'Fighter', die: 'd10', maximum: 3, remaining: 2 }];
+    const summary = (id: string) => <ActorSummary token={token({ id })} hp={null} ac={null} restFor={{ characterId: `c-${id}`, hitDice, con: 2 }} />;
+    const { rerender } = render(summary('ana'));
+    fireEvent.click(screen.getByRole('button', { name: 'Short rest' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Spend/ }));
+    rerender(summary('beto'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Short rest' }));
+    expect(screen.queryByText('spending 1')).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Long rest' }));
+    expect(screen.getByRole('button', { name: 'Take the long rest' })).toBeInTheDocument();
+    rerender(summary('ana'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(takeRest).not.toHaveBeenCalled();
+  });
+
   it('carries the rest buttons of the actor', () => {
     render(<ActorSummary token={token({ id: 't' })} hp={null} ac={null} restFor={{ characterId: 'c1' }} />);
     expect(screen.getByRole('button', { name: 'Short rest' })).toBeInTheDocument();

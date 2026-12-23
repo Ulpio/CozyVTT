@@ -29,10 +29,14 @@ interface RestControlsProps {
 
 const buttonClass = 'min-h-9 rounded-cozy border border-moss-green/30 px-3 text-sm text-ink-muted transition-colors hover:bg-moss-green/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-brand aria-disabled:cursor-not-allowed aria-disabled:opacity-50 disabled:cursor-not-allowed disabled:opacity-50';
 
-/** Nothing where there is no table to rest at (the Characters page has no socket). */
+/**
+ * Nothing where there is no table to rest at (the Characters page has no
+ * socket). The panel is the character's: an open question, or hit dice chosen,
+ * for one never pass to another as the bar changes character.
+ */
 export default function RestControls(props: RestControlsProps) {
   const socket = useOptionalWebSocket()?.socket;
-  return socket ? <RestPanel {...props} socket={socket} /> : null;
+  return socket ? <RestPanel key={props.characterId} {...props} socket={socket} /> : null;
 }
 
 function RestPanel({ characterId, hitDice = [], con = 0, socket }: RestControlsProps & { socket: NonNullable<ReturnType<typeof useOptionalWebSocket>>['socket'] }) {
