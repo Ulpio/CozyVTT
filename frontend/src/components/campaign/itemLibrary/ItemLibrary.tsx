@@ -99,10 +99,13 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   // Each load is numbered and only the newest answer is shown: the two lists can answer out of order.
   const loadSeq = useRef(0);
+  /** The items that left the list since it was last asked for: an answer on its way may still have them. */
+  const gone = useRef(new Set<string>());
   /** `made`, an item just saved, is in the list whatever the answer says: the filters may leave it out. */
   const load = useCallback(async (asked: Asked, made?: CampaignItem) => {
     const seq = ++loadSeq.current;
     lastAsked.current = asked;
+    gone.current.clear();
     setIsLoading(true);
     setListed(false);
     setError(null);
@@ -115,7 +118,8 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         ...(asked.archived ? { archived: true } : {}),
       });
       if (seq !== loadSeq.current) return;
-      setItems(made ? withItem(result.items, made) : [...result.items].sort(byNamePt));
+      const all = made ? withItem(result.items, made) : [...result.items].sort(byNamePt);
+      setItems(all.filter((i) => !gone.current.has(i.id)));
       setListed(true);
     } catch {
       if (seq === loadSeq.current) setError(t('items.library.loadFailed'));
@@ -156,6 +160,17 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     void load(asked, item);
   };
 
+  /** Takes an item out of the list it was in: the active one when archived, the archived one when restored. */
+  const takeOut = (id: string, fromArchived: boolean) => {
+    if (lastAsked.current.archived !== fromArchived) {
+      // The other list is shown since, and may have been read before the item was in it.
+      void load(lastAsked.current);
+      return;
+    }
+    gone.current.add(id);
+    setItems((list) => list.filter((i) => i.id !== id));
+  };
+
   const showArchived = (next: boolean) => {
     setItems([]);
     ask({ archived: next });
@@ -187,7 +202,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     setError(null);
     try {
       await api.restoreCampaignItem(campaignId, item.id);
-      setItems((list) => list.filter((i) => i.id !== item.id));
+      takeOut(item.id, true);
       showToast(t('items.library.restored', { name: item.name }), 'success');
     } catch (err) {
       setError(apiErrorMessage(err) || t('items.library.failed'));
@@ -217,7 +232,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     setError(null);
     try {
       await api.archiveCampaignItem(campaignId, item.id);
-      setItems((list) => list.filter((i) => i.id !== item.id));
+      takeOut(item.id, false);
       showToast(t('items.library.archived', { name: item.name }), 'success');
     } catch (err) {
       setError(apiErrorMessage(err) || t('items.library.failed'));

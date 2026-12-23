@@ -561,6 +561,43 @@ describe('an item just made, and the list still on its way', () => {
     await waitFor(() => expect(rowOf('Lâmina da Vigília')).toHaveFocus());
   });
 
+  it('leaves out an item archived while it was on its way, and shows it among the archived', async () => {
+    const user = userEvent.setup();
+    const [blade, ring] = [item(), item({ id: 'ring', name: 'Anel do Sereno' })];
+    const again = later<List>();
+    api.listCampaignItems.mockResolvedValueOnce({ items: [blade, ring] }).mockReturnValueOnce(again.promise);
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Anel do Sereno')).getByRole('button', { name: 'Duplicar' }));
+    await screen.findByText(/cópia/);
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Arquivar' }));
+    await user.click(within(screen.getByRole('dialog', { name: /Arquivar/ })).getByRole('button', { name: 'Arquivar' }));
+    await waitFor(() => expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument());
+    again.resolve({ items: [blade, ring] });
+    await waitFor(() => expect(within(screen.getByRole('heading', { name: 'Biblioteca de itens' }).parentElement!).getByText(/itens/, { selector: 'span' })).toBeInTheDocument());
+    expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument();
+    expect(screen.getByText('Anel do Sereno')).toBeInTheDocument();
+    api.listCampaignItems.mockResolvedValue({ items: [blade] });
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    expect(await screen.findByText('Lâmina da Vigília')).toBeInTheDocument();
+  });
+
+  it('asks again for the archived items when one is archived after they were asked for', async () => {
+    const user = userEvent.setup();
+    const done = later<unknown>();
+    api.archiveCampaignItem.mockReturnValueOnce(done.promise);
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Arquivar' }));
+    await user.click(within(screen.getByRole('dialog', { name: /Arquivar/ })).getByRole('button', { name: 'Arquivar' }));
+    api.listCampaignItems.mockResolvedValue({ items: [] });
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    await screen.findByText(/Nenhum item/);
+    api.listCampaignItems.mockResolvedValue({ items: [item()] });
+    done.resolve({});
+    expect(await screen.findByText('Lâmina da Vigília')).toBeInTheDocument();
+  });
+
   it('does not put a duplicate among the archived items shown since', async () => {
     const user = userEvent.setup();
     const copy = later<{ item: CampaignItem }>();
