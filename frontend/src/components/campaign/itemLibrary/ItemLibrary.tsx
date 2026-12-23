@@ -289,7 +289,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         <div className="flex items-center gap-3 px-5 py-4 border-b border-moss-green/20 bg-parchment/60 sticky top-0 z-10">
           <Gem className="w-5 h-5 text-brand-ink shrink-0" aria-hidden="true" />
           <SlideOverTitle className="flex-1 text-base font-bold text-brand-ink">{t('items.library.title')}</SlideOverTitle>
-          {(!filtering || editing !== null || examples) && <span className="text-xs text-stone-gray/60">{t('items.library.count', { count: items.length })}</span>}
+          {!filtering && listed && <span className="text-xs text-stone-gray/60">{t('items.library.count', { count: items.length })}</span>}
           <SlideOverClose className="btn-secondary p-1.5 shrink-0" iconClassName="w-4 h-4" title={t('items.library.close')} />
         </div>
 
@@ -350,7 +350,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
               )}
               {/* Always there, so that what a filter leaves is read out. */}
               <div className={cn('flex basis-full items-center gap-3 text-xs', !filtering && 'sr-only')}>
-                <span role="status" className="text-stone-gray">{filtering && !isLoading ? t('items.library.found', { count: items.length }) : ''}</span>
+                <span role="status" className="text-stone-gray">{filtering && listed ? t('items.library.found', { count: items.length }) : ''}</span>
                 {filtering && (
                   <button type="button" onClick={reset} className="text-brand-ink underline hover:text-brand-ink/80">{t('items.library.reset')}</button>
                 )}

@@ -572,3 +572,31 @@ it.each([['FAITHFUL', true], ['FLEXIBLE', false]] as const)('previews the weight
   const preview = within(screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }));
   expect(preview.queryAllByText(/^Peso/)).toHaveLength(shows ? 1 : 0);
 });
+
+describe('how many items there are', () => {
+  const header = () => screen.getByRole('heading', { name: 'Biblioteca de itens' }).parentElement!;
+
+  it('is not said by the filtered list while the editor or the examples are open', async () => {
+    const user = userEvent.setup();
+    open();
+    await waitFor(() => expect(header()).toHaveTextContent('2 itens'));
+    api.listCampaignItems.mockResolvedValue({ items: [item()] });
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'weapon');
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    expect(header()).not.toHaveTextContent(/\d/);
+    await user.click(screen.getByRole('button', { name: 'Voltar à biblioteca' }));
+    await user.click(screen.getByRole('button', { name: 'Editar' }));
+    expect(header()).not.toHaveTextContent(/\d/);
+  });
+
+  it('is not said of the older list when a filter could not be asked for', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    api.listCampaignItems.mockRejectedValueOnce(new Error('offline'));
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'cloak');
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
+});
