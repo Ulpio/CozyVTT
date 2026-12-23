@@ -12,6 +12,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor, within, cleanup } from '@testing-library/react';
 import { SHORT_SCREEN_QUERY, SIDEWAYS_QUERY } from '@/constants/layout';
+import i18n from '@/i18n';
+import { inPortuguese } from '@/test/inPortuguese';
+import { MAP_FOCUS_ID } from '@/utils/focusMap';
 import type { CampaignMap, Token } from '@/types';
 
 const h = vi.hoisted(() => ({
@@ -232,11 +235,20 @@ describe('what the banner says beyond the two buttons', () => {
   });
 
   it('tells a screen reader when preparing starts and ends, and puts the keyboard on the map', () => {
-    const view = render(<><div role="application" aria-label="Map" tabIndex={0} /><PreparingBanner /></>);
+    const view = render(<><div id={MAP_FOCUS_ID} role="application" aria-label="Map" tabIndex={0} /><PreparingBanner /></>);
     expect(screen.getByRole('status')).toHaveTextContent('Preparing Crypt. The table is on Village.');
     h.preparing = false;
-    view.rerender(<><div role="application" aria-label="Map" tabIndex={0} /><PreparingBanner /></>);
+    view.rerender(<><div id={MAP_FOCUS_ID} role="application" aria-label="Map" tabIndex={0} /><PreparingBanner /></>);
     expect(screen.getByRole('status')).toHaveTextContent("Back on the table's map, Village.");
     expect(document.activeElement).toBe(screen.getByRole('application', { name: 'Map' }));
   });
+
+  it('puts the keyboard on the map in Portuguese too', () => inPortuguese(() => {
+    const map = <div id={MAP_FOCUS_ID} role="application" aria-label={i18n.t('mapView.map')} tabIndex={0} />;
+    const view = render(<>{map}<PreparingBanner /></>);
+    h.preparing = false;
+    view.rerender(<>{map}<PreparingBanner /></>);
+    expect(screen.getByRole('application')).toHaveAccessibleName('Mapa');
+    expect(screen.getByRole('application')).toHaveFocus();
+  }));
 });

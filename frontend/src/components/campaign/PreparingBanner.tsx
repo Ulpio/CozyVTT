@@ -35,6 +35,7 @@ import Button from '@/components/ui/Button';
 import Modal from '@/components/ui/Modal';
 import { dialogOpened, nextOpening } from '@/components/campaign/compact/sheetHistory';
 import { apiErrorMessage } from '@/utils/errors';
+import { focusMap } from '@/utils/focusMap';
 import TokenTransferConfirmation from './TokenTransferConfirmation';
 
 /** Why preparing ended, as the GM is told. */
@@ -52,11 +53,6 @@ export function preparingEndedMessage(ended: PreparingEnded): string {
  */
 export function preparingHoldsBack(compact: boolean, isPreparing: boolean): boolean {
   return compact && isPreparing;
-}
-
-/** Put the keyboard on the map, which takes its keys. */
-function focusTheMap() {
-  document.querySelector<HTMLElement>('[role="application"][aria-label="Map"]')?.focus({ preventScroll: true });
 }
 
 export default function PreparingBanner() {
@@ -114,7 +110,7 @@ export default function PreparingBanner() {
       setAnnouncement(tableName ? i18n.t('session.preparing.backOnNamed', { name: tableName }) : i18n.t('session.preparing.backOn'));
       // The banner held the keyboard, and has gone: it goes to the map.
       const focused = document.activeElement;
-      if (!focused || focused === document.body || !focused.isConnected) focusTheMap();
+      if (!focused || focused === document.body || !focused.isConnected) focusMap();
     }
     wasPreparing.current = isPreparing;
   }, [isPreparing, viewedName, tableName, tableWords]);
