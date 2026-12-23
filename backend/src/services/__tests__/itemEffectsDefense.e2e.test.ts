@@ -45,6 +45,7 @@ const SPELLS: [string, string, object][] = [
   ['onda', 'Onda', { save: 'str', halfOnSave: true, targets: 2, damage: [{ dice: '2d6', type: 'fogo' }] }],
   ['dardos', 'Dardos', { autoHit: true, damage: [{ dice: '1d4+1', type: 'energia' }], rays: { count: 2 } }],
   ['dreno', 'Dreno', { attack: 'melee', damage: [{ dice: '3d6', type: 'necrótico' }], selfHeal: 'half-damage' }],
+  ['dreno-duplo', 'Dreno Duplo', { attack: 'melee', damage: [{ dice: '1d6', type: 'necrótico' }], selfHeal: 'half-damage', targets: 2 }],
   ['cura', 'Cura', { healing: '1d8' }],
 ];
 
@@ -277,6 +278,17 @@ describe('defenses', () => {
     expect([(await hp(allyId)).current, (await hp(heroId)).current]).toEqual([40, 13]);
     ok(await undoAction(campaignId, gm, out.messageId));
     expect((await hp(heroId)).current).toBe(10);
+  });
+
+  it('a draining touch heals by its own damage, not by what an item adds, of its type or not', async () => {
+    const adds = (id: string, damageType: string) => effect(id, { do: 'extraDamage', dice: '1d6', damageType }, onHit);
+    await setSheet(heroId, { ...sheetWith([await ring('Anel', adds('n', 'necrotic'), adds('f', 'fire'))]), hp: { current: 10, maximum: 40, temporary: 0 } });
+    const out = ok(await cast('dreno-duplo', ['near', 'ally'], seq(15, 5, 6, 6, 15, 3, 6, 6)));
+    expect(out.card.targets.map(total)).toEqual([17, 15]);
+    expect(out.card.selfHealing).toBe(4);
+    expect((await hp(heroId)).current).toBe(14);
+    ok(await undoTarget(campaignId, gm, { messageId: out.messageId, targetTokenId: 'ally' }));
+    expect((await hp(heroId)).current).toBe(12);
   });
 });
 

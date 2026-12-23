@@ -506,6 +506,14 @@ export type DealtBy = Pick<MomentContext, 'target' | 'distanceFeet'>;
 /** What a part of damage took from its target. */
 export const takenOf = (part: DamagePart): number => part.taken?.total ?? part.total;
 
+/**
+ * What a target took of the action's own damage: a part an item or a class
+ * feature brought is labelled with its name. A fixed bonus to the damage roll
+ * is in the action's own line, and counts.
+ */
+export const ownDamageTaken = (parts: DamagePart[] = []): number =>
+  parts.reduce((sum, part) => sum + (part.label === undefined ? takenOf(part) : 0), 0);
+
 /** What running states resist, as the items' defenses are told. */
 const stateDefenses = (states: ActorFeature[] = []): ReturnType<typeof damageDefenses> => states.flatMap((state) =>
   (state.action.resists?.damageTypes ?? []).map((damageType) => ({

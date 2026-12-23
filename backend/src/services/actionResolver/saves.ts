@@ -76,6 +76,7 @@ import {
   markSeenBy,
   maskFor,
   newEntry,
+  ownDamageTaken,
   onlookersIn,
   refuse,
   rolesIn,
@@ -545,8 +546,8 @@ export async function resolveTargetedAction(
       // Each target's hits land together; one missed by every ray still shows its hit points.
       for (const entry of entries.values()) {
         const { token, distanceFeet } = picked.find((p) => p.token.id === entry.tokenId)!;
-        const taken = takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: attacker, distanceFeet });
-        if (dealt.has(token.id)) dealt.set(token.id, taken);
+        takeDamage(entry, token, sheetOf(token), entry.damage ?? [], edits, undo, { target: attacker, distanceFeet });
+        if (dealt.has(token.id)) dealt.set(token.id, ownDamageTaken(entry.damage));
       }
       // A hit that forces a save: the save's damage is rolled once, and each hit target saves.
       if (spec.onHitSave && dealt.size > 0) {
@@ -558,7 +559,7 @@ export async function resolveTargetedAction(
           startSave(entries.get(tokenId)!, token, sheetOf(token), effect, magicResistance(token), { target: attacker, distanceFeet: distanceOf(tokenId) }, card, edits, rng);
         }
       }
-      // A draining touch heals its caster by half the damage it dealt.
+      // A draining touch heals its caster by half the damage it dealt itself, not what items and features added.
       if (spec.selfHeal === 'half-damage' && dealt.size > 0) {
         const healing = Math.floor([...dealt.values()].reduce((s, n) => s + n, 0) / 2);
         card.selfHealing = healing;

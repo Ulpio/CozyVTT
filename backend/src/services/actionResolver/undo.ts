@@ -32,7 +32,7 @@ import {
   restoreHitPoints,
   sameJson,
   setCondition,
-  takenOf,
+  ownDamageTaken,
   withCardLocked,
   writeSheets,
   writeTokens,
@@ -306,7 +306,7 @@ function takeBackDrain(card: ActionCard, targetTokenId: string, healed: ActionCa
   const target = card.targets.find((t) => t.tokenId === targetTokenId);
   if (!target?.damage?.length) return true;
   const standing = card.targets.filter((t) => t.tokenId !== targetTokenId && !t.undoneAt);
-  const dealt = standing.flatMap((t) => t.damage ?? []).reduce((sum, d) => sum + takenOf(d), 0);
+  const dealt = standing.reduce((sum, t) => sum + ownDamageTaken(t.damage), 0);
   // What the actor's items healed it goes back with the whole card, as their uses do.
   const byItems = (card.itemHealing ?? []).reduce((sum, h) => sum + (h.temporary ? 0 : h.gained), 0);
   const left = Math.min(healed.after.current, healed.before.current + Math.floor(dealt / 2) + byItems);
