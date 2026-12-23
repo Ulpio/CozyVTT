@@ -163,7 +163,7 @@ async function spentLibrary(tx: Prisma.TransactionClient, campaignId: string, sh
 /** Gives back the library items' uses that recharge on this rest; returns the items by name, and what each effect holds. */
 function restItems(held: HeldSheet, library: Map<string, LibraryEffects>, kind: 'short' | 'long'): { names: string[]; usesMax: Record<string, number> } {
   const after = rechargeItems(inventoryOf(held), library, kind);
-  if (after.names.length > 0) {
+  if (after.changed) {
     held.data.inventory = after.inventory;
     held.changed = true;
   }

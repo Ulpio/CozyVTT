@@ -105,6 +105,20 @@ describe('a rest recharges the library items', () => {
     expect((await rest('short')).card.extraText).toBe('Aldra: nada a recuperar');
   });
 
+  it('drops the count of the charges of the item when no effect shares them any more, without a word, and its undo brings it back', async () => {
+    const own = await libraryItem('Cajado mudado');
+    const shares = { kind: 'charges', max: 10, recharge: 'none', shared: true };
+    const still = await libraryItem('Cajado', { effects: [{ id: 'a', when: { on: 'always' }, if: [], do: { do: 'note', text: 'x' }, limit: shares }] });
+    const staff = (id: string, campaignItemId: string) => ({ id, name: 'Cajado', quantity: 1, campaignItemId, effectUses: { '*': 7 } });
+    await setInventory([staff('mudado', own), staff('igual', still)]);
+    const out = await rest('short');
+    expect(await entry('mudado')).not.toHaveProperty('effectUses');
+    expect((await entry('igual')).effectUses).toEqual({ '*': 7 });
+    expect(out.card.extraText).toBe('Aldra: nada a recuperar');
+    await undo(out.messageId);
+    expect((await entry('mudado')).effectUses).toEqual({ '*': 7 });
+  });
+
   it("leaves alone another campaign's item and an effect the item no longer has", async () => {
     const ring = await libraryItem('Anel');
     const foreign = await libraryItem('Anel alheio', { campaignId: otherCampaignId });
