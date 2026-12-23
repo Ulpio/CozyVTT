@@ -36,7 +36,7 @@ import {
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
-import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useGameStore } from '@/stores/gameStore';
+import { useTokenListIgnoringMovement, useCombatState, usePeekTokenId, useCharacterHp, useGameStore } from '@/stores/gameStore';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useToast } from '@/contexts/ToastContext';
 import { tableRollOf, useTableRoll } from '@/hooks/useTableRoll';
@@ -65,6 +65,8 @@ import { useTranslation } from 'react-i18next';
 import { feetToMetresLabel, type TurnSpend } from '@/utils/turnEconomy';
 import { actionErrorKey } from '@/utils/actionTargeting';
 import { advanceTurn } from '@/utils/advanceTurn';
+import { addCombatants } from '@/utils/addCombatants';
+import { visibleTokenHp } from './map/tokenHitTest';
 import EndTurnButton from '@/components/campaign/EndTurnButton';
 
 // ---------------------------------------------------------------------------
@@ -85,7 +87,8 @@ function dispositionIcon(entry: CombatantEntry) {
 }
 
 // ---------------------------------------------------------------------------
-// AddCombatantModal — GM picks a map token to add to initiative
+// AddCombatantModal — GM picks a map token to add to initiative, or adds the
+// shown creatures and characters all at once
 // ---------------------------------------------------------------------------
 
 /** What each kind of token is called where a list names it (keys under initiative.tokenType). */
@@ -99,16 +102,41 @@ interface AddCombatantModalProps {
   open: boolean;
   tokens: Token[];
   combatantIds: Set<string>;
+  /** A creature at 0 hit points, which "Add all" leaves out. */
+  isDown: (token: Token) => boolean;
+  /** "Add all" is on its way: nothing else is added until it ends. */
+  addingAll: boolean;
   onAdd: (token: Token) => void;
+  onAddAll: (tokens: Token[]) => void;
   onClose: () => void;
 }
 
-function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCombatantModalProps) {
+function AddCombatantModal({ open, tokens, combatantIds, isDown, addingAll, onAdd, onAddAll, onClose }: AddCombatantModalProps) {
   const { t: tr } = useTranslation();
-  const available = tokens.filter((t) => !combatantIds.has(t.id) && t.visible);
+  const outside = tokens.filter((t) => !combatantIds.has(t.id));
+  const available = outside.filter((t) => t.visible);
+  const objects = available.filter((t) => t.type === TokenType.OBJECT);
+  const down = available.filter((t) => t.type !== TokenType.OBJECT && isDown(t));
+  const everyone = available.filter((t) => !objects.includes(t) && !down.includes(t));
+  const offersAll = everyone.length > 1 || addingAll;
+  const hiddenCount = outside.length - available.length;
 
   return (
     <Modal open={open} onClose={onClose} title={tr('initiative.addCombatant')} size="sm">
+      {(offersAll || hiddenCount > 0) && (
+        <div className="mb-3 space-y-2">
+          {offersAll && (
+            <Button size="sm" className="w-full aria-disabled:opacity-50" aria-disabled={addingAll || undefined} onClick={() => { if (!addingAll) onAddAll(everyone); }}>
+              {addingAll ? tr('initiative.addingAll', { left: everyone.length }) : tr('initiative.addAll', { total: everyone.length })}
+            </Button>
+          )}
+          <div className="space-y-0.5 text-xs text-stone-gray">
+            {hiddenCount > 0 && <p>{tr('initiative.addAllHidden', { count: hiddenCount })}</p>}
+            {offersAll && down.length > 0 && <p>{tr('initiative.addAllDown', { count: down.length })}</p>}
+            {offersAll && objects.length > 0 && <p>{tr('initiative.addAllObjects', { count: objects.length })}</p>}
+          </div>
+        </div>
+      )}
       <div className="space-y-2 max-h-80 overflow-y-auto">
         {available.length === 0 ? (
           <p className="text-sm text-stone-gray text-center py-4">
@@ -119,8 +147,9 @@ function AddCombatantModal({ open, tokens, combatantIds, onAdd, onClose }: AddCo
             <button
               key={token.id}
               type="button"
-              onClick={() => { onAdd(token); onClose(); }}
-              className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-moss-green/10 transition-colors text-left"
+              aria-disabled={addingAll || undefined}
+              onClick={() => { if (addingAll) return; onAdd(token); onClose(); }}
+              className="w-full flex items-center gap-3 p-2 rounded-lg hover:bg-moss-green/10 transition-colors text-left aria-disabled:opacity-50"
             >
               {token.imageUrl ? (
                 <img
@@ -759,6 +788,23 @@ export default function InitiativeTracker() {
     socket.emitInitiativeAdd({ tokenId: token.id, mapId: viewedMapId });
   }, [socket, viewedMapId]);
 
+  const characterHp = useCharacterHp();
+  // A ref as well: a second press can come before the first is drawn.
+  const addingAllRef = useRef(false);
+  const [addingAll, setAddingAll] = useState(false);
+  const handleAddAll = async (chosen: Token[]) => {
+    if (!socket || !viewedMapId || addingAllRef.current) return;
+    addingAllRef.current = true;
+    setAddingAll(true);
+    const added = await addCombatants(socket, chosen.map((token) => token.id), viewedMapId);
+    addingAllRef.current = false;
+    setAddingAll(false);
+    if (added === chosen.length) {
+      setShowAddModal(false);
+      showToast(t('initiative.addedAll', { count: added }), 'success');
+    } else showToast(t('initiative.addedSome', { added, total: chosen.length }), 'error');
+  };
+
   const handleRemove = useCallback((tokenId: string) => {
     if (!socket) return;
     socket.emitInitiativeRemove({ tokenId });
@@ -813,22 +859,31 @@ export default function InitiativeTracker() {
     socket?.emitCombatRestore({ tokenId, what });
   }, [socket]);
 
-  /**
-   * The characters of the player-controlled tokens on the table's map, once
-   * each: a token of type player, or one bound to a character that a member
-   * who is not the GM owns.
-   */
-  const partyCharacterIds = (() => {
+  /** Whether a token is of the party: of type player, or bound to a character that a member who is not the GM owns. */
+  const isPartyToken = (() => {
     const playerIds = new Set(campaign?.memberships?.filter((m) => m.role !== 'GM').map((m) => m.userId));
     const ownerOf = new Map(campaign?.characters?.map((c) => [c.id, c.userId]));
+    return (token: Token): boolean => {
+      const owner = token.characterId ? ownerOf.get(token.characterId) : undefined;
+      return token.type === TokenType.PLAYER || (owner !== undefined && playerIds.has(owner));
+    };
+  })();
+
+  /**
+   * The characters of the party's tokens on the table's map, once each.
+   */
+  const partyCharacterIds = (() => {
     const ids: string[] = [];
     for (const token of currentMap?.tokens ?? []) {
-      if (!token.characterId || ids.includes(token.characterId)) continue;
-      const owner = ownerOf.get(token.characterId);
-      if (token.type === TokenType.PLAYER || (owner !== undefined && playerIds.has(owner))) ids.push(token.characterId);
+      if (token.characterId && !ids.includes(token.characterId) && isPartyToken(token)) ids.push(token.characterId);
     }
     return ids;
   })();
+  /** A creature with no hit points left. A character of the party at 0 is still in the fight, and has turns. */
+  const isDown = (token: Token): boolean => {
+    const hp = isPartyToken(token) ? null : visibleTokenHp(token, characterHp, isGM);
+    return hp !== null && hp.current <= 0;
+  };
 
   const [partyMenu, setPartyMenu] = useState(false);
   const [askLongRest, setAskLongRest] = useState(false);
@@ -1186,7 +1241,10 @@ export default function InitiativeTracker() {
         open={showAddModal && viewedMapId !== null}
         tokens={tokens}
         combatantIds={combatantIds}
+        isDown={isDown}
+        addingAll={addingAll}
         onAdd={handleAddToken}
+        onAddAll={(chosen) => void handleAddAll(chosen)}
         onClose={() => setShowAddModal(false)}
       />
 
