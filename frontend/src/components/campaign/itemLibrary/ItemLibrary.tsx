@@ -42,6 +42,8 @@ interface Asked {
   archived: boolean;
 }
 
+/** The list with `item` in it once, as it is now. */
+const withItem = (list: CampaignItem[], item: CampaignItem) => [...list.filter((i) => i.id !== item.id), item].sort(byNamePt);
 
 export interface ItemLibraryProps {
   isOpen: boolean;
@@ -54,12 +56,14 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   const { showToast } = useToast();
   const [items, setItems] = useState<CampaignItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
+  /** Whether the list is the whole answer to what is asked for now, neither on its way nor failed. */
+  const [listed, setListed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<Asked['kind']>('');
   const [rarity, setRarity] = useState<Asked['rarity']>('');
-  /** The search the list was last loaded for, so opening is not a change to search for. */
-  const searchedFor = useRef('');
+  /** What the list was last loaded for: opening is not a change to search for, and a list to read again is this one. */
+  const lastAsked = useRef<Asked>({ q: '', kind: '', rarity: '', archived: false });
   const searchBox = useRef<HTMLInputElement>(null);
   // The editor takes the list's place: null when closed, 'new', the item, or what a new one starts as.
   const [editing, setEditing] = useState<CampaignItem | 'new' | { start: CampaignItemInput } | null>(null);
@@ -93,9 +97,12 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   // Each load is numbered and only the newest answer is shown: the two lists can answer out of order.
   const loadSeq = useRef(0);
-  const load = useCallback(async (asked: Asked) => {
+  /** `made`, an item just saved, is in the list whatever the answer says: the filters may leave it out. */
+  const load = useCallback(async (asked: Asked, made?: CampaignItem) => {
     const seq = ++loadSeq.current;
+    lastAsked.current = asked;
     setIsLoading(true);
+    setListed(false);
     setError(null);
     try {
       const trimmed = asked.q.trim();
@@ -105,7 +112,9 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
         ...(asked.rarity ? { rarity: asked.rarity } : {}),
         ...(asked.archived ? { archived: true } : {}),
       });
-      if (seq === loadSeq.current) setItems([...result.items].sort(byNamePt));
+      if (seq !== loadSeq.current) return;
+      setItems(made ? withItem(result.items, made) : [...result.items].sort(byNamePt));
+      setListed(true);
     } catch {
       if (seq === loadSeq.current) setError(t('items.library.loadFailed'));
     } finally {
@@ -115,14 +124,13 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   useEffect(() => {
     if (!isOpen) return;
-    void load({ q: searchedFor.current, kind, rarity, archived });
+    void load(lastAsked.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- loads on opening; typing searches through the debounce below
   }, [isOpen, campaignId]);
 
   useEffect(() => {
-    if (!isOpen || query === searchedFor.current) return;
+    if (!isOpen || query === lastAsked.current.q) return;
     const timer = setTimeout(() => {
-      searchedFor.current = query;
       void load({ q: query, kind, rarity, archived });
     }, SEARCH_DELAY_MS);
     return () => clearTimeout(timer);
@@ -136,8 +144,14 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     setKind(next.kind);
     setRarity(next.rarity);
     setArchived(next.archived);
-    searchedFor.current = next.q;
     void load(next);
+  };
+
+  /** Puts an item just saved in the list and asks for it again: an answer still on its way was given without the item. */
+  const add = (item: CampaignItem, asked = lastAsked.current) => {
+    if (asked.archived) return;
+    setItems((list) => withItem(list, item));
+    void load(asked, item);
   };
 
   const showArchived = (next: boolean) => {
@@ -186,7 +200,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
     setError(null);
     try {
       const { item: copy } = await api.duplicateCampaignItem(campaignId, item.id);
-      setItems((list) => [...list, copy].sort(byNamePt));
+      add(copy);
       showToast(t('items.library.duplicated', { name: copy.name }), 'success');
     } catch (err) {
       setError(apiErrorMessage(err) || t('items.library.failed'));
@@ -222,7 +236,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
   };
 
   const saved = (item: CampaignItem) => {
-    setItems((list) => [...list.filter((i) => i.id !== item.id), item].sort(byNamePt));
+    add(item);
     markSaved(item);
     setExamples(false);
     closeEditor();
@@ -231,10 +245,12 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
 
   /** Shows the item copied from an example, whatever the list was asked for. */
   const copied = (item: CampaignItem) => {
-    setItems(filtering ? [] : (list) => [...list, item].sort(byNamePt));
+    setQuery('');
+    setKind('');
+    setRarity('');
+    add(item, { q: '', kind: '', rarity: '', archived });
     markSaved(item);
     setExamples(false);
-    if (filtering) ask({ q: '', kind: '', rarity: '' });
     showToast(t('items.examples.copied', { name: item.name }), 'success');
   };
 
@@ -350,7 +366,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
                   <Loader2 className="w-5 h-5 animate-spin mr-2" aria-hidden="true" />
                   {t('items.library.loading')}
                 </div>
-              ) : items.length === 0 ? (
+              ) : items.length === 0 && !listed ? null : items.length === 0 ? (
                 <div className="text-center py-12 px-6">
                   <Gem className="w-8 h-8 text-brand-ink/30 mx-auto mb-2" aria-hidden="true" />
                   <p className="text-sm text-stone-gray/70 break-words">{emptyReason()}</p>

@@ -476,3 +476,87 @@ describe('the example items', () => {
     expect(rowOf('Cinto da Colheita Tardia')).toBeInTheDocument();
   });
 });
+
+describe('an item just made, and the list still on its way', () => {
+  const CLOAK = 'Cinto da Colheita Tardia';
+  const later = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason: Error) => void;
+    const promise = new Promise<T>((yes, no) => { resolve = yes; reject = no; });
+    return { promise, resolve, reject };
+  };
+  type List = { items: CampaignItem[] };
+  const copyExample = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('button', { name: 'Exemplos' }));
+    await user.click(within(rowOf(CLOAK)).getByRole('button', { name: 'Copiar para a biblioteca' }));
+  };
+
+  beforeEach(() => {
+    api.createCampaignItem.mockImplementation(async (_c: string, input: Partial<CampaignItem>) => ({ item: item({ ...input, id: 'made' }) }));
+  });
+
+  it('is not undone by an older answer: the list is asked for again, with the item in it meanwhile', async () => {
+    const user = userEvent.setup();
+    const [first, again] = [later<List>(), later<List>()];
+    api.listCampaignItems.mockReturnValueOnce(first.promise).mockReturnValueOnce(again.promise);
+    open();
+    await copyExample(user);
+    await waitFor(() => expect(rowOf(CLOAK)).toHaveFocus());
+    expect(api.listCampaignItems).toHaveBeenCalledTimes(2);
+    first.resolve({ items: [item()] });
+    await first.promise;
+    await waitFor(() => expect(rowOf(CLOAK)).toBeInTheDocument());
+    again.resolve({ items: [item(), item({ id: 'made', name: CLOAK })] });
+    expect(await screen.findByText('Lâmina da Vigília')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(rowOf(CLOAK)).toHaveFocus();
+  });
+
+  it('stays when the list cannot be read again after a copy with a filter on', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    api.listCampaignItems.mockResolvedValueOnce({ items: [] });
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'cloak');
+    await waitFor(() => expect(screen.queryByText('Lâmina da Vigília')).not.toBeInTheDocument());
+    api.listCampaignItems.mockRejectedValueOnce(new Error('offline'));
+    await copyExample(user);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar os itens.');
+    expect(rowOf(CLOAK)).toBeInTheDocument();
+    expect(screen.queryByText(/Nenhum item/)).not.toBeInTheDocument();
+  });
+
+  it('is asked for again after a save and a duplicate too, and is kept though the filter leaves it out', async () => {
+    const user = userEvent.setup();
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Duplicar' }));
+    await screen.findByText('Lâmina da Vigília (cópia)');
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenCalledTimes(2));
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    api.listCampaignItems.mockResolvedValue({ items: [item()] });
+    await user.selectOptions(screen.getByLabelText('Filtrar por tipo'), 'weapon');
+    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1));
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Editar' }));
+    await user.selectOptions(screen.getByLabelText('Tipo'), 'ring');
+    api.listCampaignItems.mockResolvedValue({ items: [] });
+    await user.click(screen.getByRole('button', { name: 'Salvar' }));
+    await waitFor(() => expect(api.listCampaignItems).toHaveBeenCalledTimes(4));
+    expect(api.listCampaignItems).toHaveBeenLastCalledWith('campaign-1', { kind: 'weapon' });
+    await waitFor(() => expect(rowOf('Lâmina da Vigília')).toHaveFocus());
+  });
+
+  it('does not put a duplicate among the archived items shown since', async () => {
+    const user = userEvent.setup();
+    const copy = later<{ item: CampaignItem }>();
+    api.duplicateCampaignItem.mockReturnValueOnce(copy.promise);
+    open();
+    await screen.findByText('Lâmina da Vigília');
+    await user.click(within(rowOf('Lâmina da Vigília')).getByRole('button', { name: 'Duplicar' }));
+    api.listCampaignItems.mockResolvedValue({ items: [] });
+    await user.click(screen.getByRole('button', { name: 'Arquivados' }));
+    copy.resolve({ item: item({ id: 'item-3', name: 'Lâmina da Vigília (cópia)' }) });
+    await waitFor(() => expect(showToast).toHaveBeenCalled());
+    expect(screen.queryByText('Lâmina da Vigília (cópia)')).not.toBeInTheDocument();
+  });
+});
