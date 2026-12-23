@@ -477,15 +477,24 @@ describe('a target no critical hits', () => {
     expect((await onAlly({ actionId: 'attack:1' }, seq(20, 1, 1))).attack).toMatchObject({ critical: true });
   });
 
-  it("is told to the GM and the wearer's player; the others read a plain hit, with no dice that differ from any other hit on it", async () => {
+  it("is told to the GM and the wearer's player; to the others the card is that of any other target", async () => {
     await wear();
-    await setSheet(allyId, sheetWith([await plate()]));
-    const seen = async (natural: number, viewer: Viewer) =>
-      projectActionCard(ok(await swing(seq(natural, 3), { actionId: 'attack:1', targetTokenId: 'ally' })).card, viewer).targets[0].attack!;
-    for (const viewer of [gm, p2]) expect(await seen(20, viewer)).toMatchObject({ d20s: [20], natural: 20, critStoppedBy: 'Couraça Surda' });
-    for (const viewer of [p1, { role: 'SPECTATOR', userId: 'x' } as Viewer]) {
-      expect(await seen(20, viewer)).toEqual({ d20s: [], total: 25, hit: true, critical: false });
-      expect(await seen(12, viewer)).toEqual({ d20s: [], total: 17, hit: true, critical: false });
+    const worn = [await plate()];
+    // The ally is whole again each time, so that its state on the card is the same.
+    const read = async (natural: number, viewer: Viewer, targetTokenId: string, inventory: object[] = worn) => {
+      await setSheet(allyId, sheetWith(inventory));
+      return projectActionCard(ok(await swing(seq(natural, 3, 3), { actionId: 'attack:1', targetTokenId })).card, viewer).targets[0];
+    };
+    const others: Viewer[] = [p1, { role: 'SPECTATOR', userId: 'x' }];
+    for (const viewer of [gm, p2]) expect((await read(20, viewer, 'ally')).attack).toMatchObject({ d20s: [20], natural: 20, critStoppedBy: 'Couraça Surda' });
+    for (const viewer of others) {
+      // An ordinary attack: the same card as with no item, and the same roll as on another creature.
+      expect(await read(12, viewer, 'ally')).toEqual(await read(12, viewer, 'ally', []));
+      expect((await read(12, viewer, 'ally')).attack).toEqual((await read(12, viewer, 'near')).attack);
+      const stopped = await read(20, viewer, 'ally');
+      expect(stopped.attack).toEqual({ d20s: [20], natural: 20, total: 25, hit: true, critical: false });
+      expect((await read(20, viewer, 'near')).attack).toEqual({ ...stopped.attack, critical: true });
+      expect(JSON.stringify(stopped)).not.toContain('Couraça');
     }
   });
 });

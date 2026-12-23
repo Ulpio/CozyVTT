@@ -155,7 +155,6 @@ export class AttackItems {
     const against: MomentContext = { self: before.target!, target: self, distanceFeet, rollMode: mode, damageTypes };
     const armour = armourAgainst(target, targetSheet, against);
     const stopper = critStopper(targetSheet?.active ?? [], against);
-    if (targetSheet?.active?.some(({ effect }) => effect.do.do === 'critImmunity')) entry.critGuarded = true;
     const numbers: RollNumbers = { ...armour, hitChance: hitChance(total, armour.ac, mode, lowest) };
     const earlier = this.rolls.get(entry.tokenId);
     if (earlier) earlier.push(numbers);

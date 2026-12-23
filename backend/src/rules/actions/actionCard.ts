@@ -145,12 +145,6 @@ export interface ActionCardTarget {
   concentrationRolledAt?: string;
   /** GM-only: the owner and controlledBy users of the token, set at resolve time. */
   controllerUserIds?: string[];
-  /**
-   * GM-only: an item of the target's can make a critical hit on it a plain one.
-   * Players other than its own read the dice of no attack on it: a natural 20
-   * that is a plain hit would tell, and so would dice kept from that one alone.
-   */
-  critGuarded?: true;
   /** GM-only: on a masked target, what an item of the actor's that asks about it could change, applied or not; players read no detail of these. */
   keptFromPlayers?: TellingPart[];
   /**
@@ -390,7 +384,7 @@ export interface ActionCard {
 
 export type Viewer = { role: 'GM' | 'PLAYER' | 'SPECTATOR'; userId: string };
 
-/** `d20s` is empty and `natural` absent when they would tell something of a masked target, or of the target's items. */
+/** `d20s` is empty and `natural` absent when they would tell something of a masked target. */
 export type PlayerAttackResult = Omit<AttackResult, 'numbers' | 'natural'> & { natural?: number; numbers?: Pick<RollNumbers, 'modifiers'> };
 
 /** What a non-GM reader receives: no AC, hit chance, undo record or hidden HP. */
@@ -511,9 +505,8 @@ const keptFrom = (t: ActionCardTarget, viewer: Viewer): TellingPart[] =>
   (controls(t, viewer) ? [] : t.castKept ? ['roll', 'damage', 'dc'] : t.keptFromPlayers ?? []);
 
 /** An attack as players read it: of the numbers it was made with, only the actor's own player's modifiers. */
-function projectAttack({ numbers, critStoppedBy, ...whole }: AttackResult, viewer: Viewer, actorUserIds: string[], kept: TellingPart[], own: boolean, guarded: boolean): PlayerAttackResult {
-  const { natural, ...rest } = whole;
-  const attack = guarded && !own ? { ...rest, d20s: [] } : { ...rest, natural, ...(own && critStoppedBy !== undefined ? { critStoppedBy } : {}) };
+function projectAttack({ numbers, critStoppedBy, ...rolled }: AttackResult, viewer: Viewer, actorUserIds: string[], kept: TellingPart[], own: boolean): PlayerAttackResult {
+  const attack = { ...rolled, ...(own && critStoppedBy !== undefined ? { critStoppedBy } : {}) };
   if (kept.includes('roll')) return { d20s: [], total: attack.total, hit: attack.hit, critical: attack.critical };
   // Numbers of its own would tell that the effect applied to one attack and not to another.
   if (kept.length > 0) return { ...attack, d20s: [...attack.d20s] };
@@ -542,7 +535,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
     return out;
   }
   const kept = keptFrom(t, viewer);
-  if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds, kept, own, t.critGuarded === true);
+  if (t.attack) out.attack = projectAttack(t.attack, viewer, actorUserIds, kept, own);
   const unsaid = own ? [] : t.linesKept ?? [];
   if (t.damage && !unsaid.includes('damage')) out.damage = kept.length > 0 ? totalOf(t.damage) : t.damage.map((d) => projectDamage(d, own));
   const conditions = (t.conditions ?? []).filter((c) => own || !c.labelGmOnly);
@@ -557,7 +550,7 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   if (t.concentrationCheckDc !== undefined && unsaid.length === 0) out.concentrationCheckDc = t.concentrationCheckDc;
   if (t.concentrationRolledAt !== undefined && unsaid.length === 0) out.concentrationRolledAt = t.concentrationRolledAt;
   if (t.rays !== undefined) out.rays = t.rays;
-  if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds, kept, own, t.critGuarded === true));
+  if (t.attacks) out.attacks = t.attacks.map((a) => projectAttack(a, viewer, actorUserIds, kept, own));
   if (t.undoneAt !== undefined) out.undoneAt = t.undoneAt;
   if (t.save && saveSentTo(t, viewer)) {
     const s = t.save;
