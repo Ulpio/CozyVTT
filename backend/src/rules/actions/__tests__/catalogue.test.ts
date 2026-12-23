@@ -685,6 +685,12 @@ describe('what an attack is to the item effects', () => {
     expect(Object.values(forms([...named, row('Ataque Desarmado', undefined, { itemId: 'gloves' })], { inventory: [{ id: 'gloves', name: 'Luvas', quantity: 1, equipped: true, slot: 'main' }] }))).toEqual([['unarmed'], ['unarmed'], ['unarmed'], ['unarmed'], [], []]);
   });
 
+  it('an unarmed strike may be in the plural, with a note in brackets', () => {
+    const strikes = ['Ataques Desarmados', 'Golpes desarmados', 'Unarmed Strikes', 'Unarmed attacks', 'Ataque Desarmado (monge)', 'Golpe Desarmado [ki]', 'Desarmado (1d6)'];
+    expect(strikes.map((name) => forms([row(name)])['attack:0'])).toEqual(strikes.map(() => ['unarmed']));
+    expect(['Golpe Desarmante', 'Desarmado e perigoso', '(Ataque Desarmado)', 'Adaga (desarmado)'].map((name) => forms([row(name)])['attack:0'])).toEqual([[], [], [], []]);
+  });
+
   it('a spell written as a row is none of them', () => {
     expect(forms([row('Faísca', undefined, { range: 60 })], { spellcasting: { cantrips: ['Faísca'], spells: [] } })).toEqual({ 'attack:0': [] });
   });

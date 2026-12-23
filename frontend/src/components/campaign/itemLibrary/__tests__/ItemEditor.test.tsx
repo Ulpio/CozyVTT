@@ -613,3 +613,11 @@ it.each([
   editor(stored({ kind: 'ring', baseWeaponRef: null, effects: [{ id: 'a', if: [], limit: { kind: 'always' }, ...structuredClone(over) } as CampaignItem['effects'][number]] }));
   expect(screen.getByRole('note')).toHaveTextContent(why);
 });
+
+it('names the attack of the sheet that counts as unarmed', async () => {
+  const user = userEvent.setup();
+  editor(stored({ kind: 'gloves', baseWeaponRef: null, effects: [{ id: 'a', when: { on: 'hit', scope: 'any' }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } }] }));
+  expect(screen.queryByText(/se chamar "Ataque Desarmado"/)).toBeNull();
+  await user.selectOptions(screen.getByLabelText('Recorte'), 'unarmed');
+  expect(screen.getByText(/se chamar "Ataque Desarmado"/)).toBeInTheDocument();
+});

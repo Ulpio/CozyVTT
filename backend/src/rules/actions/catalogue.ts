@@ -417,8 +417,8 @@ function spellSpec(
   return spec;
 }
 
-/** The name of an unarmed strike's row, which no item or book entry marks: "Ataque Desarmado", "Unarmed Strike". */
-const UNARMED = /^((ataque|golpe) )?desarmado$|^unarmed( (attack|strike))?$/;
+/** The name of an unarmed strike's row, which no item or book entry marks: "Ataque Desarmado", "Unarmed Strikes", "Golpe Desarmado (monge)". The item editor tells it to the GM. */
+const UNARMED = /^(((ataque|golpe)s? )?desarmados?|unarmed( (attack|strike)s?)?)(\s*(\([^()]*\)|\[[^[\]]*\]))?$/;
 
 /**
  * What a character's sheet says it can do: each attack (index order kept, so

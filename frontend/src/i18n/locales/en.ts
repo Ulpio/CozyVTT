@@ -3413,6 +3413,7 @@ const en = {
         touch: 'Heals the user or a creature within {{feet}} ft. If the same use also deals damage or a condition, it heals only the user.',
       },
       critDoubles: 'The critical doubles these dice too: {{dice}} rolls {{doubled}}.',
+      unarmedName: 'On the sheet, the attack must be named "Unarmed Strike" or "Unarmed Attack" and not come from an item. It may have a note in brackets.',
       roundsNotCounted: 'The table does not count the rounds: take the condition off the token when they are over.',
       shortRestOnly: 'On a short rest only. It does not happen on finishing a long rest.',
       typeOfCreaturesOnly: 'Characters with a sheet have no creature type: the condition on it only works with creatures that have a stat block.',

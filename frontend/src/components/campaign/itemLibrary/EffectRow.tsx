@@ -136,6 +136,7 @@ export default function EffectRow({ effect, number, campaignId, kind, hasBaseWea
       {effect.when.on === 'crit' && effect.do.do === 'extraDamage' && isDice(effect.do.dice) && (
         <p className="text-xs text-stone-gray">{t('items.editor.critDoubles', { dice: effect.do.dice, doubled: doubled(effect.do.dice) })}</p>
       )}
+      {'scope' in effect.when && effect.when.scope === 'unarmed' && <p className="text-xs text-stone-gray">{t('items.editor.unarmedName')}</p>}
       {effect.do.do === 'applyCondition' && effect.do.rounds !== undefined && <p className="text-xs text-stone-gray">{t('items.editor.roundsNotCounted')}</p>}
       {effect.when.on === 'rest' && effect.when.rest === 'short' && <p className="text-xs text-stone-gray">{t('items.editor.shortRestOnly')}</p>}
       {effect.if.some((c) => c.is === 'targetCreatureType') && <p className="text-xs text-stone-gray">{t('items.editor.typeOfCreaturesOnly')}</p>}
