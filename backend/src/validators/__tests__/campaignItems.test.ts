@@ -128,4 +128,11 @@ describe('CampaignItemInputSchema', () => {
     expect(ok(item({ effects: [effect({ limit: limit({ shared: false }) })] }))).toBe(false);
     expect(ok(item({ effects: [effect({ id: '*' })] }))).toBe(false);
   });
+
+  it('takes every attack scope', () => {
+    for (const scope of ['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'rangedWeapon', 'thrown', 'unarmed', 'spell', 'any']) {
+      expect(ok(item({ effects: [effect({ when: { on: 'hit', scope } })] }))).toBe(true);
+    }
+    expect(ok(item({ effects: [effect({ when: { on: 'hit', scope: 'reach' } })] }))).toBe(false);
+  });
 });

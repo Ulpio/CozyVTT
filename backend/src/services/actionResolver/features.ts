@@ -76,6 +76,7 @@ import { abilityOrigin, addModifiers, effectiveOf, factsOf, holdSheetsWithItems 
 import { AttackItems, withFlat, type Marked } from './attackItems';
 import { ItemUse } from './itemUse';
 import { settleItems } from './saves';
+import type { AttackFacts } from '../../rules/effects/types';
 import { eventsOf } from './triggerEvents';
 import { attacksPerActionFor, checkAndSpend, giveBack, markOncePerTurn, type EconomyUndo } from './economy';
 
@@ -84,7 +85,7 @@ const TOUCH_FEET = 5;
 
 /** The damage type of an unarmed strike, as the sheets write it. */
 const UNARMED_DAMAGE_TYPE = 'contundente';
-const STRIKE = { kind: 'melee' as const, spell: false };
+const STRIKE: AttackFacts = { kind: 'melee', spell: false, form: ['unarmed'] };
 
 /** Changes what a sheet has spent of a pool by `delta`, never below nothing. */
 export function changeUses(sheet: HeldSheet, key: string, delta: number): void {

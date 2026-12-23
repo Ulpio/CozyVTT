@@ -12,7 +12,11 @@ export const RARITIES = ['common', 'uncommon', 'rare', 'veryRare', 'legendary', 
 export type Rarity = (typeof RARITIES)[number];
 export const ABILITIES = ['str', 'dex', 'con', 'int', 'wis', 'cha'] as const;
 export type AbilityKey = (typeof ABILITIES)[number];
-export type AttackScope = 'thisWeapon' | 'anyWeapon' | 'melee' | 'ranged' | 'spell' | 'any';
+/**
+ * Which attacks an effect is for. `melee` and `ranged` are the kinds of attack
+ * roll, spells included; `rangedWeapon`, `thrown` and `unarmed` never are a spell.
+ */
+export type AttackScope = 'thisWeapon' | 'anyWeapon' | 'melee' | 'ranged' | 'rangedWeapon' | 'thrown' | 'unarmed' | 'spell' | 'any';
 
 export type EffectTrigger =
   | { on: 'always' }

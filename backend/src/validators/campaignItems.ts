@@ -34,7 +34,7 @@ const trigger = z.discriminatedUnion('on', [
   z.object({ on: z.literal('always') }),
   z.object({
     on: z.enum(['attack', 'hit', 'crit']),
-    scope: z.enum(['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'spell', 'any']),
+    scope: z.enum(['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'rangedWeapon', 'thrown', 'unarmed', 'spell', 'any']),
   }),
   z.object({
     on: z.literal('castSpell'),

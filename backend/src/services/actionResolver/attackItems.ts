@@ -11,7 +11,7 @@ import type { ActionOption, ItemOption, NumberOrigin, ResolvedActionSpec } from 
 import type { Rng, RollMode } from '../../rules/actions/types';
 import { effectKey } from '../../rules/effects/collect';
 import { armourModifiers, attackModifiers, attackTriggered, hitEffects, optionalEffects } from '../../rules/effects/modifiers';
-import type { ActiveEffect, MomentContext } from '../../rules/effects/types';
+import type { ActiveEffect, AttackFacts, MomentContext } from '../../rules/effects/types';
 import { sharesCharges } from '../../utils/itemEffects';
 import { MAX_ITEM_EFFECTS } from '../../validators/actions';
 import type { Token } from '../../websocket/shared';
@@ -21,7 +21,6 @@ import { addModifiers, effectiveOf, factsOf, originOf, spellcastingOrigin, type 
 import { itemDamage, type ItemUse } from './itemUse';
 import { offeredForSpell, spellOf } from './spellItems';
 
-type AttackFacts = MomentContext['attack'];
 
 /** The limited effects that can be chosen for an attack or a spell. */
 const offered = (active: ActiveEffect[], spec: ResolvedActionSpec): ActiveEffect[] => [...optionalEffects(active, spec.attack), ...offeredForSpell(active, spec)];
@@ -122,7 +121,7 @@ export class AttackItems {
 
   constructor(
     private readonly use: ItemUse,
-    private readonly attack: AttackFacts,
+    private readonly attack: AttackFacts | undefined,
     private readonly origin: (on: 'attack' | 'damage') => CardModifier[],
   ) {}
 

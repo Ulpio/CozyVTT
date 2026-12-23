@@ -512,3 +512,10 @@ it('warns on a condition that what the effect does never knows', async () => {
   expect(within(screen.getByRole('group', { name: 'Efeito 1' })).getByRole('note')).toHaveTextContent(/nunca vale.*Tire a condição/);
   expect(within(screen.getByRole('group', { name: 'Efeito 2' })).getByRole('note')).toHaveTextContent(/não pode depender/);
 });
+
+it('offers unarmed, thrown and ranged weapon, and says which scopes take spells too', () => {
+  editor(stored({ effects: [{ id: 'a', when: { on: 'hit', scope: 'any' }, if: [], do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } }] }));
+  expect(within(screen.getByLabelText('Recorte')).getAllByRole('option').map((o) => o.textContent)).toEqual([
+    'com esta arma', 'com qualquer arma', 'corpo a corpo (magias incluídas)', 'à distância (magias incluídas)', 'com arma à distância', 'com arma arremessada', 'desarmado', 'ataque com magia', 'qualquer ataque',
+  ]);
+});

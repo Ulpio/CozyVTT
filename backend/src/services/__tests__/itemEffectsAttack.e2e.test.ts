@@ -402,6 +402,18 @@ describe('dice, scope and the roll', () => {
     expect(strikes).toMatchObject({ attacks: [{ total: 16 }, { total: 16 }], damage: [{ total: 5 }, { total: 6 }], modifiers: [{ label: 'Anel', value: 1, on: 'attack' }, { label: 'Anel', value: 2, on: 'damage' }] });
   });
 
+  it('unarmed, thrown and ranged weapon take their own attacks and no spell', async () => {
+    const hit = (scope: string, amount: number) => effect(scope, damage(amount), { when: { on: 'hit', scope } });
+    await wear(await ring('Anel', hit('unarmed', 1), hit('thrown', 2), hit('rangedWeapon', 4)));
+    const data = (await prisma.character.findUniqueOrThrow({ where: { id: heroId } })).data as any;
+    await setSheet(heroId, { ...data, origin: { class: { bookId: BOOK, slug: 'inventada' } } });
+    const punch = await target(seq(10, 1, 10, 1), { actionId: `feature:${BOOK}/inventada/socos`, targetTokenId: undefined, targetTokenIds: ['near', 'near'] });
+    expect(punch.modifiers).toEqual([{ label: 'Anel', value: 1, on: 'damage' }]);
+    expect((await target(seq(10, 1), { actionId: 'attack:2', mode: 'normal' })).modifiers).toEqual([{ label: 'Anel', value: 4, on: 'damage' }]);
+    expect((await target(seq(10, 1), { actionId: 'attack:1' })).modifiers).toBeUndefined();
+    expect((await target(seq(10, 1), { actionId: 'attack:3' })).modifiers).toBeUndefined();
+  });
+
   it('names the item behind the attack and damage a raised ability changes', async () => {
     await wear(await ring('Cinto', effect('str', { do: 'ability', ability: 'str', mode: 'set', value: 19 }), effect('dex', { do: 'ability', ability: 'dex', mode: 'set', value: 18 })));
     expect((await target(seq(15, 4), { actionId: 'attack:1' })).modifiers).toEqual([{ label: 'Cinto', value: 2, on: 'attack' }, { label: 'Cinto', value: 2, on: 'damage' }]);

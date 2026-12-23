@@ -3131,7 +3131,8 @@ const en = {
       useBonus: 'When used (bonus action)',
       useReaction: 'When used (reaction)',
     },
-    scope: { thisWeapon: ' with this weapon', anyWeapon: ' with a weapon', melee: ' in melee', ranged: ' at range', spell: ' with a spell', any: '' },
+    scope: { thisWeapon: ' with this weapon', anyWeapon: ' with a weapon', melee: ' in melee', ranged: ' at range',
+      rangedWeapon: ' with a ranged weapon', thrown: ' with a thrown weapon', unarmed: ' with an unarmed strike', spell: ' with a spell', any: '' },
     if: {
       targetConcentrating: 'the target is concentrating',
       targetConcentratingNext: 'is concentrating',
@@ -3441,7 +3442,8 @@ const en = {
         kill: 'On felling an enemy', turnStart: 'At the start of your turn', rest: 'On finishing a rest', use: 'On use',
       },
       scopeOption: {
-        thisWeapon: 'with this weapon', anyWeapon: 'with any weapon', melee: 'melee', ranged: 'ranged',
+        thisWeapon: 'with this weapon', anyWeapon: 'with any weapon', melee: 'melee (spells included)', ranged: 'ranged (spells included)',
+        rangedWeapon: 'with a ranged weapon', thrown: 'with a thrown weapon', unarmed: 'unarmed',
         spell: 'spell attack', any: 'any attack',
       },
       costOption: { action: 'action', bonus: 'bonus action', reaction: 'reaction' },

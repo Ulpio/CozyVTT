@@ -165,3 +165,10 @@ describe('charges the effects of an item share', () => {
     expect(await say({ ...grant, limit: shared(10, 'long') })).toBe('Sempre: pode conjurar Névoa gastando 3 cargas (das 10 cargas do item, que recarregam no descanso longo).');
   });
 });
+
+it('says the attacks of each scope', async () => {
+  const hit = (scope: 'unarmed' | 'thrown' | 'rangedWeapon') => say({ ...base, when: { on: 'hit', scope }, do: { do: 'bonus', to: 'damage', amount: 1 }, limit: { kind: 'always' } });
+  expect([await hit('unarmed'), await hit('thrown'), await hit('rangedWeapon')]).toEqual([
+    'Ao acertar com um ataque desarmado: +1 de dano.', 'Ao acertar com uma arma arremessada: +1 de dano.', 'Ao acertar com uma arma à distância: +1 de dano.',
+  ]);
+});

@@ -115,7 +115,7 @@ describe('conditionsHold', () => {
 
 describe('scopeMatches', () => {
   const source = { itemId: 'sword', itemName: 'Espada', effectId: 'e' };
-  const all: AttackScope[] = ['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'spell', 'any'];
+  const all: AttackScope[] = ['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'rangedWeapon', 'thrown', 'unarmed', 'spell', 'any'];
   const matching = (attack: MomentContext['attack']) => all.filter((scope) => scopeMatches(scope, source, attack));
 
   it('matches each attack with its own scopes', () => {
@@ -124,6 +124,10 @@ describe('scopeMatches', () => {
     expect(matching({ kind: 'melee', spell: false })).toEqual(['anyWeapon', 'melee', 'any']);
     expect(matching({ kind: 'ranged', spell: true })).toEqual(['ranged', 'spell', 'any']);
     expect(matching(undefined)).toEqual([]);
+    expect(matching({ kind: 'ranged', spell: false, form: ['ranged'] })).toEqual(['anyWeapon', 'ranged', 'rangedWeapon', 'any']);
+    expect(matching({ kind: 'ranged', spell: false, form: ['thrown'] })).toEqual(['anyWeapon', 'ranged', 'thrown', 'any']);
+    expect(matching({ kind: 'ranged', spell: false, form: ['ranged', 'thrown'] })).toEqual(['anyWeapon', 'ranged', 'rangedWeapon', 'thrown', 'any']);
+    expect(matching({ kind: 'melee', spell: false, form: ['unarmed'] })).toEqual(['anyWeapon', 'melee', 'unarmed', 'any']);
   });
 });
 

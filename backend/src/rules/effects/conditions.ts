@@ -171,7 +171,7 @@ export function conditionsHold(list: EffectCondition[], ctx: MomentContext): boo
   return list.every((condition) => conditionHolds(condition, ctx));
 }
 
-/** Whether an attack is one the scope speaks of; "melee" and "ranged" take spell attacks too, as the rules do. */
+/** Whether an attack is one the scope speaks of; "melee" and "ranged" take spell attacks too, as the rules do, and "rangedWeapon", "thrown" and "unarmed" none. */
 export function scopeMatches(scope: AttackScope, source: EffectSource, attack: MomentContext['attack']): boolean {
   if (!attack) return false;
   switch (scope) {
@@ -182,6 +182,11 @@ export function scopeMatches(scope: AttackScope, source: EffectSource, attack: M
     case 'melee':
     case 'ranged':
       return attack.kind === scope;
+    case 'rangedWeapon':
+      return !attack.spell && (attack.form?.includes('ranged') ?? false);
+    case 'thrown':
+    case 'unarmed':
+      return !attack.spell && (attack.form?.includes(scope) ?? false);
     case 'spell':
       return attack.spell;
     case 'any':

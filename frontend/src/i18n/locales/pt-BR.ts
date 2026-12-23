@@ -3132,7 +3132,8 @@ const ptBR: Messages = {
       useBonus: 'Ao usar (ação bônus)',
       useReaction: 'Ao usar (reação)',
     },
-    scope: { thisWeapon: ' com esta arma', anyWeapon: ' com uma arma', melee: ' corpo a corpo', ranged: ' à distância', spell: ' com magia', any: '' },
+    scope: { thisWeapon: ' com esta arma', anyWeapon: ' com uma arma', melee: ' corpo a corpo', ranged: ' à distância',
+      rangedWeapon: ' com uma arma à distância', thrown: ' com uma arma arremessada', unarmed: ' com um ataque desarmado', spell: ' com magia', any: '' },
     if: {
       targetConcentrating: 'o alvo estiver concentrando',
       targetConcentratingNext: 'estiver concentrando',
@@ -3442,7 +3443,8 @@ const ptBR: Messages = {
         kill: 'Ao derrubar um inimigo', turnStart: 'No início do seu turno', rest: 'Ao terminar um descanso', use: 'Ao usar',
       },
       scopeOption: {
-        thisWeapon: 'com esta arma', anyWeapon: 'com qualquer arma', melee: 'corpo a corpo', ranged: 'à distância',
+        thisWeapon: 'com esta arma', anyWeapon: 'com qualquer arma', melee: 'corpo a corpo (magias incluídas)', ranged: 'à distância (magias incluídas)',
+        rangedWeapon: 'com arma à distância', thrown: 'com arma arremessada', unarmed: 'desarmado',
         spell: 'ataque com magia', any: 'qualquer ataque',
       },
       costOption: { action: 'ação', bonus: 'ação bônus', reaction: 'reação' },

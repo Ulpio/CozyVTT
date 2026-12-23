@@ -663,3 +663,29 @@ describe('characterActions: a weapon the player stowed', () => {
     expect(out.filter((s) => s.option.group === 'attack')).toEqual([]);
   });
 });
+
+describe('what an attack is to the item effects', () => {
+  const books = new Map<string, CompendiumWeapon>([
+    ['book-test/adaga', { slug: 'adaga', name: 'Adaga', data: { range: 'melee', normalRange: 6, longRange: 18, damage: { dice: '1d4', type: 'perfurante' }, properties: ['acuidade', 'arremesso'] } }],
+    ['book-test/dardo', { slug: 'dardo', name: 'Dardo', data: { range: 'ranged', normalRange: 6, longRange: 18, damage: { dice: '1d4', type: 'perfurante' }, properties: ['arremesso'] } }],
+    ['book-test/arco', { slug: 'arco', name: 'Arco', data: { range: 'ranged', normalRange: 24, longRange: 96, damage: { dice: '1d8', type: 'perfurante' }, properties: [] } }],
+  ]);
+  const row = (name: string, slug?: string, over: object = {}) => ({ name, attackBonus: 5, damageRoll: '1d4+2', damageType: 'perfurante', ...(slug ? { compendiumRef: { bookId: 'book-test', slug } } : {}), ...over });
+  const forms = (attacks: object[], more: object = {}) =>
+    Object.fromEntries(characterActions({ attacks, ...more } as unknown as Parameters<typeof characterActionsAll>[0], new Map(), books).filter((s) => s.source === 'weapon').map((s) => [s.option.id, s.attack?.form ?? []]));
+
+  it('a thrown melee weapon is thrown only when it is thrown, and never a ranged weapon', () => {
+    expect(forms([row('Adaga', 'adaga'), row('Dardo', 'dardo'), row('Arco', 'arco'), row('Clava')])).toEqual({
+      'attack:0': [], 'attack:0:thrown': ['thrown'], 'attack:1': ['ranged', 'thrown'], 'attack:2': ['ranged'], 'attack:3': [],
+    });
+  });
+
+  it('an unarmed strike is known by the name of its row, when no item is behind it', () => {
+    const named = ['Ataque Desarmado', 'Golpe desarmado', 'desarmado', 'Unarmed Strike', 'Clava Desarmante'].map((name) => row(name));
+    expect(Object.values(forms([...named, row('Ataque Desarmado', undefined, { itemId: 'gloves' })], { inventory: [{ id: 'gloves', name: 'Luvas', quantity: 1, equipped: true, slot: 'main' }] }))).toEqual([['unarmed'], ['unarmed'], ['unarmed'], ['unarmed'], [], []]);
+  });
+
+  it('a spell written as a row is none of them', () => {
+    expect(forms([row('Faísca', undefined, { range: 60 })], { spellcasting: { cantrips: ['Faísca'], spells: [] } })).toEqual({ 'attack:0': [] });
+  });
+});

@@ -21,7 +21,7 @@ import {
 import { randomId } from '@/utils/uuid';
 
 export const TRIGGERS = ['always', 'attack', 'hit', 'crit', 'castSpell', 'save', 'takeDamage', 'kill', 'turnStart', 'rest', 'use'] as const;
-export const SCOPES: AttackScope[] = ['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'spell', 'any'];
+export const SCOPES: AttackScope[] = ['thisWeapon', 'anyWeapon', 'melee', 'ranged', 'rangedWeapon', 'thrown', 'unarmed', 'spell', 'any'];
 export const CONDITION_KINDS = [
   'targetConcentrating', 'targetHasCondition', 'targetCreatureType', 'targetWithin',
   'selfConcentrating', 'selfHasCondition', 'selfHp', 'rollMode', 'damageType',
