@@ -210,6 +210,38 @@ describe('the GM on a map wholly under fog', () => {
     expect(h.sent.filter(([event]) => event === 'fog:operation')).toEqual([]);
   });
 
+  describe('what the fog panel says it did', () => {
+    const twice = (name: string) => { fireEvent.click(screen.getByLabelText(name)); fireEvent.click(screen.getByLabelText(name)); };
+    const HIDDEN = 'Entire map hidden.';
+    const REVEALED = 'Entire map revealed.';
+    beforeEach(() => {
+      show();
+      gmFog([true, false, false, false]);
+      fireEvent.click(screen.getByText('Fog of War'));
+    });
+
+    it("goes when the notice's Reveal all undoes it", () => {
+      twice('Hide entire map');
+      expect(screen.getByText(HIDDEN)).toBeInTheDocument();
+      fireEvent.click(within(notice()!).getByRole('button', { name: 'Reveal all' }));
+      expect(screen.queryByText(HIDDEN)).toBeNull();
+    });
+
+    it('goes at any later change of the fog, and does not come back; the echo of its own keeps it', () => {
+      twice('Hide entire map');
+      gmFog(covered);
+      expect(screen.getByText(HIDDEN)).toBeInTheDocument();
+      gmFog([false, true, false, false]);
+      expect(screen.queryByText(HIDDEN)).toBeNull();
+      gmFog(covered);
+      expect(screen.queryByText(HIDDEN)).toBeNull();
+      twice('Reveal entire map');
+      expect(screen.getByText(REVEALED)).toBeInTheDocument();
+      gmFog([true, true, true, false]);
+      expect(screen.queryByText(REVEALED)).toBeNull();
+    });
+  });
+
   it('may close it, for that map alone', () => {
     show();
     gmFog(covered);

@@ -145,7 +145,7 @@ import { setTokenFlag } from '@/utils/tokenFlags';
 import { MAP_FOCUS_ID } from '@/utils/focusMap';
 import AtmosphereOverlay from '@/components/campaign/AtmosphereOverlay';
 import FogCoversNotice from '@/components/campaign/FogCoversNotice';
-import GmFogControls, { type FogToolMode } from '@/components/campaign/GmFogControls';
+import GmFogControls, { type FogExtent, type FogToolMode } from '@/components/campaign/GmFogControls';
 import GmWallControls, { type WallToolMode } from '@/components/campaign/GmWallControls';
 import GmLightControls, { type LightToolMode } from '@/components/campaign/GmLightControls';
 import GmToolPanelContainer from '@/components/campaign/GmToolPanelContainer';
@@ -4515,10 +4515,16 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     }
     setFogState((prev) => prev ? { ...prev, revealed: new Array(prev.revealed.length).fill(true) } : prev);
   };
+  // The fog of this map as last received or as changed here since; not the last map's.
+  const fogExtent = useMemo((): FogExtent | undefined => {
+    if (!fogState || fogState.revealed.length === 0 || fogOfMap !== currentMap?.id) return undefined;
+    if (!fogState.revealed.includes(true)) return 'hidden';
+    return fogState.revealed.includes(false) ? 'part' : 'revealed';
+  }, [fogState, fogOfMap, currentMap?.id]);
   // The table's map wholly under fog, so its players see nothing of it: said
   // once the fog has arrived, not while previewing, preparing or painting.
   const fogCoversAll = isGM && !isPreparing && !previewing && !paint.on && fogEnabled && currentMap !== null
-    && fogOfMap === currentMap.id && fogState !== null && fogState.revealed.length > 0 && !fogState.revealed.some(Boolean)
+    && fogExtent === 'hidden'
     && fogNoticeClosedFor !== currentMap.id;
   const fogNotice = fogCoversAll && (
     <FogCoversNotice onRevealAll={revealAll} onTurnOff={() => { void changeFogEnabled(false); }} onClose={() => setFogNoticeClosedFor(currentMap.id)} />
@@ -4978,6 +4984,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
             mapId={currentMap.id}
             fogMode={fogMode}
             fogEnabled={fogEnabled}
+            fogExtent={fogExtent}
             onResetExploration={(currentMap.lightingEnabled ?? false) && explorationEnabled
               ? () => { socket?.getSocket()?.emit('exploration:reset', { mapId: currentMap.id }); }
               : undefined}

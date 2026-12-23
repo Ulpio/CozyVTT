@@ -13,6 +13,9 @@ import { useTranslation } from 'react-i18next';
 
 export type FogToolMode = 'fog-reveal' | 'fog-hide' | null;
 
+/** How much of a map its fog leaves open: all of it, none or part. */
+export type FogExtent = 'revealed' | 'hidden' | 'part';
+
 interface GmFogControlsProps {
   /** The map the panel acts on: a question asked of one map is not answered on another. */
   mapId: string;
@@ -22,6 +25,8 @@ interface GmFogControlsProps {
   onHideAll: () => void;
   /** Whether manual fog applies on this map. */
   fogEnabled: boolean;
+  /** How the map's fog stands now; absent until it is known. */
+  fogExtent?: FogExtent;
   /** The GM ticked or unticked "Fog of war on this map". */
   onFogEnabledChange: (enabled: boolean) => void;
   /**
@@ -48,6 +53,9 @@ function ConfirmPulse({ ring }: { ring: 'ring-brand' | 'ring-accent' }) {
 
 type BulkAction = 'revealAll' | 'hideAll' | 'reset';
 
+/** How the fog stands after an action, while what it says it did is still so. */
+const LEAVES: Partial<Record<BulkAction, FogExtent>> = { revealAll: 'revealed', hideAll: 'hidden' };
+
 export default function GmFogControls({
   mapId,
   fogMode,
@@ -55,6 +63,7 @@ export default function GmFogControls({
   onRevealAll,
   onHideAll,
   fogEnabled,
+  fogExtent,
   onFogEnabledChange,
   onResetExploration,
   onCollapse,
@@ -63,7 +72,7 @@ export default function GmFogControls({
   // The one bulk action waiting for its second click. It waits until it is
   // confirmed or cancelled: one that lapsed by itself looked like a dead button.
   const [asking, setAsking] = useState<BulkAction | null>(null);
-  /** The bulk action just done, said until the next one. */
+  /** The bulk action just done, said until the next one or until the fog changes. */
   const [done, setDone] = useState<BulkAction | null>(null);
   // Another map, or a fog tool picked: what was asked and what was done are
   // of before. Set while drawing, so no click falls between.
@@ -75,6 +84,7 @@ export default function GmFogControls({
       setDone(null);
     }
   }
+  if (done && fogExtent && LEAVES[done] && LEAVES[done] !== fogExtent) setDone(null);
   /** The bulk actions' buttons: Cancel gives the keyboard back to the one that asked. */
   const buttons = useRef<Partial<Record<BulkAction, HTMLButtonElement | null>>>({});
   const confirmRevealAll = asking === 'revealAll';
