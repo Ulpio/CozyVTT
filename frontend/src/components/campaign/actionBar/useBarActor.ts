@@ -123,14 +123,19 @@ export function useActorSheet(characterId: string | null): Character | null {
   useEffect(() => {
     if (!characterId) return;
     let live = true;
+    // A reply may come after a newer sheet: the older of the two is dropped.
+    const take = (character: Character) => {
+      if (!live) return;
+      setSheet((held) => (held?.id === characterId && Date.parse(character.updatedAt) < Date.parse(held.character.updatedAt) ? held : { id: characterId, character }));
+    };
     const load = () => {
       api.getCharacter(characterId)
-        .then(({ character }) => { if (live) setSheet({ id: characterId, character }); })
+        .then(({ character }) => take(character))
         .catch(() => { /* No sheet: the bar goes without its numbers. */ });
     };
     load();
     const onUpdated = (data: { characterId?: string; character?: Character }) => {
-      if (data?.characterId === characterId && data.character) setSheet({ id: characterId, character: data.character });
+      if (data?.characterId === characterId && data.character) take(data.character);
     };
     const onHp = (data: { characterId?: string }) => { if (data?.characterId === characterId) load(); };
     socketClient.on('character.updated', onUpdated);

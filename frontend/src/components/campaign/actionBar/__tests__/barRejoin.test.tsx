@@ -1,7 +1,8 @@
 /**
  * What the bar reads of its actor, after the connection came back and when an
- * answer fails: the options are listed and the sheet is read
- * again on each join of the campaign, and a list that failed is no empty one.
+ * answer fails or comes late: the options are listed and the sheet is read
+ * again on each join of the campaign, a list that failed is no empty one, and
+ * a sheet older than the one held is not taken.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
@@ -86,5 +87,16 @@ describe("the actor's sheet", () => {
     h.getCharacter.mockResolvedValue({ character: at(2, 'Mara, healed') });
     rejoin(rerender);
     await waitFor(() => expect(result.current?.name).toBe('Mara, healed'));
+  });
+
+  it('is not put back by a reply older than the one held', async () => {
+    let reply = (_: unknown) => undefined as void;
+    h.getCharacter.mockReturnValue(new Promise((r) => { reply = r; }));
+    const { result } = open();
+    act(() => { h.handlers.get('character.updated')!({ characterId: 'c1', character: at(3, 'Newest') }); });
+    await act(async () => { reply({ character: at(2, 'Late') }); });
+    expect(result.current?.name).toBe('Newest');
+    act(() => { h.handlers.get('character.updated')!({ characterId: 'c1', character: at(4, 'Newer still') }); });
+    expect(result.current?.name).toBe('Newer still');
   });
 });
