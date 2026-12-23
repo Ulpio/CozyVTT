@@ -436,6 +436,12 @@ export async function equipItem(
   }
 }
 
+/** The ids of the items of the campaign's own library that the inventory names; none for a character in no campaign. */
+export async function ownLibraryIds(campaignId: string | null, inventory: unknown): Promise<Set<string>> {
+  if (!Array.isArray(inventory)) return new Set();
+  return new Set((await lookUpLibrary(inventory as Item[], campaignId, prisma)).keys());
+}
+
 /** The library items attuned copies in the inventory name that, as the library says now, need no attunement. */
 export async function freedFromAttunement(campaignId: string | null, inventory: Item[] | undefined): Promise<Set<string>> {
   if (!Array.isArray(inventory)) return new Set();

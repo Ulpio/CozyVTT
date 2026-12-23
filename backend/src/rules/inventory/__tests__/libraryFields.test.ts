@@ -41,8 +41,19 @@ describe('keepLibraryFields (a save by anyone but the GM)', () => {
     expect(out[1]).not.toHaveProperty('effectUses');
   });
 
+  it('for the GM, given the ids of the campaign\'s own items, changes only the entries that name another', () => {
+    const own = new Set(['ci-ring']);
+    const sent = [ring({ attuned: false, effectUses: {} }), ring({ id: 's', campaignItemId: 'ci-far', attuned: false }), ring({ id: 't', campaignItemId: 'ci-far' }), { id: 'u', name: 'Solto' }];
+    const before = stored([ring(), ring({ id: 's', campaignItemId: 'ci-far' }), ring({ id: 'u' })]);
+    const out = keepLibraryFields(sent, before, own)!;
+    expect(out[0]).toEqual(sent[0]);
+    expect(out[1]).toEqual(ring({ id: 's', campaignItemId: 'ci-far' }));
+    expect(out[2]).not.toHaveProperty('campaignItemId');
+    expect(out[3]).toEqual(sent[3]);
+  });
+
   it('reads no stored sheet, or one without an inventory, as having no entries', () => {
-    expect(keepLibraryFields([ring()], null)).toEqual([{ id: 'r', name: 'Anel', quantity: 1, slot: 'ring1', requiresAttunement: true, attuned: true }]);
+    expect(keepLibraryFields([ring()], null)).toEqual([{ id: 'r', name: 'Anel', quantity: 1, slot: 'ring1', requiresAttunement: true }]);
     expect(keepLibraryFields(undefined, stored([ring()]))).toBeUndefined();
   });
 });

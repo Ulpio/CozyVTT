@@ -6,7 +6,10 @@
  * it, and the uses spent of its effects. Attuning goes through the server
  * (three items at most) and uses are spent by the rules, so a sheet saved by
  * anyone but the GM keeps those four as stored on each library entry; an
- * entry that is not a library one cannot become one, nor carry uses.
+ * entry that is not a library one cannot become one, nor carry uses. The GM
+ * changes them on what names an item of the campaign the sheet is in, and
+ * nothing of another campaign's: a stored link is thus always one that
+ * campaign's own GM gave, so a character that leaves and returns keeps it.
  */
 
 import type { Item } from '../../utils/inventory';
@@ -28,9 +31,12 @@ function storedEntries(stored: unknown): Map<string, Item> {
 /**
  * The inventory `sent` by someone other than the GM, with the library fields
  * of each library entry taken from the stored sheet's entry of the same id
- * (only the first entry sent under an id is that entry).
+ * (only the first entry sent under an id is that entry). An entry that names an
+ * item it may not is a plain one, attuned to nothing.
+ * For the GM, `own` has the ids of the items the sheet names of its campaign's
+ * own library: every entry stays as sent but those that name another.
  */
-export function keepLibraryFields(sent: Item[] | undefined, stored: unknown): Item[] | undefined {
+export function keepLibraryFields(sent: Item[] | undefined, stored: unknown, own?: ReadonlySet<string>): Item[] | undefined {
   if (!Array.isArray(sent)) return sent;
   const before = storedEntries(stored);
   const used = new Set<string>();
@@ -38,6 +44,7 @@ export function keepLibraryFields(sent: Item[] | undefined, stored: unknown): It
     const id = typeof entry?.id === 'string' ? entry.id : undefined;
     const was = id !== undefined && !used.has(id) ? before.get(id) : undefined;
     if (id !== undefined) used.add(id);
+    if (own && (typeof entry?.campaignItemId !== 'string' || own.has(entry.campaignItemId))) return entry;
     const out: Item = { ...entry };
     if (was && typeof was.campaignItemId === 'string') {
       for (const field of LIBRARY_FIELDS) {
@@ -45,6 +52,7 @@ export function keepLibraryFields(sent: Item[] | undefined, stored: unknown): It
         else (out as unknown as Record<string, unknown>)[field] = was[field];
       }
     } else {
+      if (out.campaignItemId !== undefined) delete out.attuned;
       delete out.campaignItemId;
       delete out.effectUses;
     }

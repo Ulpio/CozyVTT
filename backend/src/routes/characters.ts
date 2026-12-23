@@ -39,7 +39,7 @@ import { FLEXIBLE_TEMPLATES } from '../utils/character-templates/flexible-templa
 import { normaliseGameSystem } from '../legacy/gameSystemAliases';
 import { isHorrorD100, sheetAsRead, sheetAsSent, sheetKeepingConversionRecord } from '../legacy/sheetConversion';
 import { NO_CAMPAIGN } from './abilityRolls';
-import { ATTUNE_LIMIT, freedFromAttunement, normalizedSheet } from '../services/inventory';
+import { ATTUNE_LIMIT, freedFromAttunement, normalizedSheet, ownLibraryIds } from '../services/inventory';
 import type { SheetLike } from '../utils/inventory';
 import { shownRollModes } from '../rules/effects/shownChanges';
 import { effectiveView } from '../services/effectiveView';
@@ -50,6 +50,17 @@ import { endStatesAtZero } from '../services/actionResolver/features';
 import { runTriggers } from '../services/actionResolver/triggered';
 import { inBackground } from '../utils/backgroundWork';
 import { endFreedAttunements, keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
+
+/**
+ * A 5e sheet written whole by `userId` in place of `stored` (none at creation):
+ * the library links and what goes with them are as that person may write them
+ * in that campaign (rules/inventory/libraryFields.ts).
+ */
+async function withLibraryLinks<T>(sheet: T, stored: unknown, campaignId: string | null, isGm: boolean): Promise<T> {
+  const inventory = (sheet as SheetLike | null)?.inventory;
+  if (!Array.isArray(inventory)) return sheet;
+  return { ...sheet, inventory: keepLibraryFields(inventory, stored, isGm ? await ownLibraryIds(campaignId, inventory) : undefined) };
+}
 
 const router = Router();
 
@@ -207,6 +218,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       }
     }
 
+    const isGm = await isGmOf(userId, campaignId || null);
+
     // Put the name the user typed, and their display name, into the sheet
     // itself. The sheet blob carries its own name field separate from the
     // `name` column, and nothing joined the two — so a character created as
@@ -253,7 +266,11 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       sheetData = validationResult.data;
       // A 5e sheet is stored with every inventory item given an id and a
       // body slot, the shape the equip events read (services/inventory.ts).
-      if (finalGameSystem === 'FIFTH_EDITION') sheetData = await normalizedSheet(campaignId || null, sheetData as SheetLike);
+      if (finalGameSystem === 'FIFTH_EDITION') {
+        const sheet = await withLibraryLinks(sheetData as SheetLike, null, campaignId || null, isGm);
+        if (tooManyAttuned(sheet.inventory)) return res.status(400).json({ error: 'Validation Error', message: ATTUNE_LIMIT });
+        sheetData = await normalizedSheet(campaignId || null, sheet);
+      }
     } else if (data !== undefined) {
       // A Flexible sheet, checked as sent: the identity step above would turn
       // a string or a list into an object before it could be refused.
@@ -284,7 +301,6 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
 
     // GM's Notes are written only by the GM of the campaign
     // the character is created in. Anyone else's are not stored.
-    const isGm = await isGmOf(userId, campaignId || null);
     if (!isGm) sheetData = sheetWithoutGmNotes(finalGameSystem ?? null, sheetData);
 
     // Both halves in one transaction. Written separately, a failure between
@@ -715,11 +731,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     const sheetSystem = character.gameSystem;
     // A save by anyone but the GM keeps what only the server changes on a
     // library item's entry (which item it is, attunement, uses spent) as
-    // stored; rules/inventory/libraryFields.ts.
-    const keepsLibraryFields = data !== undefined && !isGm && sheetSystem === 'FIFTH_EDITION';
+    // stored, and the GM's does on what names another campaign's item;
+    // rules/inventory/libraryFields.ts.
+    const keepsLibraryFields = data !== undefined && sheetSystem === 'FIFTH_EDITION';
+    let ownLibrary: Set<string> | undefined;
     const withLibraryFieldsKept = (sheet: unknown, storedData: unknown): unknown => {
       if (!keepsLibraryFields || !sheet || typeof sheet !== 'object' || !Array.isArray((sheet as SheetLike).inventory)) return sheet;
-      return { ...(sheet as SheetLike), inventory: keepLibraryFields((sheet as SheetLike).inventory, storedData) };
+      return { ...(sheet as SheetLike), inventory: keepLibraryFields((sheet as SheetLike).inventory, storedData, ownLibrary) };
     };
 
     // Validate the sheet against its game system's schema, or the Flexible
@@ -755,6 +773,7 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       sheetData = validationResult.data;
       if (sheetSystem === 'FIFTH_EDITION') {
         // Before normalising, which reads the library item an entry names.
+        if (isGm) ownLibrary = await ownLibraryIds(character.campaignId, (sheetData as SheetLike).inventory);
         sheetData = withLibraryFieldsKept(sheetData, character.data);
         freed = await freedFromAttunement(character.campaignId, (sheetData as SheetLike).inventory);
         sheetData = withFreedEnded(sheetData);
@@ -1384,9 +1403,13 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
     const name = copyName(originalCharacter.name);
     const sheet = sheetWithoutGmNotes(originalCharacter.gameSystem, sheetAsRead(originalCharacter.gameSystem, originalCharacter.data));
     const stored = readJsonObject(sheet);
-    const copiedSheet = originalCharacter.gameSystem && stored
+    const named = originalCharacter.gameSystem && stored
       ? applyIdentityToSheet(originalCharacter.gameSystem, stored, name, '')
       : sheet;
+    // What the GM gave the original is not doubled: a player's copy has it as plain items.
+    const copiedSheet = originalCharacter.gameSystem === 'FIFTH_EDITION'
+      ? await withLibraryLinks(named, null, originalCharacter.campaignId, await isGmOf(userId, originalCharacter.campaignId))
+      : named;
     const copiedCharacter = await prisma.$transaction(async (tx) => {
       await roomForCharacter(tx, userId);
       return tx.character.create({
