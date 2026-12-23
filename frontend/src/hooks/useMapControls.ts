@@ -220,30 +220,48 @@ export function useMapControls(config: MapControlsConfig) {
     setView(current, { x: pan.x + dx, y: pan.y + dy });
   }, [setView]);
 
-  const glideFrameRef = useRef(0);
-  useEffect(() => () => cancelAnimationFrame(glideFrameRef.current), []);
+  /** The view as it is now, ahead of the last render's `zoom` and `panOffset`. */
+  const viewNow = useCallback(() => viewRef.current, []);
+
+  // A pan on its way: where it began and ends, how much of it is left, from 1
+  // to 0, and the view it last set, by which it knows that nothing else has
+  // moved the map.
+  const glideRef = useRef<{ start: PanOffset; end: PanOffset; left: number; view: object; frame: number } | null>(null);
+
+  /** Leave the map where a glide under way has brought it. */
+  const stopGlide = useCallback(() => {
+    if (glideRef.current) cancelAnimationFrame(glideRef.current.frame);
+    glideRef.current = null;
+  }, []);
+  useEffect(() => stopGlide, [stopGlide]);
 
   /**
    * Pan by `dx`, `dy` over `ms`, slowing to a stop. It gives way where it is
    * to anything else that moves the view, and when `held` says the viewer has
-   * begun something the map must stay still for.
+   * begun something the map must stay still for. A resize carries it along
+   * (resizeCanvas).
    */
   const glideBy = useCallback((dx: number, dy: number, ms: number, held: () => boolean) => {
-    cancelAnimationFrame(glideFrameRef.current);
-    const from = viewRef.current.pan;
-    let own = viewRef.current;
+    stopGlide();
+    const { pan } = viewRef.current;
+    const glide = { start: pan, end: { x: pan.x + dx, y: pan.y + dy }, left: 1, view: viewRef.current as object, frame: 0 };
     let startedAt: number | null = null;
     const step = (now: number) => {
-      if (viewRef.current !== own || held()) return;
+      if (viewRef.current !== glide.view || held()) {
+        glideRef.current = null;
+        return;
+      }
       startedAt ??= now;
-      const left = 1 - Math.min(1, (now - startedAt) / ms);
-      const done = 1 - left ** 3;
-      setView(own.zoom, { x: from.x + dx * done, y: from.y + dy * done });
-      own = viewRef.current;
-      if (left > 0) glideFrameRef.current = requestAnimationFrame(step);
+      glide.left = (1 - Math.min(1, (now - startedAt) / ms)) ** 3;
+      const { start, end, left } = glide;
+      setView(viewRef.current.zoom, { x: end.x + (start.x - end.x) * left, y: end.y + (start.y - end.y) * left });
+      glide.view = viewRef.current;
+      if (left > 0) glide.frame = requestAnimationFrame(step);
+      else glideRef.current = null;
     };
-    glideFrameRef.current = requestAnimationFrame(step);
-  }, [setView]);
+    glide.frame = requestAnimationFrame(step);
+    glideRef.current = glide;
+  }, [setView, stopGlide]);
 
   // The view the viewer last left, with the canvas size they left it in, and
   // the view the resizes since have made of it.
@@ -254,13 +272,24 @@ export function useMapControls(config: MapControlsConfig) {
    * view the viewer last left, never from the last resize: a size that comes
    * back brings the same view back, by whatever sizes it went. Any pan, zoom
    * or fit in between is where the next resize starts from.
+   *
+   * A glide under way goes on from where the resize puts the map, and ends
+   * with the point it was bringing to the middle in the new middle.
    */
   const resizeCanvas = useCallback((from: CanvasSize, to: CanvasSize) => {
+    const glide = glideRef.current?.view === viewRef.current ? glideRef.current : null;
     const kept = leftAtRef.current;
     const left = kept && kept.view === viewRef.current ? kept : { size: from, pan: viewRef.current.pan };
     const shift = shiftBetween(left.size, to);
     setView(viewRef.current.zoom, { x: left.pan.x + shift.x, y: left.pan.y + shift.y });
     leftAtRef.current = { ...left, view: viewRef.current };
+    if (!glide) return;
+    const { pan } = viewRef.current;
+    const end = { x: glide.end.x + (to.width - from.width) / 2, y: glide.end.y + (to.height - from.height) / 2 };
+    // The start that, with as much left to go, has the map where it is now.
+    glide.start = { x: end.x + (pan.x - end.x) / glide.left, y: end.y + (pan.y - end.y) / glide.left };
+    glide.end = end;
+    glide.view = viewRef.current;
   }, [setView]);
 
   /**
@@ -375,6 +404,8 @@ export function useMapControls(config: MapControlsConfig) {
     // Pan controls
     panBy,
     glideBy,
+    stopGlide,
+    viewNow,
     resizeCanvas,
     startDrag,
     handleDrag,

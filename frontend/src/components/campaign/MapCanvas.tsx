@@ -17,7 +17,7 @@ import { confirmsOnly, useActionStore } from '@/stores/actionStore';
 import { tokensInReach, actionErrorKey, actionAreaPreview, areaMapOf, snapAreaAim } from '@/utils/actionTargeting';
 import { placeActionArea } from '@/utils/areaGeometry';
 import i18n from '@/i18n';
-import { useGameStore, useTokenList, useCurrentTurnTokenId, useMapPeekTokenId, useCharacterHp, useSelectedTokenId } from '@/stores/gameStore';
+import { useGameStore, useTokenList, useCurrentTurnTokenId, useCombatKnown, useMapPeekTokenId, useCharacterHp, useSelectedTokenId } from '@/stores/gameStore';
 import { useMapControls } from '@/hooks/useMapControls';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -255,6 +255,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   // Whose turn it is, for the active-combatant ring. Narrow selector: this
   // changes on turn advance only, not when a combatant's HP ticks.
   const currentTurnTokenId = useCurrentTurnTokenId();
+  const combatKnown = useCombatKnown();
   // Token being pointed at from the initiative tracker. Null while the map is
   // the one pointing — the blue hover outline already marks that case.
   const peekTokenId = useMapPeekTokenId();
@@ -1230,8 +1231,10 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   /** The pan that brings a token's centre to the middle of the canvas, and whether that centre is on the canvas now. */
   const wayToToken = (map: CampaignMap, token: Token) => {
     const centre = tokenCentre(token, map.gridSize, map.height);
-    const x = centre.x * mapControls.zoom + mapControls.panOffset.x;
-    const y = centre.y * mapControls.zoom + mapControls.panOffset.y;
+    // The view as it is now: a glide or a resize may have moved it since the render.
+    const { zoom, pan } = mapControls.viewNow();
+    const x = centre.x * zoom + pan.x;
+    const y = centre.y * zoom + pan.y;
     return {
       dx: canvasSize.width / 2 - x,
       dy: canvasSize.height / 2 - y,
@@ -2572,6 +2575,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
   const mapInUseRef = useRef(mapInUse);
   useLayoutEffect(() => { mapInUseRef.current = mapInUse; });
   const goToTurn = useEffectEvent((tokenId: string | null) => {
+    mapControls.stopGlide(); // to the turn before
     const token = drawnTokens.find((t) => t.id === tokenId);
     if (!token || !currentMap || useGameStore.getState().tokensMapId !== currentMap.id) return;
     if (!isGM && !isOwnToken(token)) return;
@@ -2583,13 +2587,14 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     if (prefersReducedMotion) mapControls.panBy(dx, dy);
     else mapControls.glideBy(dx, dy, TURN_GLIDE_MS, keepStill);
   });
-  // A turn already going as the map opens moves nothing.
-  const turnSeenRef = useRef(currentTurnTokenId);
+  // A turn already going as the map opens moves nothing, nor does one first
+  // heard of a moment later, as on a page load. Undefined until then.
+  const turnSeenRef = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    if (turnSeenRef.current === currentTurnTokenId) return;
-    turnSeenRef.current = currentTurnTokenId;
-    goToTurn(currentTurnTokenId);
-  }, [currentTurnTokenId]);
+    const before = turnSeenRef.current;
+    turnSeenRef.current = combatKnown ? currentTurnTokenId : undefined;
+    if (before !== undefined && combatKnown && before !== currentTurnTokenId) goToTurn(currentTurnTokenId);
+  }, [combatKnown, currentTurnTokenId]);
 
   /**
    * Check if a grid coordinate is within a token's bounds

@@ -523,6 +523,11 @@ export function useCurrentTurnTokenId(): string | null {
   return useGameStore((s) => (s.combat.active ? s.combat.currentTokenId : null));
 }
 
+/** Whether the server has said how the fight stands since the campaign was opened. */
+export function useCombatKnown(): boolean {
+  return useGameStore((s) => s.combat !== EMPTY_COMBAT);
+}
+
 /**
  * What initiative a token is holding, for the map's details panel.
  *

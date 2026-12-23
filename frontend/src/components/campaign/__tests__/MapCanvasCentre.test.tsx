@@ -428,6 +428,70 @@ describe('the map as the turn passes', () => {
     });
   });
 
+  it('stays for a turn already going that is only heard of once the map is open, and goes with the next', () => {
+    const goblin = token('goblin', FAR);
+    h.set({ userRole: 'GM' });
+    render(<MapCanvas />);
+    show(token('first', NEAR), goblin);
+    turnOf('goblin');
+    expect(pan()).toEqual({ x: 0, y: 0 });
+    turnOf('first');
+    turnOf('goblin');
+    centred(goblin);
+  });
+
+  it('goes to the first in the order when a fight starts', () => {
+    const goblin = token('goblin', FAR);
+    h.set({ userRole: 'GM' });
+    render(<MapCanvas />);
+    show(goblin);
+    turnOf(null);
+    turnOf('goblin');
+    centred(goblin);
+  });
+
+  it.each([
+    ['the bar grows', 800, 540], ['the canvas narrows', 700, 600], ['both, with a scrollbar', 785, 560],
+  ])('still ends on the token when %s as the turn starts, and is left there as it goes back', async (_, width, height) => {
+    still = false;
+    const resizeTo = (w: number, hgt: number) => {
+      Object.assign(CANVAS, { width: w, height: hgt });
+      act(() => { window.dispatchEvent(new Event('resize')); });
+    };
+    try {
+      const goblin = token('goblin', FAR);
+      table('GM', goblin);
+      turnOf('goblin');
+      await wait(80);
+      resizeTo(width, height);
+      await wait(900);
+      centred(goblin);
+      const small = pan();
+      resizeTo(800, 600);
+      expect(pan()).toEqual({ x: small.x + (800 - width) / 2, y: small.y });
+      resizeTo(width, height);
+      expect(pan()).toEqual(small);
+    } finally { resizeTo(800, 600); }
+  });
+
+  it('goes by where the map is now when the turn passes again on the way', async () => {
+    still = false;
+    const goblin = token('goblin', FAR);
+    // On the screen at both ends of the way; the first is left behind by it.
+    const between = token('between', { position: { x: 12, y: 8 } });
+    table('GM', goblin, between);
+    turnOf('goblin');
+    await wait(150);
+    turnOf('between');
+    const stopped = pan();
+    expect(stopped.x).toBeLessThan(-125);
+    await wait(500);
+    expect(pan()).toEqual(stopped);
+    turnOf('first');
+    await wait(900);
+    centred(token('first', NEAR));
+  });
+
   it('glides there, and gives way to a pan or a press on the way', async () => {
     still = false;
     const goblin = token('goblin', FAR);

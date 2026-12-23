@@ -10,7 +10,7 @@
  * Zoom/pan state is exercised only where it affects those conversions.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { useMapControls } from '../useMapControls';
 
@@ -215,5 +215,52 @@ describe('panning by an amount', () => {
     });
 
     expect(result.current.panOffset).toEqual({ x: 15, y: 5 });
+  });
+});
+
+describe('a glide', () => {
+  let frames: FrameRequestCallback[] = [];
+  const frame = (now: number) => act(() => { const due = frames; frames = []; due.forEach((f) => f(now)); });
+  const near = (pan: { x: number; y: number }, x: number, y: number) => {
+    expect(pan.x).toBeCloseTo(x, 6);
+    expect(pan.y).toBeCloseTo(y, 6);
+  };
+  const free = () => false;
+  beforeEach(() => {
+    frames = [];
+    vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+    vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
+  });
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('ends with the same point in the middle of a canvas that changed size on the way, however often', () => {
+    const { result } = setup();
+    const big = { width: 800, height: 600 };
+    const small = { width: 700, height: 540 };
+    act(() => result.current.glideBy(-400, -200, 400, free));
+    act(() => result.current.resizeCanvas(big, small)); // before its first frame
+    frame(0);
+    frame(100);
+    const before = result.current.panOffset;
+    act(() => result.current.resizeCanvas(small, big));
+    near(result.current.panOffset, before.x + 50, before.y); // no jump but the resize's own
+    act(() => result.current.resizeCanvas(big, small));
+    frame(400);
+    near(result.current.panOffset, -450, -230);
+    expect(frames).toHaveLength(0);
+    act(() => result.current.resizeCanvas(small, big));
+    near(result.current.panOffset, -400, -230);
+  });
+
+  it('stops where it is when asked, and a resize does not start it again', () => {
+    const { result } = setup();
+    act(() => result.current.glideBy(-400, 0, 400, free));
+    frame(0);
+    frame(100);
+    act(() => result.current.stopGlide());
+    const { x } = result.current.panOffset;
+    act(() => result.current.resizeCanvas({ width: 800, height: 600 }, { width: 800, height: 540 }));
+    frame(400);
+    expect(result.current.panOffset).toEqual({ x, y: 0 });
   });
 });
