@@ -17,6 +17,7 @@ import { api } from '@/services/api';
 import { apiErrorMessage } from '@/utils/errors';
 import { byNamePt } from '@/utils/comparePt';
 import { cn } from '@/utils/cn';
+import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { describeEffect, kindLabel, rarityLabel } from '@/utils/itemEffectText';
 import Button from '@/components/ui/Button';
@@ -54,6 +55,7 @@ export interface ItemLibraryProps {
 export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibraryProps) {
   const { t } = useTranslation();
   const { showToast } = useToast();
+  const { campaign } = useCampaign();
   const [items, setItems] = useState<CampaignItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   /** Whether the list is the whole answer to what is asked for now, neither on its way nor failed. */
@@ -297,6 +299,7 @@ export default function ItemLibrary({ isOpen, onClose, campaignId }: ItemLibrary
             campaignId={campaignId}
             item={editing !== 'new' && 'id' in editing ? editing : null}
             start={editing !== 'new' && 'start' in editing ? editing.start : undefined}
+            showWeight={campaign?.detailLevel !== 'FLEXIBLE'}
             onSaved={saved}
             onCancel={() => askToLeave('list')}
             onDirtyChange={setDirty}

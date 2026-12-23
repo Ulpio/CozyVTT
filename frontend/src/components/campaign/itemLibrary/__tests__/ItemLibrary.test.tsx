@@ -20,12 +20,13 @@ const api = vi.hoisted(() => ({
   searchCompendium: vi.fn(),
 }));
 vi.mock('@/services/api', () => ({ api, default: api }));
-const { showToast, giveItem } = vi.hoisted(() => ({ showToast: vi.fn(), giveItem: vi.fn() }));
+const { showToast, giveItem, level } = vi.hoisted(() => ({ showToast: vi.fn(), giveItem: vi.fn(), level: { now: 'FAITHFUL' } }));
 vi.mock('@/contexts/WebSocketContext', () => ({ useWebSocket: () => ({ socket: { giveItem } }) }));
 vi.mock('@/contexts/CampaignContext', () => ({
   useCampaign: () => ({
     campaign: {
       id: 'campaign-1',
+      detailLevel: level.now,
       characters: [
         { id: 'c2', name: 'Zilda', gameSystem: 'FIFTH_EDITION' },
         { id: 'c1', name: 'Átila', gameSystem: 'FIFTH_EDITION' },
@@ -559,4 +560,15 @@ describe('an item just made, and the list still on its way', () => {
     await waitFor(() => expect(showToast).toHaveBeenCalled());
     expect(screen.queryByText('Lâmina da Vigília (cópia)')).not.toBeInTheDocument();
   });
+});
+
+it.each([['FAITHFUL', true], ['FLEXIBLE', false]] as const)('previews the weight of an item as a campaign of level %s shows it', async (detailLevel, shows) => {
+  level.now = detailLevel;
+  onTestFinished(() => { level.now = 'FAITHFUL'; });
+  api.listCampaignItems.mockResolvedValue({ items: [item({ weight: 2 })] });
+  const user = userEvent.setup();
+  open();
+  await user.click(within(await screen.findByRole('listitem', { name: 'Lâmina da Vigília' })).getByRole('button', { name: 'Editar' }));
+  const preview = within(screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }));
+  expect(preview.queryAllByText(/^Peso/)).toHaveLength(shows ? 1 : 0);
 });

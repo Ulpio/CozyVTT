@@ -55,8 +55,8 @@ afterEach(async () => {
 
 const onSaved = vi.fn();
 const onDirtyChange = vi.fn();
-const editor = (item: CampaignItem | null = null) =>
-  render(<ItemEditor campaignId="campaign-1" item={item} onSaved={onSaved} onCancel={() => {}} onDirtyChange={onDirtyChange} />);
+const editor = (item: CampaignItem | null = null, showWeight = true) =>
+  render(<ItemEditor campaignId="campaign-1" item={item} showWeight={showWeight} onSaved={onSaved} onCancel={() => {}} onDirtyChange={onDirtyChange} />);
 
 const stored = (over: Partial<CampaignItem> = {}): CampaignItem => ({
   id: 'item-1', campaignId: 'campaign-1', name: 'Lâmina da Vigília', description: '', kind: 'weapon', rarity: 'rare',
@@ -426,18 +426,19 @@ describe('the preview of what the player will see', () => {
     expect(preview().queryByRole('listitem')).not.toBeInTheDocument();
   });
 
-  it('reads as the inventory does', async () => {
+  it.each(['FAITHFUL', 'FLEXIBLE'] as const)('reads as the inventory of a campaign of level %s does', async (detailLevel) => {
     const effects: CampaignItem['effects'] = [
       { id: 'a', when: { on: 'takeDamage' }, if: [], do: { do: 'heal', amount: '2', temporary: false }, limit: { kind: 'charges', max: 2, recharge: 'long' } },
     ];
     const it = stored({ kind: 'ring', baseWeaponRef: null, name: 'Anel do Sereno', weight: 2, requiresAttunement: true, effects });
-    const shown = editor(it);
+    const shown = editor(it, detailLevel === 'FAITHFUL');
     const written = screen.getByRole('region', { name: 'Como o jogador vai vê-lo' }).lastElementChild!.textContent;
+    expect(/Peso/.test(written!)).toBe(detailLevel === 'FAITHFUL');
     shown.unmount();
     api.getCampaignItem.mockResolvedValue({ item: it });
     const user = userEvent.setup();
     const { container } = render(
-      <InventoryPanel characterId="c" campaignId="campaign-1" inventory={[{ id: 'r', name: 'Anel do Sereno', quantity: 1, weight: 2, requiresAttunement: true, campaignItemId: 'item-1' }]} />,
+      <InventoryPanel characterId="c" campaignId="campaign-1" detailLevel={detailLevel} inventory={[{ id: 'r', name: 'Anel do Sereno', quantity: 1, weight: 2, requiresAttunement: true, campaignItemId: 'item-1' }]} />,
     );
     await user.click(screen.getByRole('button', { name: 'Anel do Sereno' }));
     await screen.findByText('raro');

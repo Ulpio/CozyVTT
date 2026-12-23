@@ -34,6 +34,8 @@ interface ItemEditorProps {
   item: CampaignItem | null;
   /** What a new item starts as: an example to finish. */
   start?: CampaignItemInput;
+  /** Whether the campaign's inventories write the weight of an item. */
+  showWeight: boolean;
   onSaved: (item: CampaignItem) => void;
   onCancel: () => void;
   /** Told whether there are changes that leaving would lose. */
@@ -52,7 +54,7 @@ function readAmount(text: string): number | undefined {
 
 const refOf = (entry: PickedEntry | null): BookRef | undefined => (entry ? { bookId: entry.bookId, slug: entry.slug } : undefined);
 
-export default function ItemEditor({ campaignId, item, start, onSaved, onCancel, onDirtyChange, onSavingChange }: ItemEditorProps) {
+export default function ItemEditor({ campaignId, item, start, showWeight, onSaved, onCancel, onDirtyChange, onSavingChange }: ItemEditorProps) {
   const { t } = useTranslation();
   const ids = useId();
   const from = item ?? start;
@@ -248,7 +250,7 @@ export default function ItemEditor({ campaignId, item, start, onSaved, onCancel,
           <ItemDetail
             item={{ name: name.trim() || t('items.editor.previewUnnamed'), quantity: 1, ...(weightValue !== undefined && !weightError ? { weight: shownToPounds(weightValue) } : {}) }}
             library={{ icon: icon || null, rarity, effects }}
-            showWeight
+            showWeight={showWeight}
             attuneToo={requiresAttunement}
           />
         </section>
