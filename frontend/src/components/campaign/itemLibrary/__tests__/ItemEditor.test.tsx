@@ -519,3 +519,42 @@ it('offers unarmed, thrown and ranged weapon, and says which scopes take spells 
     'com esta arma', 'com qualquer arma', 'corpo a corpo (magias incluídas)', 'à distância (magias incluídas)', 'com arma à distância', 'com arma arremessada', 'desarmado', 'ataque com magia', 'qualquer ataque',
   ]);
 });
+
+describe('what the editor says plainly of an effect', () => {
+  type Effect = CampaignItem['effects'][number];
+  const effect = (over: Partial<Effect>): Effect => ({ id: 'a', when: { on: 'always' }, if: [], do: { do: 'note', text: 'x' }, limit: { kind: 'always' }, ...over });
+  const row = (over: Partial<Effect>) => {
+    const { unmount } = editor(stored({ kind: 'ring', baseWeaponRef: null, effects: [effect(over)] }));
+    const text = screen.getByRole('group', { name: 'Efeito 1' }).textContent;
+    unmount();
+    return text;
+  };
+
+  it('the dice of a critical are doubled, as they roll', () => {
+    const dice = (d: string) => row({ when: { on: 'crit', scope: 'any' }, do: { do: 'extraDamage', dice: d, damageType: 'fire' } });
+    expect(dice('1d6')).toContain('O crítico também dobra estes dados: 1d6 rola 2d6.');
+    expect(dice('2d8+3')).toContain('2d8+3 rola 4d8+3.');
+    expect(dice('1d')).not.toContain('dobra estes dados');
+    expect(row({ when: { on: 'hit', scope: 'any' }, do: { do: 'extraDamage', dice: '1d6', damageType: 'fire' } })).not.toContain('dobra estes dados');
+  });
+
+  it('nobody counts the rounds of a condition', () => {
+    const poisoned = { do: 'applyCondition', condition: 'poisoned' } as const;
+    const when = { on: 'hit', scope: 'any' } as const;
+    expect(row({ when, do: { ...poisoned, rounds: 2 } })).toContain('A mesa não conta as rodadas: tire a condição do token quando elas acabarem.');
+    expect(row({ when, do: poisoned })).not.toContain('não conta as rodadas');
+  });
+
+  it('a short rest is not a long one', () => {
+    const heal = { do: 'heal', amount: '1', temporary: false } as const;
+    expect(row({ when: { on: 'rest', rest: 'short' }, do: heal })).toContain('Não acontece ao terminar um descanso longo.');
+    expect(row({ when: { on: 'rest', rest: 'long' }, do: heal })).not.toContain('Não acontece ao terminar');
+  });
+
+  it('a character has no creature type', () => {
+    const undead = { is: 'targetCreatureType', creatureType: 'undead' } as const;
+    const hit = { when: { on: 'hit', scope: 'any' }, do: { do: 'bonus', to: 'damage', amount: 1 } } as const;
+    expect(row({ ...hit, if: [undead] })).toContain('Personagens com ficha não têm tipo de criatura');
+    expect(row(hit)).not.toContain('Personagens com ficha');
+  });
+});

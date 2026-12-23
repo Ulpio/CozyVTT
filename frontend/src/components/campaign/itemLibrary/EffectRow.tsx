@@ -13,7 +13,7 @@ import type { EffectAction, ItemEffect, LibraryItemKind } from '@/utils/itemEffe
 import { actionName, describeEffect } from '@/utils/itemEffectText';
 import { cn } from '@/utils/cn';
 import { ACTIONS, LIMITS, defaultLimit, limitChoice, type ItemCharges } from './effectShapes';
-import { effectProblem } from './effectProblem';
+import { effectProblem, isDice } from './effectProblem';
 import { actionAt, neverApplies, offeredActions, offeredLimits } from './neverApplies';
 import WhenPart from './WhenPart';
 import IfPart from './IfPart';
@@ -47,6 +47,9 @@ function reachOfUse({ when, if: conditions, do: action }: ItemEffect): { who: 'c
   const asked = conditions.flatMap((c) => (c.is === 'targetWithin' ? [c.feet] : []));
   return asked.length > 0 ? { who: 'creatureAsked', feet: Math.min(...asked) } : { who: 'creature', feet: USE_FEET };
 }
+
+/** The dice as a critical rolls them: the engine's doubleDice (backend/src/rules/actions/attackRoll.ts). */
+const doubled = (dice: string): string => dice.replace(/^(\d+)/, (count) => String(Number(count) * 2));
 
 export default function EffectRow({ effect, number, campaignId, kind, hasBaseWeapon, itemCharges, onChange, onRemove }: EffectRowProps) {
   const { t } = useTranslation();
@@ -130,6 +133,12 @@ export default function EffectRow({ effect, number, campaignId, kind, hasBaseWea
       {reach && <p className="text-xs text-stone-gray">{t(`items.editor.useReach.${reach.who}`, { feet: reach.feet })}</p>}
       {kind !== 'consumable' && limitChoice(effect.limit) === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.ownCharges')}</p>}
       {kind === 'consumable' && effect.limit.kind === 'charges' && <p className="text-xs text-stone-gray">{t('items.editor.consumableCharges')}</p>}
+      {effect.when.on === 'crit' && effect.do.do === 'extraDamage' && isDice(effect.do.dice) && (
+        <p className="text-xs text-stone-gray">{t('items.editor.critDoubles', { dice: effect.do.dice, doubled: doubled(effect.do.dice) })}</p>
+      )}
+      {effect.do.do === 'applyCondition' && effect.do.rounds !== undefined && <p className="text-xs text-stone-gray">{t('items.editor.roundsNotCounted')}</p>}
+      {effect.when.on === 'rest' && effect.when.rest === 'short' && <p className="text-xs text-stone-gray">{t('items.editor.shortRestOnly')}</p>}
+      {effect.if.some((c) => c.is === 'targetCreatureType') && <p className="text-xs text-stone-gray">{t('items.editor.typeOfCreaturesOnly')}</p>}
       {someHidden && <p className="text-[10px] text-stone-gray">
           {t('items.editor.someHidden')}{effect.when.on !== 'always' && ` ${t('items.editor.moreOnAlways')}`}
         </p>}
