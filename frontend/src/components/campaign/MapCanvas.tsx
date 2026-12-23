@@ -2574,6 +2574,9 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
     || pingArmed || contextMenu !== null || doorContextMenu !== null;
   const mapInUseRef = useRef(mapInUse);
   useLayoutEffect(() => { mapInUseRef.current = mapInUse; });
+  // A way begun on one map is not gone on with on the next, whose picture, and so whose own view, may take a while.
+  const { stopGlide } = mapControls;
+  useLayoutEffect(() => stopGlide(), [stopGlide, currentMap?.id]);
   const goToTurn = useEffectEvent((tokenId: string | null) => {
     mapControls.stopGlide(); // to the turn before
     const token = drawnTokens.find((t) => t.id === tokenId);

@@ -517,4 +517,16 @@ describe('the map as the turn passes', () => {
     expect(pan()).toEqual(pressed);
     mouse.up(canvas(), { clientX: 300, clientY: 300 });
   });
+
+  it('stops on the way when another map is opened, before its picture has loaded', async () => {
+    still = false;
+    table('GM', token('goblin', FAR));
+    turnOf('goblin');
+    await wait(100);
+    act(() => { h.set({ currentMap: mapWith({ id: 'map-b', name: 'Map B' }) }); });
+    const left = pan();
+    expect(left).not.toEqual({ x: 0, y: 0 });
+    await wait(300);
+    expect(pan()).toEqual(left);
+  });
 });
