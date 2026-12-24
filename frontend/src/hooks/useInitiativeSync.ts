@@ -4,7 +4,8 @@
 // The server sends the order to every campaign member on each change, so
 // this hook just writes what arrives; it never derives or merges. One thing
 // goes with it: a GM whose bar was on the creature whose turn ended is taken
-// to the next one, and an action still waiting for its target is let go.
+// to the next one, and an action still waiting for its target is let go. A
+// fight that starts takes the GM to the first one too, when they run it.
 // Mount it
 // ONCE, high in the campaign tree — both the initiative tracker (the list)
 // and the map canvas (the active-token ring) read the result from the store.
@@ -21,31 +22,59 @@
 // the tracker froze until a reload.
 // ============================================
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useActionStore } from '@/stores/actionStore';
 import { useGameStore } from '@/stores/gameStore';
 import type { CombatState } from '@/types';
 
+const selectIfHere = (to: string | null) => {
+  const { tokens, selectToken } = useGameStore.getState();
+  if (to !== null && tokens[to]) selectToken(to);
+};
+
 /** The turn passed, for the GM: from the token whose turn it was to the one whose it is. */
 function followTurn(from: string | null, to: string | null) {
   const pending = useActionStore.getState().pending;
-  const { selectedTokenId, tokens, selectToken } = useGameStore.getState();
   // Another token's reaction, waiting for its target, is not the turn's.
-  if (from === null || (pending ? pending.actorTokenId : selectedTokenId) !== from) return;
+  if (from === null || (pending ? pending.actorTokenId : useGameStore.getState().selectedTokenId) !== from) return;
   if (pending) useActionStore.getState().cancel();
-  if (to !== null && tokens[to]) selectToken(to);
+  selectIfHere(to);
+}
+
+/** A fight began, for the GM: to the first combatant, when no player runs it. Answers whether it went there. */
+function followStart(first: string | null): boolean {
+  const token = first !== null ? useGameStore.getState().tokens[first] : undefined;
+  if (useActionStore.getState().pending || !token || token.controlledBy) return false;
+  selectIfHere(first);
+  return true;
 }
 
 export function useInitiativeSync(isGM = false) {
   const { socket, joinedEpoch } = useWebSocket();
+  // The first order to come says how things stand: a fight in it did not start now.
+  const heard = useRef(false);
+  // What the GM had selected when a fight opened on somebody else's turn: still there when that turn
+  // ends, the bar goes with the next, as it would have from the first combatant.
+  const waitingFrom = useRef<{ selected: string | null } | null>(null);
 
   useEffect(() => {
     const handleState = (state: CombatState) => {
       const store = useGameStore.getState();
       const before = store.combat;
       store.setCombatState(state);
-      if (isGM && before.active && state.active && before.currentTokenId !== state.currentTokenId) followTurn(before.currentTokenId, state.currentTokenId);
+      const started = heard.current && !before.active && state.active;
+      heard.current = true;
+      if (!isGM) return;
+      if (started) {
+        const selected = store.selectedTokenId;
+        waitingFrom.current = followStart(state.currentTokenId) ? null : { selected };
+      } else if (before.active && state.active && before.currentTokenId !== state.currentTokenId) {
+        const waited = waitingFrom.current?.selected === useGameStore.getState().selectedTokenId && !useActionStore.getState().pending;
+        waitingFrom.current = null;
+        if (waited) selectIfHere(state.currentTokenId);
+        else followTurn(before.currentTokenId, state.currentTokenId);
+      }
     };
 
     socket.onInitiativeState(handleState);

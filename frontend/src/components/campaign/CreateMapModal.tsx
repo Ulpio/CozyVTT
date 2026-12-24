@@ -7,17 +7,17 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
+import { MapPin, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
 import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { Asset, CampaignMap, CreateMapRequest } from '@/types';
 import { AssetType, GameSystem } from '@/types';
 import { GAME_SYSTEM_SHORT_LABELS } from '@/constants/game-systems';
 import AssetPicker from '@/components/assets/AssetPicker';
-import { detectMapGrid, type GridDetectionResult } from '@/utils/detectMapGrid';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import DistanceInput from '@/components/ui/DistanceInput';
-import { withinMapLimits, feetPerSquareWithinLimits } from '@/utils/mapSize';
+import { mapNameFrom } from '@/utils/assetName';
+import { feetPerSquareWithinLimits } from '@/utils/mapSize';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
 import { apiErrorMessage, errorSummary } from '@/utils/errors';
@@ -25,8 +25,12 @@ import { DRAWN_MAP_BACKGROUND, DRAWN_MAP_GRID_SIZE, drawnPictureSize, drawnSizeN
 import { blankPicture, pictureToPng, releaseCanvas } from './map/paint/blankPicture';
 import { PAINT_COLOURS, pickedColour } from './map/paint/paintColours';
 import { DrawnPictureRefused, uploadDrawnPicture } from '@/services/drawnPicture';
+import MapGridNote from './MapGridNote';
 import MapGridPreview from './MapGridPreview';
 import MapDimensionField from './MapDimensionField';
+import { useMapGridFill } from './useMapGridFill';
+
+const MAX_NAME_LENGTH = 100;
 
 interface CreateMapModalProps {
   isOpen: boolean;
@@ -57,10 +61,14 @@ export default function CreateMapModal({
 
   // Asset selection
   const [mapAssetId, setMapAssetId] = useState<string | null>(null);
+  // The picture chosen here, whose grid is read.
+  const [picked, setPicked] = useState<Asset | null>(null);
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
 
   // Map metadata
-  const [name, setName] = useState('');
+  // The name the GM typed, or null while there is none and the picture's stands in.
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const name = typedName ?? (picked && !drawing ? mapNameFrom(picked.name, MAX_NAME_LENGTH) : '');
   const [width, setWidth] = useState(20);
   const [height, setHeight] = useState(20);
   const [gridSize, setGridSize] = useState(50);
@@ -70,10 +78,6 @@ export default function CreateMapModal({
 
   // Preview zoom (1 = fit-to-preview, higher zooms in)
   const [previewZoom, setPreviewZoom] = useState(1);
-
-  // Auto-detected grid suggestion
-  const [detectedGrid, setDetectedGrid] = useState<GridDetectionResult | null>(null);
-  const [isDetecting, setIsDetecting] = useState(false);
 
   const feetPerSquare = feetPreset === 'custom' ? feetPerSquareWithinLimits(String(feetCustom)) : parseInt(feetPreset);
 
@@ -89,7 +93,7 @@ export default function CreateMapModal({
       setBackground(DRAWN_MAP_BACKGROUND);
       setMapAssetId(null);
       setSpiritAssetId(null);
-      setName('');
+      setTypedName(null);
       setWidth(20);
       setHeight(20);
       setGridSize(50);
@@ -97,42 +101,34 @@ export default function CreateMapModal({
       setFeetCustom(5);
       setDiagonalRule('flat');
       setPreviewZoom(1);
-      setDetectedGrid(null);
-      setIsDetecting(false);
+      setPicked(null);
       setError(null);
     }
   }, [isOpen]);
 
-  // When the map image changes, attempt to auto-detect the grid
-  useEffect(() => {
-    if (!mapAssetId) {
-      setDetectedGrid(null);
-      return;
-    }
-    let cancelled = false;
-    setIsDetecting(true);
-    setDetectedGrid(null);
-    detectMapGrid(api.getAssetUrl(mapAssetId, 'maps'))
-      .then((result) => {
-        if (!cancelled) setDetectedGrid(result);
-      })
-      .catch(() => { /* detection failure is non-fatal */ })
-      .finally(() => { if (!cancelled) setIsDetecting(false); });
-    return () => { cancelled = true; };
-  }, [mapAssetId]);
-
   const handleMapAssetSelect = (asset: Asset | null) => {
+    setPicked(asset);
+    // An emptied box holds no name of theirs to keep.
+    setTypedName((typed) => (typed?.trim() ? typed : null));
     setMapAssetId(asset?.id ?? null);
     setPreviewZoom(1); // reset zoom when switching images
   };
 
-  const applyDetectedGrid = () => {
-    if (!detectedGrid) return;
-    const fitted = withinMapLimits(detectedGrid);
-    setWidth(fitted.width);
-    setHeight(fitted.height);
-    setGridSize(fitted.gridSize);
-    setDetectedGrid(null); // dismiss banner after applying
+  // Not while a map is being drawn, which uses the same width and height.
+  const gridFill = useMapGridFill({
+    open: isOpen,
+    picture: picked,
+    numbers: { width, height, gridSize },
+    setNumbers: (numbers) => {
+      setWidth(numbers.width);
+      setHeight(numbers.height);
+      setGridSize(numbers.gridSize);
+    },
+    mayFill: !drawing,
+  });
+  const byHand = (set: (value: number) => void) => (value: number) => {
+    gridFill.touch();
+    set(value);
   };
 
   const handleSpiritAssetSelect = (asset: Asset | null) => {
@@ -143,7 +139,7 @@ export default function CreateMapModal({
   const drawnSize = drawnPictureSize(width, height, detail);
   const drawnNote = drawnSizeNote(drawnSize);
 
-  const canSubmit = (drawing ? drawnSize.fits : !!mapAssetId) && name.trim().length > 0 && !isSubmitting;
+  const canSubmit = (drawing ? drawnSize.fits : !!mapAssetId && !gridFill.mayStillFill) && name.trim().length > 0 && !isSubmitting;
 
   const handleClose = useCallback(() => onClose(), [onClose]);
 
@@ -292,16 +288,19 @@ export default function CreateMapModal({
                   see the picture only once a map using it is on screen; a
                   campaign picture stays with the table if the GM leaves. */}
               {!drawing && (<>
-              <AssetPicker
-                label={t('mapModal.mapImage')}
-                required
-                type={AssetType.MAP}
-                searchPlaceholder={t('mapModal.searchMaps')}
-                emptyMessage={t('mapModal.emptyCreate')}
-                selectedAssetId={mapAssetId}
-                onSelect={handleMapAssetSelect}
-                campaignOption={campaignId}
-              />
+              <div className="space-y-2">
+                <AssetPicker
+                  label={t('mapModal.mapImage')}
+                  required
+                  type={AssetType.MAP}
+                  searchPlaceholder={t('mapModal.searchMaps')}
+                  emptyMessage={t('mapModal.emptyCreate')}
+                  selectedAssetId={mapAssetId}
+                  onSelect={handleMapAssetSelect}
+                  campaignOption={campaignId}
+                />
+                <MapGridNote fill={gridFill} />
+              </div>
 
               {/* Spirit Layer, uploaded the same way */}
               <AssetPicker
@@ -323,10 +322,10 @@ export default function CreateMapModal({
                 <input
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => setTypedName(e.target.value)}
                   placeholder={t('mapModal.namePlaceholderCreate')}
                   className="input-cozy"
-                  maxLength={100}
+                  maxLength={MAX_NAME_LENGTH}
                 />
               </div>
 
@@ -345,14 +344,14 @@ export default function CreateMapModal({
                       <MapDimensionField
                         label={t('mapModal.width')}
                         value={width}
-                        onChange={setWidth}
+                        onChange={byHand(setWidth)}
                         min={MAP_LIMITS.minSide}
                         max={MAP_LIMITS.maxSide}
                       />
                       <MapDimensionField
                         label={t('mapModal.height')}
                         value={height}
-                        onChange={setHeight}
+                        onChange={byHand(setHeight)}
                         min={MAP_LIMITS.minSide}
                         max={MAP_LIMITS.maxSide}
                       />
@@ -368,7 +367,7 @@ export default function CreateMapModal({
                         <MapDimensionField
                           label={t('mapModal.gridSize')}
                           value={gridSize}
-                          onChange={setGridSize}
+                          onChange={byHand(setGridSize)}
                           min={MAP_LIMITS.minGridSize}
                           max={MAP_LIMITS.maxGridSize}
                         />
@@ -539,15 +538,7 @@ export default function CreateMapModal({
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <label className="block text-sm font-medium text-stone-gray">{t('mapModal.gridPreview')}</label>
-                    <div className="flex items-center gap-2">
-                      {isDetecting && (
-                        <span className="flex items-center gap-1 text-xs text-stone-gray/50">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          {t('mapModal.analysing')}
-                        </span>
-                      )}
-                      <span className="text-xs text-stone-gray/50 tabular-nums">{previewZoom.toFixed(2)}×</span>
-                    </div>
+                    <span className="text-xs text-stone-gray/50 tabular-nums">{previewZoom.toFixed(2)}×</span>
                   </div>
 
                   <MapGridPreview
@@ -574,50 +565,9 @@ export default function CreateMapModal({
                     <ZoomIn className="w-4 h-4 text-stone-gray/50 shrink-0" />
                   </div>
 
-                  {/* Auto-detect suggestion banner */}
-                  {detectedGrid && (
-                    <div className="flex items-start gap-2 p-2.5 bg-warning/10 border border-warning/30 rounded-lg">
-                      <Sparkles className="w-4 h-4 text-warning-ink shrink-0 mt-0.5" />
-                      <div className="flex-1 min-w-0">
-                        <p className="text-xs font-medium text-warning-ink">{t('mapModal.gridDetected')}</p>
-                        <p className="text-xs text-warning-ink mt-0.5">
-                          {t('mapModal.detectedSize', { width: detectedGrid.width, height: detectedGrid.height, size: detectedGrid.gridSize })}
-                          <span className="text-warning-ink ml-1">
-                            {t('mapModal.confidence', { percent: Math.round(detectedGrid.confidence * 100) })}
-                          </span>
-                        </p>
-                      </div>
-                      <div className="flex gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={applyDetectedGrid}
-                          className="text-xs px-2 py-1 bg-warning/15 border border-warning/30 text-warning-ink rounded-sm hover:bg-warning/25 transition-colors"
-                        >
-                          {t('mapModal.apply')}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDetectedGrid(null)}
-                          className="text-xs px-2 py-1 text-warning-ink hover:text-warning-ink transition-colors"
-                          aria-label={t('mapModal.dismiss')}
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    </div>
-                  )}
-
-                  {!isDetecting && !detectedGrid && mapAssetId && (
-                    <p className="text-xs text-stone-gray/50 text-center leading-relaxed">
-                      {t('mapModal.noGridDetected')}<br />{t('mapModal.alignManually')}
-                    </p>
-                  )}
-
-                  {!mapAssetId && (
-                    <p className="text-xs text-stone-gray/50 text-center leading-relaxed">
-                      {t('mapModal.zoomToVerify')}<br />{t('mapModal.withLines')}
-                    </p>
-                  )}
+                  <p className="text-xs text-stone-gray/50 text-center leading-relaxed">
+                    {t('mapModal.zoomToVerify')}<br />{t('mapModal.withLines')}
+                  </p>
                 </div>
                 )}
               </div>

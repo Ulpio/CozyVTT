@@ -45,7 +45,7 @@ import { rollDice } from '../utils/dice-parser';
 import { cardName, spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
 import type { ActionCard, ActionCardTarget, CardModifier, DamagePart, MaskedName, UndoRecord, Viewer } from '../rules/actions/actionCard';
 import { concentrationDice, concentrationRiders } from '../rules/actions/concentrationDamage';
-import { critMin, stateDamageBonus } from '../rules/actions/features';
+import { critMin, spellHealingBonus, stateDamageBonus } from '../rules/actions/features';
 import type { Rng, RollMode } from '../rules/actions/types';
 import {
   ALREADY_ROLLED,
@@ -73,6 +73,7 @@ import {
   healingDice,
   inMapLock,
   loadActor,
+  SPELL_ENDED,
   mapTokensTx,
   maskFor,
   newEntry,
@@ -91,8 +92,10 @@ import {
 import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems, spellcastingOrigin } from './actionResolver/itemEffects';
 import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction, settleItems } from './actionResolver/saves';
+import { endSpell, startSpell, stillInForce } from './actionResolver/activeSpells';
 import { resolveFeature } from './actionResolver/features';
 import { ITEM_USED_UP, resolveItemUse, usedUp } from './actionResolver/useItem';
+import { rollBoonDice, sumOf } from './actionResolver/spellBoons';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
 import { ItemUse } from './actionResolver/itemUse';
 import { castItems, spellOf, type CastItems } from './actionResolver/spellItems';
@@ -210,6 +213,7 @@ export async function resolveAction(
   // Item effects are chosen for an attack or a spell that offers them.
   if (!mayNameItemEffects(req.itemEffects, spec)) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'feature') return spec.feature ? resolveFeature(campaignId, requester, req, actor, spec.feature, rng) : refuse(CANNOT_RESOLVE);
+  if (spec.endsSpell !== undefined) return req.end === true ? endSpell(campaignId, requester, req, actor, spec) : refuse(CANNOT_RESOLVE);
   // Only a feature that heals from a pool takes an amount.
   if (req.amount !== undefined || req.end !== undefined) return refuse(CANNOT_RESOLVE);
   // Riders only on an attack that lists them.
@@ -299,6 +303,7 @@ export async function resolveAction(
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
+    if (spec.castAgain && !stillInForce(actorSheet, spec.castAgain.id)) return refuse(SPELL_ENDED);
     // The mark still held, the riders' pools and slots, before anything is rolled.
     const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor);
     if (riderRefused) return refuse(riderRefused);
@@ -326,6 +331,7 @@ export async function resolveAction(
     });
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
+    startSpell(spec, actorSheet, slotLevel, turn.at, undo);
 
     // The roll.
     let effectiveMode = mode;
@@ -362,7 +368,7 @@ export async function resolveAction(
         const aimed = items.aim(entry, aim);
         effectiveMode = aimed.mode;
         const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-        const landed = aimed.land(roll);
+        const landed = aimed.land(roll, rng);
         const { hit, critical } = landed;
         entry.attack = { ...roll, ...landed };
         if (hit) {
@@ -401,8 +407,10 @@ export async function resolveAction(
         const dice = healingDice(spec, slotLevel) as string;
         const rolled = rollDice(dice, rng).total;
         const modifier = spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0;
-        entry.healing = Math.max(0, rolled + modifier);
+        const gift = spellHealingBonus(actor.features, spec, slotLevel);
+        entry.healing = Math.max(0, rolled + modifier + (gift?.value ?? 0));
         if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
+        if (gift) addModifiers(entry, [{ ...gift, on: 'healing' }]);
         changeHitPoints(entry, target, targetSheet, entry.healing, edits, undo);
       }
       cardTargets.push(entry);
@@ -434,6 +442,8 @@ export async function resolveAction(
     use.finish(card, { attack: spec.attack, spell: spellOf(spec, slotLevel) });
     const extra = option.resolution === 'post' || option.resolution === 'cast' ? spec.description : spec.extraText;
     if (extra) card.extraText = extra;
+    // One whose damage joins the caster's hits is counted there.
+    if (option.resolution === 'cast' && spec.source === 'spell' && !spec.weaponHit) card.byTable = { kind: 'spell' };
 
     await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
@@ -527,8 +537,13 @@ export async function rollConcentration(
     // Ended already: the check stays open, for when the undo of what ended it brings the spell back.
     if (!sheet.data.concentratingOn) return refuse(NOTHING_HELD);
     const edits = await mapTokensTx(tx, mapId);
-    const { bonus, mode, modifiers } = characterSave(sheet, edits.tokens.find((t) => t?.id === targetTokenId), 'con', []);
-    const { d20s, natural: d20, total } = rollSave(bonus, mode, rng);
+    const own = characterSave(sheet, edits.tokens.find((t) => t?.id === targetTokenId), 'con', []);
+    const { mode } = own;
+    const roll = rollSave(own.bonus, mode, rng);
+    const { d20s, natural: d20 } = roll;
+    const dice = rollBoonDice(sheet, rng);
+    const [bonus, total] = [own.bonus + sumOf(dice), roll.total + sumOf(dice)];
+    const modifiers = [...own.modifiers, ...dice];
     const kept = total >= dc;
     // Kept on the action's card, so undoing the damage gives the concentration back.
     if (!kept) endConcentration(targetTokenId, sheet, edits, action.undo);

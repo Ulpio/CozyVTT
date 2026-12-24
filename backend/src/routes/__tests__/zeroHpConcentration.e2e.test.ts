@@ -5,7 +5,8 @@
  * at DATABASE_URL.
  *
  * Rage ends with them, whether the sheet is saved at 0 or a change of hit
- * points outside an action leaves it there.
+ * points outside an action leaves it there. A character that regains hit
+ * points there starts its death saves over.
  */
 
 import request from 'supertest';
@@ -123,6 +124,36 @@ describe('Rage outside an action', () => {
       await told;
       expect((await stored()).activeStates).toEqual([id('transe')]);
       expect(await conditionsOf('hero')).toEqual(['Transe']);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+describe('death saves of a character that regains hit points outside an action', () => {
+  const SAVES = { successes: 1, failures: 2 };
+  const NONE = { successes: 0, failures: 0 };
+  const dying = (current: number, deathSaves: object = SAVES) => ({ ...sheet(current), concentratingOn: null, deathSaves });
+
+  it('start over when the sheet is saved above 0, and not on any other save', async () => {
+    await prisma.character.update({ where: { id: characterId }, data: { data: dying(0) } });
+    expect((await save(dying(0))).status).toBe(200);
+    expect((await stored()).deathSaves).toEqual(SAVES);
+    expect((await save(dying(3))).status).toBe(200);
+    expect((await stored()).deathSaves).toEqual(NONE);
+    expect((await save(dying(4))).status).toBe(200);
+    expect((await stored()).deathSaves).toEqual(SAVES);
+  });
+
+  it('start over with the buttons that give hit points', async () => {
+    await prisma.character.update({ where: { id: characterId }, data: { data: dying(0) } });
+    const server = await createWsTestServer();
+    try {
+      const socket = await server.connectAndAuth(await server.loginAs(gmId), campaignId);
+      const told = waitForEvent(socket, 'character.hp.updated');
+      socket.emit('character.hp.update', { characterId, delta: 1 });
+      await told;
+      expect(await stored()).toMatchObject({ hp: { current: 1 }, deathSaves: NONE });
     } finally {
       await server.close();
     }

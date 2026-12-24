@@ -50,6 +50,8 @@ import { pictureLimitProblem } from '../utils/pictureLimits';
 import logger from '../utils/logger';
 import { errorMessage } from '../utils/errors';
 import { getState as getCombatState, setState as setCombatState, removeCombatants } from '../websocket/initiativeState';
+import { endedByEmptying } from '../services/actionResolver/features';
+import { downCombatants } from '../websocket/downCombatants';
 import { turnStarted } from '../services/actionResolver/triggered';
 import { inBackground } from '../utils/backgroundWork';
 import { sendInitiativeState, resendInitiative } from '../websocket/handlers/initiative';
@@ -1263,11 +1265,13 @@ router.delete('/:id', campaignGM, async (req: AuthenticatedRequest, res: Respons
     }
 
     // Combatants that stood on it leave the order with it.
+    const down = await downCombatants(campaignId, getCombatState(campaignId));
     const before = getCombatState(campaignId);
-    if (removeCombatants(campaignId, (c) => c.mapId === id)) {
+    if (removeCombatants(campaignId, (c) => c.mapId === id, down)) {
       const after = getCombatState(campaignId);
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       inBackground('items at the start of a turn', () => turnStarted(campaignId, before, after));
+      inBackground('what ends with the fight', () => endedByEmptying(campaignId, before, after, req.session.userId));
     }
 
     // A page of the GM's may be preparing it. It was never the table's map,
@@ -2051,11 +2055,13 @@ router.delete('/:id/tokens/:tokenId', campaignGM, async (req: AuthenticatedReque
     // The entry goes with the token, and the order is sent again without it.
     // Any other token's deletion can move its controller between planes (a
     // player's spirit-layer token), so the order is sent again then too.
+    const down = await downCombatants(campaignId, getCombatState(campaignId));
     const before = getCombatState(campaignId);
-    if (removeCombatants(campaignId, (c) => c.tokenId === tokenId)) {
+    if (removeCombatants(campaignId, (c) => c.tokenId === tokenId, down)) {
       const after = getCombatState(campaignId);
       await resendInitiative(campaignId, { evenWhenEmpty: true });
       inBackground('items at the start of a turn', () => turnStarted(campaignId, before, after));
+      inBackground('what ends with the fight', () => endedByEmptying(campaignId, before, after, req.session.userId));
     } else {
       await resendInitiative(campaignId);
     }

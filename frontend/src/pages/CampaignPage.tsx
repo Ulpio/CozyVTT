@@ -132,6 +132,8 @@ function CampaignPageContent() {
     // changes identity and cannot re-trigger this on its own.)
   }, [socket, refreshCurrentMap]);
   const [isMapManagerOpen, setIsMapManagerOpen] = useState(false);
+  // Create Map alone, from the button where there is no map.
+  const [isCreatingMap, setIsCreatingMap] = useState(false);
   const [isTokenManagerOpen, setIsTokenManagerOpen] = useState(false);
   const [isSpiritLayerOpen, setIsSpiritLayerOpen] = useState(false);
   const [isAtmospherePanelOpen, setIsAtmospherePanelOpen] = useState(false);
@@ -272,7 +274,12 @@ function CampaignPageContent() {
               </div>
             }
           >
-            <MapCanvas onEditToken={editToken} onShowShortcuts={() => setIsShortcutsOpen(true)} />
+            <MapCanvas
+              onEditToken={editToken}
+              onShowShortcuts={() => setIsShortcutsOpen(true)}
+              onCreateMap={() => setIsCreatingMap(true)}
+              onOpenMaps={() => setIsMapManagerOpen(true)}
+            />
           </Suspense>
         </div>
       </div>
@@ -333,6 +340,8 @@ function CampaignPageContent() {
         <MapManager
           isOpen={isMapManagerOpen}
           onClose={() => setIsMapManagerOpen(false)}
+          createAsked={isCreatingMap}
+          onCreateDone={() => setIsCreatingMap(false)}
         />
       )}
 

@@ -7,7 +7,8 @@
  * maximum, zeroes temporary hit points, every slot and pool, half the hit dice
  * (at least one) of each pool, and ends every running state with its condition
  * on the character's tokens on the current map, and concentration with its
- * mark on every map. Either gives back the uses of
+ * mark on every map; a short one ends a concentration known to last less than
+ * an hour. Either gives back the uses of
  * library items' effects that recharge on it, and then the items worn do what
  * they do at the end of a rest (restEffects.ts). Neither is possible while a
  * fight is on. One card is posted per rest, listing for each character what
@@ -25,12 +26,14 @@ import { whisperGm } from './gmWhisper';
 import { characterInCampaign } from '../utils/characterCampaign';
 import { getState } from '../websocket/initiativeState';
 import { rechargeItems } from '../rules/effects/recharge';
+import { heldUnderAnHour } from '../rules/effects/spellBoons';
 import type { LibraryEffects } from '../rules/effects/types';
 import type { Item } from '../utils/inventory';
 import type { ItemEffect } from '../utils/itemEffects';
 import type { RollResult } from '../utils/dice-parser';
 import { poolMaximum, rollHitDie, type HitDicePool } from '../utils/hitDice';
 import { extractCharacterHp } from '../utils/characterHp';
+import { deathSavesOver } from '../utils/deathSaves';
 import { applyHpDelta } from '../websocket/handlers/characters';
 import type { Rng } from '../rules/actions/types';
 import { resourcePools, stateNameOf, type ActorFeature } from '../rules/actions/features';
@@ -63,10 +66,12 @@ function isWarlock(sheet: Sheet): boolean {
 function snapshot(sheet: Sheet): Record<string, unknown> {
   const before: Record<string, unknown> = {};
   if (sheet.hp) before.hp = structuredClone(sheet.hp);
+  if (sheet.deathSaves) before.deathSaves = structuredClone(sheet.deathSaves);
   if (sheet.spellcasting?.slots) before.spellcasting = { slots: structuredClone(sheet.spellcasting.slots) };
   if (sheet.featureUses) before.featureUses = structuredClone(sheet.featureUses);
   if (sheet.hitDice) before.hitDice = structuredClone(sheet.hitDice);
   if (sheet.activeStates) before.activeStates = structuredClone(sheet.activeStates);
+  if (sheet.activeSpells) before.activeSpells = structuredClone(sheet.activeSpells);
   const itemUses = spentItemUses(sheet);
   if (Object.keys(itemUses).length > 0) before.itemUses = itemUses;
   return before;
@@ -180,6 +185,7 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
     const max = sheet.hp.maximum;
     const temp = typeof sheet.hp.temporary === 'number' ? sheet.hp.temporary : 0;
     if (sheet.hp.current !== max || temp > 0) {
+      sheet.deathSaves = deathSavesOver('FIFTH_EDITION', sheet, sheet.hp.current ?? max, max).deathSaves;
       sheet.hp = { ...sheet.hp, current: max, temporary: 0 };
       held.changed = held.hpChanged = true;
       came.push({ own: `PV ${max}/${max}`, told: 'PV no máximo' });
@@ -237,6 +243,14 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
     }
   }
 
+  // One that lasts hours goes on through a short rest.
+  const over = (sheet.activeSpells ?? []).filter((s) => long || s.lasts !== 'rest');
+  if (over.length > 0) {
+    sheet.activeSpells = sheet.activeSpells!.filter((s) => !over.includes(s));
+    held.changed = true;
+    for (const spell of over) came.push(`fim de ${spell.name}`);
+  }
+
   const ended: ActorFeature[] = [];
   if (long && Array.isArray(sheet.activeStates) && sheet.activeStates.length > 0) {
     const running = new Set(sheet.activeStates);
@@ -291,7 +305,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
-      if (kind === 'long') {
+      if (kind === 'long' || heldUnderAnHour(sheet.data.concentratingOn)) {
         const on = sheet.data.concentratingOn?.name;
         endConcentration(edits.tokens.find((t) => t?.characterId === id)?.id ?? '', sheet, edits, undo);
         if (on) came.push(`fim da concentração em ${on}`);

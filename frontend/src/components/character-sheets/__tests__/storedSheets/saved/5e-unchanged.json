@@ -373,13 +373,34 @@
       "bookId": "bookId 3226",
       "slug": "slug 3227"
     },
-    "fromItem": true
+    "fromItem": true,
+    "castId": "castId 3230",
+    "endsRound": 13
   },
   "featureUses": {
     "resource 3228": 2
   },
   "activeStates": [
     "activeStates 3229"
+  ],
+  "activeSpells": [
+    {
+      "id": "id 3231",
+      "actionId": "actionId 3232",
+      "name": "name 3233",
+      "slotLevel": 3,
+      "lasts": "fight",
+      "endsRound": 12,
+      "onto": "onto 3234"
+    }
+  ],
+  "spellEffects": [
+    {
+      "castId": "castId 3235",
+      "casterId": "casterId 3236",
+      "slug": "slug 3237",
+      "name": "name 3238"
+    }
   ],
   "origin": {
     "race": {

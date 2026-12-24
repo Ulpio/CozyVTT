@@ -3,7 +3,8 @@
 //
 // Shown before the table is moved to another map, from the Map Library's
 // Set Active and from Bring everyone here while the GM prepares a map: the
-// tokens on the table's map, to tick the ones that go with it.
+// tokens on the table's map, to tick the ones that go with it. The party's
+// are ticked to begin with.
 // ============================================
 
 import { useState } from 'react';
@@ -14,6 +15,10 @@ import Button from '@/components/ui/Button';
 
 export interface TokenTransferProps {
   tokens: Token[];
+  /** The ids ticked to begin with. */
+  preselected?: string[];
+  /** The ids of those whose character is on the target map already. */
+  alreadyThere?: string[];
   /** The table's map, the one the tokens are on: named, since the map on screen may be another. */
   fromMap: Pick<CampaignMap, 'name'> | null;
   targetMap: CampaignMap;
@@ -24,6 +29,8 @@ export interface TokenTransferProps {
 
 export default function TokenTransferConfirmation({
   tokens,
+  preselected,
+  alreadyThere,
   fromMap,
   targetMap,
   onConfirm,
@@ -31,7 +38,7 @@ export default function TokenTransferConfirmation({
   isSwitching,
 }: TokenTransferProps) {
   const { t } = useTranslation();
-  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [selected, setSelected] = useState<Set<string>>(() => new Set(preselected));
 
   const toggleToken = (id: string) => {
     setSelected((prev) => {
@@ -85,6 +92,7 @@ export default function TokenTransferConfirmation({
             {token.layer === 'spirit' && (
               <span className="text-xs text-spirit-ink bg-spirit-purple/10 px-1 rounded-sm">{t('tokenTransfer.spirit')}</span>
             )}
+            {alreadyThere?.includes(token.id) && <span className="text-xs text-stone-gray/70">{t('tokenTransfer.alreadyThere')}</span>}
           </label>
         ))}
       </div>

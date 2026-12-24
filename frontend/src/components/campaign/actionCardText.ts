@@ -11,7 +11,7 @@ import { describeEffect } from '@/utils/itemEffectText';
 import type { PromptStanding } from '@/stores/effectPromptStore';
 import type {
   ActionCardCondition, ActionCardItemHealing, ActionCardModifier, ActionCardTarget, ActionCardView, ActionDamagePart, ActionMaskedName, ActionUnusedItemOption,
-  PlayerActionCardTarget,
+  CardSpellEffect, PlayerActionCardTarget,
 } from '@/types/actions';
 
 export type CardTarget = ActionCardTarget | PlayerActionCardTarget;
@@ -60,6 +60,7 @@ type ModifierOn = 'ac' | 'dc' | 'save';
 function broughtText(t: TFunction, m: ActionCardModifier, on?: ModifierOn): string {
   const brought = [
     ...(m.value !== undefined ? [signed(m.value)] : []),
+    ...(m.die !== undefined ? [`+1d${m.die}`] : []),
     ...(m.mode ? [t(`actionCard.${m.mode}`)] : []),
     ...(m.critMin !== undefined ? [t('items.do.critRange', { min: m.critMin })] : []),
   ].join(', ');
@@ -81,6 +82,16 @@ export function modifierLines(t: TFunction, list: readonly ActionCardModifier[],
     const text = `${brought.join(', ')} (${label})`;
     return gmOnly ? t('actionCard.gmOnly', { text }) : text;
   });
+}
+
+/** What a helping spell gives its targets, and until when. */
+export function spellEffectText(t: TFunction, { ac, unarmoured, die, until }: CardSpellEffect): string {
+  const gives = [
+    ...(ac !== undefined ? [t('actionCard.spellEffect.ac', { amount: ac })] : []),
+    ...(unarmoured !== undefined ? [t('actionCard.spellEffect.unarmoured', { base: unarmoured })] : []),
+    ...(die !== undefined ? [t('actionCard.spellEffect.die', { die })] : []),
+  ].join(', ');
+  return t('actionCard.spellEffect.line', { gives, until: t(`actionCard.spellEffect.until.${until}`) });
 }
 
 const CONDITION_KEYS = {

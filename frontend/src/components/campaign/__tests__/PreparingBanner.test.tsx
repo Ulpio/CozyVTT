@@ -156,6 +156,23 @@ describe('Bring everyone here', () => {
     expect(h.setCurrentMap).not.toHaveBeenCalled();
   });
 
+  it('ticks the players\' characters to begin with, not the creatures nor one already there, and all or none still work', async () => {
+    const bound = (id: string, name: string, characterId: string) => ({ ...token(id, name), type: 'player', characterId }) as unknown as Token;
+    h.getMap.mockImplementation((_c: string, id: string) => Promise.resolve(id === 'village'
+      ? map(id, [bound('hero', 'Hero', 'c1'), bound('mage', 'Mage', 'c2'), { ...token('gob', 'Goblin'), type: 'npc' } as Token])
+      : map(id, [bound('mage-there', 'Mage', 'c2')])));
+    render(<PreparingBanner />);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Bring everyone here' })); });
+    const dialog = await screen.findByRole('dialog', { name: 'Bring everyone here' });
+    const ticked = () => within(dialog).getAllByRole('checkbox').map((box) => (box as HTMLInputElement).checked);
+    expect(ticked()).toEqual([true, false, false]);
+    expect(within(dialog).getByRole('checkbox', { name: /Mage/ }).closest('label')).toHaveTextContent('already on that map');
+    fireEvent.click(within(dialog).getByText('Select all'));
+    expect(ticked()).toEqual([true, true, true]);
+    fireEvent.click(within(dialog).getByText('Select none'));
+    expect(ticked()).toEqual([false, false, false]);
+  });
+
   it('asks nothing when the token choice is cancelled', async () => {
     render(<PreparingBanner />);
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Bring everyone here' })); });

@@ -45,7 +45,7 @@ export interface CheckParts {
   /** The mode asked for, together with those of the sheet, the items and the states. */
   mode: RollMode;
   /** What the items and the states brought; the values are already in `bonus`. */
-  modifiers: { label: string; value?: number; mode?: 'advantage' | 'disadvantage' }[];
+  modifiers: { label: string; value?: number; die?: number; mode?: 'advantage' | 'disadvantage' }[];
 }
 
 /** What a check asks of a running state: its name and the abilities it gives advantage on. One that does not count in the armour worn is left out by the caller (statesInArmour). */

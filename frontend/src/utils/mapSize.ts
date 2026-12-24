@@ -20,6 +20,15 @@ export function withinMapLimits(grid: { width: number; height: number; gridSize:
   };
 }
 
+/**
+ * The height, in squares, that keeps a picture's squares square at a width,
+ * or null when that is outside the map limits.
+ */
+export function squareHeight(width: number, imageWidth: number, imageHeight: number): number | null {
+  const height = Math.round((width * imageHeight) / imageWidth);
+  return height >= MAP_LIMITS.minSide && height <= MAP_LIMITS.maxSide ? height : null;
+}
+
 /** A feet-per-square value typed in the Custom box, kept within the limits. */
 export function feetPerSquareWithinLimits(raw: string): number {
   const value = parseInt(raw, 10) || MAP_LIMITS.minFeetPerSquare;

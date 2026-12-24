@@ -59,7 +59,7 @@ const goblinStatBlock = {
 function clericSheet() {
   const s = sheet('clerigo');
   s.spellcasting.spells = [
-    { level: 1, name: 'Bênção', prepared: true, ritual: false, concentration: true, compendiumRef: { bookId: BOOK, slug: 'bencao' } },
+    { level: 1, name: 'Bênção', prepared: true, ritual: false, concentration: true, compendiumRef: { bookId: BOOK, slug: 'bencao-inventada' } },
     { level: 1, name: 'Ritual longo', prepared: true, ritual: false, concentration: false, compendiumRef: { bookId: BOOK, slug: 'ritual-longo' } },
     { level: 1, name: 'Passo rápido', prepared: true, ritual: false, concentration: false, compendiumRef: { bookId: BOOK, slug: 'passo-rapido' } },
   ];
@@ -122,7 +122,7 @@ beforeAll(async () => {
   await prisma.compendiumEntry.createMany({
     data: [
       entry('weapon', 'espada-longa', 'Espada longa', { range: 'melee', properties: ['versátil'], damage: { dice: '1d8', type: 'cortante' } }),
-      entry('spell', 'bencao', 'Bênção', { level: 1, range: '9 metros', castingTime: '1 ação', concentration: true, mechanics: {} }),
+      entry('spell', 'bencao-inventada', 'Bênção', { level: 1, range: '9 metros', castingTime: '1 ação', concentration: true, mechanics: {} }),
       entry('spell', 'ritual-longo', 'Ritual longo', { level: 1, range: '9 metros', castingTime: '10 minutos', concentration: false, mechanics: {} }),
       entry('spell', 'passo-rapido', 'Passo rápido', { level: 1, range: 'Pessoal', castingTime: '1 ação bônus', concentration: false, mechanics: {} }),
     ],
@@ -226,7 +226,7 @@ describe('on the fighter\'s turn', () => {
 describe('off turn', () => {
   it('refuses an action spell with "Não é a sua vez." and spends no slot', async () => {
     startFight();
-    const out = await resolveAction(campaignId, p2, { mapId, actorTokenId: 'cleric', actionId: `spell:${BOOK}/bencao`, mode: 'normal' });
+    const out = await resolveAction(campaignId, p2, { mapId, actorTokenId: 'cleric', actionId: `spell:${BOOK}/bencao-inventada`, mode: 'normal' });
     expect(out).toEqual({ ok: false, error: 'Não é a sua vez.' });
     const data: any = (await prisma.character.findUniqueOrThrow({ where: { id: clericId } })).data;
     expect(data.spellcasting.slots['1'].expended).toBe(0);
@@ -264,7 +264,7 @@ describe('undo', () => {
   it('gives back only what the undone card spent: the action, not a later bonus action', async () => {
     startFight('cleric');
     const cast = (slug: string) => resolveAction(campaignId, p2, { mapId, actorTokenId: 'cleric', actionId: `spell:${BOOK}/${slug}`, mode: 'normal' });
-    const first = ok(await cast('bencao'));
+    const first = ok(await cast('bencao-inventada'));
     ok(await cast('passo-rapido'));
     expect(spent('cleric')).toMatchObject({ action: true, bonus: true });
     expect((await undoAction(campaignId, gm, first.messageId)).ok).toBe(true);

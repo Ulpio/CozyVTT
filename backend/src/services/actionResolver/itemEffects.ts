@@ -32,6 +32,7 @@ import { armourWorn } from '../inventory';
 import { featuresFor } from './catalogueFor';
 import { holdSheets, type HeldSheet, type Sheet } from './common';
 import { MARK } from './concentration';
+import { boonsOn, type Boons } from './spellBoons';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export { originOf, type EffectChange };
@@ -90,9 +91,10 @@ export function carriedLibrary(campaignId: string, sheet: Pick<Sheet, 'inventory
   return readLibrary(campaignId, inventory.filter((i) => typeof i?.campaignItemId === 'string'), db);
 }
 
-/** The effects in force of the campaign's library items on a sheet; no query when it wears none. */
-export async function activeEffectsFor(campaignId: string, sheet: Sheet, db: Db = prisma): Promise<ActiveEffect[]> {
-  return collectEffects(wornLibraryItems(sheet), await libraryFor(campaignId, [sheet], db));
+/** The effects in force on a sheet: those of the campaign's library items it wears and those of the spells held on it (`boons`, read here when not given); no query when it has neither. */
+export async function activeEffectsFor(campaignId: string, sheet: Sheet, db: Db = prisma, boons?: Boons): Promise<ActiveEffect[]> {
+  const items = collectEffects(wornLibraryItems(sheet), await libraryFor(campaignId, [sheet], db));
+  return [...items, ...(boons ?? (await boonsOn(campaignId, sheet, db))).active];
 }
 
 /** The book weapon that each library item on a sheet is built on, by inventory entry id. */
@@ -191,7 +193,9 @@ export async function holdSheetsWithItems(tx: Prisma.TransactionClient, ids: str
     if (states.length > 0) sheet.states = states;
     const falling = running.filter((s) => s.action.endsAtZeroHp);
     if (falling.length > 0) sheet.endAtZero = falling;
-    const active = await activeEffectsFor(campaignId, sheet.data, tx);
+    const boons = await boonsOn(campaignId, sheet.data, tx);
+    if (boons.dice.length > 0) sheet.boonDice = boons.dice;
+    const active = await activeEffectsFor(campaignId, sheet.data, tx, boons);
     if (active.length === 0) continue;
     sheet.active = active;
     sheet.itemRules = await itemRulesFor(campaignId, sheet.data, active, tx);

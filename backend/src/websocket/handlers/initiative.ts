@@ -29,7 +29,6 @@ import {
   sortCombatants,
   withoutCombatants,
   projectCombatState,
-  beginTurn,
   nextTurn,
   withCombatLock,
   getVersion,
@@ -42,11 +41,12 @@ import {
   type CombatState,
   type HeldCombatState,
 } from '../initiativeState';
+import { downCombatants } from '../downCombatants';
 import { breakdownOf } from '../rollLog';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
 import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
 import { characterInitiative, readInitiativeSheets, type InitiativeSheets } from '../../services/itemInitiative';
-import { endAllStates } from '../../services/actionResolver/features';
+import { endAllStates, endedByEmptying } from '../../services/actionResolver/features';
 import { tokenRollTelling } from '../../services/tokenRoll';
 import { turnStarted } from '../../services/actionResolver/triggered';
 import { GM_ONLY } from '../../services/gmNotice';
@@ -232,9 +232,9 @@ async function setTokenInitiative(mapId: string, tokenId: string, value: number 
   });
 }
 
-/** The fight begun: round 1, on the first in the order (the highest initiative, unless the GM moved it). */
-function startedFight(state: CombatState): HeldCombatState {
-  return beginTurn({ ...state, active: true, round: 1, acted: [], turnsFired: undefined }, state.combatants[0].tokenId);
+/** The fight begun: round 1, on the first in the order (the highest initiative, unless the GM moved it) who is not `down`, as Next passes the turn. */
+function startedFight(state: HeldCombatState, down: ReadonlySet<string>): HeldCombatState {
+  return nextTurn({ ...state, active: true, round: 1, currentTokenId: null, acted: [], turnsFired: undefined }, down);
 }
 
 /** The campaigns whose missing initiatives are being rolled right now, and whether the fight starts after it. */
@@ -510,11 +510,13 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       // The turn passes on, and an emptied order ends the fight, as when a
       // combatant's token is deleted (withoutCombatants).
       const campaignId = socket.campaignId;
+      const down = await downCombatants(campaignId, getCombatState(campaignId));
       const before = getCombatState(campaignId);
-      const next = withoutCombatants(before, (c) => c.tokenId === tokenId);
+      const next = withoutCombatants(before, (c) => c.tokenId === tokenId, down);
       if (next) setCombatState(campaignId, next);
       await broadcastInitiativeState(campaignId);
       if (next) await turnStarted(campaignId, before, next);
+      if (next) await endedByEmptying(campaignId, before, next, socket.userId ?? '');
     } catch (error) {
       logger.error('initiative.remove failed', { err: error });
       socket.emit('error', { message: 'Não foi possível remover da iniciativa.' });
@@ -714,10 +716,11 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         rollingMissing.delete(campaignId);
       }
 
+      const down = request.start ? await downCombatants(campaignId, getCombatState(campaignId)) : new Set<string>();
       const rolled = getCombatState(campaignId);
       const failed = rolled.combatants.filter((c) => c.initiative === null && missing.some((m) => m.tokenId === c.tokenId));
       const starts = request.start && !rolled.active && rolled.combatants.length > 0;
-      const started = starts && failed.length === 0 ? startedFight(rolled) : null;
+      const started = starts && failed.length === 0 ? startedFight(rolled, down) : null;
       if (started) setCombatState(campaignId, started);
       await broadcastInitiativeState(campaignId);
       if (started) await turnStarted(campaignId, rolled, started);
@@ -764,7 +767,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
   });
 
   /**
-   * INITIATIVE.START — GM begins combat (round 1, first combatant active).
+   * INITIATIVE.START — GM begins combat (round 1, on the first who can act).
    * A fight that is running is not started again: that would lose its round.
    */
   socket.on('initiative.start', async () => {
@@ -773,15 +776,25 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       if (!withinCeiling(socket, 'initiative.start')) return;
       if (socket.role !== 'GM') { socket.emit('error', { message: GM_ONLY }); return; }
 
-      const state = getCombatState(socket.campaignId);
-      if (state.active) { socket.emit('error', { message: 'O combate já começou.' }); return; }
-      if (state.combatants.length === 0) { socket.emit('error', { message: 'Adicione combatentes antes de iniciar o combate.' }); return; }
+      const campaignId = socket.campaignId;
+      /** The order, while it may still be started. */
+      const waiting = () => {
+        const state = getCombatState(campaignId);
+        if (state.active) { socket.emit('error', { message: 'O combate já começou.' }); return null; }
+        if (state.combatants.length === 0) { socket.emit('error', { message: 'Adicione combatentes antes de iniciar o combate.' }); return null; }
+        return state;
+      };
+      if (!waiting()) return;
+      const down = await downCombatants(campaignId, getCombatState(campaignId));
+      // Read again after the wait: from here to the write nothing else runs.
+      const state = waiting();
+      if (!state) return;
 
-      const started = startedFight(state);
-      setCombatState(socket.campaignId, started);
-      await broadcastInitiativeState(socket.campaignId);
-      await turnStarted(socket.campaignId, state, started);
-      logger.info('initiative.start', { campaignId: socket.campaignId, first: state.combatants[0].name });
+      const started = startedFight(state, down);
+      setCombatState(campaignId, started);
+      await broadcastInitiativeState(campaignId);
+      await turnStarted(campaignId, state, started);
+      logger.info('initiative.start', { campaignId, first: started.currentTokenId });
     } catch (error) {
       logger.error('initiative.start failed', { err: error });
       socket.emit('error', { message: 'Não foi possível iniciar o combate.' });
@@ -820,11 +833,14 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         }
       }
 
-      // Read again after the wait above: from here to the write nothing else runs.
+      if (!fightAtThatTurn()) return;
+      const down = await downCombatants(campaignId, getCombatState(campaignId));
+
+      // Read again after the waits above: from here to the write nothing else runs.
       const state = fightAtThatTurn();
       if (!state) return;
 
-      const moved = nextTurn(state);
+      const moved = nextTurn(state, down);
       setCombatState(campaignId, moved);
       await broadcastInitiativeState(campaignId);
       await turnStarted(campaignId, state, moved);

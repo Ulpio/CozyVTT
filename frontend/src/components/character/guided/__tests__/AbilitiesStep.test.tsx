@@ -86,6 +86,18 @@ describe('AbilitiesStep', () => {
     expect(next()).toBeEnabled();
   });
 
+  it.each(['STANDARD_ARRAY', 'POINT_BUY'] as const)('fills the scores for the class when asked, and not before, and they can be changed after (%s)', async (method) => {
+    await toAbilities(campaignWith([method]));
+    const base = (ability: string) => within(row(ability)).getByRole('combobox');
+    expect(base('Constitution')).not.toHaveValue('14');
+    fireEvent.click(screen.getByRole('button', { name: 'Suggestion for the class' }));
+    expect(['Strength', 'Constitution', 'Dexterity', 'Wisdom', 'Charisma', 'Intelligence'].map((a) => (base(a) as HTMLSelectElement).value))
+      .toEqual(['15', '14', '13', '12', '10', '8']);
+    expect(next()).toBeEnabled();
+    fireEvent.change(base('Charisma'), { target: { value: '8' } });
+    expect(base('Charisma')).toHaveValue('8');
+  });
+
   it('point buy shows the points left and holds Next above 27', async () => {
     await toAbilities(campaignWith(['POINT_BUY']));
     expect(screen.getByText('Points left: 27')).toBeInTheDocument();

@@ -50,6 +50,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { choosesItems, useActionStore } from '@/stores/actionStore';
 import { useTranslation } from 'react-i18next';
 import ActionBar from '@/components/campaign/actionBar/ActionBar';
+import RollInitiativePrompt from '@/components/campaign/RollInitiativePrompt';
 import SavePrompt from '@/components/campaign/actionBar/SavePrompt';
 import EffectPrompt from '@/components/campaign/actionBar/EffectPrompt';
 import GmNoticeCards from '@/components/campaign/GmNoticeCards';
@@ -213,6 +214,7 @@ export default function CompactTable({ campaign, isOwner, onOpenTool, onOpenDocu
 
       <TargetingHint />
       <TurnNotice onActions={hasActionBar ? () => setSheet('actions') : undefined} />
+      <RollInitiativePrompt />
       {!hasActionBar && <MissingBarNote />}
 
       {/* The saves waiting on this player, the same as on the desktop. */}

@@ -111,8 +111,8 @@ function aimedAtNobody(option: ActionOption): boolean {
   return option.reach?.kind === 'self' && kind !== 'area' && kind !== 'multi' && option.resolution !== 'attack';
 }
 
-/** A cast or posted action, sent as it is picked: it names no target. */
-const castWithoutTarget = (option: ActionOption) => option.reach?.kind !== 'self' && (option.resolution === 'cast' || option.resolution === 'post');
+/** A cast or posted action, sent as it is picked: it names no target. One that helps someone (Bless) is aimed. */
+const castWithoutTarget = (option: ActionOption) => !option.targeting && option.reach?.kind !== 'self' && (option.resolution === 'cast' || option.resolution === 'post');
 
 /** Whether `begin` sends the action itself. */
 const resolvesAtOnce = (option: ActionOption) => aimedAtNobody(option) && !choosesItems(option);

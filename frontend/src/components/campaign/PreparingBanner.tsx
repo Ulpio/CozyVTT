@@ -197,6 +197,8 @@ export default function PreparingBanner() {
         {tableSwitch.pending && (
           <TokenTransferConfirmation
             tokens={tableSwitch.tableTokens}
+            preselected={tableSwitch.preselected}
+            alreadyThere={tableSwitch.alreadyThere}
             fromMap={currentMap}
             targetMap={tableSwitch.pending}
             onConfirm={(ids) => { void tableSwitch.confirm(ids); }}

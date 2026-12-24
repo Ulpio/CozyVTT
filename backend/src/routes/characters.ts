@@ -30,6 +30,7 @@ import logger from '../utils/logger';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
+import { deathSavesOver } from '../utils/deathSaves';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
@@ -49,6 +50,7 @@ import { clearConcentrationMarks, sheetAtZero } from '../services/actionResolver
 import { endStatesAtZero } from '../services/actionResolver/features';
 import { runTriggers } from '../services/actionResolver/triggered';
 import { inBackground } from '../utils/backgroundWork';
+import { keepCasts } from '../rules/actions/keptCasts';
 import { endFreedAttunements, keepLibraryFields, tooManyAttuned } from '../rules/inventory/libraryFields';
 
 /**
@@ -267,7 +269,8 @@ router.post('/', authenticated, async (req: AuthenticatedRequest, res: Response)
       // A 5e sheet is stored with every inventory item given an id and a
       // body slot, the shape the equip events read (services/inventory.ts).
       if (finalGameSystem === 'FIFTH_EDITION') {
-        const sheet = await withLibraryLinks(sheetData as SheetLike, null, campaignId || null, isGm);
+        // Nobody has cast anything on or by a character just made, nor on a copy (below).
+        const sheet = await withLibraryLinks(keepCasts(sheetData, null) as SheetLike, null, campaignId || null, isGm);
         if (tooManyAttuned(sheet.inventory)) return res.status(400).json({ error: 'Validation Error', message: ATTUNE_LIMIT });
         sheetData = await normalizedSheet(campaignId || null, sheet);
       }
@@ -805,6 +808,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
     // A save by anyone but the GM keeps the GM's Notes as stored,
     // whatever it sent for them.
     const keepsGmNotes = data !== undefined && !isGm && hasGmNotes(character.gameSystem);
+    // And the spells in force on a 5e sheet (rules/actions/keptCasts.ts).
+    const keepsStoredCasts = data !== undefined && !isGm && sheetSystem === 'FIFTH_EDITION';
     // Every save keeps the stored conversion record, whoever saves and
     // whatever the request sent for it, and writes none the stored sheet
     // does not have.
@@ -812,10 +817,13 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const withRecord = sheetKeepingConversionRecord(sheetSystem, sheetData, storedData);
       const kept = keepsGmNotes ? sheetKeepingGmNotes(character.gameSystem, withRecord, storedData) : withRecord;
       // Again against the sheet stored at the write, for an attunement landing in between.
-      const withLibrary = withFreedEnded(withLibraryFieldsKept(kept, storedData));
+      const withCasts = keepsStoredCasts ? keepCasts(kept, storedData) : kept;
+      const withLibrary = withFreedEnded(withLibraryFieldsKept(withCasts, storedData));
       if (keepsLibraryFields && tooManyAttuned((withLibrary as SheetLike).inventory)) throw new TooManyAttuned();
       // A 5e character saved at 0 hit points concentrates on nothing.
-      return sheetAtZero(character.gameSystem, withLibrary);
+      const atZero = sheetAtZero(character.gameSystem, withLibrary);
+      const [had, has] = [storedData, atZero].map((sheet) => extractCharacterHp(character.gameSystem, sheet as Record<string, unknown>)?.current);
+      return had === undefined || has === undefined ? atZero : deathSavesOver(character.gameSystem, atZero, had, has);
     };
     if (data !== undefined) {
       updateData.data = toJson(sheetToStore(character.data));
@@ -867,8 +875,8 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
         });
       }
       updatedCharacter = await prisma.character.findUniqueOrThrow({ where: { id }, include: withCampaign });
-    } else if (keepsGmNotes || (data !== undefined && isHorrorD100(sheetSystem))) {
-      // Saved whatever changed in between, so the GM's notes and the
+    } else if (keepsGmNotes || keepsStoredCasts || (data !== undefined && isHorrorD100(sheetSystem))) {
+      // Saved whatever changed in between, so the GM's notes, the casts and the
       // conversion record kept are the ones stored at the moment of the
       // write, under the row's lock: a GM's edit or the conversion of the
       // stored sheet landing after the read above is not put back.
@@ -1408,7 +1416,7 @@ router.post('/:id/copy', authenticated, async (req: AuthenticatedRequest, res: R
       : sheet;
     // What the GM gave the original is not doubled: a player's copy has it as plain items.
     const copiedSheet = originalCharacter.gameSystem === 'FIFTH_EDITION'
-      ? await withLibraryLinks(named, null, originalCharacter.campaignId, await isGmOf(userId, originalCharacter.campaignId))
+      ? await withLibraryLinks(keepCasts(named, null), null, originalCharacter.campaignId, await isGmOf(userId, originalCharacter.campaignId))
       : named;
     const copiedCharacter = await prisma.$transaction(async (tx) => {
       await roomForCharacter(tx, userId);

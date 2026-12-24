@@ -20,6 +20,7 @@ import {
   type ResolvedActionSpec,
 } from '../../rules/actions/catalogue';
 import { actorFeatures, classEntryFor, withFeatures, type ActorFeature, type CompendiumClass, type CompendiumSubclass } from '../../rules/actions/features';
+import { withActiveSpells } from '../../rules/actions/activeSpells';
 import { withHeldMark } from '../../rules/actions/concentrationDamage';
 import { itemSpellOptions, itemUseOptions } from '../../rules/effects/itemActions';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
@@ -134,14 +135,14 @@ export async function catalogueFor(
     const heldEntry = held && entryOf(held);
     if (held && heldEntry && !specs.some((s) => s.option.id === `spell:${held.bookId}/${held.slug}`)) specs.push(heldSpellAction(held, heldEntry, stored));
     const self = factsOf(token, stored as Parameters<typeof factsOf>[1]);
-    return withHeldMark([
+    return withActiveSpells(withHeldMark([
       ...withFeatures(specs, features, stored),
       ...uses.map(itemUseAction),
       ...granted.flatMap((g) => {
         const entry = entryOf(g.grant.spell);
         return entry ? [itemSpellAction(g, entry, stored, self, active)] : [];
       }),
-    ], stored);
+    ], stored), stored);
   }
   if (token.statBlock && typeof token.statBlock === 'object') return npcActions(token.statBlock as unknown as NpcStatBlockInput, token.rechargeSpent ?? []);
   return [];

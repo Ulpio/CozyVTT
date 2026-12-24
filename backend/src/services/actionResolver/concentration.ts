@@ -15,6 +15,7 @@ import { readTokens } from '../../utils/prisma-json';
 import { extractCharacterHp } from '../../utils/characterHp';
 import type { ActionCard, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Sheet, HeldSheet, TokenEdits } from './common';
+import { getState } from '../../websocket/initiativeState';
 import logger from '../../utils/logger';
 import { announce, mapTokensTx, sameJson, setCondition, writeTokens } from './common';
 
@@ -106,26 +107,28 @@ export async function setMarksElsewhere(campaignId: string, by: Viewer, marks: M
  * What a character that was concentrating on `on` at a moment may go back to:
  * `on`, unless the cast that took it up has been undone since, and then what
  * that cast had replaced, followed the same way. Null when nothing is left. A
- * concentration no card took up (typed on the sheet) stands.
+ * concentration no card took up (typed on the sheet) stands. One counted in the
+ * rounds of a fight does not come back once they, or the fight, are over.
  */
 export async function standingConcentration(tx: Prisma.TransactionClient, characterId: string, campaignId: string, on: unknown, until: Date): Promise<unknown> {
-  if (!on) return null;
+  const { endsRound } = (on ?? {}) as { endsRound?: number };
+  const fight = getState(campaignId);
+  if (!on || (endsRound !== undefined && (!fight.active || fight.round >= endsRound))) return null;
   const rows = await tx.message.findMany({
     where: { campaignId, type: 'CHARACTER_ACTION', createdAt: { lt: until }, metadata: { path: ['undo', 'concentration', 'characterId'], equals: characterId } },
     orderBy: { createdAt: 'desc' },
     take: 100,
-    select: { metadata: true },
+    select: { metadata: true, createdAt: true },
   });
-  let current = on;
   for (const row of rows) {
     const card = row.metadata as unknown as ActionCard;
     const taken = card.undo.concentration!;
-    if (!sameJson(taken.after ?? null, current)) continue;
-    if (!card.undoneAt) return current;
+    if (!sameJson(taken.after ?? null, on)) continue;
+    if (!card.undoneAt) return on;
     if (!taken.before) return null;
-    current = taken.before;
+    return standingConcentration(tx, characterId, campaignId, taken.before, row.createdAt);
   }
-  return current;
+  return on;
 }
 
 /**

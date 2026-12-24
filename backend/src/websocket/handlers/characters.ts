@@ -35,6 +35,7 @@ import { viewerOf } from '../../services/actionMessages';
 import { announceMessage } from '../cardMessages';
 import { emitCharacterUpdated } from '../utils';
 import { characterInCampaign } from '../../utils/characterCampaign';
+import { deathSavesOver } from '../../utils/deathSaves';
 import { applyHitPointChange, grantTemporaryHitPoints } from '../../utils/rules/hitPoints';
 import { CharacterTemporaryHpSchema, TEMPORARY_HP_PAYLOAD_REFUSAL } from '../../validators/characters';
 
@@ -129,12 +130,10 @@ export function applyHpDelta(
       }
       const max = charData.hp.maximum;
       const heldTemp = typeof charData.hp.temporary === 'number' ? Math.max(0, charData.hp.temporary) : 0;
-      const { current, temp } = applyHitPointChange(
-        { current: typeof charData.hp.current === 'number' ? charData.hp.current : max, max, temp: heldTemp },
-        delta,
-      );
+      const before = typeof charData.hp.current === 'number' ? charData.hp.current : max;
+      const { current, temp } = applyHitPointChange({ current: before, max, temp: heldTemp }, delta);
       const hp = temp !== heldTemp ? { ...charData.hp, current, temporary: temp } : { ...charData.hp, current };
-      return { data: { ...charData, hp }, hp: { current, max, temp } };
+      return { data: deathSavesOver(gameSystem, { ...charData, hp }, before, current), hp: { current, max, temp } };
     }
     case 'HORROR_D100': {
       if (!charData?.hitPoints || typeof charData.hitPoints.maximum !== 'number') {

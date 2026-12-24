@@ -77,16 +77,16 @@ describe('the map in Portuguese', () => {
     });
   });
 
-  it('tells a player without a map to wait for the GM, and the GM to upload one', async () => {
+  it('tells a player without a map to wait for the GM, and the GM to choose one of those there are', async () => {
     h.state.currentMap = null;
     await inPortuguese(() => {
       const { unmount } = render(<LayoutProvider compact={false}><MapCanvasOnly /></LayoutProvider>);
       expect(screen.getByText('O mestre ainda não abriu um mapa')).toBeInTheDocument();
-      expect(screen.queryByText('Envie um mapa para começar')).toBeNull();
+      expect(screen.queryByText('Escolha qual mapa abrir')).toBeNull();
       unmount();
       h.state.userRole = 'GM';
       render(<LayoutProvider compact={false}><MapCanvasOnly /></LayoutProvider>);
-      expect(screen.getByText('Envie um mapa para começar')).toBeInTheDocument();
+      expect(screen.getByText('Escolha qual mapa abrir')).toBeInTheDocument();
     });
   });
 });

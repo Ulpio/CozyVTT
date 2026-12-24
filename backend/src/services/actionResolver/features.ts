@@ -22,12 +22,14 @@
 
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { endFightSpells } from './activeSpells';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { getSpiritVisibility, tokensSentTo } from '../../utils/spirit-layer';
 import { rollDice } from '../../utils/dice-parser';
 import { sheetAbilityModifier, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
+import { bestEffort } from '../../websocket/utils';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
@@ -273,6 +275,9 @@ export async function resolveFeature(
         undo.uses = [{ characterId: actorSheet.character.id, key: action.spends.key, amount }];
       }
 
+      // Its pool is shared among several creatures, which the bar has no way to ask for: the card says what is left to do.
+      if (action.key === 'preserve-life') card.byTable = { kind: 'preserve-life', pool: 5 * level };
+
       const entries = new Map<string, ActionCardTarget>();
       const entryFor = (token: Token) => {
         let entry = entries.get(token.id);
@@ -306,7 +311,7 @@ export async function resolveFeature(
           const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
           const aimed = items.aim(entry, { target: token, targetSheet: sheetOf(token), distanceFeet, modes: [mode], bonus: strike.bonus, damageTypes: [UNARMED_DAMAGE_TYPE] });
           const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-          const landed = aimed.land(roll);
+          const landed = aimed.land(roll, rng);
           const { hit, critical } = landed;
           entry.attacks = [...(entry.attacks ?? []), { ...roll, ...landed }];
           if (!hit) {
@@ -363,10 +368,17 @@ export async function resolveFeature(
 /**
  * Ends every running state of the campaign's characters (the fight is over):
  * empties their `activeStates` and takes the states' conditions off the
- * tokens bound to them, on every map of the campaign.
+ * tokens bound to them, on every map of the campaign. The spells in force that
+ * last no longer than a fight end with it too.
  */
-export function endAllStates(campaignId: string, byUserId = ''): Promise<void> {
-  return endStates(campaignId, byUserId);
+export async function endAllStates(campaignId: string, byUserId = ''): Promise<void> {
+  await endStates(campaignId, byUserId);
+  await endFightSpells(campaignId, byUserId);
+}
+
+/** The same when the order was emptied one combatant at a time: `after` has no fight where `before` had one. Never fails its caller. */
+export async function endedByEmptying(campaignId: string, before: { active: boolean }, after: { active: boolean }, byUserId = ''): Promise<void> {
+  if (before.active && !after.active) await bestEffort('An emptied order: ending running states', () => endAllStates(campaignId, byUserId));
 }
 
 /** Ends a character's states that end at 0 hit points, for a change made outside an action that left it there. */

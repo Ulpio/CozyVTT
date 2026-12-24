@@ -25,6 +25,11 @@ let gm: Client;
 const now = () => { const s = getState(campaignId); return `${s.round}:${s.currentTokenId}`; };
 /** Everything sent before has been handled once this is answered. */
 const settled = async () => { const pong = waitForEvent(gm, 'pong'); gm.emit('ping'); await pong; };
+/** Next reads who is down first, so it is not over when a later message is answered. */
+const comesTo = async (turn: string) => {
+  for (let i = 0; i < 100 && now() !== turn; i += 1) await new Promise((r) => setTimeout(r, 20));
+  expect(now()).toBe(turn);
+};
 const fight = (over: Partial<{ active: boolean; round: number; currentTokenId: string | null }> = {}) =>
   setState(campaignId, { active: true, round: 1, currentTokenId: 'fig', combatants: ['fig', 'rog', 'cle'].map(entry), ...over });
 
@@ -51,7 +56,8 @@ describe('initiative.next', () => {
     const from = { round: 1, currentTokenId: 'fig' };
     gm.emit('initiative.next', from);
     gm.emit('initiative.next', from);
-    await settled();
+    await comesTo('1:rog');
+    await new Promise((r) => setTimeout(r, 300));
     expect(now()).toBe('1:rog');
   });
 
@@ -61,16 +67,14 @@ describe('initiative.next', () => {
     await settled();
     expect(now()).toBe('2:fig');
     gm.emit('initiative.next', { round: 2, currentTokenId: 'fig' });
-    await settled();
-    expect(now()).toBe('2:rog');
+    await comesTo('2:rog');
   });
 
   it('that says no turn advances each time, as before', async () => {
     fight();
     gm.emit('initiative.next');
     gm.emit('initiative.next', null);
-    await settled();
-    expect(now()).toBe('1:cle');
+    await comesTo('1:cle');
   });
 });
 
@@ -86,7 +90,34 @@ describe('initiative.start', () => {
   it('starts one that is not running', async () => {
     fight({ active: false, round: 0, currentTokenId: null });
     gm.emit('initiative.start');
-    await settled();
-    expect(now()).toBe('1:fig');
+    await comesTo('1:fig');
+  });
+
+  describe('with creatures at 0 hit points', () => {
+    let mapId: string;
+    const down = async (...ids: string[]) => {
+      const tokens = ['fig', 'rog', 'cle'].map((id) => ({
+        id, characterId: null, name: id, imageUrl: '', position: { x: 1, y: 1 }, size: { width: 1, height: 1 }, layer: 'token', visible: true,
+        controlledBy: null, rotation: 0, conditions: [], metadata: {}, type: 'npc', hp: { current: ids.includes(id) ? 0 : 7, max: 7, temp: 0 },
+      }));
+      mapId = (await prisma.map.create({ data: { campaignId, name: 'Down', imageUrl: '', baseLayerUrl: '', width: 10, height: 10, gridSize: 50, annotations: [], tokens } })).id;
+      fight({ active: false, round: 0, currentTokenId: null });
+      const state = getState(campaignId);
+      setState(campaignId, { ...state, combatants: state.combatants.map((c) => ({ ...c, mapId })) });
+    };
+
+    it.each(['initiative.start', 'initiative.roll_missing'])('%s begins with the first who can act', async (event) => {
+      await down('fig');
+      gm.emit(event, { start: true });
+      await comesTo('1:rog');
+      // Passed over, it waits for the next round though healed.
+      expect(getState(campaignId).acted).toEqual(['fig', 'rog']);
+    });
+
+    it('begins with the first when all are down', async () => {
+      await down('fig', 'rog', 'cle');
+      gm.emit('initiative.start');
+      await comesTo('1:fig');
+    });
   });
 });
