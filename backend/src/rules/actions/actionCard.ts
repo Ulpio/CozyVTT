@@ -1,4 +1,5 @@
 import { RollMode } from './types';
+import type { ActiveSpell } from './activeSpells';
 import type { Ability } from './monsterActions';
 import type { AreaSpec } from '../../utils/areaGeometry';
 import type { ItemEffect } from '../../utils/itemEffects';
@@ -225,6 +226,8 @@ export interface UndoRecord {
   uses?: { characterId: string; key: string; amount: number }[];
   /** A state feature (Rage) this card started, or ended (`started: false`), and the condition it put on or took off the token. */
   state?: { characterId: string; featureId: string; tokenId: string; mapId: string; stateName: string; started: boolean; endsAtZeroHp?: true };
+  /** The spell the card put in force on its caster, and the one of the same kind it took the place of, or ended. */
+  spell?: { characterId: string; added?: ActiveSpell; removed?: ActiveSpell };
   /**
    * The card gave its actor an extra action this turn (Action Surge); the
    * undo takes it back with the rest of `economy`, while that turn is going.

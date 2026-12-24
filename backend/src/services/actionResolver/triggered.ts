@@ -23,6 +23,7 @@ import { announceMessage, announceUpdate } from '../../websocket/cardMessages';
 import { claimTurnStart, type HeldCombatState } from '../../websocket/initiativeState';
 import { bestEffort, getSocketInstance } from '../../websocket/utils';
 import { afterCommit, announce, cardOf, defaultRng, inMapLock, writeSheets, writeTokens, type AfterCommit, type Sheet } from './common';
+import { endSpellsOfTurn } from './activeSpells';
 import { turnMarks } from './economy';
 import { libraryFor, wornLibraryItems } from './itemEffects';
 import { playerReads, promptsFor } from './prompts';
@@ -148,7 +149,7 @@ export async function runTriggers(campaignId: string, events: TriggerEvent[], ca
 type TurnOf = Pick<HeldCombatState, 'active' | 'round' | 'currentTokenId' | 'combatants'>;
 
 /**
- * Fires what answers to the start of a turn, when `after` is on another turn
+ * Ends the spells whose time is up at the start of a turn, and fires what answers to it, when `after` is on another turn
  * than `before`: once a round for each character, however the order changed
  * since. Never fails its caller.
  */
@@ -162,6 +163,7 @@ export async function turnStarted(campaignId: string, before: TurnOf, after: Tur
     const map = await prisma.map.findFirst({ where: { id: current.mapId, campaignId }, select: { tokens: true } });
     const characterId = map ? readTokens(map.tokens).find((t) => t?.id === current.tokenId)?.characterId : undefined;
     if (!characterId) return;
+    await endSpellsOfTurn(campaignId, characterId, after.round);
     const event: TriggerEvent = { characterId, tokenId: current.tokenId, mapId: current.mapId, moment: { on: 'turnStart' } };
     if ((await answered(campaignId, [event])).length === 0 || !claimTurnStart(campaignId, after.round, characterId)) return;
     await runTriggers(campaignId, [event], {}, rng);

@@ -57,6 +57,7 @@ export const NOT_FOUND = 'Ação não encontrada.';
 export const NO_USES = 'Sem usos restantes.';
 /** A state asked to start while it runs, to end while it does not, or to start with its character at 0 hit points. */
 export const STATE_RUNNING = 'Esse estado já está ativo.';
+export const SPELL_ENDED = 'Essa magia já terminou.';
 export const STATE_NOT_RUNNING = 'Esse estado não está ativo.';
 export const STATE_AT_ZERO = 'Com 0 pontos de vida não dá para entrar nesse estado.';
 
@@ -424,6 +425,8 @@ export function spendSlotAndConcentration(
   requested: { slotLevel?: number; replaceConcentration?: boolean },
   undo: UndoRecord,
 ): { slotLevel: number | undefined } | Refusal | { ok: false; error: string; code: 'needs-concentration-confirm' } {
+  // An attack of a spell already cast: its slot and all else were spent then.
+  if (spec.castAgain) return { slotLevel: spec.castAgain.slotLevel };
   const { option } = spec;
   const spellLevel = option.group === 'spell' ? option.spellLevel ?? 0 : 0;
   let slotLevel: number | undefined;

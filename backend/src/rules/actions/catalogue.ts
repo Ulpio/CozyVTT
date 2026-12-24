@@ -22,6 +22,7 @@ import { effectKey } from '../effects/collect';
 import { isSpellRow, wornSpellBonuses, type EffectChange } from '../effects/effectiveSheet';
 import { mayCast, type ItemSpellOption, type ItemUseOption } from '../effects/itemActions';
 import type { ActiveEffect, AttackFacts, CreatureFacts } from '../effects/types';
+import { attackGoesOn, type ActiveSpell } from './activeSpells';
 import type { ActorFeature } from './features';
 
 /** The abilities as a pt-BR sheet shortens them, for the GM's line under a save button (its damage types are pt-BR too). */
@@ -79,8 +80,10 @@ export interface ActionOption {
   uses?: { left: number; max: number };
   /** Class feature that heals an amount the player chooses (Lay on Hands): the bar asks for it. */
   chosenAmount?: true;
-  /** Class feature states: running now. */
+  /** Class feature states: running now. A spell in force: what the option ends. */
   active?: true;
+  /** The attack of a spell already cast, made again for no slot at the level it was cast at. */
+  again?: { slotLevel: number };
   /** Attacks: the features that can add to the hit (Sneak Attack, Divine Smite), and the marking spell held (Hex). */
   riders?: FeatureRider[];
   /** Attacks: the limited effects of the actor's items that can be chosen for it, spent ones included. */
@@ -156,6 +159,12 @@ export interface ResolvedActionSpec {
   use?: ItemUseOption;
   /** Spells an item grants: what the cast takes of the item, and what its numbers were read from (nothing for a fixed one). */
   granted?: { option: ItemSpellOption; attack: NumberOrigin; dc: NumberOrigin };
+  /** A spell that goes on once cast, and for how long (activeSpells.ts). */
+  lasts?: ActiveSpell['lasts'];
+  /** The attack of a spell in force, made again: which cast, and its slot's level. */
+  castAgain?: { id: string; slotLevel: number };
+  /** The option ends this spell in force, by the id of its cast. */
+  endsSpell?: string;
   /** The spell from an item the character concentrates on, here for what it adds to weapon hits: neither listed nor cast. */
   heldOnly?: true;
 }
@@ -177,6 +186,7 @@ export interface CompendiumSpell {
     school?: string;
     range: string;
     castingTime?: string;
+    duration?: string;
     concentration: boolean;
     higherLevels?: string;
     mechanics?: {
@@ -414,6 +424,7 @@ function spellSpec(
       spec.othersOnly = true;
     }
   }
+  if (entry && resolution === 'attack' && !spec.rays && !spec.autoHit && attackGoesOn(entry.data)) spec.lasts = 'fight';
   if (mech?.weaponHit) spec.weaponHit = mech.weaponHit;
   // Nothing to roll: the card posts what the spell does.
   if (resolution === 'cast' && entry?.text) spec.description = [entry.text, ...tableRolls(option.name, mech)].join('\n');

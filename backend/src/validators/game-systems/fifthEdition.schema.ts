@@ -481,6 +481,22 @@ export const fifthEditionCharacterDataSchema = z.object({
   featureUses: z.record(z.string().min(1).max(64), z.number().int().min(0)).optional(),
   // The class feature states running now (Rage), by feature id.
   activeStates: z.array(z.string().min(1).max(200)).max(50).optional(),
+  // The spells this character cast that go on without concentration, each cast
+  // by an id of its own: until the start of its turn in `endsRound` or the end
+  // of the fight (`fight`).
+  activeSpells: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(64),
+        actionId: z.string().min(1).max(200),
+        name: shortText.min(1),
+        slotLevel: z.number().int().min(1).max(9).optional(),
+        lasts: z.enum(['fight']),
+        endsRound: z.number().int().min(1).optional(),
+      }),
+    )
+    .max(20)
+    .optional(),
   // Where the guided creation took the character from.
   origin: z
     .object({

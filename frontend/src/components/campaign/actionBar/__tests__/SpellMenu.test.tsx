@@ -167,3 +167,30 @@ describe("the table's own spell pictures", () => {
     expect(button().innerHTML).toBe(before);
   });
 });
+
+const again: ActionOption = {
+  id: 'spell-again:abc', name: 'Spiritual Weapon', group: 'spell', resolution: 'attack', cost: 'bonus', spellLevel: 2, again: { slotLevel: 3 },
+};
+const ending: ActionOption = { id: 'spell-end:abc', name: 'Spiritual Weapon', group: 'spell', resolution: 'cast', cost: 'none', reach: { kind: 'self' }, active: true };
+
+describe('a spell in force', () => {
+  it('is listed first, its attack sent at once with no circle asked and no slot needed, and can be ended', () => {
+    const onCast = vi.fn();
+    render(<SpellMenu spells={[cureWounds, again, ending]} slots={slots({ 1: [0, 4] })} onCast={onCast} />);
+    const section = screen.getByRole('heading', { name: 'In force' }).closest('section')!;
+    expect(screen.getAllByRole('heading')[0]).toHaveTextContent('In force');
+    const attack = within(section).getByRole('button', { name: /^Spiritual Weapon.*no slot.*circle 3/i });
+    expect(attack).toBeEnabled();
+    fireEvent.click(attack);
+    expect(onCast).toHaveBeenCalledWith(again);
+    fireEvent.click(within(section).getByRole('button', { name: 'End Spiritual Weapon' }));
+    expect(onCast).toHaveBeenLastCalledWith(ending);
+    // Nor among the circles, as a spell to cast.
+    expect(screen.queryByRole('heading', { name: /Circle 2/ })).toBeNull();
+  });
+
+  it('keeps the turn’s refusal on its attack', () => {
+    render(<SpellMenu spells={[again]} slots={undefined} onCast={vi.fn()} gate={() => 'Bonus action used'} />);
+    expect(screen.getByRole('button', { name: /^Spiritual Weapon/ })).toHaveAttribute('aria-disabled', 'true');
+  });
+});

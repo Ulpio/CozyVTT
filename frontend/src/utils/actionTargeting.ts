@@ -111,7 +111,7 @@ export const AIM_THE_AREA = 'Aim the area first';
 /** Another action's answer is still on its way (actionStore.send). */
 export const BUSY = 'Busy';
 
-type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'itemNotWorn' | 'itemNotAttuned' | 'itemUsedUp' | 'itemConditions' | 'alreadyAnswered' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'noHitDiceLeft' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'stateRunning' | 'stateNotRunning' | 'stateAtZero' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'busy' | 'generic';
+type ErrorKey = 'actionSpent' | 'bonusSpent' | 'reactionSpent' | 'notYourTurn' | 'noUses' | 'itemNotWorn' | 'itemNotAttuned' | 'itemUsedUp' | 'itemConditions' | 'alreadyAnswered' | 'oncePerTurn' | 'useAttackFirst' | 'tooLongToCast' | 'noRestInCombat' | 'noHitDiceLeft' | 'notYourToken' | 'invalidTarget' | 'outOfRange' | 'targetsApart' | 'noSpellSlot' | 'cannotResolve' | 'alreadyUndone' | 'alreadyRolled' | 'gmOnly' | 'rechargeSpent' | 'notSpent' | 'stateRunning' | 'stateNotRunning' | 'spellEnded' | 'stateAtZero' | 'pickEveryRay' | 'pickATarget' | 'aimTheArea' | 'busy' | 'generic';
 
 const ERROR_KEYS: Record<string, ErrorKey> = {
   'Not your token': 'notYourToken',
@@ -138,6 +138,7 @@ const ERROR_KEYS: Record<string, ErrorKey> = {
   'Uma vez por turno.': 'oncePerTurn',
   'Esse estado já está ativo.': 'stateRunning',
   'Esse estado não está ativo.': 'stateNotRunning',
+  'Essa magia já terminou.': 'spellEnded',
   'Com 0 pontos de vida não dá para entrar nesse estado.': 'stateAtZero',
   'Use a ação Atacar antes.': 'useAttackFirst',
   'Leva tempo demais para conjurar em combate.': 'tooLongToCast',

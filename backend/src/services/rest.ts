@@ -67,6 +67,7 @@ function snapshot(sheet: Sheet): Record<string, unknown> {
   if (sheet.featureUses) before.featureUses = structuredClone(sheet.featureUses);
   if (sheet.hitDice) before.hitDice = structuredClone(sheet.hitDice);
   if (sheet.activeStates) before.activeStates = structuredClone(sheet.activeStates);
+  if (sheet.activeSpells) before.activeSpells = structuredClone(sheet.activeSpells);
   const itemUses = spentItemUses(sheet);
   if (Object.keys(itemUses).length > 0) before.itemUses = itemUses;
   return before;
@@ -235,6 +236,13 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
       held.changed = true;
       came.push(`Dados de vida +${gained}`);
     }
+  }
+
+  const over = sheet.activeSpells ?? [];
+  if (over.length > 0) {
+    sheet.activeSpells = [];
+    held.changed = true;
+    for (const spell of over) came.push(`fim de ${spell.name}`);
   }
 
   const ended: ActorFeature[] = [];

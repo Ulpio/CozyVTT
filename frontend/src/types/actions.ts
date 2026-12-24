@@ -60,8 +60,10 @@ export interface ActionOption {
   uses?: { left: number; max: number };
   /** Class feature that heals an amount the player chooses (Lay on Hands): the bar asks for it. */
   chosenAmount?: true;
-  /** Class feature states: running now. */
+  /** Class feature states: running now. A spell in force: what the option ends. */
   active?: true;
+  /** The attack of a spell already cast, made again for no slot at the level it was cast at. */
+  again?: { slotLevel: number };
   /** Weapon attacks that fire ammunition: the gear slug it fires and its name in lower case. */
   ammunition?: { slug: string; label: string };
   /** Weapon attacks: the features that can add to the hit (Sneak Attack, Divine Smite). */

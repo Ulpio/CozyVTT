@@ -22,6 +22,7 @@
 
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
+import { endFightSpells } from './activeSpells';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import { getSpiritVisibility, tokensSentTo } from '../../utils/spirit-layer';
@@ -363,10 +364,12 @@ export async function resolveFeature(
 /**
  * Ends every running state of the campaign's characters (the fight is over):
  * empties their `activeStates` and takes the states' conditions off the
- * tokens bound to them, on every map of the campaign.
+ * tokens bound to them, on every map of the campaign. The spells in force that
+ * last no longer than a fight end with it too.
  */
-export function endAllStates(campaignId: string, byUserId = ''): Promise<void> {
-  return endStates(campaignId, byUserId);
+export async function endAllStates(campaignId: string, byUserId = ''): Promise<void> {
+  await endStates(campaignId, byUserId);
+  await endFightSpells(campaignId, byUserId);
 }
 
 /** Ends a character's states that end at 0 hit points, for a change made outside an action that left it there. */

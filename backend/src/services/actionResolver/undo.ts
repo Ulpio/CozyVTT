@@ -41,6 +41,7 @@ import {
   type Sheet,
   type TokenEdits,
 } from './common';
+import { takeBackSpell } from './activeSpells';
 import { restoreAmmunition, restoreRations, restoreRecovery } from './ammunition';
 import { restoreConcentration, standingConcentration } from './concentration';
 import { giveBack, markOncePerTurn } from './economy';
@@ -73,6 +74,7 @@ function charactersOf({ undo }: ActionCard): (string | undefined)[] {
     ...undo.hp.map((h) => h.characterId),
     undo.slot?.characterId,
     undo.concentration?.characterId,
+    undo.spell?.characterId,
     ...(undo.concentrationEnded ?? []).map((c) => c.characterId),
     ...(undo.statesEnded ?? []).map((s) => s.characterId),
     ...(undo.uses ?? []).map((u) => u.characterId),
@@ -197,6 +199,7 @@ async function takeBack(
       sheet.changed = true;
     }
   }
+  await takeBackSpell(tx, campaignId, undo, held);
   restoreRecharge(card, edits);
   for (const use of undo.uses ?? []) {
     const sheet = held.get(use.characterId);

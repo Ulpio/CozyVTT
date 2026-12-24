@@ -389,6 +389,8 @@ export interface FifthEditionCharacterData extends SheetChrome {
   featureUses?: Record<string, number>;
   /** The class feature states running now (Rage), by feature id. */
   activeStates?: string[];
+  /** The spells it cast that go on without concentration (Spiritual Weapon), each cast by its own id. */
+  activeSpells?: { id: string; actionId: string; name: string; slotLevel?: number; lasts: 'fight'; endsRound?: number }[];
   /** Where the guided creation took the character from. */
   origin?: {
     race?: CompendiumRef;

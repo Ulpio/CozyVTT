@@ -73,6 +73,7 @@ import {
   healingDice,
   inMapLock,
   loadActor,
+  SPELL_ENDED,
   mapTokensTx,
   maskFor,
   newEntry,
@@ -91,6 +92,7 @@ import {
 import { addModifiers, characterSave, effectiveOf, factsOf, holdSheetsWithItems, spellcastingOrigin } from './actionResolver/itemEffects';
 import { endConcentration } from './actionResolver/concentration';
 import { isTargetedAction, resolveTargetedAction, settleItems } from './actionResolver/saves';
+import { endSpell, startSpell, stillInForce } from './actionResolver/activeSpells';
 import { resolveFeature } from './actionResolver/features';
 import { ITEM_USED_UP, resolveItemUse, usedUp } from './actionResolver/useItem';
 import { AttackItems, chosenItemEffects, itemOptionsFor, markUsed, mayNameItemEffects, onceKeysOf, specOrigin, withFlat, type Marked } from './actionResolver/attackItems';
@@ -210,6 +212,7 @@ export async function resolveAction(
   // Item effects are chosen for an attack or a spell that offers them.
   if (!mayNameItemEffects(req.itemEffects, spec)) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'feature') return spec.feature ? resolveFeature(campaignId, requester, req, actor, spec.feature, rng) : refuse(CANNOT_RESOLVE);
+  if (spec.endsSpell !== undefined) return req.end === true ? endSpell(campaignId, requester, req, actor, spec) : refuse(CANNOT_RESOLVE);
   // Only a feature that heals from a pool takes an amount.
   if (req.amount !== undefined || req.end !== undefined) return refuse(CANNOT_RESOLVE);
   // Riders only on an attack that lists them.
@@ -299,6 +302,7 @@ export async function resolveAction(
     const spent = spendSlotAndConcentration(spec, actorSheet, req, undo);
     if ('ok' in spent) return spent;
     const { slotLevel } = spent;
+    if (spec.castAgain && !stillInForce(actorSheet, spec.castAgain.id)) return refuse(SPELL_ENDED);
     // The mark still held, the riders' pools and slots, before anything is rolled.
     const riderRefused = riderRefusal(riders, actorSheet, actorToken, actor);
     if (riderRefused) return refuse(riderRefused);
@@ -326,6 +330,7 @@ export async function resolveAction(
     });
     if (!turn.ok) return turn;
     if (turn.economy) undo.economy = economy = turn.economy;
+    startSpell(spec, actorSheet, slotLevel, turn.at, undo);
 
     // The roll.
     let effectiveMode = mode;

@@ -9,7 +9,7 @@ import { poolMaximum } from '../../utils/hitDice';
 import type { Sheet } from './common';
 
 /** The parts of a sheet a rest moves by an amount, before it or after it. */
-export type RestParts = Partial<Pick<Sheet, 'featureUses' | 'hitDice' | 'activeStates'>> & {
+export type RestParts = Partial<Pick<Sheet, 'featureUses' | 'hitDice' | 'activeStates' | 'activeSpells'>> & {
   spellcasting?: { slots?: Record<string, { total: number; expended: number }> };
   /** Uses spent of library items' effects, by inventory entry and effect. */
   itemUses?: Record<string, Counts>;
@@ -128,6 +128,13 @@ export function takeBackRest(sheet: Sheet, before: RestParts, after: RestParts, 
     const running = sheet.activeStates ?? [];
     if (running.length !== (after.activeStates ?? []).length) changed = true;
     sheet.activeStates = [...new Set([...running, ...ended])];
+  }
+
+  const over = (before.activeSpells ?? []).filter((s) => !after.activeSpells?.some((a) => a.id === s.id));
+  if (over.length > 0) {
+    // One cast again since stays, in place of the one the rest ended.
+    const running = sheet.activeSpells ?? [];
+    sheet.activeSpells = [...running, ...over.filter((s) => !running.some((r) => r.id === s.id || r.actionId === s.actionId))];
   }
 
   if (before.itemUses && takeBackItemUses(sheet, before.itemUses, after.itemUses ?? {}, usesMax)) changed = true;
