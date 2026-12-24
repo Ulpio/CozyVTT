@@ -134,7 +134,7 @@ export function takeBackRest(sheet: Sheet, before: RestParts, after: RestParts, 
   if (over.length > 0) {
     // One cast again since stays, in place of the one the rest ended.
     const running = sheet.activeSpells ?? [];
-    sheet.activeSpells = [...running, ...over.filter((s) => !running.some((r) => r.id === s.id || r.actionId === s.actionId))];
+    sheet.activeSpells = [...running, ...over.filter((s) => !running.some((r) => r.id === s.id || (r.actionId === s.actionId && r.onto === s.onto)))];
   }
 
   if (before.itemUses && takeBackItemUses(sheet, before.itemUses, after.itemUses ?? {}, usesMax)) changed = true;

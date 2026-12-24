@@ -26,6 +26,10 @@ describe('tokenDistanceFeet', () => {
 });
 
 describe('tokensInReach', () => {
+  it('has the caster among the targets of a helping spell', () => {
+    expect(tokensInReach(actor, all, { kind: 'touch' }, map, 'cast').has('me')).toBe(true);
+  });
+
   const actor = tok('me', 0, 0);
   const near = tok('near', 1, 0);
   const far = tok('far', 6, 0);

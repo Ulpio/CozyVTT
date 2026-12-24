@@ -31,7 +31,7 @@ import { useGameStore } from '@/stores/gameStore';
 import { usePressGuard } from '@/hooks/usePressGuard';
 import { actionsService } from '@/services/actions.service';
 import { actionErrorKey } from '@/utils/actionTargeting';
-import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierLines, modifierText, pendingSaves, promptOutcomeText, signed, unusedOptionText, type CardTarget } from './actionCardText';
+import { cardHeader, cardName, conditionText, damageText, itemHealingText, modifierLines, modifierText, pendingSaves, promptOutcomeText, signed, spellEffectText, unusedOptionText, type CardTarget } from './actionCardText';
 import Toast, { useToast } from '@/components/Toast';
 import { SaveModeButtons, useRollSave } from './actionBar/SavePrompt';
 import { EffectQuestion, useAnswerPrompt, useKeptFocus } from './actionBar/EffectPrompt';
@@ -192,6 +192,8 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       <Modifiers list={card.save?.modifiers} on="dc" />
       {card.damageRoll && card.damageRoll.length > 0 && <p>{t('actionCard.damageRoll', { parts: damageText(t, card.damageRoll) })}</p>}
       <Modifiers list={card.modifiers} />
+      {card.spellEffect && <p>{spellEffectText(t, card.spellEffect)}</p>}
+      {card.spellEffect?.until === 'turn' && <p>{t('actionCard.spellEffect.compareAgain')}</p>}
       {waiting > 0 && <p className="font-medium">{t('actionCard.waitingSaves', { count: waiting })}</p>}
       {targets.map((tg, at) => {
         const gm = asGm(tg);
@@ -222,6 +224,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
             {tg.conditions?.map((c, i) => <p key={i} className="wrap-break-word">{conditionText(t, c)}</p>)}
             {tg.healing !== undefined && <p>{t('actionCard.healing', { amount: tg.healing })}</p>}
             {tg.temporaryHealing !== undefined && <p>{t('actionCard.temporaryHealing', { amount: tg.temporaryHealing })}</p>}
+            {tg.boon && <p>{t(tg.boon === 'given' ? 'actionCard.spellEffect.given' : 'actionCard.spellEffect.table', { name: label })}</p>}
             {hp ? (
               <p>{hp.temp ? t('actionCard.targetHpTemp', { name: label, current: hp.current, max: hp.max, temp: hp.temp }) : t('actionCard.targetHp', { name: label, current: hp.current, max: hp.max })}</p>
             ) : state ? (
@@ -249,7 +252,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       {gmCard?.gmItemOptionsUnused?.map((o) => <p key={o.key} className={DETAIL}>{t('actionCard.gmOnly', { text: unusedOptionText(t, o) })}</p>)}
       {card.notes?.map((note, i) => <p key={i} className="wrap-break-word">{note}</p>)}
       {gmCard?.gmNotes?.map((note, i) => <p key={i} className="wrap-break-word">{t('actionCard.gmOnly', { text: note })}</p>)}
-      {card.byTable && <p>{t('actionCard.byTable.preserveLife', { pool: card.byTable.pool })}</p>}
+      {card.byTable && <p>{card.byTable.kind === 'preserve-life' ? t('actionCard.byTable.preserveLife', { pool: card.byTable.pool }) : t('actionCard.byTable.spell')}</p>}
       {gmCard?.extraText && <p className="text-xs opacity-80">{gmCard.extraText}</p>}
       {card.extraText && !gmCard && <p className="text-xs opacity-80">{(card as PlayerActionCard).extraText}</p>}
       {card.prompts && card.prompts.length > 0 && (

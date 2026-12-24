@@ -310,7 +310,7 @@ export async function resolveFeature(
           const distanceFeet = tokenDistanceFeet(footprint(actorToken), footprint(token), map);
           const aimed = items.aim(entry, { target: token, targetSheet: sheetOf(token), distanceFeet, modes: [mode], bonus: strike.bonus, damageTypes: [UNARMED_DAMAGE_TYPE] });
           const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-          const landed = aimed.land(roll);
+          const landed = aimed.land(roll, rng);
           const { hit, critical } = landed;
           entry.attacks = [...(entry.attacks ?? []), { ...roll, ...landed }];
           if (!hit) {

@@ -24,15 +24,21 @@ import {
   chatName,
   controllersOf,
   holdSheets,
+  mapTokensTx,
   maskFor,
   refuse,
   rolesIn,
   unnamedFor,
   writeSheets,
+  writeTokens,
   type Actor,
   type HeldSheet,
 } from './common';
+import { endConcentration } from './concentration';
 import type { TurnAt } from './economy';
+
+/** One cast takes the place of another: of the same spell, and on the same creature when it helps one. */
+const sameSpell = (a: ActiveSpell, b: ActiveSpell): boolean => a.actionId === b.actionId && a.onto === b.onto;
 
 const spellsOf = (sheet: HeldSheet): ActiveSpell[] => (Array.isArray(sheet.data.activeSpells) ? sheet.data.activeSpells : []);
 
@@ -48,16 +54,21 @@ export const stillInForce = (sheet: HeldSheet | null, castId: string): boolean =
 export function startSpell(spec: ResolvedActionSpec, sheet: HeldSheet | null, slotLevel: number | undefined, at: TurnAt | undefined, undo: UndoRecord): void {
   if (!spec.lasts || !sheet) return;
   const { id: actionId, name } = spec.option;
-  const added: ActiveSpell = {
+  putInForce(sheet, {
     id: randomUUID().slice(0, 13),
     actionId,
     name,
     ...(slotLevel !== undefined ? { slotLevel } : {}),
     lasts: spec.lasts,
     ...(at ? { endsRound: at.round + ROUNDS_IN_A_MINUTE } : {}),
-  };
-  const removed = spellsOf(sheet).find((s) => s.actionId === actionId);
-  setSpells(sheet, [...spellsOf(sheet).filter((s) => s.actionId !== actionId), added]);
+  }, undo);
+}
+
+/** Puts this cast on its caster's sheet, in place of the one it renews. */
+export function putInForce(sheet: HeldSheet, added: ActiveSpell, undo: UndoRecord): void {
+  const removed = spellsOf(sheet).find((s) => sameSpell(s, added));
+  // As many as the sheet keeps: the oldest goes first.
+  setSpells(sheet, [...spellsOf(sheet).filter((s) => s !== removed), added].slice(-20));
   undo.spell = { characterId: sheet.character.id, added, ...(removed ? { removed } : {}) };
 }
 
@@ -84,7 +95,7 @@ export async function takeBackSpell(tx: Prisma.TransactionClient, campaignId: st
   if (added && !stillInForce(sheet, added.id)) return;
   const others = spellsOf(sheet).filter((s) => s.id !== added?.id);
   const back = await standing(tx, campaignId, removed);
-  setSpells(sheet, back && !others.some((s) => s.actionId === back.actionId) ? [...others, back] : others);
+  setSpells(sheet, back && !others.some((s) => sameSpell(s, back)) ? [...others, back] : others);
 }
 
 /** The caster ends a spell of its own, for nothing, at any time. */
@@ -100,9 +111,13 @@ export async function endSpell(campaignId: string, requester: Viewer, req: Actio
     const held = await holdSheets(tx, [characterId]);
     const sheet = held.get(characterId);
     const removed = sheet && spellsOf(sheet).find((s) => s.id === spec.endsSpell);
-    if (!sheet || !removed) return refuse(SPELL_ENDED);
-    setSpells(sheet, spellsOf(sheet).filter((s) => s !== removed));
-    const actionName = `${removed.name}: fim`;
+    const concentrating = sheet?.data.concentratingOn;
+    if (!sheet || (!removed && concentrating?.castId !== spec.endsSpell)) return refuse(SPELL_ENDED);
+    const edits = await mapTokensTx(tx, mapId);
+    const undo: UndoRecord = { mapId, hp: [], ...(removed ? { spell: { characterId, removed } } : {}) };
+    if (removed) setSpells(sheet, spellsOf(sheet).filter((s) => s !== removed));
+    else endConcentration(token.id, sheet, edits, undo);
+    const actionName = `${removed?.name ?? concentrating!.name}: fim`;
     const card: ActionCard = {
       kind: 'action',
       actor: { tokenId: token.id, name: token.name },
@@ -110,18 +125,19 @@ export async function endSpell(campaignId: string, requester: Viewer, req: Actio
       ...unnamedFor(token, actionName, controllersOf(token, actor.character, roles)),
       mode: 'normal',
       targets: [],
-      undo: { mapId, hp: [], spell: { characterId, removed } },
+      undo,
     };
     const mask = maskFor(token);
     if (mask) card.actor.maskedName = mask;
     const player = actingPlayer(token, actor.character, roles);
     if (player) card.actor.userId = player;
+    await writeTokens(tx, mapId, edits);
     const written = await writeSheets(tx, held);
     const message = await tx.message.create({
       data: { campaignId, userId: requester.userId, type: 'CHARACTER_ACTION', content: `${chatName(token.name, mask)}: ${chatAction(card)}`, metadata: toJson(card) },
       select: { id: true },
     });
-    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, []) };
+    return { ok: true as const, messageId: message.id, card, after: afterCommit(written, held, edits.changedTokenIds, mapId, edits.elsewhere) };
   });
   if (!outcome.ok) return outcome;
   await announce(campaignId, requester, outcome.after);
@@ -142,8 +158,8 @@ async function endSpells(campaignId: string, where: Prisma.CharacterWhereInput, 
 }
 
 /** The fight is over: so is every spell that lasts no longer than one. */
-export const endFightSpells = (campaignId: string, byUserId = ''): Promise<void> => endSpells(campaignId, {}, (s) => s.lasts === 'fight', byUserId);
+export const endFightSpells = (campaignId: string, byUserId = ''): Promise<void> => endSpells(campaignId, {}, (s) => s.lasts !== 'rest', byUserId);
 
 /** A character's turn starts in this round: its spells whose time is up end. */
 export const endSpellsOfTurn = (campaignId: string, characterId: string, round: number): Promise<void> =>
-  endSpells(campaignId, { id: characterId }, (s) => s.endsRound !== undefined && s.endsRound <= round, '');
+  endSpells(campaignId, { id: characterId }, (s) => s.lasts === 'turn' || (s.endsRound !== undefined && s.endsRound <= round), '');

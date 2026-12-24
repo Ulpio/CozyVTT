@@ -37,6 +37,7 @@ import {
   type UndoRecord,
   type Viewer,
 } from '../../rules/actions/actionCard';
+import { boonRefusal, giveBoon, rollBoonDice, sumOf } from './spellBoons';
 import { spellHealingBonus } from '../../rules/actions/features';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { EffectSource } from '../../rules/effects/types';
@@ -102,7 +103,7 @@ import {
 /** Whether the action is resolved here rather than as P5a's single attack, heal, cast or post. */
 export function isTargetedAction(spec: ResolvedActionSpec): boolean {
   const { option } = spec;
-  return option.resolution === 'save' ||
+  return option.resolution === 'save' || !!spec.boon ||
     option.targeting?.kind === 'multi' ||
     option.targeting?.kind === 'area' ||
     !!spec.rays || !!spec.autoHit || !!spec.onHitSave || !!spec.selfHeal;
@@ -176,6 +177,12 @@ function rollSaveFor(
   if (sheet) m = readCharacterSave(save, sheet, token, modes, card, edits);
   else if (token?.statBlock) save.bonus = monsterSaveBonus(token.statBlock, save.ability);
   const roll = rollSave(save.bonus, m, rng);
+  const dice = rollBoonDice(sheet, rng);
+  if (dice.length > 0) {
+    roll.total += sumOf(dice);
+    save.bonus += sumOf(dice);
+    save.modifiers = [...(save.modifiers ?? []), ...dice];
+  }
   const success = saveSucceeds(roll.total, save.dc);
   Object.assign(save, { status: 'rolled', mode: m, d20s: roll.d20s, total: roll.total, success, rolledBy, rolledAt: new Date().toISOString() });
   const parts = partsTaken(card.damageRoll ?? [], success && !card.save?.fullOnSave, card.save?.halfOnSave ?? false);
@@ -294,7 +301,7 @@ export async function resolveTargetedAction(
   if (option.resolution === 'save' && !spec.save) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'attack' && ((spec.damage.length === 0 && !spec.noDamage) || (!spec.autoHit && typeof spec.attackBonus !== 'number'))) return refuse(CANNOT_RESOLVE);
   if (option.resolution === 'heal' && !spec.healing) return refuse(CANNOT_RESOLVE);
-  if (option.resolution === 'cast' || option.resolution === 'post') return refuse(CANNOT_RESOLVE);
+  if ((option.resolution === 'cast' && !spec.boon) || option.resolution === 'post') return refuse(CANNOT_RESOLVE);
   const mode: RollMode = req.mode === 'advantage' || req.mode === 'disadvantage' ? req.mode : 'normal';
   const roles = await rolesIn(campaignId);
   const spiritVisible = requester.role === 'GM' ? true : await getSpiritVisibility(campaignId, requester.userId);
@@ -390,6 +397,9 @@ export async function resolveTargetedAction(
     const chosen = chosenItemEffects(req.itemEffects, actorSheet, spec);
     if (typeof chosen === 'string') return refuse(chosen);
 
+    const noBoon = await boonRefusal(campaignId, spec, picked.map((p) => sheetOf(p.token)), tx);
+    if (noBoon) return refuse(noBoon);
+
     const edits = tokenEdits(tokens);
     const card: ActionCard = { kind: 'action', actor: { tokenId: actorToken.id, name: actorToken.name }, actionName: cardName(spec), ...unnamedFor(actorToken, unnamedAction(spec, actor.sheet), controllersOf(actorToken, actor.character, roles)), mode, targets: [], undo };
     // A monster's recharge is spent on its token until it is rolled back.
@@ -467,6 +477,9 @@ export async function resolveTargetedAction(
         const against = { ...effect, dc: dc + own.reduce((sum, m) => sum + (m.value ?? 0), 0) };
         startSave(entry, token, sheetOf(token), against, magicResistance(token), { target: attacker, distanceFeet }, card, edits, rng);
       }
+    } else if (spec.boon) {
+      castItems(use, spec, slotLevel, only(), rng);
+      giveBoon(spec, actorSheet, picked.map(({ token }) => ({ entry: entryFor(token), sheet: sheetOf(token) })), slotLevel, turn.at, card, undo);
     } else if (option.resolution === 'heal') {
       castItems(use, spec, slotLevel, only(), rng);
       const rolled = rollDice(healingDice(spec, slotLevel) as string, rng).total;
@@ -513,7 +526,7 @@ export async function resolveTargetedAction(
           if (longRange) card.disadvantageReason = 'long-range';
           aimed = items.aim(entry, aim);
           const roll = rollAttack(aimed.bonus, aimed.mode, rng);
-          const result = { ...roll, ...aimed.land(roll) };
+          const result = { ...roll, ...aimed.land(roll, rng) };
           ({ hit, critical } = result);
           if (spec.rays) entry.attacks = [...(entry.attacks ?? []), result];
           else entry.attack = result;
@@ -587,7 +600,7 @@ export async function resolveTargetedAction(
     if (player) card.actor.userId = player;
     use.finish(card, { attack: spec.autoHit ? undefined : spec.attack, spell: spellOf(spec, slotLevel) });
     if (slotLevel !== undefined) card.slotLevel = slotLevel;
-    const extra = spec.save?.extraText ?? spec.onHitSave?.extraText ?? spec.extraText;
+    const extra = spec.save?.extraText ?? spec.onHitSave?.extraText ?? spec.extraText ?? (spec.boon ? spec.description : undefined);
     if (extra) card.extraText = extra;
 
     await writeTokens(tx, mapId, edits);

@@ -141,6 +141,8 @@ export interface ActionCardTarget {
   healing?: number;
   /** Temporary hit points an item's use gave it, as rolled: they never add up, the larger stays (`temp`). */
   temporaryHealing?: number;
+  /** A helping spell cast on it: whether its sheet counts what it gives. */
+  boon?: BoonStanding;
   concentrationCheckDc?: number;
   /** When the target rolled to keep concentration for this card; one roll per card. */
   concentrationRolledAt?: string;
@@ -336,8 +338,19 @@ export interface RestPart {
   told: string;
 }
 
-/** Preserve Life: the hit points to share among creatures near. */
-export type LeftToTable = { kind: 'preserve-life'; pool: number };
+/** Preserve Life: the hit points to share among creatures near. A spell with nothing to roll: its whole effect. */
+export type LeftToTable = { kind: 'preserve-life'; pool: number } | { kind: 'spell' };
+
+/** What a helping spell (Bless, Mage Armor) gives its targets, and until when. */
+export interface CardSpellEffect {
+  ac?: number;
+  unarmoured?: number;
+  die?: number;
+  until: 'concentration' | 'rest' | 'turn';
+}
+
+/** Whether a target's sheet counts what the spell gives, or the table does. */
+export type BoonStanding = 'given' | 'table';
 
 export interface ActionCard {
   kind: 'action';
@@ -384,6 +397,7 @@ export interface ActionCard {
   gmNotes?: string[];
   /** What the action spends for but leaves to the people at the table, said in the reader's language. */
   byTable?: LeftToTable;
+  spellEffect?: CardSpellEffect;
   extraText?: string;
   /** A rest: what it did for each character, `extraText` being all of it. Players are sent the parts they may read, in its place. */
   rest?: RestPart[];
@@ -416,6 +430,7 @@ export interface PlayerActionCardTarget {
   damage?: DamagePart[];
   healing?: number;
   temporaryHealing?: number;
+  boon?: BoonStanding;
   concentrationCheckDc?: number;
   concentrationRolledAt?: string;
   hp?: { current: number; max: number; temp?: number };
@@ -467,6 +482,7 @@ export interface PlayerActionCard {
   itemOptionsUnused?: UnusedItemOption[];
   notes?: string[];
   byTable?: LeftToTable;
+  spellEffect?: CardSpellEffect;
   extraText?: string;
   /** Only those of the viewer's own characters. */
   prompts?: (Omit<CardPrompt, 'asked' | 'reason'> & { reason?: PromptReason })[];
@@ -564,6 +580,8 @@ function projectTarget(t: ActionCardTarget, viewer: Viewer, cardUndone: boolean,
   }
   if (t.healing !== undefined && !unsaid.includes('healing')) out.healing = t.healing;
   if (t.temporaryHealing !== undefined && !unsaid.includes('temporaryHealing')) out.temporaryHealing = t.temporaryHealing;
+  // Whether a masked creature has a sheet is not told.
+  if (t.boon && (own || !t.maskedName)) out.boon = t.boon;
   const brought = ownModifiers(t.modifiers, actorUserIds, viewer);
   if (brought) out.modifiers = brought;
   if (t.concentrationCheckDc !== undefined && unsaid.length === 0) out.concentrationCheckDc = t.concentrationCheckDc;
@@ -671,6 +689,7 @@ export function projectActionCard(stored: ActionCard, viewer: Viewer): PlayerAct
   if (card.area) out.area = JSON.parse(JSON.stringify(card.area));
   if (card.disadvantageReason && !only.includes('roll')) out.disadvantageReason = card.disadvantageReason;
   if (card.slotLevel !== undefined) out.slotLevel = card.slotLevel;
+  if (card.spellEffect) out.spellEffect = { ...card.spellEffect };
   if (card.byTable) out.byTable = { ...card.byTable };
   // A GM NPC's extra text is GM-only; a player character's is public.
   if (card.rest) Object.assign(out, projectRest(card.rest, viewer));

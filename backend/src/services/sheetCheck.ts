@@ -121,9 +121,11 @@ export async function planSheetChecks(campaignId: string, requester: Viewer, req
     const { sheet: effective, changes } = effectiveOf(sheet, token);
     const parts = sheetCheck(effective, sheet.active ?? [], sheet.states ?? [], check, mode, factsOf(token, sheet.data), changes);
     if (!parts) return refuse(NO_SUCH_CHECK);
-    const expression = checkExpression(parts);
+    // The dice spells add to a saving throw (Bless).
+    const dice = check.kind === 'save' ? sheet.boonDice ?? [] : [];
+    const expression = checkExpression(parts) + dice.map((d) => `+1d${d.die}`).join('');
     if (!rolls(expression)) return refuse(unrollable(sheet.character.name));
-    planned.push({ characterId, characterName: sheet.character.name, expression, mode: parts.mode, modifiers: parts.modifiers });
+    planned.push({ characterId, characterName: sheet.character.name, expression, mode: parts.mode, modifiers: [...parts.modifiers, ...dice.map((d) => ({ label: d.label, die: d.die }))] });
   }
   return { ok: true, planned };
 }

@@ -19,7 +19,13 @@ export const attackGoesOn = (spell: { level: number; concentration: boolean; dur
 
 /** The options with those of the spells in force: the attack made again, and the end of each. */
 export function withActiveSpells(specs: ResolvedActionSpec[], sheet: FifthEditionCharacterData | null): ResolvedActionSpec[] {
-  const running = sheet?.activeSpells ?? [];
+  // One it concentrates on that helps someone is ended the same way.
+  const { name, castId } = sheet?.concentratingOn ?? {};
+  const held = specs.find((s) => s.boon?.lasts === 'concentration' && s.option.name === name);
+  const running: Pick<ActiveSpell, 'id' | 'actionId' | 'name' | 'slotLevel'>[] = [
+    ...(name !== undefined && castId !== undefined ? [{ id: castId, actionId: held?.option.id ?? '', name }] : []),
+    ...(sheet?.activeSpells ?? []),
+  ];
   if (running.length === 0) return specs;
   return [...specs, ...running.flatMap((spell): ResolvedActionSpec[] => {
     const cast = specs.find((s) => s.option.id === spell.actionId);

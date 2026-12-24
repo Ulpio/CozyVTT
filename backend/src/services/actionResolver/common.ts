@@ -9,6 +9,7 @@
  * monster's recharge.
  */
 
+import { randomUUID } from 'crypto';
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { withMapsLocked } from '../../utils/mapTokens';
@@ -25,6 +26,7 @@ import type { Token } from '../../websocket/shared';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { applyDefenses, damageDefenses } from '../../rules/effects/modifiers';
+import type { BoonDie } from '../../rules/effects/spellBoons';
 import type { ActiveEffect, MomentContext } from '../../rules/effects/types';
 import type { ActionCard, ActionCardTarget, DamagePart, MaskedName, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
@@ -277,6 +279,8 @@ export interface HeldSheet {
   itemRules?: ItemRules;
   /** Its running states (Rage) that count now, read with the effects: one whose benefits its armour takes away is not here. Absent when there are none. */
   states?: ActorFeature[];
+  /** The dice spells add to its attack rolls and saves (Bless), read with the effects. Absent when there are none. */
+  boonDice?: BoonDie[];
   /** Its running states that end at 0 hit points, whether or not they count now. Absent when there are none. */
   endAtZero?: ActorFeature[];
 }
@@ -442,7 +446,7 @@ export function spendSlotAndConcentration(
     const before = actorSheet.data.concentratingOn ?? null;
     const grant = spec.granted?.option.grant.spell;
     const ref = grant ? { bookId: grant.bookId, slug: grant.slug } : spellRef(option.id);
-    const after = { name: option.name, ...(ref ? { compendiumRef: ref } : {}), ...(grant ? { fromItem: true as const } : {}) };
+    const after = { name: option.name, ...(ref ? { compendiumRef: ref } : {}), ...(grant ? { fromItem: true as const } : {}), ...(spec.boon ? { castId: randomUUID().slice(0, 13) } : {}) };
     actorSheet.data.concentratingOn = after;
     actorSheet.changed = true;
     undo.concentration = { characterId: actorSheet.character.id, before, after };

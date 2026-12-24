@@ -241,9 +241,10 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
     }
   }
 
-  const over = sheet.activeSpells ?? [];
+  // One that lasts hours goes on through a short rest.
+  const over = (sheet.activeSpells ?? []).filter((s) => long || s.lasts !== 'rest');
   if (over.length > 0) {
-    sheet.activeSpells = [];
+    sheet.activeSpells = sheet.activeSpells!.filter((s) => !over.includes(s));
     held.changed = true;
     for (const spell of over) came.push(`fim de ${spell.name}`);
   }

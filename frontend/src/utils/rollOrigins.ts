@@ -11,9 +11,10 @@ import { modifierLines } from '@/components/campaign/actionCardText';
 export function rollOrigins(t: TFunction, modifiers: unknown): string {
   if (!Array.isArray(modifiers)) return '';
   const named = modifiers.flatMap((entry: unknown) => {
-    const { label, value, mode } = (entry ?? {}) as Record<string, unknown>;
+    const { label, value, mode, die } = (entry ?? {}) as Record<string, unknown>;
     const brought = {
       ...(typeof value === 'number' ? { value } : {}),
+      ...(typeof die === 'number' ? { die } : {}),
       ...(mode === 'advantage' || mode === 'disadvantage' ? { mode } as const : {}),
     };
     return typeof label === 'string' && Object.keys(brought).length > 0 ? [{ label, ...brought }] : [];

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const h = vi.hoisted(() => ({ resolve: vi.fn() }));
 vi.mock('@/services/actions.service', () => ({ actionsService: { resolve: h.resolve, list: vi.fn(), undo: vi.fn(), concentration: vi.fn() } }));
 
-import { useActionStore, targetsNeeded, waitsForTarget, PICK_EVERY_RAY } from '../actionStore';
+import { useActionStore, targetsNeeded, sentWhenPicked, waitsForTarget, PICK_EVERY_RAY } from '../actionStore';
 import { useGameStore } from '../gameStore';
 import type { ActionOption } from '@/types/actions';
 
@@ -331,5 +331,15 @@ describe('actionStore: a pick made while a request is out', () => {
     answer({ ok: true });
     await sent;
     expect(store().pending?.option.id).toBe(sword.id);
+  });
+});
+
+describe('a spell cast on someone, with nothing to roll', () => {
+  const faith: ActionOption = { id: 'spell:faith', name: 'Shield of Faith', group: 'spell', resolution: 'cast', cost: 'bonus', reach: { kind: 'feet', normal: 60 }, targeting: { kind: 'single' } };
+
+  it('waits for its target, unlike one that names none', () => {
+    expect(sentWhenPicked(faith)).toBe(false);
+    expect(waitsForTarget(faith)).toBe(true);
+    expect(sentWhenPicked({ ...faith, targeting: undefined })).toBe(true);
   });
 });

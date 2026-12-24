@@ -475,7 +475,7 @@ export const fifthEditionCharacterDataSchema = z.object({
   spellcasting: spellcastingSchema.optional(),
   // The spell the character is concentrating on, if any; a new one ends it.
   // `fromItem`: cast from an item of the campaign's library, so the sheet may not list it.
-  concentratingOn: z.object({ name: shortText.min(1), compendiumRef: compendiumRefSchema.optional(), fromItem: z.literal(true).optional() }).nullable().optional(),
+  concentratingOn: z.object({ name: shortText.min(1), compendiumRef: compendiumRefSchema.optional(), fromItem: z.literal(true).optional(), castId: z.string().min(1).max(64).optional() }).nullable().optional(),
   // Uses spent of each class feature pool, by resource key ("rage", "ki");
   // a key not here has none spent. A rest gives them back.
   featureUses: z.record(z.string().min(1).max(64), z.number().int().min(0)).optional(),
@@ -483,7 +483,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   activeStates: z.array(z.string().min(1).max(200)).max(50).optional(),
   // The spells this character cast that go on without concentration, each cast
   // by an id of its own: until the start of its turn in `endsRound` or the end
-  // of the fight (`fight`).
+  // of the fight (`fight`), the start of its next turn (`turn`) or its long
+  // rest (`rest`). `onto` is the character it was cast on, when it helps one.
   activeSpells: z
     .array(
       z.object({
@@ -491,10 +492,18 @@ export const fifthEditionCharacterDataSchema = z.object({
         actionId: z.string().min(1).max(200),
         name: shortText.min(1),
         slotLevel: z.number().int().min(1).max(9).optional(),
-        lasts: z.enum(['fight']),
+        lasts: z.enum(['fight', 'turn', 'rest']),
         endsRound: z.number().int().min(1).optional(),
+        onto: z.string().min(1).max(64).optional(),
       }),
     )
+    .max(20)
+    .optional(),
+  // The casts of helping spells made on this character (Bless, Mage Armor), by
+  // the caster that holds each: one counts only while the caster's own sheet
+  // still has it (rules/effects/spellBoons.ts).
+  spellEffects: z
+    .array(z.object({ castId: z.string().min(1).max(64), casterId: z.string().min(1).max(64), slug: z.string().min(1).max(200), name: shortText.min(1) }))
     .max(20)
     .optional(),
   // Where the guided creation took the character from.

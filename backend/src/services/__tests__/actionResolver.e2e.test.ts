@@ -86,7 +86,7 @@ function clericSheet() {
   for (const i of s.inventory) if (/maca/i.test(i.name)) { i.slot = 'main'; i.equipped = true; }
   s.spellcasting.spells = [
     { level: 1, name: 'Curar Ferimentos', prepared: true, ritual: false, concentration: false, compendiumRef: { bookId: BOOK, slug: 'curar-ferimentos' } },
-    { level: 1, name: 'Bênção', prepared: true, ritual: false, concentration: true, compendiumRef: { bookId: BOOK, slug: 'bencao' } },
+    { level: 1, name: 'Bênção', prepared: true, ritual: false, concentration: true, compendiumRef: { bookId: BOOK, slug: 'bencao-inventada' } },
   ];
   return s;
 }
@@ -162,7 +162,7 @@ beforeAll(async () => {
       entry('gear', 'flechas-20', 'Flechas (20)', {}),
       entry('weapon', 'arco-curto', 'Arco curto', { range: 'ranged', properties: ['munição'], normalRange: 24, longRange: 96, damage: { dice: '1d6', type: 'perfurante' } }),
       entry('spell', 'curar-ferimentos', 'Curar Ferimentos', { level: 1, range: 'Toque', concentration: false, mechanics: { healing: '1d8', healingAddsModifier: true, scaling: { perSlot: '1d8' } } }),
-      { ...entry('spell', 'bencao', 'Bênção', { level: 1, range: '9 metros', concentration: true, mechanics: {} }), text: 'Texto inventado para o teste.' },
+      { ...entry('spell', 'bencao-inventada', 'Bênção', { level: 1, range: '9 metros', concentration: true, mechanics: {} }), text: 'Texto inventado para o teste.' },
       entry('spell', 'escudo-da-fe', 'Escudo da Fé', { level: 1, range: 'Pessoal', concentration: false, mechanics: {} }),
       // A class no fixture sheet is of; one test points the fighter's origin at it.
       entry('class', 'guerreiro-teste', 'Guerreiro Teste', {
@@ -393,7 +393,7 @@ describe('range', () => {
 
 describe('spells', () => {
   const cure = () => `spell:${BOOK}/curar-ferimentos`;
-  const bless = () => `spell:${BOOK}/bencao`;
+  const bless = () => `spell:${BOOK}/bencao-inventada`;
 
   it('heals 2d8+WIS with Curar Ferimentos at circle 2 and spends a circle-2 slot', async () => {
     await patchChar(fighterId, (d) => { d.hp.current = 5; });
@@ -427,9 +427,9 @@ describe('spells', () => {
 
     const out = ok(await resolveAction(campaignId, p2, { ...base, replaceConcentration: true }));
     const after = await charData(clericId);
-    expect(after.concentratingOn).toEqual({ name: 'Bênção', compendiumRef: { bookId: BOOK, slug: 'bencao' } });
+    expect(after.concentratingOn).toEqual({ name: 'Bênção', compendiumRef: { bookId: BOOK, slug: 'bencao-inventada' } });
     expect(after.spellcasting.slots['1'].expended).toBe(1);
-    expect(out.card.undo.concentration).toEqual({ characterId: clericId, before: { name: 'Outra magia' }, after: { name: 'Bênção', compendiumRef: { bookId: BOOK, slug: 'bencao' } } });
+    expect(out.card.undo.concentration).toEqual({ characterId: clericId, before: { name: 'Outra magia' }, after: { name: 'Bênção', compendiumRef: { bookId: BOOK, slug: 'bencao-inventada' } } });
   });
 
   it('casts a spell with no book entry: spends the slot, takes up concentration, names no one', async () => {
@@ -501,7 +501,7 @@ describe('undo', () => {
   });
 
   it('gives concentration back, unless a newer one has replaced it since', async () => {
-    const bless = { mapId, actorTokenId: 'cleric', actionId: `spell:${BOOK}/bencao`, mode: 'normal' as const, replaceConcentration: true };
+    const bless = { mapId, actorTokenId: 'cleric', actionId: `spell:${BOOK}/bencao-inventada`, mode: 'normal' as const, replaceConcentration: true };
     await patchChar(clericId, (d) => { d.concentratingOn = { name: 'Outra magia' }; });
     const first = ok(await resolveAction(campaignId, p2, bless));
     expect(await undoAction(campaignId, gm, first.messageId)).toMatchObject({ ok: true, partial: false });

@@ -169,6 +169,8 @@ export interface ActionCardModifier {
   /** The item's name, or several joined. */
   label: string;
   value?: number;
+  /** A die of these sides rolled with it (Bless), on a roll off the sheet. */
+  die?: number;
   mode?: 'advantage' | 'disadvantage';
   /** The lowest d20 that is a critical hit, when an item lowers it. */
   critMin?: number;
@@ -332,6 +334,8 @@ export interface ActionCardTarget {
   damage?: ActionDamagePart[];
   healing?: number;
   temporaryHealing?: number;
+  /** A helping spell cast on it: whether its sheet counts what it gives, or the table does. */
+  boon?: 'given' | 'table';
   concentrationCheckDc?: number;
   concentrationRolledAt?: string;
   controllerUserIds?: string[];
@@ -344,8 +348,17 @@ export interface ActionCardTarget {
   undoSkipped?: boolean;
 }
 
-/** What the card leaves to the people at the table. Preserve Life: the hit points to share. */
-export type LeftToTable = { kind: 'preserve-life'; pool: number };
+/** What the card leaves to the people at the table. Preserve Life: the hit points to share. A spell with nothing to roll: its whole effect. */
+export type LeftToTable = { kind: 'preserve-life'; pool: number } | { kind: 'spell' };
+
+/** What a helping spell (Bless, Mage Armor) gives its targets, and until when. */
+export interface CardSpellEffect {
+  ac?: number;
+  /** The armour class is this plus Dexterity in no armour. */
+  unarmoured?: number;
+  die?: number;
+  until: 'concentration' | 'rest' | 'turn';
+}
 
 export interface ActionCard {
   kind: 'action';
@@ -374,6 +387,7 @@ export interface ActionCard {
   /** Those the actor's player was not told of. */
   gmNotes?: string[];
   byTable?: LeftToTable;
+  spellEffect?: CardSpellEffect;
   extraText?: string;
   prompts?: ActionCardPrompt[];
   undo: unknown;
@@ -393,6 +407,8 @@ export interface PlayerActionCardTarget {
   damage?: ActionDamagePart[];
   healing?: number;
   temporaryHealing?: number;
+  /** A helping spell cast on it: whether its sheet counts what it gives, or the table does. */
+  boon?: 'given' | 'table';
   concentrationCheckDc?: number;
   concentrationRolledAt?: string;
   hp?: { current: number; max: number; temp?: number };
@@ -429,6 +445,7 @@ export interface PlayerActionCard {
   itemOptionsUnused?: ActionUnusedItemOption[];
   notes?: string[];
   byTable?: LeftToTable;
+  spellEffect?: CardSpellEffect;
   extraText?: string;
   prompts?: ActionCardPrompt[];
   undoneAt?: string;

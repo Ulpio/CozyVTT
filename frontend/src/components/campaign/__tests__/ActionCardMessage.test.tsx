@@ -389,7 +389,36 @@ it('is not drawn again when another token moves', () => {
   expect(screen.queryByRole('button', { name: /oncentration/ })).toBeNull();
 });
 
+describe('a spell that helps its targets', () => {
+  const boon = { ...playerCard, actionName: 'Spell', mode: 'normal', disadvantageReason: undefined };
+
+  it('says what it gives and until when, whom it is counted for and who the table counts it for', () => {
+    render(<ChatMessage message={msg({ ...boon, spellEffect: { die: 4, until: 'concentration' }, targets: [
+      { tokenId: 'c1t', name: 'Mara', isCharacter: true, boon: 'given' }, { tokenId: 'g1', name: 'Goblin', isCharacter: false, boon: 'table' },
+    ] })} />);
+    expect(screen.getByText('+1d4 to attack rolls and saving throws, while the concentration lasts.')).toBeInTheDocument();
+    expect(screen.getByText('Mara: counted from now on')).toBeInTheDocument();
+    expect(screen.getByText('Goblin: the table applies it')).toBeInTheDocument();
+  });
+
+  it('says of Shield that the attack it answers is compared again', () => {
+    render(<ChatMessage message={msg({ ...boon, targets: [], spellEffect: { ac: 5, until: 'turn' } })} />);
+    expect(screen.getByText('+5 to armour class, until the start of the caster’s next turn.')).toBeInTheDocument();
+    expect(screen.getByText(/compare the attack that set it off again/i)).toBeInTheDocument();
+  });
+
+  it('says of Mage Armor what the armour class is', () => {
+    render(<ChatMessage message={msg({ ...boon, targets: [], spellEffect: { unarmoured: 13, until: 'rest' } })} />);
+    expect(screen.getByText('Armour class 13 + Dexterity while wearing no armour, until the caster’s long rest.')).toBeInTheDocument();
+  });
+});
+
 describe('what is left to the table', () => {
+  it('is said for a spell the bar does nothing with', () => {
+    render(<ChatMessage message={msg({ ...playerCard, targets: [], byTable: { kind: 'spell' } })} />);
+    expect(screen.getByText('The table applies the effect of this spell.')).toBeInTheDocument();
+  });
+
   it('is said for Preserve Life: how much to share, among whom and how far', () => {
     render(<ChatMessage message={msg({ ...playerCard, targets: [], byTable: { kind: 'preserve-life', pool: 15 } })} />);
     expect(screen.getByText(/the table applies the healing.*15 hit points/i)).toBeInTheDocument();
