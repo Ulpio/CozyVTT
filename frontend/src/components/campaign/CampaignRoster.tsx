@@ -10,7 +10,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useWebSocket } from '@/contexts/WebSocketContext';
 import { useGameStore, useCharacterHp, useOnlineUserIds } from '@/stores/gameStore';
 import { settleOnMap } from '@/utils/tokenPlacement';
-import { characterTokenDrag, characterTokenRequest } from '@/utils/characterTokenDrag';
+import { characterAtCentre, characterTokenDrag } from '@/utils/characterTokenDrag';
 import { useAuth } from '@/contexts/AuthContext';
 import { tableRollOf, useTableRoll } from '@/hooks/useTableRoll';
 import { useCoarsePointer } from '@/hooks/useMediaQuery';
@@ -33,9 +33,10 @@ import { useTranslation } from 'react-i18next';
 import { characterTemporaryHp } from '@/utils/temporaryHp';
 import Toast, { useToast } from '@/components/Toast';
 import ConfirmDialog from '@/components/common/ConfirmDialog';
+import PlacePartyButton from './PlacePartyButton';
 import type { Character, RosterMember, User, CampaignMembership } from '@/types';
 import type { FlatMenuItem } from '@/components/ui/menu';
-import { CampaignRole, TokenLayer } from '@/types';
+import { CampaignRole } from '@/types';
 
 /** A character's menu, open at a point. */
 interface CharacterMenu { x: number; y: number; characterId: string; characterUserId: string; opening: number }
@@ -217,25 +218,11 @@ export default function CampaignRoster() {
     handleCloseContextMenu();
     if (!character) return;
 
-    const position = {
-      x: Math.floor(viewedMap.width / 2),
-      y: Math.floor(viewedMap.height / 2),
-    };
-
     try {
       const result = await api.addToken(
         campaign.id,
         viewedMap.id,
-        settleOnMap(characterTokenRequest(
-          characterTokenDrag({
-            id: character.id,
-            name: character.name,
-            tokenImageUrl: character.tokenImageUrl,
-            userId: character.userId,
-          }),
-          position,
-          TokenLayer.TOKEN,
-        ), viewedMap),
+        settleOnMap(characterAtCentre(character, viewedMap), viewedMap),
       );
       useGameStore.getState().addToken(result.token, viewedMap.id);
       showToast(t('roster.placed', { name: character.name }), 'success');
@@ -356,6 +343,7 @@ export default function CampaignRoster() {
       <div className="flex items-center gap-2 pb-2 border-b border-moss-green/20">
         <Users className="w-5 h-5 text-brand-ink" />
         <h3 className="text-lg font-semibold text-brand-ink">{t('roster.title')}</h3>
+        {userRole === 'GM' && <PlacePartyButton variant="secondary" className="ml-auto" />}
       </div>
 
       {loading ? (

@@ -911,8 +911,8 @@ const en = {
     missing: {
       player: '{{name}} is not on this map, so there are no actions to show. Ask your GM to put your character on the map.',
       playerSeveral: 'None of your characters is on this map, so there are no actions to show. Ask your GM to put one of them on the map.',
-      gm: 'No character is on this map. To add one, open Party, right-click its name and choose Add to Map.',
-      gmTouch: 'No character is on this map. To add one, open Party, press and hold its name and choose Add to Map.',
+      gm: 'No character is on this map. To add one: Party, right-click the name, Add to Map.',
+      gmTouch: 'No character is on this map. To add one: Party, press and hold the name, Add to Map.',
       close: 'Close this note',
     },
     rest: {
@@ -2085,6 +2085,9 @@ const en = {
     openSheetFailed: 'Could not open that character sheet',
     editLoadFailed: 'Failed to load character for editing',
     placed: '{{name}} placed on the map',
+    placeParty: 'Place the party',
+    partyPlaced: 'The party is on the map.',
+    partyPlacedSome: '{{placed}} of {{total}} characters placed.',
     placeFailed: 'Could not place that character on the map',
     viewSheet: 'View Character Sheet',
     roll: 'Roll...',

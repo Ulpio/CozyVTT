@@ -913,8 +913,8 @@ const ptBR: Messages = {
     missing: {
       player: '{{name}} não está neste mapa, por isso as ações não aparecem. Peça ao mestre para colocar o seu personagem no mapa.',
       playerSeveral: 'Nenhum dos seus personagens está neste mapa, por isso as ações não aparecem. Peça ao mestre para colocar um deles no mapa.',
-      gm: 'Nenhum personagem está neste mapa. Para colocar um, abra Grupo, clique com o botão direito no nome dele e escolha Adicionar ao mapa.',
-      gmTouch: 'Nenhum personagem está neste mapa. Para colocar um, abra Grupo, segure o dedo no nome dele e escolha Adicionar ao mapa.',
+      gm: 'Nenhum personagem está neste mapa. Para colocar só um: Grupo, botão direito no nome, Adicionar ao mapa.',
+      gmTouch: 'Nenhum personagem está neste mapa. Para colocar só um: Grupo, segure o dedo no nome, Adicionar ao mapa.',
       close: 'Fechar este aviso',
     },
     rest: {
@@ -2084,6 +2084,9 @@ const ptBR: Messages = {
     openSheetFailed: 'Não foi possível abrir essa ficha',
     editLoadFailed: 'Não foi possível carregar o personagem para edição',
     placed: '{{name}} foi colocado no mapa',
+    placeParty: 'Colocar o grupo',
+    partyPlaced: 'O grupo está no mapa.',
+    partyPlacedSome: '{{placed}} de {{total}} personagens entraram no mapa.',
     placeFailed: 'Não foi possível colocar esse personagem no mapa',
     openSheet: 'Abrir a ficha de {{name}}',
     openSheetHint: 'Toque no nome para abrir a ficha',
