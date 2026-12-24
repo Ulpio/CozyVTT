@@ -92,14 +92,24 @@ export function beginTurn(state: CombatStateInput, tokenId: string): HeldCombatS
  * not acted in this round, or the top of the order in a new round. By who has
  * acted and not by position, so that when the order changes mid-round (an
  * initiative rolled after the start) nobody loses a turn or has two. The
- * order may not be empty. Pure.
+ * order may not be empty.
+ *
+ * Whoever is `down` (downCombatants) is passed over, unless they all are. One
+ * passed over counts as having acted, so healed later in the round it waits
+ * for the next instead of acting out of its place. Pure.
  */
-export function nextTurn(state: HeldCombatState): HeldCombatState {
+export function nextTurn(state: HeldCombatState, down: ReadonlySet<string> = new Set()): HeldCombatState {
   const acted = withSpend(state).acted ?? [];
-  const next = state.combatants.find((c) => !acted.includes(c.tokenId));
-  return next
-    ? beginTurn(state, next.tokenId)
-    : beginTurn({ ...state, round: state.round + 1, acted: [], away: undefined }, state.combatants[0].tokenId);
+  const skipped = state.combatants.every((c) => down.has(c.tokenId)) ? new Set<string>() : down;
+  const begin = (from: HeldCombatState, had: string[]): HeldCombatState | null => {
+    const at = from.combatants.findIndex((c) => !had.includes(c.tokenId) && !skipped.has(c.tokenId));
+    if (at < 0) return null;
+    const passed = from.combatants.slice(0, at).map((c) => c.tokenId).filter((id) => skipped.has(id));
+    return beginTurn({ ...from, acted: [...new Set([...had, ...passed])] }, from.combatants[at].tokenId);
+  };
+  return begin(state, acted)
+    ?? begin({ ...state, round: state.round + 1, away: undefined }, [])
+    ?? state;
 }
 
 const campaignStates = new Map<string, HeldCombatState>();
@@ -335,8 +345,8 @@ export function markPlayerRolled(campaignId: string, tokenId: string, rolled = t
  * the copy taken when it joined) while players no longer saw it, so the two
  * disagreed about the order. Returns whether anything was dropped.
  */
-export function removeCombatants(campaignId: string, gone: (entry: CombatantEntry) => boolean): boolean {
-  const next = withoutCombatants(getState(campaignId), gone);
+export function removeCombatants(campaignId: string, gone: (entry: CombatantEntry) => boolean, down?: ReadonlySet<string>): boolean {
+  const next = withoutCombatants(getState(campaignId), gone, down);
   if (!next) return false;
   setState(campaignId, next);
   return true;
@@ -351,14 +361,14 @@ export function removeCombatants(campaignId: string, gone: (entry: CombatantEntr
  * an empty order. The tracker's Remove and a deleted token both go through
  * this.
  */
-export function withoutCombatants(state: HeldCombatState, gone: (entry: CombatantEntry) => boolean): HeldCombatState | null {
+export function withoutCombatants(state: HeldCombatState, gone: (entry: CombatantEntry) => boolean, down?: ReadonlySet<string>): HeldCombatState | null {
   const kept = state.combatants.filter((c) => !gone(c));
   if (kept.length === state.combatants.length) return null;
   if (kept.length === 0) return defaultState();
   // Who has acted is read from the whole order, before anyone leaves it.
   const rest = withSpend({ ...state, acted: withSpend(state).acted, combatants: kept });
   const current = state.combatants.find((c) => c.tokenId === state.currentTokenId);
-  return state.active && current && gone(current) ? nextTurn(rest) : rest;
+  return state.active && current && gone(current) ? nextTurn(rest, down) : rest;
 }
 
 /**

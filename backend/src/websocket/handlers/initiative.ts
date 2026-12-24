@@ -42,6 +42,7 @@ import {
   type CombatState,
   type HeldCombatState,
 } from '../initiativeState';
+import { downCombatants } from '../downCombatants';
 import { breakdownOf } from '../rollLog';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
 import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
@@ -510,8 +511,9 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       // The turn passes on, and an emptied order ends the fight, as when a
       // combatant's token is deleted (withoutCombatants).
       const campaignId = socket.campaignId;
+      const down = await downCombatants(campaignId, getCombatState(campaignId));
       const before = getCombatState(campaignId);
-      const next = withoutCombatants(before, (c) => c.tokenId === tokenId);
+      const next = withoutCombatants(before, (c) => c.tokenId === tokenId, down);
       if (next) setCombatState(campaignId, next);
       await broadcastInitiativeState(campaignId);
       if (next) await turnStarted(campaignId, before, next);
@@ -820,11 +822,14 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
         }
       }
 
-      // Read again after the wait above: from here to the write nothing else runs.
+      if (!fightAtThatTurn()) return;
+      const down = await downCombatants(campaignId, getCombatState(campaignId));
+
+      // Read again after the waits above: from here to the write nothing else runs.
       const state = fightAtThatTurn();
       if (!state) return;
 
-      const moved = nextTurn(state);
+      const moved = nextTurn(state, down);
       setCombatState(campaignId, moved);
       await broadcastInitiativeState(campaignId);
       await turnStarted(campaignId, state, moved);
