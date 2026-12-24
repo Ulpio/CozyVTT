@@ -2477,6 +2477,7 @@ const ptBR: Messages = {
     selectAll: 'Selecionar todos',
     selectNone: 'Selecionar nenhum',
     spirit: 'espiritual',
+    alreadyThere: 'já está nesse mapa',
     switching: 'Trocando...',
     switchMap: 'Trocar de mapa',
   },

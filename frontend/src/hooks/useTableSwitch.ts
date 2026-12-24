@@ -8,6 +8,7 @@ import { api } from '@/services/api';
 import mapService from '@/services/map.service';
 import type { CampaignMap, Token } from '@/types';
 import { apiErrorMessage } from '@/utils/errors';
+import { isPartyToken } from '@/utils/partyToken';
 import i18n from '@/i18n';
 
 /**
@@ -22,6 +23,8 @@ export function useTableSwitch() {
   const { campaign, currentMap, viewedMap, showTableMap, mayChangeViewedMap } = useCampaign();
   const [pending, setPending] = useState<CampaignMap | null>(null);
   const [tableTokens, setTableTokens] = useState<Token[]>([]);
+  // Tokens whose character stands on the map asked for already: brought too, it would be there twice.
+  const [alreadyThere, setAlreadyThere] = useState<string[]>([]);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const campaignId = campaign?.id;
@@ -67,8 +70,14 @@ export function useTableSwitch() {
     // preparing they are another map's)
     setSwitching(true);
     try {
-      const fullCurrentMap = await mapService.getMap(campaignId, tableMapId);
+      const [fullCurrentMap, fullTargetMap] = await Promise.all([
+        mapService.getMap(campaignId, tableMapId),
+        // Only for who is there already, which the switch can do without.
+        mapService.getMap(campaignId, map.id).catch(() => null),
+      ]);
       const actualTokens = fullCurrentMap.tokens || [];
+      const there = new Set(fullTargetMap?.tokens?.flatMap((token) => token.characterId ?? []));
+      setAlreadyThere(actualTokens.filter((token) => token.characterId && there.has(token.characterId)).map((token) => token.id));
       setTableTokens(actualTokens);
       setSwitching(false);
       if (actualTokens.length > 0) setPending(map);
@@ -95,5 +104,8 @@ export function useTableSwitch() {
 
   const clearError = useCallback(() => setError(null), []);
 
-  return { requestSwitch, pending, tableTokens, confirm, cancel, switching, error, clearError };
+  /** The tokens offered ticked: the party, but for who is there already. */
+  const preselected = tableTokens.filter((token) => isPartyToken(token, campaign) && !alreadyThere.includes(token.id)).map((token) => token.id);
+
+  return { requestSwitch, pending, tableTokens, preselected, alreadyThere, confirm, cancel, switching, error, clearError };
 }

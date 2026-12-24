@@ -58,6 +58,7 @@ import type { Character, CharacterCheck, CombatantEntry, CheckToken, Token } fro
 import { TokenType } from '@/types';
 import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import { controlsToken } from '@/utils/tokenOwnership';
+import { isPartyToken } from '@/utils/partyToken';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { playedGameSystem } from '@/constants/game-systems';
@@ -865,29 +866,19 @@ export default function InitiativeTracker() {
     socket?.emitCombatRestore({ tokenId, what });
   }, [socket]);
 
-  /** Whether a token is of the party: of type player, or bound to a character that a member who is not the GM owns. */
-  const isPartyToken = (() => {
-    const playerIds = new Set(campaign?.memberships?.filter((m) => m.role !== 'GM').map((m) => m.userId));
-    const ownerOf = new Map(campaign?.characters?.map((c) => [c.id, c.userId]));
-    return (token: Token): boolean => {
-      const owner = token.characterId ? ownerOf.get(token.characterId) : undefined;
-      return token.type === TokenType.PLAYER || (owner !== undefined && playerIds.has(owner));
-    };
-  })();
-
   /**
    * The characters of the party's tokens on the table's map, once each.
    */
   const partyCharacterIds = (() => {
     const ids: string[] = [];
     for (const token of currentMap?.tokens ?? []) {
-      if (token.characterId && !ids.includes(token.characterId) && isPartyToken(token)) ids.push(token.characterId);
+      if (token.characterId && !ids.includes(token.characterId) && isPartyToken(token, campaign)) ids.push(token.characterId);
     }
     return ids;
   })();
   /** A creature with no hit points left. A character of the party at 0 is still in the fight, and has turns. */
   const isDown = (token: Token): boolean => {
-    const hp = isPartyToken(token) ? null : visibleTokenHp(token, characterHp, isGM);
+    const hp = isPartyToken(token, campaign) ? null : visibleTokenHp(token, characterHp, isGM);
     return hp !== null && hp.current <= 0;
   };
 

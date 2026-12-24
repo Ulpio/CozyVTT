@@ -2476,6 +2476,7 @@ const en = {
     selectAll: 'Select all',
     selectNone: 'Select none',
     spirit: 'spirit',
+    alreadyThere: 'already on that map',
     switching: 'Switching...',
     switchMap: 'Switch Map',
   },
