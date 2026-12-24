@@ -336,6 +336,9 @@ export interface RestPart {
   told: string;
 }
 
+/** Preserve Life: the hit points to share among creatures near. */
+export type LeftToTable = { kind: 'preserve-life'; pool: number };
+
 export interface ActionCard {
   kind: 'action';
   actor: { tokenId: string; name: string; maskedName?: MaskedName; userId?: string };
@@ -379,6 +382,8 @@ export interface ActionCard {
   notes?: string[];
   /** GM-only: those that tell something of a target the actor's player does not see. */
   gmNotes?: string[];
+  /** What the action spends for but leaves to the people at the table, said in the reader's language. */
+  byTable?: LeftToTable;
   extraText?: string;
   /** A rest: what it did for each character, `extraText` being all of it. Players are sent the parts they may read, in its place. */
   rest?: RestPart[];
@@ -461,6 +466,7 @@ export interface PlayerActionCard {
   /** Only for the actor's own player, as `notes`. */
   itemOptionsUnused?: UnusedItemOption[];
   notes?: string[];
+  byTable?: LeftToTable;
   extraText?: string;
   /** Only those of the viewer's own characters. */
   prompts?: (Omit<CardPrompt, 'asked' | 'reason'> & { reason?: PromptReason })[];
@@ -665,6 +671,7 @@ export function projectActionCard(stored: ActionCard, viewer: Viewer): PlayerAct
   if (card.area) out.area = JSON.parse(JSON.stringify(card.area));
   if (card.disadvantageReason && !only.includes('roll')) out.disadvantageReason = card.disadvantageReason;
   if (card.slotLevel !== undefined) out.slotLevel = card.slotLevel;
+  if (card.byTable) out.byTable = { ...card.byTable };
   // A GM NPC's extra text is GM-only; a player character's is public.
   if (card.rest) Object.assign(out, projectRest(card.rest, viewer));
   else if (card.extraText !== undefined && card.actor.userId !== undefined) out.extraText = card.extraText;

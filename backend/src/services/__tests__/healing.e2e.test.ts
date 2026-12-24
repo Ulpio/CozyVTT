@@ -14,7 +14,7 @@ import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
 import { resolveAction, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
 import { takeRest } from '../rest';
-import type { Viewer } from '../../rules/actions/actionCard';
+import { projectActionCard, type Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 
 const BOOK = `life-${randomUUID().slice(0, 8)}`;
@@ -193,5 +193,14 @@ describe('death saves of a character that regains hit points', () => {
     await undoAction(campaignId, gm, out.messageId);
     expect(await hpOf(allyId)).toBe(0);
     expect(await savesOf()).toEqual(SAVES);
+  });
+});
+
+describe('Preserve Life', () => {
+  it('says how many hit points the table is to share, since the card heals nobody', async () => {
+    const out = await ok(resolveAction(campaignId, p1, { mapId, actorTokenId: 'cleric', actionId: `feature:${BOOK}/dominio-da-vida/preserve-life`, mode: 'normal' }, seq()));
+    expect(out.card.byTable).toEqual({ kind: 'preserve-life', pool: 15 });
+    expect(projectActionCard(out.card, p1)).toMatchObject({ byTable: { kind: 'preserve-life', pool: 15 } });
+    expect(((await prisma.character.findUniqueOrThrow({ where: { id: clericId } })).data as any).featureUses).toEqual({ 'channel-divinity': 1 });
   });
 });

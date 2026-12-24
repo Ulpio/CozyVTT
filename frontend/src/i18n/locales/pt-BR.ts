@@ -1101,6 +1101,9 @@ const ptBR: Messages = {
     undoTarget: 'Desfazer {{name}}',
     rays: '{{count}} disparos',
     selfHealing: '{{name}} se cura em {{amount}}',
+    byTable: {
+      preserveLife: 'A mesa aplica a cura: repartam até {{pool}} pontos de vida entre criaturas a até 9 m, sem deixar nenhuma acima da metade do máximo dela, e somem na ficha ou no token de cada uma. Não cura mortos-vivos nem constructos.',
+    },
     ridersUnused: 'Errou, não usado: {{names}}',
     damageOfType: '{{total}} de {{type}}',
     damageTaken: '{{damage}} ({{how}}: {{label}})',

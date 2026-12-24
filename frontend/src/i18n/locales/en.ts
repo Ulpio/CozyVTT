@@ -1099,6 +1099,9 @@ const en = {
     undoTarget: 'Undo {{name}}',
     rays: '{{count}} shots',
     selfHealing: '{{name}} heals {{amount}}',
+    byTable: {
+      preserveLife: 'The table applies the healing: share up to {{pool}} hit points among creatures within 9 m, leaving none above half its maximum, and add them on each one\'s sheet or token. It heals neither undead nor constructs.',
+    },
     ridersUnused: 'Missed, not used: {{names}}',
     damageOfType: '{{total}} {{type}}',
     damageTaken: '{{damage}} ({{how}}: {{label}})',

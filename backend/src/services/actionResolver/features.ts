@@ -274,6 +274,9 @@ export async function resolveFeature(
         undo.uses = [{ characterId: actorSheet.character.id, key: action.spends.key, amount }];
       }
 
+      // Its pool is shared among several creatures, which the bar has no way to ask for: the card says what is left to do.
+      if (action.key === 'preserve-life') card.byTable = { kind: 'preserve-life', pool: 5 * level };
+
       const entries = new Map<string, ActionCardTarget>();
       const entryFor = (token: Token) => {
         let entry = entries.get(token.id);

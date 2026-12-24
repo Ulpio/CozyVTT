@@ -388,3 +388,10 @@ it('is not drawn again when another token moves', () => {
   act(() => { useGameStore.getState().setTokens([{ id: 'c1t', characterId: null, name: 'Mara' }] as never, 'map-1'); });
   expect(screen.queryByRole('button', { name: /oncentration/ })).toBeNull();
 });
+
+describe('what is left to the table', () => {
+  it('is said for Preserve Life: how much to share, among whom and how far', () => {
+    render(<ChatMessage message={msg({ ...playerCard, targets: [], byTable: { kind: 'preserve-life', pool: 15 } })} />);
+    expect(screen.getByText(/the table applies the healing.*15 hit points/i)).toBeInTheDocument();
+  });
+});

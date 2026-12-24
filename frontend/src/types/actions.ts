@@ -344,6 +344,9 @@ export interface ActionCardTarget {
   undoSkipped?: boolean;
 }
 
+/** What the card leaves to the people at the table. Preserve Life: the hit points to share. */
+export type LeftToTable = { kind: 'preserve-life'; pool: number };
+
 export interface ActionCard {
   kind: 'action';
   actor: { tokenId: string; name: string; maskedName?: ActionMaskedName; userId?: string };
@@ -370,6 +373,7 @@ export interface ActionCard {
   notes?: string[];
   /** Those the actor's player was not told of. */
   gmNotes?: string[];
+  byTable?: LeftToTable;
   extraText?: string;
   prompts?: ActionCardPrompt[];
   undo: unknown;
@@ -424,6 +428,7 @@ export interface PlayerActionCard {
   itemHealing?: ActionCardItemHealing[];
   itemOptionsUnused?: ActionUnusedItemOption[];
   notes?: string[];
+  byTable?: LeftToTable;
   extraText?: string;
   prompts?: ActionCardPrompt[];
   undoneAt?: string;

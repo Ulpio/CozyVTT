@@ -249,6 +249,7 @@ export default function ActionCardMessage({ messageId, card }: { messageId: stri
       {gmCard?.gmItemOptionsUnused?.map((o) => <p key={o.key} className={DETAIL}>{t('actionCard.gmOnly', { text: unusedOptionText(t, o) })}</p>)}
       {card.notes?.map((note, i) => <p key={i} className="wrap-break-word">{note}</p>)}
       {gmCard?.gmNotes?.map((note, i) => <p key={i} className="wrap-break-word">{t('actionCard.gmOnly', { text: note })}</p>)}
+      {card.byTable && <p>{t('actionCard.byTable.preserveLife', { pool: card.byTable.pool })}</p>}
       {gmCard?.extraText && <p className="text-xs opacity-80">{gmCard.extraText}</p>}
       {card.extraText && !gmCard && <p className="text-xs opacity-80">{(card as PlayerActionCard).extraText}</p>}
       {card.prompts && card.prompts.length > 0 && (
