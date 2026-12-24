@@ -31,6 +31,7 @@ import type { ItemEffect } from '../utils/itemEffects';
 import type { RollResult } from '../utils/dice-parser';
 import { poolMaximum, rollHitDie, type HitDicePool } from '../utils/hitDice';
 import { extractCharacterHp } from '../utils/characterHp';
+import { deathSavesOver } from '../utils/deathSaves';
 import { applyHpDelta } from '../websocket/handlers/characters';
 import type { Rng } from '../rules/actions/types';
 import { resourcePools, stateNameOf, type ActorFeature } from '../rules/actions/features';
@@ -63,6 +64,7 @@ function isWarlock(sheet: Sheet): boolean {
 function snapshot(sheet: Sheet): Record<string, unknown> {
   const before: Record<string, unknown> = {};
   if (sheet.hp) before.hp = structuredClone(sheet.hp);
+  if (sheet.deathSaves) before.deathSaves = structuredClone(sheet.deathSaves);
   if (sheet.spellcasting?.slots) before.spellcasting = { slots: structuredClone(sheet.spellcasting.slots) };
   if (sheet.featureUses) before.featureUses = structuredClone(sheet.featureUses);
   if (sheet.hitDice) before.hitDice = structuredClone(sheet.hitDice);
@@ -181,6 +183,7 @@ function rest(held: HeldSheet, features: ActorFeature[], kind: 'short' | 'long')
     const max = sheet.hp.maximum;
     const temp = typeof sheet.hp.temporary === 'number' ? sheet.hp.temporary : 0;
     if (sheet.hp.current !== max || temp > 0) {
+      sheet.deathSaves = deathSavesOver('FIFTH_EDITION', sheet, sheet.hp.current ?? max, max).deathSaves;
       sheet.hp = { ...sheet.hp, current: max, temporary: 0 };
       held.changed = held.hpChanged = true;
       came.push({ own: `PV ${max}/${max}`, told: 'PV no máximo' });

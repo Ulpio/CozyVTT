@@ -488,10 +488,11 @@ export function setCondition(edits: TokenEdits, tokenId: string, name: string, o
 type HitPointsNow = { current: number; temp: number };
 
 /** Records a change of a creature's hit points; one that follows straight on the last recorded extends it. */
-function recordHitPoints(undo: UndoRecord, tokenId: string, before: HitPointsNow, after: HitPointsNow, characterId?: string): void {
+function recordHitPoints(undo: UndoRecord, tokenId: string, before: HitPointsNow, after: HitPointsNow, characterId?: string, deathSaves?: unknown): void {
   const prior = [...undo.hp].reverse().find((h) => h.tokenId === tokenId);
-  if (prior && prior.after.current === before.current && prior.after.temp === before.temp) prior.after = after;
-  else undo.hp.push(characterId ? { tokenId, characterId, before, after } : { tokenId, before, after });
+  const cleared = deathSaves ? { deathSaves } : {};
+  if (prior && prior.after.current === before.current && prior.after.temp === before.temp) Object.assign(prior, { after }, prior.deathSaves ? {} : cleared);
+  else undo.hp.push({ tokenId, ...(characterId ? { characterId } : {}), before, after, ...cleared });
 }
 
 /** Gives a creature temporary hit points, on its sheet or else its token: they never add up, the larger stays. Returns how many it gained. */
@@ -600,8 +601,8 @@ export function changeHitPoints(
   undo: UndoRecord,
 ): void {
   const prior = [...undo.hp].reverse().find((h) => h.tokenId === target.id);
-  const record = (before: HitPointsNow, after: HitPointsNow, characterId?: string) => {
-    if (delta !== 0) recordHitPoints(undo, target.id, before, after, characterId);
+  const record = (before: HitPointsNow, after: HitPointsNow, characterId?: string, deathSaves?: unknown) => {
+    if (delta !== 0) recordHitPoints(undo, target.id, before, after, characterId, deathSaves);
   };
   if (sheet) {
     const before = extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>);
@@ -613,10 +614,11 @@ export function changeHitPoints(
     if (applied.hp.temp > 0) entry.temp = applied.hp.temp;
     else delete entry.temp;
     if (delta !== 0) {
+      const saves = sheet.data.deathSaves;
       sheet.data = applied.data as Sheet;
       sheet.changed = true;
       sheet.hpChanged = true;
-      record({ current: before.current, temp: before.temp }, { current: applied.hp.current, temp: applied.hp.temp }, sheet.character.id);
+      record({ current: before.current, temp: before.temp }, { current: applied.hp.current, temp: applied.hp.temp }, sheet.character.id, sheet.data.deathSaves !== saves ? saves : undefined);
     }
     if (delta < 0 && applied.hp.current <= 0) {
       endConcentration(target.id, sheet, edits, undo);
@@ -667,6 +669,7 @@ export function restoreHitPoints(
     if (h.before.current <= 0 && h.after.current > 0) {
       endConcentration(h.tokenId, sheet, edits, { hp: [] });
       endStatesFallen(h.tokenId, sheet, edits, { hp: [] });
+      if (h.deathSaves) sheet.data.deathSaves = structuredClone(h.deathSaves) as Sheet['deathSaves'];
     }
     return true;
   }

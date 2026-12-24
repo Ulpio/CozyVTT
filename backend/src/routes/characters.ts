@@ -30,6 +30,7 @@ import logger from '../utils/logger';
 import { cutText } from '../utils/cutText';
 import { readTokens, toJson, readJsonObject } from '../utils/prisma-json';
 import { extractCharacterHp, sameCharacterHp } from '../utils/characterHp';
+import { deathSavesOver } from '../utils/deathSaves';
 import { migrateLegacySheetFields } from '../utils/sheetFieldMigrations';
 import { withMapsLocked } from '../utils/mapTokens';
 import { systemsCompatible } from '../utils/gameSystemCompatibility';
@@ -815,7 +816,9 @@ router.put('/:id', authenticated, async (req: AuthenticatedRequest, res: Respons
       const withLibrary = withFreedEnded(withLibraryFieldsKept(kept, storedData));
       if (keepsLibraryFields && tooManyAttuned((withLibrary as SheetLike).inventory)) throw new TooManyAttuned();
       // A 5e character saved at 0 hit points concentrates on nothing.
-      return sheetAtZero(character.gameSystem, withLibrary);
+      const atZero = sheetAtZero(character.gameSystem, withLibrary);
+      const [had, has] = [storedData, atZero].map((sheet) => extractCharacterHp(character.gameSystem, sheet as Record<string, unknown>)?.current);
+      return had === undefined || has === undefined ? atZero : deathSavesOver(character.gameSystem, atZero, had, has);
     };
     if (data !== undefined) {
       updateData.data = toJson(sheetToStore(character.data));

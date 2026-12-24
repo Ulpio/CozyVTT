@@ -189,6 +189,8 @@ export interface UndoRecord {
     characterId?: string;
     before: { current: number; temp: number };
     after: { current: number; temp: number };
+    /** A 5e character's death saves as they were, when regaining hit points cleared them. */
+    deathSaves?: unknown;
   }[];
   slot?: { characterId: string; level: number };
   concentration?: { characterId: string; before: unknown; after: unknown };

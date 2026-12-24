@@ -309,7 +309,7 @@ async function restoreRest(tx: Prisma.TransactionClient, campaignId: string, car
     for (const [key, value] of Object.entries(before)) {
       if (key === 'hp' && hpAfter) {
         const { current, temporary } = value as { current: number; temporary?: number };
-        const back = { tokenId: '', characterId, before: { current, temp: temporary ?? 0 }, after: hpAfter };
+        const back = { tokenId: '', characterId, before: { current, temp: temporary ?? 0 }, after: hpAfter, deathSaves: before.deathSaves };
         if (!restoreHitPoints(back, held, edits)) left = true;
         continue;
       }

@@ -9,7 +9,7 @@ import { poolMaximum } from '../../utils/hitDice';
 import type { Sheet } from './common';
 
 /** The parts of a sheet a rest moves by an amount, before it or after it. */
-export type RestParts = Partial<Pick<Sheet, 'featureUses' | 'hitDice' | 'activeStates' | 'activeSpells'>> & {
+export type RestParts = Partial<Pick<Sheet, 'featureUses' | 'hitDice' | 'activeStates' | 'activeSpells' | 'deathSaves'>> & {
   spellcasting?: { slots?: Record<string, { total: number; expended: number }> };
   /** Uses spent of library items' effects, by inventory entry and effect. */
   itemUses?: Record<string, Counts>;

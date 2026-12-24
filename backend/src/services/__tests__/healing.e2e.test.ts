@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- fixture sheets and token lists are JSON read loosely */
 /**
- * What the Life domain adds: 2 + the slot's level to each creature a spell of
- * 1st level or higher heals (Disciple of Life), told on the card. The entries
+ * What goes with healing. The Life domain adds 2 + the slot's level to each
+ * creature a spell of 1st level or higher heals (Disciple of Life), told on
+ * the card; a dying character's death saves start over. The entries
  * are invented minimal ones (no book text) under a book of this file's own;
  * the feature is known by its key, whatever its name. Requires PostgreSQL at
  * DATABASE_URL.
@@ -11,7 +12,8 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { randomUUID } from 'crypto';
 import { prisma, createTestUser, createTestCampaign, cleanupUsers, cleanupCampaigns } from '../../__tests__/helpers/db';
-import { resolveAction, undoAction, type ActionRequest } from '../actionResolver';
+import { resolveAction, undoAction, undoTarget, type ActionRequest } from '../actionResolver';
+import { takeRest } from '../rest';
 import type { Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
 
@@ -147,5 +149,49 @@ describe('Disciple of Life', () => {
     const out = await ok(act('toque-que-cura', { targetTokenId: 'ally', slotLevel: 1 }, seq(4)));
     expect(out.card.targets[0]).toMatchObject({ healing: 7 });
     expect(out.card.targets[0].modifiers).toBeUndefined();
+  });
+});
+
+describe('death saves of a character that regains hit points', () => {
+  const SAVES = { successes: 2, failures: 1 };
+  const NONE = { successes: 0, failures: 0 };
+  const savesOf = async () => ((await prisma.character.findUniqueOrThrow({ where: { id: allyId } })).data as any).deathSaves;
+  const dying = async () => {
+    await prisma.character.update({ where: { id: allyId }, data: { data: { ...hurt(0), deathSaves: SAVES } } });
+  };
+  const heal = (rolled: number) => ok(act('toque-que-cura', { targetTokenId: 'ally', slotLevel: 1 }, seq(rolled)));
+
+  beforeEach(dying);
+
+  it('start over with the healing, and come back with its undo, whole or by target', async () => {
+    const out = await heal(2);
+    expect(await savesOf()).toEqual(NONE);
+    await undoAction(campaignId, gm, out.messageId);
+    expect(await hpOf(allyId)).toBe(0);
+    expect(await savesOf()).toEqual(SAVES);
+    const again = await heal(2);
+    await undoTarget(campaignId, gm, { messageId: again.messageId, targetTokenId: 'ally' });
+    expect(await savesOf()).toEqual(SAVES);
+  });
+
+  it('are left alone by the healing of someone above 0, and by its undo', async () => {
+    await heal(2);
+    // Marked by hand since: nothing below touches them.
+    const data = (await prisma.character.findUniqueOrThrow({ where: { id: allyId } })).data as any;
+    await prisma.character.update({ where: { id: allyId }, data: { data: { ...data, deathSaves: SAVES } } });
+    const out = await heal(2);
+    expect(await savesOf()).toEqual(SAVES);
+    await undoAction(campaignId, gm, out.messageId);
+    expect(await savesOf()).toEqual(SAVES);
+  });
+
+  it.each(['long', 'short'] as const)('start over with a %s rest that heals, and come back with its undo', async (kind) => {
+    const dice = kind === 'short' ? [{ characterId: allyId, index: 0, count: 1 }] : [];
+    const out = await takeRest(campaignId, gm, [allyId], kind, dice, seq(5));
+    if (!out.ok) throw new Error(out.error);
+    expect(await savesOf()).toEqual(NONE);
+    await undoAction(campaignId, gm, out.messageId);
+    expect(await hpOf(allyId)).toBe(0);
+    expect(await savesOf()).toEqual(SAVES);
   });
 });
