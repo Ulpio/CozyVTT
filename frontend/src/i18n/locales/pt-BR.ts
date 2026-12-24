@@ -681,6 +681,8 @@ const ptBR: Messages = {
       pointsLeft: 'Pontos restantes: {{count}}',
       overBudget: 'Passou dos 27 pontos.',
       arrayHint: 'Dê cada valor do conjunto a um atributo.',
+      suggest: 'Sugestão para a classe',
+      suggestHint: 'Preenche com os valores mais comuns para a classe ({{name}}). Dá para mudar tudo depois.',
       rollHint: 'Você rola uma vez só: o resultado fica guardado e não pode ser rolado de novo.',
       roll: 'Rolar',
       rollLoading: 'Procurando uma rolagem guardada...',

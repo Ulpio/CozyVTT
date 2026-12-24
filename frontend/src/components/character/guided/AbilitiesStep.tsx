@@ -19,6 +19,7 @@ import {
   pointBuySpent,
   STANDARD_ARRAY,
   finalScores,
+  suggestedScores,
 } from '@/utils/guidedCreation/abilities';
 import { abilityChoiceSlots, abilityPicksOf, collectEffects } from '@/utils/guidedCreation/collectEffects';
 import type { AbilityKey } from '@/utils/guidedCreation/types';
@@ -121,6 +122,20 @@ export default function AbilitiesStep({ data, choices, update, campaign, roll }:
             failed={roll.failed}
             onRoll={doRoll}
           />
+        )}
+
+        {showTable && cls && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => update({ baseScores: suggestedScores(method, { slug: cls.slug, savingThrows: cls.data.savingThrows, casting }, totals) })}
+            >
+              {t('guidedCreation.abilities.suggest')}
+            </Button>
+            <p className="text-sm text-warm-gray">{t('guidedCreation.abilities.suggestHint', { name: cls.name })}</p>
+          </div>
         )}
 
         {showTable && (

@@ -679,6 +679,8 @@ const en = {
       pointsLeft: 'Points left: {{count}}',
       overBudget: 'Over the 27-point budget.',
       arrayHint: 'Give each value of the array to one ability.',
+      suggest: 'Suggestion for the class',
+      suggestHint: 'Fills in the values that usually suit {{name}}. You can change them all.',
       rollHint: 'You roll once: the result is kept and cannot be rolled again.',
       roll: 'Roll',
       rollLoading: 'Looking for a saved roll...',
