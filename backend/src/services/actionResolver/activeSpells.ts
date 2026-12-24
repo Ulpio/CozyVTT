@@ -10,6 +10,7 @@ import { prisma } from '../../config/database';
 import { ROUNDS_IN_A_MINUTE, type ActiveSpell } from '../../rules/actions/activeSpells';
 import type { ActionCard, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { ResolvedActionSpec } from '../../rules/actions/catalogue';
+import { heldForAFight } from '../../rules/effects/spellBoons';
 import { withMapsLocked } from '../../utils/mapTokens';
 import { readTokens, toJson } from '../../utils/prisma-json';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
@@ -24,6 +25,7 @@ import {
   chatName,
   controllersOf,
   holdSheets,
+  inMapLock,
   mapTokensTx,
   maskFor,
   refuse,
@@ -33,6 +35,7 @@ import {
   writeTokens,
   type Actor,
   type HeldSheet,
+  type Sheet,
 } from './common';
 import { endConcentration } from './concentration';
 import type { TurnAt } from './economy';
@@ -144,22 +147,46 @@ export async function endSpell(campaignId: string, requester: Viewer, req: Actio
   return { ok: true, messageId: outcome.messageId, card: outcome.card };
 }
 
-/** Ends the spells `over` picks on these characters, told to the table. */
-async function endSpells(campaignId: string, where: Prisma.CharacterWhereInput, over: (spell: ActiveSpell) => boolean, byUserId: string): Promise<void> {
+type Held = Sheet['concentratingOn'];
+
+/** Ends the spells `over` picks on these characters, and the concentrations `overHeld` does, told to the table. */
+async function endSpells(
+  campaignId: string,
+  where: Prisma.CharacterWhereInput,
+  over: (spell: ActiveSpell) => boolean,
+  overHeld: (on: Held) => boolean,
+  byUserId: string,
+): Promise<void> {
   const rows = await prisma.character.findMany({ where: { campaignId, gameSystem: 'FIFTH_EDITION', ...where }, select: { id: true, data: true } });
-  const ids = rows.filter(({ data }) => ((data as { activeSpells?: ActiveSpell[] } | null)?.activeSpells ?? []).some(over)).map((c) => c.id);
+  const ids = rows.filter(({ data }) => {
+    const sheet = data as unknown as Sheet | null;
+    return (sheet?.activeSpells ?? []).some(over) || overHeld(sheet?.concentratingOn);
+  }).map((c) => c.id);
   if (ids.length === 0) return;
-  const written = await prisma.$transaction(async (tx) => {
+  const mapId = (await prisma.campaign.findUnique({ where: { id: campaignId }, select: { currentMapId: true } }))?.currentMapId ?? undefined;
+  const after = await inMapLock(mapId, async (tx) => {
     const held = await holdSheets(tx, ids);
-    for (const sheet of held.values()) if (spellsOf(sheet).some(over)) setSpells(sheet, spellsOf(sheet).filter((s) => !over(s)));
-    return writeSheets(tx, held);
+    const edits = await mapTokensTx(tx, mapId);
+    for (const sheet of held.values()) {
+      if (spellsOf(sheet).some(over)) setSpells(sheet, spellsOf(sheet).filter((s) => !over(s)));
+      // No card tells this end, so nothing keeps what would undo it.
+      if (overHeld(sheet.data.concentratingOn)) endConcentration('', sheet, edits, { mapId, hp: [] });
+    }
+    await writeTokens(tx, mapId, edits);
+    return afterCommit(await writeSheets(tx, held), held, edits.changedTokenIds, mapId, edits.elsewhere);
   });
-  await announce(campaignId, { role: 'GM', userId: byUserId }, { characters: written, hpCharacterIds: new Set(), tokenIds: [] });
+  await announce(campaignId, { role: 'GM', userId: byUserId }, after);
 }
 
 /** The fight is over: so is every spell that lasts no longer than one. */
-export const endFightSpells = (campaignId: string, byUserId = ''): Promise<void> => endSpells(campaignId, {}, (s) => s.lasts !== 'rest', byUserId);
+export const endFightSpells = (campaignId: string, byUserId = ''): Promise<void> => endSpells(campaignId, {}, (s) => s.lasts !== 'rest', heldForAFight, byUserId);
 
 /** A character's turn starts in this round: its spells whose time is up end. */
 export const endSpellsOfTurn = (campaignId: string, characterId: string, round: number): Promise<void> =>
-  endSpells(campaignId, { id: characterId }, (s) => s.lasts === 'turn' || (s.endsRound !== undefined && s.endsRound <= round), '');
+  endSpells(
+    campaignId,
+    { id: characterId },
+    (s) => s.lasts === 'turn' || (s.endsRound !== undefined && s.endsRound <= round),
+    (on) => on?.endsRound !== undefined && on.endsRound <= round,
+    '',
+  );

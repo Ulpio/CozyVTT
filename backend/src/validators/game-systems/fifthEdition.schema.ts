@@ -475,7 +475,8 @@ export const fifthEditionCharacterDataSchema = z.object({
   spellcasting: spellcastingSchema.optional(),
   // The spell the character is concentrating on, if any; a new one ends it.
   // `fromItem`: cast from an item of the campaign's library, so the sheet may not list it.
-  concentratingOn: z.object({ name: shortText.min(1), compendiumRef: compendiumRefSchema.optional(), fromItem: z.literal(true).optional(), castId: z.string().min(1).max(64).optional() }).nullable().optional(),
+  // `castId`: the cast of a helping spell (spellEffects); `endsRound`: until the start of its turn in that round of the fight.
+  concentratingOn: z.object({ name: shortText.min(1), compendiumRef: compendiumRefSchema.optional(), fromItem: z.literal(true).optional(), castId: z.string().min(1).max(64).optional(), endsRound: z.number().int().min(1).optional() }).nullable().optional(),
   // Uses spent of each class feature pool, by resource key ("rage", "ki");
   // a key not here has none spent. A rest gives them back.
   featureUses: z.record(z.string().min(1).max(64), z.number().int().min(0)).optional(),

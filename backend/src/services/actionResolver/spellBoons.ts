@@ -8,9 +8,10 @@ import { randomUUID } from 'crypto';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../../config/database';
 import type { ActionCard, ActionCardTarget, CardModifier, UndoRecord } from '../../rules/actions/actionCard';
+import { ROUNDS_IN_A_MINUTE } from '../../rules/actions/activeSpells';
 import type { ResolvedActionSpec } from '../../rules/actions/catalogue';
 import type { Rng } from '../../rules/actions/types';
-import { acEffect, armourGiven, castsInForce, heldCasts, spellBoon, type BoonDie } from '../../rules/effects/spellBoons';
+import { acEffect, armourGiven, castsInForce, heldCasts, heldForAFight, spellBoon, type BoonDie } from '../../rules/effects/spellBoons';
 import type { ActiveEffect } from '../../rules/effects/types';
 import { armourWorn } from '../inventory';
 import { putInForce } from './activeSpells';
@@ -81,12 +82,15 @@ export function giveBoon(
     ...(boon.die !== undefined ? { die: boon.die } : {}),
     until: boon.lasts,
   };
+  // The undo keeps this same concentration, its round with it.
+  const held = boon.lasts === 'concentration' ? caster?.data.concentratingOn : undefined;
+  if (held && at && heldForAFight(held)) held.endsRound = at.round + ROUNDS_IN_A_MINUTE;
   const tracked = caster !== null && (boon.lasts !== 'turn' || at !== undefined);
   const reached = tracked ? targets.filter((t) => t.sheet) : [];
   for (const { entry, sheet } of targets) entry.boon = tracked && sheet ? 'given' : 'table';
   if (!caster || reached.length === 0) return;
 
-  let castId = boon.lasts === 'concentration' ? caster.data.concentratingOn?.castId : undefined;
+  let castId = held?.castId;
   if (boon.lasts !== 'concentration') {
     castId = randomUUID().slice(0, 13);
     const { sheet: onto, entry } = reached[0];

@@ -22,6 +22,8 @@ export interface SpellBoon {
   die?: number;
   /** Until the concentration ends, the caster's long rest, or the start of its next turn. */
   lasts: 'concentration' | 'rest' | 'turn';
+  /** How long a concentration may be held: it ends with the fight at a minute, and with a short rest at less than an hour. */
+  minutes?: number;
   /** How many creatures one cast reaches; absent, one. */
   targets?: { count: number; perSlot: number };
 }
@@ -29,13 +31,23 @@ export interface SpellBoon {
 const SPELL_BOONS: Record<string, SpellBoon> = {
   'armadura-arcana': { unarmoured: 13, lasts: 'rest' },
   'escudo-arcano': { ac: 5, lasts: 'turn' },
-  'escudo-da-fe': { ac: 2, lasts: 'concentration' },
-  bencao: { die: 4, lasts: 'concentration', targets: { count: 3, perSlot: 1 } },
+  'escudo-da-fe': { ac: 2, lasts: 'concentration', minutes: 10 },
+  bencao: { die: 4, lasts: 'concentration', minutes: 1, targets: { count: 3, perSlot: 1 } },
 };
 
 /** What the spell of this slug gives, if it is one of these. */
 export const spellBoon = (slug: string | undefined): SpellBoon | undefined =>
   (slug !== undefined && Object.prototype.hasOwnProperty.call(SPELL_BOONS, slug) ? SPELL_BOONS[slug] : undefined);
+
+type Held = FifthEditionCharacterData['concentratingOn'];
+
+const minutesHeld = (on: Held): number | undefined => (on?.castId !== undefined ? spellBoon(on.compendiumRef?.slug)?.minutes : undefined);
+
+/** Whether a concentration is on one of these spells and lasts no longer than a fight. */
+export const heldForAFight = (on: Held): boolean => (minutesHeld(on) ?? Infinity) <= 1;
+
+/** The same for a short rest, an hour long. Of any other spell the length is not known, and it goes on. */
+export const heldUnderAnHour = (on: Held): boolean => (minutesHeld(on) ?? Infinity) < 60;
 
 /** A cast made on a creature, as its sheet keeps it. */
 export type SpellOnSheet = NonNullable<FifthEditionCharacterData['spellEffects']>[number];
