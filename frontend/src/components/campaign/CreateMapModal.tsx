@@ -5,7 +5,7 @@
 // colour chosen (map/paint/drawnMapSize.ts)
 // ============================================
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MapPin, Loader2, ZoomIn, ZoomOut, Sparkles } from 'lucide-react';
 import { api } from '@/services/api';
@@ -14,7 +14,8 @@ import type { Asset, CampaignMap, CreateMapRequest } from '@/types';
 import { AssetType, GameSystem } from '@/types';
 import { GAME_SYSTEM_SHORT_LABELS } from '@/constants/game-systems';
 import AssetPicker from '@/components/assets/AssetPicker';
-import { detectMapGrid, type GridDetectionResult } from '@/utils/detectMapGrid';
+import { detectMapGrid } from '@/utils/detectMapGrid';
+import type { GridReading } from '@/utils/mapGridReading';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import DistanceInput from '@/components/ui/DistanceInput';
 import { withinMapLimits, feetPerSquareWithinLimits } from '@/utils/mapSize';
@@ -57,6 +58,8 @@ export default function CreateMapModal({
 
   // Asset selection
   const [mapAssetId, setMapAssetId] = useState<string | null>(null);
+  // What the picture chosen is called, which often gives its grid.
+  const mapPictureName = useRef('');
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
 
   // Map metadata
@@ -72,7 +75,7 @@ export default function CreateMapModal({
   const [previewZoom, setPreviewZoom] = useState(1);
 
   // Auto-detected grid suggestion
-  const [detectedGrid, setDetectedGrid] = useState<GridDetectionResult | null>(null);
+  const [detectedGrid, setDetectedGrid] = useState<GridReading | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
 
   const feetPerSquare = feetPreset === 'custom' ? feetPerSquareWithinLimits(String(feetCustom)) : parseInt(feetPreset);
@@ -112,9 +115,9 @@ export default function CreateMapModal({
     let cancelled = false;
     setIsDetecting(true);
     setDetectedGrid(null);
-    detectMapGrid(api.getAssetUrl(mapAssetId, 'maps'))
+    detectMapGrid(api.getAssetUrl(mapAssetId, 'maps'), mapPictureName.current)
       .then((result) => {
-        if (!cancelled) setDetectedGrid(result);
+        if (!cancelled) setDetectedGrid(result?.grid ?? null);
       })
       .catch(() => { /* detection failure is non-fatal */ })
       .finally(() => { if (!cancelled) setIsDetecting(false); });
@@ -122,6 +125,7 @@ export default function CreateMapModal({
   }, [mapAssetId]);
 
   const handleMapAssetSelect = (asset: Asset | null) => {
+    mapPictureName.current = asset ? `${asset.name} ${asset.originalName}` : '';
     setMapAssetId(asset?.id ?? null);
     setPreviewZoom(1); // reset zoom when switching images
   };
@@ -582,9 +586,6 @@ export default function CreateMapModal({
                         <p className="text-xs font-medium text-warning-ink">{t('mapModal.gridDetected')}</p>
                         <p className="text-xs text-warning-ink mt-0.5">
                           {t('mapModal.detectedSize', { width: detectedGrid.width, height: detectedGrid.height, size: detectedGrid.gridSize })}
-                          <span className="text-warning-ink ml-1">
-                            {t('mapModal.confidence', { percent: Math.round(detectedGrid.confidence * 100) })}
-                          </span>
                         </p>
                       </div>
                       <div className="flex gap-1 shrink-0">

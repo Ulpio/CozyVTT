@@ -2649,7 +2649,6 @@ const en = {
     zoomLevel: 'Preview zoom level',
     gridDetected: 'Grid detected',
     detectedSize: '{{width}}×{{height}} squares · {{size}}px/sq',
-    confidence: '({{percent}}% confidence)',
     apply: 'Apply',
     dismiss: 'Dismiss suggestion',
     noGridDetected: 'No grid detected automatically.',

@@ -2650,7 +2650,6 @@ const ptBR: Messages = {
     zoomLevel: 'Zoom da prévia',
     gridDetected: 'Grade detectada',
     detectedSize: '{{width}}×{{height}} quadrados · {{size}}px/quad.',
-    confidence: '({{percent}}% de confiança)',
     apply: 'Aplicar',
     dismiss: 'Dispensar sugestão',
     noGridDetected: 'Nenhuma grade detectada automaticamente.',

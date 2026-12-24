@@ -13,7 +13,8 @@ import type { Asset, CampaignMap, UpdateMapRequest } from '@/types';
 import { AssetType, GameSystem } from '@/types';
 import { GAME_SYSTEM_SHORT_LABELS } from '@/constants/game-systems';
 import AssetPicker from '@/components/assets/AssetPicker';
-import { detectMapGrid, type GridDetectionResult } from '@/utils/detectMapGrid';
+import { detectMapGrid } from '@/utils/detectMapGrid';
+import type { GridReading } from '@/utils/mapGridReading';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import DistanceInput from '@/components/ui/DistanceInput';
 import { withinMapLimits, feetPerSquareWithinLimits } from '@/utils/mapSize';
@@ -85,6 +86,8 @@ export default function EditMapModal({
 }: EditMapModalProps) {
   const { t } = useTranslation();
   const [mapAssetId, setMapAssetId] = useState<string | null>(null);
+  // What the picture chosen is called, which often gives its grid.
+  const mapPictureName = useRef('');
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [width, setWidth] = useState(20);
@@ -104,7 +107,7 @@ export default function EditMapModal({
   const [previewZoom, setPreviewZoom] = useState(1);
 
   // Auto-detected grid suggestion (only offered when the GM switches to a different image)
-  const [detectedGrid, setDetectedGrid] = useState<GridDetectionResult | null>(null);
+  const [detectedGrid, setDetectedGrid] = useState<GridReading | null>(null);
   const [isDetecting, setIsDetecting] = useState(false);
 
   const feetPerSquare = feetPreset === 'custom' ? feetPerSquareWithinLimits(String(feetCustom)) : parseInt(feetPreset);
@@ -159,14 +162,15 @@ export default function EditMapModal({
     let cancelled = false;
     setIsDetecting(true);
     setDetectedGrid(null);
-    detectMapGrid(api.getAssetUrl(mapAssetId, 'maps'))
-      .then((result) => { if (!cancelled) setDetectedGrid(result); })
+    detectMapGrid(api.getAssetUrl(mapAssetId, 'maps'), mapPictureName.current)
+      .then((result) => { if (!cancelled) setDetectedGrid(result?.grid ?? null); })
       .catch(() => { /* non-fatal */ })
       .finally(() => { if (!cancelled) setIsDetecting(false); });
     return () => { cancelled = true; };
   }, [mapAssetId, isOpen]);
 
   const handleMapAssetSelect = (asset: Asset | null) => {
+    mapPictureName.current = asset ? `${asset.name} ${asset.originalName}` : '';
     setMapAssetId(asset?.id ?? null);
     setPreviewZoom(1); // reset zoom when switching images
   };
@@ -473,9 +477,6 @@ export default function EditMapModal({
                         <p className="text-xs font-medium text-warning-ink">{t('mapModal.gridDetected')}</p>
                         <p className="text-xs text-warning-ink mt-0.5">
                           {t('mapModal.detectedSize', { width: detectedGrid.width, height: detectedGrid.height, size: detectedGrid.gridSize })}
-                          <span className="text-warning-ink ml-1">
-                            {t('mapModal.confidence', { percent: Math.round(detectedGrid.confidence * 100) })}
-                          </span>
                         </p>
                       </div>
                       <div className="flex gap-1 shrink-0">
