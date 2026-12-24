@@ -11,6 +11,8 @@ não mexe no stack de desenvolvimento.
 |---|---|
 | `compose-override.yml` | Dá nomes `mesa-*` aos contêineres. Copie para a raiz do servidor com o nome `docker-compose.override.yml` (o git ignora esse nome, por isso o modelo tem outro). |
 | `env.mesa.example` | Modelo do `.env` de produção. Copie para `.env` na raiz do servidor e troque os `TROQUE_POR_*`. |
+| `abrir-mesa.cmd` | Clique duplo antes de jogar: liga o Docker, sobe a mesa, confere a Tailscale e guarda um backup. |
+| `fechar-mesa.cmd` | Clique duplo depois de jogar: guarda um backup e para os contêineres. Opcional. |
 | `update.sh` | Atualiza o servidor com o `main` e os ícones locais, e reconstrói. |
 
 ## Primeira instalação
@@ -27,6 +29,37 @@ não mexe no stack de desenvolvimento.
    criar a conta de admin. O token de setup está em
    `docker compose logs backend | grep "setup token"`.
 4. Publicar na Tailscale e ajustar o `CORS_ORIGIN` (seção abaixo).
+
+## Publicar na Tailscale
+
+Só o dono da conta faz isto, uma vez:
+
+1. Abrir o aplicativo da Tailscale (o ícone perto do relógio) e entrar na conta.
+2. No painel, em <https://login.tailscale.com/admin/dns>, ligar **MagicDNS** e
+   **HTTPS Certificates**. O nome da máquina passa a constar num registro
+   público de certificados; o site continua fechado a quem não tem acesso.
+3. No PowerShell:
+   ```powershell
+   & 'C:\Program Files\Tailscale\tailscale.exe' serve --bg http://127.0.0.1:8088
+   ```
+   O `--bg` mantém a publicação depois de reiniciar o PC. Para ver o endereço:
+   `serve status`; para tirar do ar: `serve --https=443 off`.
+4. Pôr esse endereço, sem barra no fim, no `CORS_ORIGIN` do `.env`. Se ele
+   mudou, `docker compose up -d` na pasta do servidor.
+5. Opcional: no menu do ícone, **Preferences → Run unattended**, para continuar
+   conectado sem ninguém com a sessão do Windows aberta. A chave da máquina
+   vence em 180 dias; no painel, em Machines, dá para desligar o vencimento.
+
+### Dar acesso a um amigo
+
+1. No painel, em **Machines**, abrir o menu desta máquina e escolher **Share**.
+   Mandar o link do convite; cada um vale para uma pessoa e 30 dias.
+2. O amigo cria uma conta na Tailscale, instala o aplicativo no computador em
+   que vai jogar, abre o link e aceita.
+3. Com a Tailscale ligada, ele abre o endereço `https://….ts.net` inteiro; o
+   nome curto não funciona para ele.
+4. No QuestForge VTT, criar a conta dele em **Admin → Usuários → Criar
+   usuário** e passar a senha temporária, que só aparece uma vez.
 
 ## Atualizar o servidor
 
@@ -80,6 +113,7 @@ Use o banco e os uploads do mesmo dia.
 
 ## Se o site não abrir
 
+- Rode `abrir-mesa.cmd`: ele tenta resolver o comum e diz o que faltou.
 - O Docker Desktop está aberto? Ele precisa abrir junto com o Windows
   (Settings → General → "Start Docker Desktop when you sign in").
 - `docker compose ps` na pasta do servidor: os quatro `mesa-*` estão `Up`?
