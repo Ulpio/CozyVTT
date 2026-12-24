@@ -2239,6 +2239,8 @@ const en = {
     checkUrl: 'Check map image URL',
     noMap: 'No map loaded',
     uploadToStart: 'Upload a map to get started',
+    chooseToStart: 'Choose which map to open',
+    chooseMap: 'Choose a map',
     thisMap: 'this map',
     restoreTitle: 'Restore your painting?',
     restoreOlder: 'Your unsaved painting from {{time}} was painted on an older picture of this map. Restore it over this picture, or discard it?',

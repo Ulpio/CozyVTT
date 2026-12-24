@@ -103,6 +103,17 @@ describe('a map just made', () => {
   });
 });
 
+describe('Create Map asked for from the empty map area', () => {
+  it('opens its window without the library, then the map made on this screen', async () => {
+    h.created = { map: { ...crypt, imageUrl: '/api/assets/maps/upload-1' } };
+    render(<MapManager isOpen={false} onClose={vi.fn()} createAsked onCreateDone={vi.fn()} />);
+    expect(screen.queryByText('Map Library')).toBeNull();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Made' })); });
+    expect(h.openToPrepare).toHaveBeenCalledWith('crypt');
+    expect(usePaintStore.getState().openOnMapId).toBeNull();
+  });
+});
+
 describe("a drawn map's card", () => {
   // A save in Paint writes over the picture under the same id, and gives the
   // map a new version of its address: the card's thumbnail follows it.

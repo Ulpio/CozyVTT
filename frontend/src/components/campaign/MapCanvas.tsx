@@ -68,6 +68,7 @@ import {
   type LightingComposite,
   type Viewport,
 } from './map/layers';
+import NoMapPanel from './NoMapPanel';
 import { createVisionCache } from './map/vision';
 import { drawnLights } from './map/drawnLights';
 import { pickTokenAt, pickMovableTokenAt, blockingTokensAt, visibleTokenHp, isTokenVisibleTo, tokenCoversCell } from './map/tokenHitTest';
@@ -236,9 +237,12 @@ interface MapCanvasProps {
   onEditToken?: (token: Token) => void;
   /** The ? key: the page shows the keyboard shortcuts window, which it holds. */
   onShowShortcuts?: () => void;
+  /** The GM's buttons where there is no map: the page holds both windows. */
+  onCreateMap?: () => void;
+  onOpenMaps?: () => void;
 }
 
-export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasProps) {
+export default function MapCanvas({ onEditToken, onShowShortcuts, onCreateMap, onOpenMaps }: MapCanvasProps) {
   const { t } = useTranslation();
   // Re-renders when the language changes; the texts below are read with i18n.t.
   useTranslation();
@@ -5481,17 +5485,7 @@ export default function MapCanvas({ onEditToken, onShowShortcuts }: MapCanvasPro
       )}
 
       {/* No Map State */}
-      {shownImageState === 'none' && (
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div className="text-center">
-            <Grid3x3 className="w-12 h-12 text-brand-ink/30 mx-auto mb-3" />
-            <p className="text-sm text-warm-gray mb-2">{i18n.t('mapView.noMap')}</p>
-            <p className="text-xs text-stone-gray/70">
-              {i18n.t(isGM ? 'mapView.uploadToStart' : 'mapView.waitForMap')}
-            </p>
-          </div>
-        </div>
-      )}
+      {shownImageState === 'none' && <NoMapPanel onCreateMap={onCreateMap} onOpenMaps={onOpenMaps} />}
 
       {/* Token Context Menu.
 

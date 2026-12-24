@@ -2240,6 +2240,8 @@ const ptBR: Messages = {
     checkUrl: 'Verifique o endereço da imagem do mapa',
     noMap: 'Nenhum mapa carregado',
     uploadToStart: 'Envie um mapa para começar',
+    chooseToStart: 'Escolha qual mapa abrir',
+    chooseMap: 'Escolher mapa',
     thisMap: 'este mapa',
     restoreTitle: 'Restaurar a sua pintura?',
     restoreOlder: 'A sua pintura não salva de {{time}} foi feita sobre uma imagem mais antiga deste mapa. Restaurá-la sobre esta imagem ou descartá-la?',

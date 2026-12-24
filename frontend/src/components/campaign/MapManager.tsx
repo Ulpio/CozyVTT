@@ -46,6 +46,9 @@ import type { UvttImportDecision } from '@/utils/uvttImport';
 interface MapManagerProps {
   isOpen: boolean;
   onClose: () => void;
+  /** The Create Map window alone, asked for from the empty map area. */
+  createAsked?: boolean;
+  onCreateDone?: () => void;
 }
 
 // ============================================
@@ -222,7 +225,7 @@ function MapCard({
 // MapManager (main component)
 // ============================================
 
-export default function MapManager({ isOpen, onClose }: MapManagerProps) {
+export default function MapManager({ isOpen, onClose, createAsked = false, onCreateDone }: MapManagerProps) {
   const { campaign, currentMap, viewedMap, isPreparing, updateMap, upsertCampaignMap, removeCampaignMap, openToPrepare, mayChangeViewedMap } = useCampaign();
   const tableSwitch = useTableSwitch();
   const { t } = useTranslation();
@@ -308,6 +311,9 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
       void handleOpenToPrepare(map).then((opened) => {
         if (!opened && usePaintStore.getState().openOnMapId === map.id) usePaintStore.getState().openWhenShown(null);
       });
+    } else if (createAsked) {
+      // Asked for where there was no map: it opens there, on this screen only.
+      void handleOpenToPrepare(map);
     }
   };
 
@@ -586,9 +592,12 @@ export default function MapManager({ isOpen, onClose }: MapManagerProps) {
 
       {/* Create Map Modal */}
       <CreateMapModal
-        isOpen={createModalOpen}
+        isOpen={createModalOpen || createAsked}
         campaignId={campaign.id}
-        onClose={() => setCreateModalOpen(false)}
+        onClose={() => {
+          setCreateModalOpen(false);
+          onCreateDone?.();
+        }}
         onCreated={handleCreated}
       />
 
