@@ -37,6 +37,7 @@ import {
   type UndoRecord,
   type Viewer,
 } from '../../rules/actions/actionCard';
+import { spellHealingBonus } from '../../rules/actions/features';
 import type { Rng, RollMode } from '../../rules/actions/types';
 import type { EffectSource } from '../../rules/effects/types';
 import type { ActionRequest, ResolveOutcome } from '../actionResolver';
@@ -469,7 +470,8 @@ export async function resolveTargetedAction(
     } else if (option.resolution === 'heal') {
       castItems(use, spec, slotLevel, only(), rng);
       const rolled = rollDice(healingDice(spec, slotLevel) as string, rng).total;
-      const healing = Math.max(0, rolled + (spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0));
+      const gift = spellHealingBonus(actor.features, spec, slotLevel);
+      const healing = Math.max(0, rolled + (spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0) + (gift?.value ?? 0));
       const seen = new Set<string>();
       for (const { token, distanceFeet } of picked) {
         if (seen.has(token.id)) continue;
@@ -481,6 +483,7 @@ export async function resolveTargetedAction(
         }
         entry.healing = healing;
         if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
+        if (gift) addModifiers(entry, [{ ...gift, on: 'healing' }]);
         changeHitPoints(entry, token, sheetOf(token), healing, edits, undo);
       }
     } else {

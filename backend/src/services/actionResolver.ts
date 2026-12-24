@@ -45,7 +45,7 @@ import { rollDice } from '../utils/dice-parser';
 import { cardName, spellcastingModifier, type ActionId, type ActionOption } from '../rules/actions/catalogue';
 import type { ActionCard, ActionCardTarget, CardModifier, DamagePart, MaskedName, UndoRecord, Viewer } from '../rules/actions/actionCard';
 import { concentrationDice, concentrationRiders } from '../rules/actions/concentrationDamage';
-import { critMin, stateDamageBonus } from '../rules/actions/features';
+import { critMin, spellHealingBonus, stateDamageBonus } from '../rules/actions/features';
 import type { Rng, RollMode } from '../rules/actions/types';
 import {
   ALREADY_ROLLED,
@@ -406,8 +406,10 @@ export async function resolveAction(
         const dice = healingDice(spec, slotLevel) as string;
         const rolled = rollDice(dice, rng).total;
         const modifier = spec.healing?.addModifier && actorNow ? spellcastingModifier(actorNow) : 0;
-        entry.healing = Math.max(0, rolled + modifier);
+        const gift = spellHealingBonus(actor.features, spec, slotLevel);
+        entry.healing = Math.max(0, rolled + modifier + (gift?.value ?? 0));
         if (spec.healing?.addModifier) addModifiers(entry, spellcastingOrigin(actorSheet, actorToken, 'healing'));
+        if (gift) addModifiers(entry, [{ ...gift, on: 'healing' }]);
         changeHitPoints(entry, target, targetSheet, entry.healing, edits, undo);
       }
       cardTargets.push(entry);
