@@ -56,8 +56,7 @@ import CharacterSheetViewerModal from '@/components/character/CharacterSheetView
 
 import type { Character, CharacterCheck, CombatantEntry, CheckToken, Token } from '@/types';
 import { TokenType } from '@/types';
-import { tokenDisplayName, tokenPublicName, characterRollPublicName } from '@/utils/tokenDisplayName';
-import { controlsToken } from '@/utils/tokenOwnership';
+import { tokenDisplayName, characterRollPublicName } from '@/utils/tokenDisplayName';
 import { isPartyToken } from '@/utils/partyToken';
 import { campaignHasCharacter, canRollTokenCharacter } from '@/utils/tokenCharacter';
 import { useCompactLayout } from '@/contexts/LayoutContext';
@@ -70,6 +69,7 @@ import { addCombatants } from '@/utils/addCombatants';
 import { visibleTokenHp } from './map/tokenHitTest';
 import EndTurnButton from '@/components/campaign/EndTurnButton';
 import { useListFollowsTurn } from './useListFollowsTurn';
+import { useInitiativeRolls } from './useInitiativeRolls';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -767,26 +767,7 @@ export default function InitiativeTracker() {
     from?.focus();
   };
 
-  /**
-   * Who may roll for a given combatant: the GM for anyone, a player only for a
-   * token they control. `controlledBy` is the same field that decides who may
-   * move a token, so the die appears exactly where the player already has
-   * authority. The server enforces the same rule — this only decides whether to
-   * draw the button.
-   */
-  const canRollFor = useCallback((tokenId: string) => {
-    if (isGM) return true;
-    // Only before the fight starts: the order is not renegotiated during it.
-    // The server enforces the same rule, and that a spectator controls no
-    // token.
-    if (combatState.active) return false;
-    return tokens.some((t) => t.id === tokenId && controlsToken(t, user?.id, userRole));
-  }, [isGM, user, userRole, combatState.active, tokens]);
-
-  /** A player has a combatant of their own that still has no initiative value. */
-  const playerNeedsToRoll = !isGM && combatState.combatants.some(
-    (c) => c.initiative === null && canRollFor(c.tokenId)
-  );
+  const { canRollFor, ownUnrolled, roll: handleRollForToken } = useInitiativeRolls(socket);
 
   // ── GM Actions ───────────────────────────────────────────────────────────
 
@@ -846,21 +827,6 @@ export default function InitiativeTracker() {
     if (!socket || !onMap) return;
     socket.emitInitiativeSet({ tokenId, mapId: onMap, value });
   }, [socket, mapOf]);
-
-  const handleRollForToken = useCallback((tokenId: string) => {
-    const onMap = mapOf(tokenId);
-    if (!socket || !onMap) return;
-
-    // No expression is sent. The server derives initiative from the combatant's
-    // character sheet or stat block — it holds both, and this panel holds
-    // neither. It also means a roll from here and a roll from the map's
-    // right-click menu produce the same number by construction.
-    //
-    // This used to send a flat `1d20` for everything, so a Dexterity 20 rogue
-    // rolled exactly what a Dexterity 8 wizard did.
-    const token = tokens.find((t) => t.id === tokenId);
-    socket.emitInitiativeRoll({ tokenId, mapId: onMap, characterName: token ? tokenPublicName(token) : undefined });
-  }, [socket, mapOf, tokens]);
 
   const handleRestore = useCallback((tokenId: string, what: RestorePart) => {
     socket?.emitCombatRestore({ tokenId, what });
@@ -1200,7 +1166,7 @@ export default function InitiativeTracker() {
 
               {/* The same nudge for a player who has a combatant of their own and
                   has not rolled yet — the die is small and easy to miss. */}
-              {!isGM && hasCombatants && !combatState.active && playerNeedsToRoll && (
+              {ownUnrolled.length > 0 && (
                 <p className="text-xs text-stone-gray text-center">
                   <Dices className="w-3 h-3 inline" />{t('initiative.playerHintAfter')}
                 </p>

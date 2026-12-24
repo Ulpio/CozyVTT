@@ -1967,6 +1967,8 @@ const en = {
     rollLabel: 'Roll initiative for {{name}}',
     rollGm: 'Roll initiative for this token',
     rollOwn: 'Roll your initiative',
+    rollPrompt: 'Roll your initiative',
+    rollNow: 'Roll',
     removeLabel: 'Remove {{name}} from initiative',
     remove: 'Remove from initiative',
     viewSheet: 'View Character Sheet',

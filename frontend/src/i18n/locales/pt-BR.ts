@@ -1968,6 +1968,8 @@ const ptBR: Messages = {
     rollLabel: 'Rolar a iniciativa de {{name}}',
     rollGm: 'Rolar a iniciativa deste token',
     rollOwn: 'Rolar a sua iniciativa',
+    rollPrompt: 'Role a sua iniciativa',
+    rollNow: 'Rolar',
     removeLabel: 'Remover {{name}} da iniciativa',
     remove: 'Remover da iniciativa',
     viewSheet: 'Ver a ficha do personagem',
