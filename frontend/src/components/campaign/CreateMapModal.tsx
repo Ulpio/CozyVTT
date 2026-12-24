@@ -16,6 +16,7 @@ import { GAME_SYSTEM_SHORT_LABELS } from '@/constants/game-systems';
 import AssetPicker from '@/components/assets/AssetPicker';
 import { MAP_LIMITS } from '@/constants/mapLimits';
 import DistanceInput from '@/components/ui/DistanceInput';
+import { mapNameFrom } from '@/utils/assetName';
 import { feetPerSquareWithinLimits } from '@/utils/mapSize';
 import { diagonalStepCosts } from '@/utils/geometry';
 import { Button, Modal } from '@/components/ui';
@@ -28,6 +29,8 @@ import MapGridNote from './MapGridNote';
 import MapGridPreview from './MapGridPreview';
 import MapDimensionField from './MapDimensionField';
 import { useMapGridFill } from './useMapGridFill';
+
+const MAX_NAME_LENGTH = 100;
 
 interface CreateMapModalProps {
   isOpen: boolean;
@@ -63,7 +66,9 @@ export default function CreateMapModal({
   const [spiritAssetId, setSpiritAssetId] = useState<string | null>(null);
 
   // Map metadata
-  const [name, setName] = useState('');
+  // The name the GM typed, or null while there is none and the picture's stands in.
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const name = typedName ?? (picked && !drawing ? mapNameFrom(picked.name, MAX_NAME_LENGTH) : '');
   const [width, setWidth] = useState(20);
   const [height, setHeight] = useState(20);
   const [gridSize, setGridSize] = useState(50);
@@ -88,7 +93,7 @@ export default function CreateMapModal({
       setBackground(DRAWN_MAP_BACKGROUND);
       setMapAssetId(null);
       setSpiritAssetId(null);
-      setName('');
+      setTypedName(null);
       setWidth(20);
       setHeight(20);
       setGridSize(50);
@@ -103,6 +108,8 @@ export default function CreateMapModal({
 
   const handleMapAssetSelect = (asset: Asset | null) => {
     setPicked(asset);
+    // An emptied box holds no name of theirs to keep.
+    setTypedName((typed) => (typed?.trim() ? typed : null));
     setMapAssetId(asset?.id ?? null);
     setPreviewZoom(1); // reset zoom when switching images
   };
@@ -315,10 +322,10 @@ export default function CreateMapModal({
                 <input
                   type="text"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => setTypedName(e.target.value)}
                   placeholder={t('mapModal.namePlaceholderCreate')}
                   className="input-cozy"
-                  maxLength={100}
+                  maxLength={MAX_NAME_LENGTH}
                 />
               </div>
 
