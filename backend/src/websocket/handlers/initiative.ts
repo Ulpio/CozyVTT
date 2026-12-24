@@ -47,7 +47,7 @@ import { breakdownOf } from '../rollLog';
 import { bestEffort, campaignSockets, getSocketInstance, stillInCampaign } from '../utils';
 import { PLAYER_NEXT_CEILING, stateRequestAllowed, withinCeiling } from '../shared';
 import { characterInitiative, readInitiativeSheets, type InitiativeSheets } from '../../services/itemInitiative';
-import { endAllStates } from '../../services/actionResolver/features';
+import { endAllStates, endedByEmptying } from '../../services/actionResolver/features';
 import { tokenRollTelling } from '../../services/tokenRoll';
 import { turnStarted } from '../../services/actionResolver/triggered';
 import { GM_ONLY } from '../../services/gmNotice';
@@ -517,6 +517,7 @@ export function registerInitiativeHandlers(io: Server, socket: AuthenticatedSock
       if (next) setCombatState(campaignId, next);
       await broadcastInitiativeState(campaignId);
       if (next) await turnStarted(campaignId, before, next);
+      if (next) await endedByEmptying(campaignId, before, next, socket.userId ?? '');
     } catch (error) {
       logger.error('initiative.remove failed', { err: error });
       socket.emit('error', { message: 'Não foi possível remover da iniciativa.' });

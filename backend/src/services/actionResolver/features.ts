@@ -29,6 +29,7 @@ import { getSpiritVisibility, tokensSentTo } from '../../utils/spirit-layer';
 import { rollDice } from '../../utils/dice-parser';
 import { sheetAbilityModifier, type FifthEditionAbilityName } from '../../utils/rules/fifthEdition';
 import type { Token } from '../../websocket/shared';
+import { bestEffort } from '../../websocket/utils';
 import { tokenDistanceFeet } from '../../rules/actions/distance';
 import { rollAttack, rollDamage } from '../../rules/actions/attackRoll';
 import { characterLevel } from '../../rules/actions/catalogue';
@@ -373,6 +374,11 @@ export async function resolveFeature(
 export async function endAllStates(campaignId: string, byUserId = ''): Promise<void> {
   await endStates(campaignId, byUserId);
   await endFightSpells(campaignId, byUserId);
+}
+
+/** The same when the order was emptied one combatant at a time: `after` has no fight where `before` had one. Never fails its caller. */
+export async function endedByEmptying(campaignId: string, before: { active: boolean }, after: { active: boolean }, byUserId = ''): Promise<void> {
+  if (before.active && !after.active) await bestEffort('An emptied order: ending running states', () => endAllStates(campaignId, byUserId));
 }
 
 /** Ends a character's states that end at 0 hit points, for a change made outside an action that left it there. */
