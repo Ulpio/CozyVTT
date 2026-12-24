@@ -38,7 +38,8 @@ export function withActiveSpells(specs: ResolvedActionSpec[], sheet: FifthEditio
       source: 'spell',
       endsSpell: spell.id,
     };
-    if (!cast || cast.option.resolution !== 'attack' || spell.slotLevel === undefined) return [end];
+    // Only one that goes on after its cast has an attack to make again, whatever the sheet says.
+    if (!cast || !cast.lasts || cast.option.resolution !== 'attack' || spell.slotLevel === undefined) return [end];
     // Where the weapon has got to is not kept, so no distance is measured from the caster.
     const { reach: _reach, castingTime: _castingTime, itemOptions: _itemOptions, ...option } = cast.option;
     const { lasts: _lasts, ...rest } = cast;
