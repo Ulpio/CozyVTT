@@ -7,7 +7,8 @@
  * maximum, zeroes temporary hit points, every slot and pool, half the hit dice
  * (at least one) of each pool, and ends every running state with its condition
  * on the character's tokens on the current map, and concentration with its
- * mark on every map. Either gives back the uses of
+ * mark on every map; a short one ends a concentration known to last less than
+ * an hour. Either gives back the uses of
  * library items' effects that recharge on it, and then the items worn do what
  * they do at the end of a rest (restEffects.ts). Neither is possible while a
  * fight is on. One card is posted per rest, listing for each character what
@@ -25,6 +26,7 @@ import { whisperGm } from './gmWhisper';
 import { characterInCampaign } from '../utils/characterCampaign';
 import { getState } from '../websocket/initiativeState';
 import { rechargeItems } from '../rules/effects/recharge';
+import { heldUnderAnHour } from '../rules/effects/spellBoons';
 import type { LibraryEffects } from '../rules/effects/types';
 import type { Item } from '../utils/inventory';
 import type { ItemEffect } from '../utils/itemEffects';
@@ -303,7 +305,7 @@ export async function takeRest(campaignId: string, requester: Viewer, characterI
       const sheet = held.get(id)!;
       const before = snapshot(sheet.data);
       const { came, ended } = rest(sheet, features.get(id) ?? [], kind);
-      if (kind === 'long') {
+      if (kind === 'long' || heldUnderAnHour(sheet.data.concentratingOn)) {
         const on = sheet.data.concentratingOn?.name;
         endConcentration(edits.tokens.find((t) => t?.characterId === id)?.id ?? '', sheet, edits, undo);
         if (on) came.push(`fim da concentração em ${on}`);

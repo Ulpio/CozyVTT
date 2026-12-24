@@ -196,6 +196,27 @@ describe('Shield of Faith', () => {
     expect(await ac('cleric')).toBe(18);
   });
 
+  it('goes on after the fight, and ends with a short rest, which undone brings it back', async () => {
+    await turn(1, 'cleric');
+    await ok(act('cleric', FAITH, { targetTokenId: 'fighter' }));
+    await turn(20, 'cleric');
+    clearState(campaignId);
+    await endAllStates(campaignId, gmId);
+    expect(await ac('fighter')).toBe(19);
+    const rest = await takeRest(campaignId, gm, [ids.cleric], 'short');
+    if (!rest.ok) throw new Error(rest.error);
+    expect(rest.card.extraText).toContain('fim da concentração em Escudo Inventado');
+    expect(await ac('fighter')).toBe(17);
+    await undoAction(campaignId, gm, rest.messageId);
+    expect(await ac('fighter')).toBe(19);
+  });
+
+  it('is the only concentration a short rest ends: of the others the length is not known', async () => {
+    await ok(act('cleric', OTHER));
+    await takeRest(campaignId, gm, [ids.cleric], 'short');
+    expect((await read('cleric')).concentratingOn).toMatchObject({ name: 'Luz Inventada' });
+  });
+
   it('does not add up from two casters', async () => {
     await ok(act('cleric', FAITH, { targetTokenId: 'fighter' }));
     await ok(act('wizard', FAITH, { targetTokenId: 'fighter' }));
@@ -259,6 +280,41 @@ describe('Bless', () => {
     if (!planned.ok) throw new Error(planned.error);
     expect(planned.planned.map((p) => p.expression)).toEqual(['2d20kh1+2+1d4', '1d20+2']);
     expect(planned.planned[0].modifiers).toContainEqual({ label: 'Bênção Inventada', die: 4 });
+  });
+
+  const marks = async () => ((await prisma.map.findUniqueOrThrow({ where: { id: mapId } })).tokens as any[]).find((t) => t.id === 'cleric').conditions;
+  const mark = async () => {
+    const { tokens } = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    await prisma.map.update({ where: { id: mapId }, data: { tokens: (tokens as any[]).map((t) => (t.id === 'cleric' ? { ...t, conditions: ['Concentrating'] } : t)) } });
+  };
+
+  it('ends ten rounds on, its mark too', async () => {
+    await turn(2, 'cleric');
+    await ok(act('cleric', BLESS, three));
+    await mark();
+    await turn(11, 'cleric');
+    expect((await read('cleric')).concentratingOn).toMatchObject({ name: 'Bênção Inventada' });
+    await turn(12, 'cleric');
+    expect((await read('cleric')).concentratingOn).toBeNull();
+    expect(await marks()).toEqual([]);
+  });
+
+  it('ends with the fight, and undoing what had replaced it brings nothing back then', async () => {
+    await turn(1, 'cleric');
+    await ok(act('cleric', BLESS, three));
+    await turn(2, 'cleric');
+    const other = await ok(act('cleric', OTHER, { replaceConcentration: true }));
+    clearState(campaignId);
+    await endAllStates(campaignId, gmId);
+    expect((await read('cleric')).concentratingOn).toMatchObject({ name: 'Luz Inventada' });
+    await undoAction(campaignId, gm, other.messageId);
+    expect((await read('cleric')).concentratingOn ?? null).toBeNull();
+
+    await ok(act('cleric', BLESS, three));
+    await mark();
+    await endAllStates(campaignId, gmId);
+    expect((await read('cleric')).concentratingOn).toBeNull();
+    expect(await marks()).toEqual([]);
   });
 
   it('adds nothing once the concentration is over', async () => {

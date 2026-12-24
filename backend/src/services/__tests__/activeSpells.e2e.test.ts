@@ -221,5 +221,9 @@ describe('a spell whose attack is made again on later turns', () => {
   it('leaves alone a spell that lasts for one attack', async () => {
     await ok(act(RAY, { slotLevel: 2 }, seq(2)));
     expect(await inForce()).toEqual([]);
+    // Nor is it made again for being written on the sheet.
+    await prisma.character.update({ where: { id: clericId }, data: { data: { ...clericSheet(), activeSpells: [{ id: 'x', actionId: RAY, name: 'Raio', slotLevel: 4, lasts: 'fight' }] } } });
+    expect(await againOption()).toBeUndefined();
+    expect(await act('spell-again:x')).toMatchObject({ ok: false });
   });
 });

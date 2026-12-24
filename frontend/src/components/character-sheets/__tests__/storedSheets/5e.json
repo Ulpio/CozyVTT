@@ -368,7 +368,8 @@
       "slug": "slug 3227"
     },
     "fromItem": true,
-    "castId": "castId 3230"
+    "castId": "castId 3230",
+    "endsRound": 13
   },
   "featureUses": {
     "resource 3228": 2
