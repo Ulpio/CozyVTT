@@ -29,8 +29,8 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useCampaign } from '@/contexts/CampaignContext';
-import { useGameStore } from '@/stores/gameStore';
-import { settleOnMap } from '@/utils/tokenPlacement';
+import { optionalStorage } from '@/utils/optionalStorage';
+import { placeTokens } from '@/utils/placeTokens';
 import api from '@/services/api';
 import { useOptionalAuth } from '@/contexts/AuthContext';
 import { byNamePt } from '@/utils/comparePt';
@@ -94,6 +94,21 @@ function SrdCredit({ className = '' }: { className?: string }) {
       <NoticeText text={SRD_MODIFIED} className="text-xs text-ink-muted" />
     </div>
   );
+}
+
+/** How the GM last chose to place a creature, remembered from one opening to the next. */
+interface Placement { hidden: boolean; showHp: boolean }
+
+const PLACEMENT_KEY = 'cozyvtt-creature-placement';
+const MAX_AT_ONCE = 10;
+
+function storedPlacement(): Placement {
+  try {
+    const stored = JSON.parse(optionalStorage.getItem(PLACEMENT_KEY) ?? '{}') as Partial<Placement> | null;
+    return { hidden: stored?.hidden === true, showHp: stored?.showHp !== false };
+  } catch {
+    return { hidden: false, showHp: true };
+  }
 }
 
 // ============================================
@@ -160,6 +175,11 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   // ── UI state ──
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [placingId, setPlacingId] = useState<string | null>(null);
+  const [placement, setPlacement] = useState(storedPlacement);
+  const changePlacement = (next: Placement) => {
+    setPlacement(next);
+    optionalStorage.setItem(PLACEMENT_KEY, JSON.stringify(next));
+  };
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [editingCreature, setEditingCreature] = useState<CreatureTemplate | null>(null);
   // The creature whose Delete button was clicked, until it is confirmed or cancelled.
@@ -290,9 +310,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
   }, [campaign, isSeeding, t, fetchCreatures]);
 
   // ── Place creature on map ──
-  const handlePlace = useCallback(async (creature: CreatureTemplate) => {
+  const handlePlace = useCallback(async (creature: CreatureTemplate, quantity: number) => {
     if (!campaign || !viewedMap) return;
     setPlacingId(creature.id);
+    setError(null);
 
     const position = {
       x: Math.floor(viewedMap.width / 2),
@@ -313,8 +334,8 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         displayMode: creature.displayMode || 'pog',
         disposition: creature.disposition,
         hp: { current: hpMax, max: hpMax, temp: 0 },
-        showHpBar: true,
-        visible: true,
+        showHpBar: placement.showHp,
+        visible: !placement.hidden,
         controlledBy: null,
         conditions: [],
         notes: '',
@@ -323,18 +344,16 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
         creatureTemplateId: creature.id,
       };
 
-      const result = await api.addToken(
-        campaign.id,
-        viewedMap.id,
-        settleOnMap(tokenPayload, viewedMap)
-      );
-      useGameStore.getState().addToken(result.token, viewedMap.id);
-    } catch (err) {
-      setError(apiErrorMessage(err) || t('creatureLibrary.placeFailed'));
+      const { placed, error: failure } = await placeTokens(campaign.id, viewedMap, Array.from({ length: quantity }, () => tokenPayload));
+      if (placed.length === quantity) return;
+      const reason = apiErrorMessage(failure);
+      setError(placed.length === 0
+        ? reason || t('creatureLibrary.placeFailed')
+        : `${t('creatureLibrary.placedSome', { placed: placed.length, total: quantity })} ${reason ?? ''}`.trim());
     } finally {
       setPlacingId(null);
     }
-  }, [campaign, t, viewedMap]);
+  }, [campaign, t, viewedMap, placement]);
 
   // ── Duplicate creature ──
   const handleDuplicate = useCallback(async (creatureId: string) => {
@@ -617,7 +636,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                     isFavorite={true}
                     gameSystem={campaignSystem}
                     onToggle={() => setExpandedId(expandedId === creature.id ? null : creature.id)}
-                    onPlace={() => handlePlace(creature)}
+                    onPlace={(quantity) => handlePlace(creature, quantity)}
+                    placement={placement}
+                    onPlacementChange={changePlacement}
+                    placeBusy={placingId !== null}
                     onDuplicate={() => handleDuplicate(creature.id)}
                     onDelete={() => setCreatureToDelete(creature)}
                     onToggleFavorite={() => handleToggleFavorite(creature.id)}
@@ -706,7 +728,10 @@ export default function CreatureLibrary({ isOpen, onClose }: CreatureLibraryProp
                 isFavorite={favoriteIds.has(creature.id)}
                 gameSystem={campaignSystem}
                 onToggle={() => setExpandedId(expandedId === creature.id ? null : creature.id)}
-                onPlace={() => handlePlace(creature)}
+                onPlace={(quantity) => handlePlace(creature, quantity)}
+                placement={placement}
+                onPlacementChange={changePlacement}
+                placeBusy={placingId !== null}
                 onDuplicate={() => handleDuplicate(creature.id)}
                 onDelete={() => setCreatureToDelete(creature)}
                 onToggleFavorite={() => handleToggleFavorite(creature.id)}
@@ -795,7 +820,11 @@ interface CreatureRowProps {
   isFavorite: boolean;
   gameSystem: GameSystem | null;
   onToggle: () => void;
-  onPlace: () => void;
+  onPlace: (quantity: number) => Promise<void>;
+  placement: Placement;
+  onPlacementChange: (next: Placement) => void;
+  /** A creature is on its way to the map, this one or another: the next waits, so both do not pick the same square. */
+  placeBusy: boolean;
   onDuplicate: () => void;
   onDelete: () => void;
   onToggleFavorite: () => void;
@@ -817,6 +846,9 @@ function CreatureRow({
   gameSystem,
   onToggle,
   onPlace,
+  placement,
+  onPlacementChange,
+  placeBusy,
   onDuplicate,
   onDelete,
   onToggleFavorite,
@@ -904,20 +936,10 @@ function CreatureRow({
       {/* Expanded details */}
       {isExpanded && (
         <div className="px-4 pb-3 space-y-2">
+          <PlaceControls isPlacing={isPlacing} busy={placeBusy} onPlace={onPlace} placement={placement} onPlacementChange={onPlacementChange} />
+
           {/* Action buttons */}
           <div className="flex gap-2">
-            <button
-              onClick={onPlace}
-              disabled={isPlacing}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-cozy bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
-            >
-              {isPlacing ? (
-                <Loader2 className="w-3 h-3 animate-spin" />
-              ) : (
-                <MapPin className="w-3 h-3" />
-              )}
-              {isPlacing ? t('creatureLibrary.placing') : t('creatureLibrary.place')}
-            </button>
             {canEdit && (
               <button
                 onClick={(e) => onEdit(e.currentTarget)}
@@ -955,6 +977,64 @@ function CreatureRow({
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** Place on Map, with how many and how they go in. Drawn anew each time a row is opened, so the count starts at one. */
+function PlaceControls({ isPlacing, busy, onPlace, placement, onPlacementChange }: { isPlacing: boolean; busy: boolean } & Pick<CreatureRowProps, 'onPlace' | 'placement' | 'onPlacementChange'>) {
+  const { t } = useTranslation();
+  const [quantity, setQuantity] = useState(1);
+  const place = async () => {
+    await onPlace(quantity);
+    setQuantity(1);
+  };
+  return (
+    <div className="space-y-1.5">
+      <div className="flex gap-2">
+        <select
+          aria-label={t('creatureLibrary.quantity')}
+          title={t('creatureLibrary.quantity')}
+          value={quantity}
+          onChange={(e) => setQuantity(Number(e.target.value))}
+          disabled={busy}
+          className="input-cozy w-16 shrink-0 py-1 text-xs"
+        >
+          {Array.from({ length: MAX_AT_ONCE }, (_, i) => i + 1).map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+        <button
+          onClick={() => void place()}
+          disabled={busy}
+          className="flex-1 flex items-center justify-center gap-1.5 py-1.5 text-xs rounded-cozy bg-moss-green/10 text-brand-ink border border-moss-green/30 hover:bg-moss-green/15 transition-colors font-medium"
+        >
+          {isPlacing ? (
+            <Loader2 className="w-3 h-3 animate-spin" />
+          ) : (
+            <MapPin className="w-3 h-3" />
+          )}
+          {isPlacing ? t('creatureLibrary.placing') : t('creatureLibrary.place')}
+        </button>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={placement.hidden}
+            onChange={(e) => onPlacementChange({ ...placement, hidden: e.target.checked })}
+            className="rounded-sm"
+          />
+          <span className="text-xs text-stone-gray">{t('creatureLibrary.placeHidden')}</span>
+        </label>
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={placement.showHp}
+            onChange={(e) => onPlacementChange({ ...placement, showHp: e.target.checked })}
+            className="rounded-sm"
+          />
+          <span className="text-xs text-stone-gray">{t('creatureLibrary.showHp')}</span>
+        </label>
+      </div>
     </div>
   );
 }

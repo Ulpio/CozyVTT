@@ -18,6 +18,39 @@ export const POINT_BUY_MAX = 15;
 export const STANDARD_ARRAY: readonly number[] = [15, 14, 13, 12, 10, 8];
 export const ABILITY_CAP = 20;
 
+/** The abilities by how much each class usually leans on them, first to last: a starting point, not a rule. */
+const CLASS_ABILITY_ORDER: Record<string, AbilityKey[]> = {
+  barbaro: ['str', 'con', 'dex', 'wis', 'cha', 'int'],
+  bardo: ['cha', 'dex', 'con', 'wis', 'int', 'str'],
+  bruxo: ['cha', 'con', 'dex', 'wis', 'int', 'str'],
+  clerigo: ['wis', 'con', 'str', 'dex', 'cha', 'int'],
+  druida: ['wis', 'con', 'dex', 'int', 'cha', 'str'],
+  feiticeiro: ['cha', 'con', 'dex', 'wis', 'int', 'str'],
+  guerreiro: ['str', 'con', 'dex', 'wis', 'cha', 'int'],
+  ladino: ['dex', 'con', 'wis', 'cha', 'int', 'str'],
+  mago: ['int', 'dex', 'con', 'wis', 'cha', 'str'],
+  monge: ['dex', 'wis', 'con', 'str', 'cha', 'int'],
+  paladino: ['str', 'cha', 'con', 'wis', 'dex', 'int'],
+  patrulheiro: ['dex', 'wis', 'con', 'str', 'int', 'cha'],
+};
+
+/**
+ * Base scores for a class: the roll's totals, or the standard array, which
+ * also costs a point buy exactly its 27 points, the best to what the class
+ * leans on most. A class with no order of its own goes by its casting
+ * ability and its saves.
+ */
+export function suggestedScores(
+  method: AbilityScoreMethod,
+  cls: { slug: string; savingThrows: AbilityKey[]; casting?: AbilityKey },
+  roll?: number[],
+): Record<AbilityKey, number> {
+  const order = CLASS_ABILITY_ORDER[cls.slug]
+    ?? [...new Set<AbilityKey>([...(cls.casting ? [cls.casting] : []), ...cls.savingThrows, 'con', 'dex', ...ABILITY_KEYS])];
+  const values = [...(method === 'ROLL' && roll?.length === 6 ? roll : STANDARD_ARRAY)].sort((a, b) => b - a);
+  return Object.fromEntries(order.map((ability, i) => [ability, values[i]])) as Record<AbilityKey, number>;
+}
+
 export function pointBuySpent(scores: Record<AbilityKey, number>): number {
   let sum = 0;
   for (const k of ABILITY_KEYS) {

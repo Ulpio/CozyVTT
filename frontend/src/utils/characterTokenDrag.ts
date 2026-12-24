@@ -107,3 +107,9 @@ export function characterTokenRequest(
     type: TokenType.PLAYER,
   };
 }
+
+/** The token for a character placed by a button, which names no square: the middle of the map, or the free one nearest to it once settled. */
+export function characterAtCentre(character: PlaceableCharacter, map: { width: number; height: number }): CreateTokenRequest {
+  const centre = { x: Math.floor(map.width / 2), y: Math.floor(map.height / 2) };
+  return characterTokenRequest(characterTokenDrag(character), centre, TokenLayer.TOKEN);
+}

@@ -2,7 +2,7 @@
 // What stands where the action bar would, when it is missing for want of a
 // character's token on the map: a player with a character is told why and
 // what to ask the GM, and the GM, while no character is on the map, how to
-// put one there. Closed, it stays closed for that map.
+// put one there, or the whole party at once. Closed, it stays closed for that map.
 // ============================================
 
 import { useTranslation } from 'react-i18next';
@@ -11,6 +11,7 @@ import { useCampaign } from '@/contexts/CampaignContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCompactLayout } from '@/contexts/LayoutContext';
 import { useGameStore } from '@/stores/gameStore';
+import PlacePartyButton from '@/components/campaign/PlacePartyButton';
 import { focusMap } from '@/utils/focusMap';
 
 export default function MissingBarNote() {
@@ -41,6 +42,8 @@ export default function MissingBarNote() {
     <div role="note" className="flex shrink-0 items-center gap-2 border-t border-moss-green/20 bg-parchment px-3 py-2 text-sm text-ink">
       <Info className="h-4 w-4 shrink-0 text-brand-ink" aria-hidden="true" />
       <p className="min-w-0 flex-1">{text}</p>
+      {/* The note goes with the first of them placed, and the button with it. */}
+      {userRole === 'GM' && <PlacePartyButton className="shrink-0" onStart={focusMap} />}
       <button
         type="button"
         aria-label={t('actionBar.missing.close')}

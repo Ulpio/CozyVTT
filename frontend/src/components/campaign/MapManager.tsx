@@ -575,6 +575,8 @@ export default function MapManager({ isOpen, onClose, createAsked = false, onCre
                     {tableSwitch.pending?.id === map.id && (
                       <TokenTransferConfirmation
                         tokens={tableSwitch.tableTokens}
+                        preselected={tableSwitch.preselected}
+                        alreadyThere={tableSwitch.alreadyThere}
                         fromMap={currentMap}
                         targetMap={map}
                         onConfirm={(ids) => { void tableSwitch.confirm(ids); }}

@@ -931,6 +931,24 @@ describe('where the bar would be, with no token on the map', () => {
   });
 });
 
+it('asks a player for their initiative over the bar, and where the bar is missing', () => {
+  const order = (name: string) => act(() => {
+    useGameStore.getState().setCombatState({ active: false, round: 0, currentTokenId: null, spend: {}, combatants: [{ tokenId: 'mine', mapId: 'map-1', name, initiative: null }] } as never);
+  });
+  act(() => { useGameStore.getState().setTokens([token({ id: 'mine', characterId: 'c-fighter', name: 'Brienne', controlledBy: 'u1' })], 'map-1'); });
+  order('Brienne');
+  const { unmount } = render(<ActionBar />);
+  expect(screen.getByRole('region', { name: 'Action bar' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Roll initiative for Brienne' })).toBeInTheDocument();
+  unmount();
+  // A creature handed to the player has no bar of its own.
+  act(() => { useGameStore.getState().setTokens([token({ id: 'mine', name: 'Wolf', controlledBy: 'u1' })], 'map-1'); });
+  order('Wolf');
+  render(<ActionBar />);
+  expect(screen.queryByRole('region', { name: 'Action bar' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Roll initiative for Wolf' })).toBeInTheDocument();
+});
+
 describe('item effects to choose', () => {
   const flame = {
     key: 'blade:fire', label: 'Vigil Blade', itemName: 'Vigil Blade', usesLeft: 2,

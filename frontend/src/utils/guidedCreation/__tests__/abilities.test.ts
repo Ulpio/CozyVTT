@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   finalScores,
   pointBuySpent,
+  STANDARD_ARRAY,
+  suggestedScores,
   validateAbilityPicks,
   validateBaseScores,
 } from '../abilities';
@@ -10,6 +12,27 @@ import type { AbilityKey, Effect } from '../types';
 
 const s = (str: number, dex: number, con: number, int: number, wis: number, cha: number) => ({
   str, dex, con, int, wis, cha,
+});
+
+describe('suggestedScores', () => {
+  it('gives the best values to what the class lives on, valid for each method', () => {
+    const wizard = suggestedScores('STANDARD_ARRAY', { slug: 'mago', savingThrows: ['int', 'wis'], casting: 'int' });
+    expect(wizard).toMatchObject({ int: 15, dex: 14, con: 13 });
+    expect(validateBaseScores('STANDARD_ARRAY', wizard)).toEqual([]);
+    const bought = suggestedScores('POINT_BUY', { slug: 'ladino', savingThrows: ['dex', 'int'] });
+    expect(bought.dex).toBe(15);
+    expect(pointBuySpent(bought)).toBe(27);
+    const roll = [7, 16, 11, 12, 15, 13];
+    const rolled = suggestedScores('ROLL', { slug: 'guerreiro', savingThrows: ['str', 'con'] }, roll);
+    expect(rolled).toMatchObject({ str: 16, con: 15 });
+    expect(validateBaseScores('ROLL', rolled, roll)).toEqual([]);
+  });
+
+  it('goes by the casting ability and the saves for a class it does not know', () => {
+    const scores = suggestedScores('STANDARD_ARRAY', { slug: 'nova', savingThrows: ['con', 'cha'], casting: 'cha' });
+    expect(scores).toMatchObject({ cha: 15, con: 14 });
+    expect(Object.values(scores).sort((a, b) => b - a)).toEqual([...STANDARD_ARRAY]);
+  });
 });
 
 describe('abilities', () => {

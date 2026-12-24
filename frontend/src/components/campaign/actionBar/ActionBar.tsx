@@ -9,7 +9,8 @@
 // monster's posted action resolves at once, with no target. No bar for a
 // spectator, for a player with no token on this map, or for the GM with
 // nothing selected (useBarActor); where a character's token is what is missing,
-// a note says so (MissingBarNote). Menus open as a row of the bar itself, so
+// a note says so (MissingBarNote). Over it, bar or not, a player is asked for
+// the initiative they owe (RollInitiativePrompt). Menus open as a row of the bar itself, so
 // they are never clipped by the sheet the compact layout shows the bar in,
 // and are scrolled into view there. Under 1024 px the buttons and the roll
 // mode each take the bar's whole width.
@@ -42,6 +43,7 @@ import { actionIconFor } from '@/utils/actionIcons';
 import FeatureMenu from './FeatureMenu';
 import RiderToggles from './RiderToggles';
 import TurnStrip from './TurnStrip';
+import RollInitiativePrompt from '../RollInitiativePrompt';
 import { gateFor } from './turnGate';
 import { actionsService } from '@/services/actions.service';
 import ActorSummary from './ActorSummary';
@@ -121,7 +123,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
     if (menu || gripFor) menuRef.current?.scrollIntoView?.({ block: 'nearest' });
   }, [menu, gripFor]);
 
-  if (!actor) return <MissingBarNote />;
+  if (!actor) return <><RollInitiativePrompt /><MissingBarNote /></>;
   const { token } = actor;
   const now = `${token.id}|${turnKey}`;
   const gameSystem = campaign?.gameSystem ?? null;
@@ -236,6 +238,8 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
   };
 
   return (
+    <>
+    <RollInitiativePrompt />
     <section aria-label={t('actionBar.label')} className="shrink-0 space-y-2 border-t border-moss-green/20 bg-parchment/40 px-3 py-2">
       {combat && <TurnStrip combat={combat} multiattack={options.some((o) => o.startsAttackAction)} />}
       {putAway && putAway.names.length > 0 && putAway.at === now && <p role="status" className="text-sm text-ink">{t('inventoryPanel.stowed', { names: putAway.names.join(', ') })}</p>}
@@ -344,6 +348,7 @@ export default function ActionBar({ onToMap }: ActionBarProps = {}) {
         </div>
       </div>
     </section>
+    </>
   );
 }
 
