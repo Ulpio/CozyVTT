@@ -84,3 +84,19 @@ it('says how many got in when one did not', async () => {
   fireEvent.click(button()!);
   await waitFor(() => expect(h.showToast).toHaveBeenCalledWith('1 of 2 characters placed. The map is full.', 'error'));
 });
+
+it('places nobody twice when both buttons are pressed', async () => {
+  let arrive = () => {};
+  h.addToken.mockImplementation((_c: string, _m: string, request: CreateTokenRequest) => new Promise((resolve) => {
+    arrive = () => resolve({ token: { ...request, id: `new-${request.characterId}` } });
+  }));
+  render(<><MissingBarNote /><CampaignRoster /></>);
+  const [first, second] = screen.getAllByRole('button', { name: 'Place the party' });
+  fireEvent.click(first);
+  expect(second).toBeDisabled();
+  fireEvent.click(second);
+  await act(async () => arrive());
+  await act(async () => arrive());
+  await waitFor(() => expect(h.showToast).toHaveBeenCalledTimes(1));
+  expect(sent().map((r) => r.characterId)).toEqual(['bri', 'mer']);
+});

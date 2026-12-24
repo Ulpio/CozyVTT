@@ -98,6 +98,8 @@ export function useMapGridFill(options: MapGridFillOptions) {
 
   return {
     isDetecting,
+    /** The numbers may still change by themselves: a map made now would have the wrong ones. */
+    mayStillFill: isDetecting && options.mayFill && !touched.current,
     note,
     /** The GM set a number: from here on theirs stay, and there is nothing to undo. */
     touch: () => {

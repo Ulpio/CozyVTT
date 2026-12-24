@@ -4,7 +4,7 @@
  */
 
 import { it, expect, vi, beforeAll } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Asset } from '@/types';
 
 vi.mock('@/services/api', () => {
@@ -25,6 +25,7 @@ vi.mock('@/components/assets/AssetPicker', () => ({
 }));
 
 import CreateMapModal from '../CreateMapModal';
+import { detectMapGrid } from '@/utils/detectMapGrid';
 
 beforeAll(() => {
   Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null, configurable: true });
@@ -33,13 +34,14 @@ beforeAll(() => {
 const pick = (name: string, of = 'Map Image') => fireEvent.click(screen.getByRole('button', { name: `${of}: ${name}` }));
 const nameBox = () => screen.getByPlaceholderText<HTMLInputElement>(/Tavern Interior/);
 const type = (value: string) => fireEvent.change(nameBox(), { target: { value } });
+const create = () => screen.getByRole('button', { name: 'Create Map' });
 const open = () => render(<CreateMapModal isOpen campaignId="c" onClose={vi.fn()} onCreated={vi.fn()} />);
 
-it("takes the picture's name, tidied, and the next picture's after it", () => {
+it("takes the picture's name, tidied, and the next picture's after it", async () => {
   open();
   pick('old_mill__by_night.PNG');
   expect(nameBox()).toHaveValue('old mill by night');
-  expect(screen.getByRole('button', { name: 'Create Map' })).toBeEnabled();
+  await waitFor(() => expect(create()).toBeEnabled());
   pick('River ford');
   expect(nameBox()).toHaveValue('River ford');
   pick('clear');
@@ -64,4 +66,18 @@ it("does not take the spirit layer's name", () => {
   open();
   pick('River ford', 'Spirit Layer Image (optional)');
   expect(nameBox()).toHaveValue('');
+});
+
+it('waits for the grid to be read off the picture, unless the GM set the size', async () => {
+  let read = (_grid: null) => {};
+  vi.mocked(detectMapGrid).mockImplementation(() => new Promise((resolve) => { read = resolve; }));
+  open();
+  pick('River ford');
+  expect(create()).toBeDisabled();
+  await act(async () => read(null));
+  expect(create()).toBeEnabled();
+  pick('old_mill__by_night.PNG');
+  expect(create()).toBeDisabled();
+  fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '33' } });
+  expect(create()).toBeEnabled();
 });

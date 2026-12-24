@@ -139,7 +139,7 @@ export default function CreateMapModal({
   const drawnSize = drawnPictureSize(width, height, detail);
   const drawnNote = drawnSizeNote(drawnSize);
 
-  const canSubmit = (drawing ? drawnSize.fits : !!mapAssetId) && name.trim().length > 0 && !isSubmitting;
+  const canSubmit = (drawing ? drawnSize.fits : !!mapAssetId && !gridFill.mayStillFill) && name.trim().length > 0 && !isSubmitting;
 
   const handleClose = useCallback(() => onClose(), [onClose]);
 

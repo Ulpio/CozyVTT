@@ -5,8 +5,8 @@
 // bar would (MissingBarNote).
 // ============================================
 
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { create } from 'zustand';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/contexts/ToastContext';
 import { useGameStore } from '@/stores/gameStore';
@@ -14,6 +14,9 @@ import { Button } from '@/components/ui';
 import { characterAtCentre } from '@/utils/characterTokenDrag';
 import { apiErrorMessage } from '@/utils/errors';
 import { placeTokens } from '@/utils/placeTokens';
+
+/** Shared, since both buttons can be on screen and the server takes a character twice. */
+const usePlacing = create(() => ({ placing: false }));
 
 interface PlacePartyButtonProps {
   variant?: 'primary' | 'secondary';
@@ -26,7 +29,7 @@ export default function PlacePartyButton({ variant, className, onStart }: PlaceP
   const { t } = useTranslation();
   const { campaign, viewedMap, userRole } = useCampaign();
   const { showToast } = useToast();
-  const [placing, setPlacing] = useState(false);
+  const placing = usePlacing((s) => s.placing);
   // Until this map's tokens have arrived, nobody on it means nothing.
   const loaded = useGameStore((s) => viewedMap != null && s.tokensMapId === viewedMap.id);
   // As one string, so a token's move draws nothing anew.
@@ -37,10 +40,11 @@ export default function PlacePartyButton({ variant, className, onStart }: PlaceP
   if (userRole !== 'GM' || !campaign || !viewedMap || !loaded || missing.length === 0) return null;
 
   const place = async () => {
-    setPlacing(true);
+    if (usePlacing.getState().placing) return;
+    usePlacing.setState({ placing: true });
     onStart?.();
     const { placed, error } = await placeTokens(campaign.id, viewedMap, missing.map((c) => characterAtCentre(c, viewedMap)));
-    setPlacing(false);
+    usePlacing.setState({ placing: false });
     if (placed.length === missing.length) showToast(t('roster.partyPlaced'), 'success');
     else showToast(`${t('roster.partyPlacedSome', { placed: placed.length, total: missing.length })} ${apiErrorMessage(error) ?? ''}`.trim(), 'error');
   };
