@@ -9,6 +9,7 @@
  * monster's recharge.
  */
 
+import { randomUUID } from 'crypto';
 import type { Character, Prisma } from '@prisma/client';
 import { prisma } from '../../config/database';
 import { withMapsLocked } from '../../utils/mapTokens';
@@ -25,6 +26,7 @@ import type { Token } from '../../websocket/shared';
 import type { FifthEditionCharacterData } from '../../validators/game-systems/fifthEdition.schema';
 import { characterLevel, spellcastingModifier, type ResolvedActionSpec } from '../../rules/actions/catalogue';
 import { applyDefenses, damageDefenses } from '../../rules/effects/modifiers';
+import type { BoonDie } from '../../rules/effects/spellBoons';
 import type { ActiveEffect, MomentContext } from '../../rules/effects/types';
 import type { ActionCard, ActionCardTarget, DamagePart, MaskedName, UndoRecord, Viewer } from '../../rules/actions/actionCard';
 import type { Rng } from '../../rules/actions/types';
@@ -57,6 +59,7 @@ export const NOT_FOUND = 'Ação não encontrada.';
 export const NO_USES = 'Sem usos restantes.';
 /** A state asked to start while it runs, to end while it does not, or to start with its character at 0 hit points. */
 export const STATE_RUNNING = 'Esse estado já está ativo.';
+export const SPELL_ENDED = 'Essa magia já terminou.';
 export const STATE_NOT_RUNNING = 'Esse estado não está ativo.';
 export const STATE_AT_ZERO = 'Com 0 pontos de vida não dá para entrar nesse estado.';
 
@@ -276,6 +279,8 @@ export interface HeldSheet {
   itemRules?: ItemRules;
   /** Its running states (Rage) that count now, read with the effects: one whose benefits its armour takes away is not here. Absent when there are none. */
   states?: ActorFeature[];
+  /** The dice spells add to its attack rolls and saves (Bless), read with the effects. Absent when there are none. */
+  boonDice?: BoonDie[];
   /** Its running states that end at 0 hit points, whether or not they count now. Absent when there are none. */
   endAtZero?: ActorFeature[];
 }
@@ -424,6 +429,8 @@ export function spendSlotAndConcentration(
   requested: { slotLevel?: number; replaceConcentration?: boolean },
   undo: UndoRecord,
 ): { slotLevel: number | undefined } | Refusal | { ok: false; error: string; code: 'needs-concentration-confirm' } {
+  // An attack of a spell already cast: its slot and all else were spent then.
+  if (spec.castAgain) return { slotLevel: spec.castAgain.slotLevel };
   const { option } = spec;
   const spellLevel = option.group === 'spell' ? option.spellLevel ?? 0 : 0;
   let slotLevel: number | undefined;
@@ -439,7 +446,7 @@ export function spendSlotAndConcentration(
     const before = actorSheet.data.concentratingOn ?? null;
     const grant = spec.granted?.option.grant.spell;
     const ref = grant ? { bookId: grant.bookId, slug: grant.slug } : spellRef(option.id);
-    const after = { name: option.name, ...(ref ? { compendiumRef: ref } : {}), ...(grant ? { fromItem: true as const } : {}) };
+    const after = { name: option.name, ...(ref ? { compendiumRef: ref } : {}), ...(grant ? { fromItem: true as const } : {}), ...(spec.boon ? { castId: randomUUID().slice(0, 13) } : {}) };
     actorSheet.data.concentratingOn = after;
     actorSheet.changed = true;
     undo.concentration = { characterId: actorSheet.character.id, before, after };
@@ -485,10 +492,11 @@ export function setCondition(edits: TokenEdits, tokenId: string, name: string, o
 type HitPointsNow = { current: number; temp: number };
 
 /** Records a change of a creature's hit points; one that follows straight on the last recorded extends it. */
-function recordHitPoints(undo: UndoRecord, tokenId: string, before: HitPointsNow, after: HitPointsNow, characterId?: string): void {
+function recordHitPoints(undo: UndoRecord, tokenId: string, before: HitPointsNow, after: HitPointsNow, characterId?: string, deathSaves?: unknown): void {
   const prior = [...undo.hp].reverse().find((h) => h.tokenId === tokenId);
-  if (prior && prior.after.current === before.current && prior.after.temp === before.temp) prior.after = after;
-  else undo.hp.push(characterId ? { tokenId, characterId, before, after } : { tokenId, before, after });
+  const cleared = deathSaves ? { deathSaves } : {};
+  if (prior && prior.after.current === before.current && prior.after.temp === before.temp) Object.assign(prior, { after }, prior.deathSaves ? {} : cleared);
+  else undo.hp.push({ tokenId, ...(characterId ? { characterId } : {}), before, after, ...cleared });
 }
 
 /** Gives a creature temporary hit points, on its sheet or else its token: they never add up, the larger stays. Returns how many it gained. */
@@ -597,8 +605,8 @@ export function changeHitPoints(
   undo: UndoRecord,
 ): void {
   const prior = [...undo.hp].reverse().find((h) => h.tokenId === target.id);
-  const record = (before: HitPointsNow, after: HitPointsNow, characterId?: string) => {
-    if (delta !== 0) recordHitPoints(undo, target.id, before, after, characterId);
+  const record = (before: HitPointsNow, after: HitPointsNow, characterId?: string, deathSaves?: unknown) => {
+    if (delta !== 0) recordHitPoints(undo, target.id, before, after, characterId, deathSaves);
   };
   if (sheet) {
     const before = extractCharacterHp(sheet.character.gameSystem, sheet.data as Record<string, unknown>);
@@ -610,10 +618,11 @@ export function changeHitPoints(
     if (applied.hp.temp > 0) entry.temp = applied.hp.temp;
     else delete entry.temp;
     if (delta !== 0) {
+      const saves = sheet.data.deathSaves;
       sheet.data = applied.data as Sheet;
       sheet.changed = true;
       sheet.hpChanged = true;
-      record({ current: before.current, temp: before.temp }, { current: applied.hp.current, temp: applied.hp.temp }, sheet.character.id);
+      record({ current: before.current, temp: before.temp }, { current: applied.hp.current, temp: applied.hp.temp }, sheet.character.id, sheet.data.deathSaves !== saves ? saves : undefined);
     }
     if (delta < 0 && applied.hp.current <= 0) {
       endConcentration(target.id, sheet, edits, undo);
@@ -664,6 +673,7 @@ export function restoreHitPoints(
     if (h.before.current <= 0 && h.after.current > 0) {
       endConcentration(h.tokenId, sheet, edits, { hp: [] });
       endStatesFallen(h.tokenId, sheet, edits, { hp: [] });
+      if (h.deathSaves) sheet.data.deathSaves = structuredClone(h.deathSaves) as Sheet['deathSaves'];
     }
     return true;
   }

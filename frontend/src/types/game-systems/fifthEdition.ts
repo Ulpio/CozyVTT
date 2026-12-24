@@ -384,11 +384,15 @@ export interface FifthEditionCharacterData extends SheetChrome {
   featuresAndTraits?: Array<string | FeatureEntry>;
   spellcasting?: FifthEditionSpellcasting;
   /** The spell the character is concentrating on, if any; a new one ends it. */
-  concentratingOn?: { name: string; compendiumRef?: { bookId: string; slug: string }; fromItem?: true } | null;
+  concentratingOn?: { name: string; compendiumRef?: { bookId: string; slug: string }; fromItem?: true; castId?: string } | null;
   /** Uses spent of each class feature pool, by resource key ("rage", "ki"); absent is none spent. */
   featureUses?: Record<string, number>;
   /** The class feature states running now (Rage), by feature id. */
   activeStates?: string[];
+  /** The spells it cast that go on without concentration (Spiritual Weapon, Mage Armor), each cast by its own id. */
+  activeSpells?: { id: string; actionId: string; name: string; slotLevel?: number; lasts: 'fight' | 'turn' | 'rest'; endsRound?: number; onto?: string }[];
+  /** The casts of helping spells made on this character, each counted only while its caster's sheet still holds it. */
+  spellEffects?: { castId: string; casterId: string; slug: string; name: string }[];
   /** Where the guided creation took the character from. */
   origin?: {
     race?: CompendiumRef;

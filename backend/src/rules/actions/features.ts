@@ -144,6 +144,17 @@ export function attacksPerAction(features: ActorFeature[]): number {
   return 1 + features.reduce((n, f) => n + (f.action.kind === 'passive' ? (f.action.passive?.extraAttacks ?? 0) : 0), 0);
 }
 
+/**
+ * What a passive feature adds to the healing of a spell of 1st level or
+ * higher, for each creature healed: 2 + the spell's level (Disciple of Life),
+ * a higher slot's when it is cast with one. Known by the feature's key.
+ */
+export function spellHealingBonus(features: ActorFeature[], spec: ResolvedActionSpec, slotLevel: number | undefined): { label: string; value: number } | undefined {
+  const level = slotLevel ?? spec.option.spellLevel ?? 0;
+  const feature = features.find((f) => f.action.key === 'disciple-of-life');
+  return feature && spec.source === 'spell' && level > 0 ? { label: feature.name, value: 2 + level } : undefined;
+}
+
 /** The lowest d20 roll that is a critical hit: 20, unless a passive lowers it. */
 export function critMin(features: ActorFeature[]): number {
   return features.reduce((min, f) => (f.action.kind === 'passive' && f.action.passive?.critMin ? Math.min(min, f.action.passive.critMin) : min), 20);

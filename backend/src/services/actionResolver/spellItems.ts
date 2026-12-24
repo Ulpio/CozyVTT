@@ -15,8 +15,9 @@ import { itemDamage, type ItemUse } from './itemUse';
 
 const MAX_SLOT = 9;
 
-/** The spell an option casts, as the effects ask about it; undefined when it casts none. */
+/** The spell an option casts, as the effects ask about it; undefined when it casts none, as the later attacks of one already cast. */
 export function spellOf(spec: ResolvedActionSpec, slotLevel?: number): MomentContext['spell'] {
+  if (spec.castAgain) return undefined;
   if (spec.source !== 'spell' && !spec.attack?.spell) return undefined;
   const damageTypes = spec.damage.flatMap((d) => (d.type ? [d.type] : []));
   return { school: spec.option.school, level: slotLevel ?? spec.option.spellLevel ?? 0, damageTypes };

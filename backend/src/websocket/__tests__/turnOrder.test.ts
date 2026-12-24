@@ -46,6 +46,40 @@ describe('nextTurn', () => {
   });
 });
 
+describe('a creature that is down', () => {
+  const order = [entry('a', 9), entry('gob', 7), entry('b', 5), entry('orc', 1)];
+  const down = new Set(['gob', 'orc']);
+
+  it('is passed over, and the round still turns', () => {
+    let s = nextTurn(stored('a', order), down);
+    expect(`${s.round}:${s.currentTokenId}`).toBe('1:b');
+    s = nextTurn(s, down);
+    expect(`${s.round}:${s.currentTokenId}`).toBe('2:a');
+    expect(s.combatants).toHaveLength(4);
+  });
+
+  it('is passed over at the top of the order', () => {
+    expect(nextTurn(stored('orc', order), new Set(['a']))).toMatchObject({ round: 2, currentTokenId: 'gob' });
+  });
+
+  it('healed after its place went by, has its next turn in the next round', () => {
+    const s = nextTurn(stored('a', order), new Set(['gob']));
+    expect(turnsFrom(s, 3)).toEqual(['1:orc', '2:a', '2:gob']);
+  });
+
+  it('healed before its place, has its turn in this one', () => {
+    expect(nextTurn(nextTurn(stored('a', order), down))).toMatchObject({ round: 1, currentTokenId: 'orc' });
+  });
+
+  it('has its turn as before when they are all down', () => {
+    expect(nextTurn(stored('a', order), new Set(order.map((c) => c.tokenId)))).toMatchObject({ round: 1, currentTokenId: 'gob' });
+  });
+
+  it('does not take over from an acting combatant that is removed', () => {
+    expect(withoutCombatants(stored('a', order), (c) => c.tokenId === 'a', down)).toMatchObject({ round: 1, currentTokenId: 'b' });
+  });
+});
+
 describe('removing the acting combatant', () => {
   it('passes the turn to one above it who has not acted, before opening a round', () => {
     const state = rolled(stored('bru', [entry('bru', null), entry('gob', null)]), { gob: 19, bru: 7 });

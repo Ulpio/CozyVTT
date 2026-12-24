@@ -83,6 +83,43 @@ afterAll(async () => {
   await prisma.$disconnect();
 });
 
+describe('a turn that would go to a creature at 0 hit points', () => {
+  const give = async (hp: Record<string, object | undefined>, data: object = {}) => {
+    const map = await prisma.map.findUniqueOrThrow({ where: { id: mapId } });
+    const tokens = (map.tokens as { id: string }[]).map((t) => ({ ...t, hp: hp[t.id] }));
+    await prisma.map.update({ where: { id: mapId }, data: { tokens } });
+    await prisma.character.update({ where: { id: characterId }, data: { data } });
+  };
+  const DOWN = { current: 0, max: 7, temp: 0 };
+  afterAll(() => give({}));
+
+  it('goes on to the next one, and comes back once it is healed', async () => {
+    await give({ gob: DOWN });
+    fight('rog');
+    await ends(clients.gm, undefined);
+    expect(now()).toBe('1:war');
+    await give({ gob: { ...DOWN, current: 1 } });
+    fight('rog');
+    await ends(clients.gm, undefined);
+    expect(now()).toBe('1:gob');
+  });
+
+  it('goes to a player\'s character at 0, for its death saves', async () => {
+    await give({}, { hp: { maximum: 9, current: 0, temporary: 0 } });
+    fight('cle');
+    await ends(clients.ana, { round: 1, currentTokenId: 'cle' });
+    expect(now()).toBe('1:rog');
+  });
+
+  it('goes on when the acting one is removed from the order', async () => {
+    await give({ gob: DOWN });
+    fight('rog');
+    clients.gm.emit('initiative.remove', { tokenId: 'rog' });
+    for (let i = 0; i < 100 && now() === '1:rog'; i += 1) await new Promise((r) => setTimeout(r, 20));
+    expect(now()).toBe('1:war');
+  });
+});
+
 describe('initiative.next from a player', () => {
   it('ends the turn of a token they control, with the effects of the GM\'s next', async () => {
     fight('cle');

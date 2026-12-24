@@ -8,6 +8,9 @@
 // second click of a double click that lands on a circle. The slots are the caster's
 // own sheet's; without them (a sheet not read yet, or one with no slots) a
 // leveled spell cannot be cast from here, as the server would refuse it.
+//
+// Above them all, the spells already cast that go on: the attack one makes
+// again, and the end of each.
 // ============================================
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
@@ -94,8 +97,28 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
     }
   };
 
-  const cantrips = spells.filter((s) => !s.spellLevel);
-  const circles = CIRCLES.filter((level) => slotsOf(slots, level).total > 0 || spells.some((s) => s.spellLevel === level));
+  // What the spells already cast still offer: nothing here is cast, so no circle is asked.
+  const inForce = spells.filter((s) => s.again || s.active);
+  const castable = spells.filter((s) => !s.again && !s.active);
+  const cantrips = castable.filter((s) => !s.spellLevel);
+  const circles = CIRCLES.filter((level) => slotsOf(slots, level).total > 0 || castable.some((s) => s.spellLevel === level));
+
+  const inForceButton = (spell: ActionOption) => {
+    const why = gate?.(spell);
+    return (
+      <ActionButton
+        key={spell.id}
+        menu={spell.active === true}
+        disabled={why !== undefined}
+        title={why}
+        detail={spell.again && [spellDetail(spell, t), t('actionBar.spellAgain', { level: spell.again.slotLevel })].filter(Boolean).join(' · ')}
+        // The second click of a double click that made it appear does not end it.
+        onClick={(e) => { if (!spell.active || e.detail <= 1) onCast(spell); }}
+      >
+        <span className="flex min-w-0 items-center gap-1.5"><SpellIcon spell={spell} slug={undefined} /><span className="min-w-0 truncate">{spell.active ? t('actionBar.endFeature', { name: spell.name }) : spell.name}</span></span>
+      </ActionButton>
+    );
+  };
 
   const spellButton = (spell: ActionOption) => {
     const level = spell.spellLevel ?? 0;
@@ -133,6 +156,12 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
 
   return (
     <div className="space-y-2" onKeyDown={onKeyDown}>
+      {inForce.length > 0 && (
+        <section>
+          <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-warm-gray">{t('actionBar.spellsInForce')}</h3>
+          <div className="flex flex-wrap gap-1.5">{inForce.map(inForceButton)}</div>
+        </section>
+      )}
       {cantrips.length > 0 && (
         <section>
           <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-warm-gray">{t('actionBar.cantrips')}</h3>
@@ -141,7 +170,7 @@ export default function SpellMenu({ spells, slots, onCast, gate }: SpellMenuProp
       )}
       {circles.map((level) => {
         const { total, free } = slotsOf(slots, level);
-        const here = spells.filter((s) => s.spellLevel === level);
+        const here = castable.filter((s) => s.spellLevel === level);
         return (
           <section key={level}>
             <h3 className="mb-1 text-xs font-semibold uppercase tracking-wider text-warm-gray">
